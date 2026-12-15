@@ -2,6 +2,7 @@
 //
 //   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]
 //   huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]
+//   huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]
 //
 // Example (from repo root):
 //   odin run compiler/huginc -file -- examples/sfc_counter/counter.hg \
@@ -121,11 +122,15 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: str
 		write_odin_string(&ssr, strings.concatenate([]string{"../", c.stem}))
 		strings.write_string(&ssr, "\n")
 	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
+	js_load_path := strings.concatenate([]string{"../", dom_import, "/huginn.js"}, context.allocator)
+	write_odin_string(&ssr, js_load_path)
+	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
+	write_odin_string(&ssr, "../app.wasm")
+	strings.write_string(&ssr, ")\n")
 	strings.write_string(&ssr, `
 App :: struct {
-	js:   []u8,
-	wasm: []u8,
-	net:  hg.Net_Capability,
+	net: hg.Net_Capability,
 }
 
 html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
@@ -181,13 +186,13 @@ _all_styles :: proc() -> string {
 	if req.path == "/huginn.js" {
 		res.status = 200
 		res.headers = js_headers[:]
-		res.body = app.js
+		res.body = _EMBED_JS
 		return
 	}
 	if req.path == "/app.wasm" {
 		res.status = 200
 		res.headers = wasm_headers[:]
-		res.body = app.wasm
+		res.body = _EMBED_WASM
 		return
 	}
 	hg.get_env().net = &app.net
@@ -220,22 +225,8 @@ parse_port :: proc(s: string) -> int {
 
 main :: proc() {
 	port := 8085
-	js_path := "dom/huginn.js"
-	wasm_path := "app.wasm"
 	if len(os.args) > 1 do port = parse_port(os.args[1])
-	if len(os.args) > 2 do js_path = os.args[2]
-	if len(os.args) > 3 do wasm_path = os.args[3]
-	js, jerr := os.read_entire_file(js_path, context.allocator)
-	if jerr != nil {
-		fmt.eprintfln("cannot read %s", js_path)
-		os.exit(1)
-	}
-	wasm, werr := os.read_entire_file(wasm_path, context.allocator)
-	if werr != nil {
-		fmt.eprintfln("cannot read %s", wasm_path)
-		os.exit(1)
-	}
-	app := App{js = js, wasm = wasm, net = driver_native.net_capability()}
+	app := App{net = driver_native.net_capability()}
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator)
 	defer server_native.native_adapter_destroy(&adapter)
@@ -459,9 +450,64 @@ run_project :: proc(args: []string) {
 	gen_project_app(out_dir, comps[:], core_import, dom_import, driver_js_import)
 }
 
+run_cmd :: proc(cmd: []string) -> bool {
+	desc := os.Process_Desc{command = cmd}
+	state, stdout, stderr, err := os.process_exec(desc, context.allocator)
+	defer {
+		delete(stdout)
+		delete(stderr)
+	}
+	if err != nil {
+		fmt.eprintfln("huginc: failed to run %s: %v", cmd[0], err)
+		return false
+	}
+	if len(stdout) > 0 do fmt.print(string(stdout))
+	if len(stderr) > 0 do fmt.eprint(string(stderr))
+	if !state.success {
+		fmt.eprintfln("huginc: command failed (exit %d): %s", state.exit_code, cmd[0])
+		return false
+	}
+	return true
+}
+
+run_build :: proc(args: []string) {
+	if len(args) < 7 || len(args) > 8 {
+		fmt.eprintln("usage: huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]")
+		os.exit(1)
+	}
+	src_dir := args[2]
+	out_dir := args[3]
+	out_bin := args[4]
+	core_import := args[5]
+	dom_import := args[6]
+	driver_js_import := ""
+	if len(args) >= 8 do driver_js_import = args[7]
+
+	p_args := make([dynamic]string, context.allocator)
+	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
+	if len(driver_js_import) > 0 do append(&p_args, driver_js_import)
+	run_project(p_args[:])
+	delete(p_args)
+
+	app_dir := join_path(out_dir, "app")
+	wasm_path := join_path(out_dir, "app.wasm")
+
+	cmd_wasm := []string{"odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path})}
+	if !run_cmd(cmd_wasm) do os.exit(1)
+
+	cmd_native := []string{"odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin})}
+	if !run_cmd(cmd_native) do os.exit(1)
+	fmt.printfln("built single binary %s (embedded %s)", out_bin, wasm_path)
+}
+
+
 main :: proc() {
 	if len(os.args) >= 2 && os.args[1] == "project" {
 		run_project(os.args)
+		return
+	}
+	if len(os.args) >= 2 && os.args[1] == "build" {
+		run_build(os.args)
 		return
 	}
 	if len(os.args) < 6 || len(os.args) > 7 {
