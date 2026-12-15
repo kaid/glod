@@ -68,6 +68,7 @@ Project_Comp :: struct {
 	name:      string,
 	file:      string,
 	is_route:  bool,
+	is_layout: bool,
 	route_path: string,
 	has_load:  bool,
 }
@@ -141,6 +142,16 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: str
 			os.exit(1)
 		}
 	}
+
+	has_layout := false
+	layout_idx := -1
+	for c, i in comps {
+		if c.is_layout {
+			has_layout = true
+			layout_idx = i
+		}
+	}
+	layout_comp := has_layout ? comps[layout_idx] : Project_Comp{}
 
 	// ---------------- SSR main (native) ----------------
 	ssr := strings.builder_make()
@@ -216,13 +227,35 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n")
+		if has_layout {
+			strings.write_string(&ssr, "\tpage_island := strings.builder_make()\n\tserver.render_island(&page_island, ")
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+			strings.write_string(&ssr, "\tlayout_props := c_")
+			strings.write_string(&ssr, layout_comp.stem)
+			strings.write_string(&ssr, ".Props{}\n\tlayout_ctx := new(c_")
+			strings.write_string(&ssr, layout_comp.stem)
+			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+			strings.write_string(&ssr, layout_comp.stem)
+			strings.write_string(&ssr, ".setup(layout_ctx, layout_props)\n\tlayout_w := hg.writer_init()\n\t_ = hg.encode_typed(&layout_w, &layout_props)\n")
+			strings.write_string(&ssr, "\tlayout_inner := strings.builder_make()\n\tc_")
+			strings.write_string(&ssr, layout_comp.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, layout_comp.name)
+			strings.write_string(&ssr, "(&layout_inner, layout_ctx, strings.to_string(page_island))\n")
+		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tserver.render_island(&html, ")
-		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+		if has_layout {
+			write_odin_string(&ssr, layout_comp.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&layout_w), strings.to_string(layout_inner))\n")
+		} else {
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script></body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -464,7 +497,8 @@ run_project :: proc(args: []string) {
 	defer delete(comps)
 	for name in names {
 		base_nm := strip_hg(name)
-		is_route := !strings.has_prefix(base_nm, "_")
+		is_layout := base_nm == "layout"
+		is_route := !strings.has_prefix(base_nm, "_") && !is_layout
 		stem := make_stem(strip_leading_underscore(base_nm))
 		if is_route do stem = sanitize_stem(base_nm)
 		route_path := ""
@@ -474,6 +508,7 @@ run_project :: proc(args: []string) {
 			name       = make_component_name(stem),
 			file       = join_path(src_dir, name),
 			is_route   = is_route,
+			is_layout  = is_layout,
 			route_path = route_path,
 			has_load   = false,
 		})
@@ -482,7 +517,7 @@ run_project :: proc(args: []string) {
 	for c in comps {
 		children := make([dynamic]sfc.Child_Descriptor, context.allocator)
 		for other in comps {
-			if other.stem == c.stem do continue
+			if other.stem == c.stem || other.is_layout do continue
 			append(&children, sfc.Child_Descriptor{
 				tag         = other.name,
 				alias       = other.stem,
@@ -506,6 +541,7 @@ run_project :: proc(args: []string) {
 			dom_import      = strings.concatenate([]string{"../", dom_import}, context.allocator),
 			driver_js_import = len(driver_js_import) > 0 ? strings.concatenate([]string{"../", driver_js_import}, context.allocator) : "",
 			children        = children[:],
+			is_layout       = c.is_layout,
 		})
 		delete(src)
 		for ch in children do delete(ch.import_path)

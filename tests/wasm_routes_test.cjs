@@ -34,6 +34,26 @@ function propsI64(n) {
 	return b.toString("base64");
 }
 
+function wrapLayout(routeIsland) {
+	const layoutIsland = new FakeNode(1, "huginn-island");
+	layoutIsland.attrs.name = "Layout";
+	const layoutDiv = new FakeNode(1, "div");
+	const header = new FakeNode(1, "header");
+	const brand = new FakeNode(1, "span");
+	const brandText = new FakeNode(3, "#text", "?");
+	brand.append(brandText);
+	header.append(brand);
+	const main = new FakeNode(1, "main");
+	main.append(routeIsland);
+	const footer = new FakeNode(1, "footer");
+	footer.append(new FakeNode(3, "#text", "footer"));
+	layoutDiv.append(header);
+	layoutDiv.append(main);
+	layoutDiv.append(footer);
+	layoutIsland.append(layoutDiv);
+	return { layoutIsland, brandText };
+}
+
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_routes.wasm";
 	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
@@ -66,6 +86,9 @@ function propsI64(n) {
 	homeDiv.append(counterIsland);
 	indexIsland.append(homeDiv);
 
+	const idxLayout = wrapLayout(indexIsland);
+	assert.strictEqual(loader.hydrateElement(idxLayout.layoutIsland), 1);
+	assert.strictEqual(idxLayout.brandText.nodeValue, "Huginn Site");
 	assert.strictEqual(loader.hydrateElement(indexIsland), 1);
 	assert.strictEqual(loader.hydrateElement(counterIsland), 1);
 	assert.strictEqual(msgText.nodeValue, "home");
@@ -88,7 +111,10 @@ function propsI64(n) {
 	aboutDiv.append(inputEv);
 	aboutIsland.append(aboutDiv);
 
+	const aboutLayout = wrapLayout(aboutIsland);
+	assert.strictEqual(loader.hydrateElement(aboutLayout.layoutIsland), 1);
 	assert.strictEqual(loader.hydrateElement(aboutIsland), 1);
+	assert.strictEqual(aboutLayout.brandText.nodeValue, "Huginn Site");
 	assert.strictEqual(input.value, "odin");
 	assert.strictEqual(inputText.nodeValue, "odin");
 	input.value = "ada";
@@ -106,7 +132,10 @@ function propsI64(n) {
 	postP.append(postText);
 	postDiv.append(postP);
 	postIsland.append(postDiv);
+	const postLayout = wrapLayout(postIsland);
+	assert.strictEqual(loader.hydrateElement(postLayout.layoutIsland), 1);
 	assert.strictEqual(loader.hydrateElement(postIsland), 1);
+	assert.strictEqual(postLayout.brandText.nodeValue, "Huginn Site");
 	assert.strictEqual(postText.nodeValue, "42");
 
 	console.log("wasm routes test: OK");

@@ -35,6 +35,7 @@ Compile_Options :: struct {
 	dom_import:      string,
 	driver_js_import: string,
 	children:         []Child_Descriptor,
+	is_layout:        bool,
 }
 
 Generated_File :: struct {
@@ -42,7 +43,7 @@ Generated_File :: struct {
 	content: string,
 }
 
-Node_Kind :: enum { Element, Text, Expr, If, Each }
+Node_Kind :: enum { Element, Text, Expr, If, Each, Slot }
 
 Attr :: struct {
 	name:    string,
@@ -261,6 +262,10 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 }
 
 validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false) -> string {
+	if node.kind == .Slot {
+		if in_each do return "<slot /> inside {#each} is not supported yet"
+		return ""
+	}
 	if node.is_child {
 		if in_each do return "child components inside {#each} are not supported yet"
 		if len(node.children) > 0 do return "child components cannot have children yet"
@@ -347,6 +352,13 @@ tree_event_needs_node :: proc(node: ^T_Node) -> bool {
 	for c in node.else_children {
 		if tree_event_needs_node(c) do return true
 	}
+	return false
+}
+
+tree_has_slot :: proc(node: ^T_Node) -> bool {
+	if node.kind == .Slot do return true
+	for c in node.children do if tree_has_slot(c) do return true
+	for c in node.else_children do if tree_has_slot(c) do return true
 	return false
 }
 
@@ -796,6 +808,18 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 				return {}
 			}
 
+			if tag == "slot" {
+				skip_ws(p)
+				if p.pos < len(p.src) && p.src[p.pos] == '/' do p.pos += 1
+				if p.pos >= len(p.src) || p.src[p.pos] != '>' {
+					fail(p, "<slot> must be self-closing: <slot />")
+					return {}
+				}
+				p.pos += 1
+				append(out, new_node(.Slot))
+				continue
+			}
+
 			elem := new_node(.Element, tag)
 			append(out, elem)
 			self_closing := false
@@ -1202,6 +1226,9 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, node.text)
 		strings.write_string(sb, ")\n")
 
+	case .Slot:
+		strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
+
 	case .Each:
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
 		strings.write_string(sb, "\tfor ")
@@ -1538,9 +1565,14 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 `)
 	}
 
+	has_slot := tree_has_slot(root)
 	strings.write_string(&sb, "ssr_")
 	strings.write_string(&sb, opts.component_name)
-	strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State) {\n")
+	if has_slot {
+		strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State, slot_html: string) {\n")
+	} else {
+		strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State) {\n")
+	}
 	strings.write_string(&sb, "\t_ = ctx\n")
 	cc := 0
 	emit_ssr_node(&sb, root, scope_attr, &cc)
@@ -1667,8 +1699,10 @@ emit_build_node :: proc(
 	next_each_id: ^int,
 	defs: ^strings.Builder,
 ) {
-	if node.is_child do return
+	if node.is_child || node.kind == .Slot do return
 	switch node.kind {
+	case .Slot:
+		return
 	case .Text:
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, result_var)
@@ -2378,6 +2412,9 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	mark_children(root, opts.children)
 	if verr := validate_tree(root, nil); len(verr) > 0 do return nil, verr
+	if tree_has_slot(root) && !opts.is_layout {
+		return nil, "<slot /> is only allowed in layout components"
+	}
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))
 

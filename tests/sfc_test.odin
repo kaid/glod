@@ -337,3 +337,37 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 	expect_true(t, len(ev_files) == 0)
 	expect_true(t, strings.contains(ev_err, "events on child components"))
 }
+
+@(test)
+test_sfc_layout_slot_codegen :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	opts.component_name = "Layout"
+	opts.file_stem = "layout"
+	opts.package_name = "layout"
+	opts.is_layout = true
+	src := `<script lang="odin">
+State :: struct { site: string }
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) { _ = props; ctx.site = "site" }
+</script>
+<template><div><header>{ctx.site}</header><main><slot /></main></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, "ssr_Layout :: proc(sb: ^strings.Builder, ctx: ^State, slot_html: string)"))
+	expect_true(t, strings.contains(ssr, "strings.write_string(sb, slot_html)"))
+	// Slot counts as one opaque DOM node for layout hydration paths.
+	expect_true(t, strings.contains(hydrate, "hydrate_Layout :: proc(root: dom.DOM_Node, ctx: ^State)"))
+
+	// <slot /> outside a layout is rejected.
+	bad_opts := SFC_OPTS
+	bad_files, bad_err := sfc.compile(`<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`, bad_opts)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "only allowed in layout"))
+}
