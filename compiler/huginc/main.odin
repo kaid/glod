@@ -76,6 +76,7 @@ Project_Comp :: struct {
 	route_path: string,
 	has_load:  bool,
 	has_actions: bool,
+	has_slot:  bool,
 }
 
 Project_Source :: struct {
@@ -831,6 +832,14 @@ run_project :: proc(args: []string) -> bool {
 		})
 	}
 
+	for c, ci in comps {
+		data, rerr := os.read_entire_file(c.file, context.allocator)
+		if rerr == nil {
+			comps[ci].has_slot = strings.contains(string(data), "<slot")
+			delete(data)
+		}
+	}
+
 	for c in comps {
 		children := make([dynamic]sfc.Child_Descriptor, context.allocator)
 		for other in comps {
@@ -839,6 +848,7 @@ run_project :: proc(args: []string) -> bool {
 				tag         = other.name,
 				alias       = other.stem,
 				import_path = strings.concatenate([]string{"../", other.stem}, context.allocator),
+				has_slot    = other.has_slot,
 			})
 		}
 		src, rerr := os.read_entire_file(c.file, context.allocator)

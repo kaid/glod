@@ -25,6 +25,7 @@ Child_Descriptor :: struct {
 	tag:         string, // PascalCase tag, e.g. "Counter"
 	alias:       string, // Odin import alias, e.g. "counter"
 	import_path: string, // relative import from the parent generated subpackage
+	has_slot:    bool,   // child template contains <slot />
 }
 
 Compile_Options :: struct {
@@ -64,9 +65,11 @@ T_Node :: struct {
 	attrs:         [dynamic]Attr,
 	children:      [dynamic]^T_Node,
 	else_children: [dynamic]^T_Node,
-	is_child:      bool,
-	child_alias:   string,
-	child_import:  string,
+	is_child:       bool,
+	child_alias:    string,
+	child_import:   string,
+	child_has_slot: bool,
+	slot_id:        int,
 }
 
 Component :: struct {
@@ -223,8 +226,8 @@ rewrite_item_expr :: proc(expr, item_name: string) -> string {
 }
 
 tree_needs_fmt :: proc(node: ^T_Node) -> bool {
-	if node.is_child do return false
-	if node.kind == .Expr do return true
+	if node.is_child && len(node.children) == 0 do return false
+	if !node.is_child && node.kind == .Expr do return true
 	for a in node.attrs {
 		if !a.event && a.is_dynamic && !is_bool_attr(a.name) do return true
 	}
@@ -258,6 +261,7 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 					node.is_child = true
 					node.child_alias = ch.alias
 					node.child_import = ch.import_path
+					node.child_has_slot = ch.has_slot
 					break
 				}
 			}
@@ -267,17 +271,23 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 	for c in node.else_children do mark_children(c, children)
 }
 
-validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false) -> string {
+validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false, in_slot: bool = false) -> string {
 	if node.kind == .Slot {
 		if in_each do return "<slot /> inside {#each} is not supported yet"
+		if in_slot do return "<slot /> inside child component content is not supported yet"
 		return ""
 	}
 	if node.is_child {
 		if in_each do return "child components inside {#each} are not supported yet"
-		if len(node.children) > 0 do return "child components cannot have children yet"
 		for a in node.attrs {
 			if a.event do return "events on child components are not supported yet"
 			if !is_ident(a.name) do return "invalid child component prop name"
+		}
+		if len(node.children) > 0 {
+			if !node.child_has_slot do return "child component has children but no <slot />"
+			for c in node.children {
+				if e := validate_tree(c, ancestors, in_each, true); len(e) > 0 do return e
+			}
 		}
 		return ""
 	}
@@ -293,15 +303,31 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false)
 		next_anc := make([]string, len(ancestors) + 1, context.temp_allocator)
 		for a, i in ancestors do next_anc[i] = a
 		next_anc[len(ancestors)] = node.item_name
-		return validate_tree(node.children[0], next_anc, true)
+		return validate_tree(node.children[0], next_anc, true, in_slot)
 	}
 	for c in node.children {
-		if e := validate_tree(c, ancestors, in_each); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each, in_slot); len(e) > 0 do return e
 	}
 	for c in node.else_children {
-		if e := validate_tree(c, ancestors, in_each); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each, in_slot); len(e) > 0 do return e
 	}
 	return ""
+}
+
+count_slots :: proc(node: ^T_Node) -> int {
+	n := node.kind == .Slot ? 1 : 0
+	for c in node.children do n += count_slots(c)
+	for c in node.else_children do n += count_slots(c)
+	return n
+}
+
+collect_slot_nodes :: proc(node: ^T_Node, out: ^[dynamic]^T_Node) {
+	if node.is_child && len(node.children) > 0 {
+		node.slot_id = len(out^)
+		append(out, node)
+	}
+	for c in node.children do collect_slot_nodes(c, out)
+	for c in node.else_children do collect_slot_nodes(c, out)
 }
 
 handler_param_count :: proc(script, name: string) -> int {
@@ -1115,7 +1141,20 @@ collect_bindings :: proc(
 		append(texts, Text_Binding{path = copy_path_with(path), expr = node.text})
 		return
 	}
-	if node.is_child do return
+	if node.is_child {
+		if len(node.children) > 0 {
+			append(path, -1) // enter child island's <huginn-slot> wrapper
+			offset := 0
+			for child in node.children {
+				append(path, offset)
+				collect_bindings(child, path, texts, events, attrs, ifs, eachs)
+				pop(path)
+				offset += dom_node_count(child)
+			}
+			pop(path)
+		}
+		return
+	}
 	if node.kind == .Element {
 		for a in node.attrs {
 			if a.event {
@@ -1249,6 +1288,17 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, ")\n\t\t")
 	strings.write_string(sb, html)
 	strings.write_string(sb, " := strings.builder_make()\n\t\t")
+	slot_buf := fmt.tprintf("_child_slot_%d", id)
+	has_children := len(node.children) > 0
+	if has_children {
+		strings.write_string(sb, slot_buf)
+		strings.write_string(sb, " := strings.builder_make()\n\t\t")
+		strings.write_string(sb, "_huginn_slot_")
+		strings.write_string(sb, fmt.tprintf("%d", node.slot_id))
+		strings.write_string(sb, "_ssr(&")
+		strings.write_string(sb, slot_buf)
+		strings.write_string(sb, ", ctx)\n\t\t")
+	}
 	strings.write_string(sb, alias)
 	strings.write_string(sb, ".ssr_")
 	strings.write_string(sb, node.tag)
@@ -1256,6 +1306,15 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, html)
 	strings.write_string(sb, ", ")
 	strings.write_string(sb, ctxv)
+	if node.child_has_slot {
+		if has_children {
+			strings.write_string(sb, ", strings.to_string(")
+			strings.write_string(sb, slot_buf)
+			strings.write_string(sb, ")")
+		} else {
+			strings.write_string(sb, ", \"\"")
+		}
+	}
 	strings.write_string(sb, ")\n\t\t")
 	strings.write_string(sb, enc)
 	strings.write_string(sb, ", _child_err := base64.encode(hg.writer_bytes(&")
@@ -1278,12 +1337,18 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, enc)
 	strings.write_string(sb, ")\n\t\tstrings.builder_destroy(&")
 	strings.write_string(sb, html)
-	strings.write_string(sb, ")\n\t\thg.writer_destroy(&")
+	strings.write_string(sb, ")\n")
+	if len(node.children) > 0 {
+		strings.write_string(sb, "\t\tstrings.builder_destroy(&")
+		strings.write_string(sb, slot_buf)
+		strings.write_string(sb, ")\n")
+	}
+	strings.write_string(sb, "\t\thg.writer_destroy(&")
 	strings.write_string(sb, w)
 	strings.write_string(sb, ")\n\t}\n")
 }
 
-emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, child_counter: ^int) {
+emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, child_counter: ^int, wrap_slot: bool) {
 	if node.is_child {
 		id := child_counter^
 		child_counter^ += 1
@@ -1306,7 +1371,13 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, ")\n")
 
 	case .Slot:
-		strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
+		if wrap_slot {
+			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot>\")\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot>\")\n")
+		} else {
+			strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
+		}
 
 	case .Each:
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
@@ -1315,7 +1386,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, " in ")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, " {\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
 		strings.write_string(sb, "\t}\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
@@ -1325,14 +1396,14 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, ")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
 		strings.write_string(sb, "\t_display_write(sb, !(")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, "))\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter)
+		for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 
 	case .Element:
@@ -1387,7 +1458,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.builder_destroy(&chunk)
 
 		for c in node.children {
-			emit_ssr_node(sb, c, scope_attr, child_counter)
+			emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
 		}
 
 		if !is_void_tag(node.tag) {
@@ -1650,6 +1721,20 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 `)
 	}
 
+	slots := make([dynamic]^T_Node)
+	collect_slot_nodes(root, &slots)
+	defer delete(slots)
+	for sn in slots {
+		strings.write_string(&sb, "@(private=\"file\")\n_huginn_slot_")
+		strings.write_string(&sb, fmt.tprintf("%d", sn.slot_id))
+		strings.write_string(&sb, "_ssr :: proc(sb: ^strings.Builder, ctx: ^State) {\n\t_ = ctx\n")
+		slot_cc := 0
+		for c in sn.children {
+			emit_ssr_node(&sb, c, scope_attr, &slot_cc, false)
+		}
+		strings.write_string(&sb, "}\n\n")
+	}
+
 	has_slot := tree_has_slot(root)
 	strings.write_string(&sb, "ssr_")
 	strings.write_string(&sb, opts.component_name)
@@ -1660,7 +1745,7 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 	}
 	strings.write_string(&sb, "\t_ = ctx\n")
 	cc := 0
-	emit_ssr_node(&sb, root, scope_attr, &cc)
+	emit_ssr_node(&sb, root, scope_attr, &cc, !opts.is_layout)
 	strings.write_string(&sb, "}\n")
 	return strings.to_string(sb)
 }
@@ -1674,11 +1759,17 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	for idx in path {
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, var_name)
-		strings.write_string(sb, " = dom.child_at(")
-		strings.write_string(sb, var_name)
-		strings.write_string(sb, ", ")
-		strings.write_string(sb, fmt.tprintf("%d", idx)) // compiler-time small int, temp ok
-		strings.write_string(sb, ")\n")
+		if idx < 0 {
+			strings.write_string(sb, " = dom.find_slot(")
+			strings.write_string(sb, var_name)
+			strings.write_string(sb, ")\n")
+		} else {
+			strings.write_string(sb, " = dom.child_at(")
+			strings.write_string(sb, var_name)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, fmt.tprintf("%d", idx)) // compiler-time small int, temp ok
+			strings.write_string(sb, ")\n")
+		}
 	}
 }
 
@@ -2643,8 +2734,8 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	mark_children(root, opts.children)
 	if verr := validate_tree(root, nil); len(verr) > 0 do return nil, verr
-	if tree_has_slot(root) && !opts.is_layout {
-		return nil, "<slot /> is only allowed in layout components"
+	if !opts.is_layout && count_slots(root) > 1 {
+		return nil, "multiple <slot /> blocks are not supported yet"
 	}
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))

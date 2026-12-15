@@ -393,6 +393,63 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 }
 
 @(test)
+test_sfc_child_slot_children_codegen :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	card := [1]sfc.Child_Descriptor{{tag = "Card", alias = "card", import_path = "../card", has_slot = true}}
+	opts.children = card[:]
+	src := `<script lang="odin">
+State :: struct { msg: ^hg.Signal(string) }
+bump :: proc(ctx: ^State) { _ = ctx }
+</script>
+<template><div><Card title="x"><p>{hg.get(ctx.msg)}</p><button @click={bump}>go</button></Card></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr, hydrate := "", ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr :: proc(sb: ^strings.Builder, ctx: ^State)"))
+	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr(&_child_slot_0, ctx)"))
+	expect_true(t, strings.contains(ssr, "card.ssr_Card(&_child_html_0, _child_ctx_0, strings.to_string(_child_slot_0))"))
+	expect_true(t, strings.contains(hydrate, "dom.find_slot("))
+
+	// A non-layout component with <slot /> wraps it in <huginn-slot>.
+	card_opts := SFC_OPTS
+	card_opts.component_name = "Card"
+	card_opts.file_stem = "card"
+	card_opts.package_name = "card"
+	card_src := `<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`
+	card_files, card_err := sfc.compile(card_src, card_opts)
+	testing.expect_value(t, card_err, "")
+	defer free_files(card_files)
+	card_ssr := ""
+	for f in card_files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do card_ssr = f.content
+	}
+	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, "<huginn-slot>")`))
+	expect_true(t, strings.contains(card_ssr, "ssr_Card :: proc(sb: ^strings.Builder, ctx: ^State, slot_html: string)"))
+
+	// Children on a child component without <slot /> are rejected.
+	bad_opts := opts
+	no_slot := [1]sfc.Child_Descriptor{{tag = "Card", alias = "card", import_path = "../card"}}
+	bad_opts.children = no_slot[:]
+	bad_files, bad_err := sfc.compile(src, bad_opts)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "no <slot />"))
+
+	// Multiple slot blocks are rejected for non-layout components.
+	multi_src := `<script lang="odin">State :: struct{}</script><template><div><slot /><slot /></div></template>`
+	multi_files, multi_err := sfc.compile(multi_src, card_opts)
+	expect_true(t, len(multi_files) == 0)
+	expect_true(t, strings.contains(multi_err, "multiple <slot />"))
+}
+
+@(test)
 test_sfc_layout_slot_codegen :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	opts.component_name = "Layout"
@@ -419,9 +476,9 @@ setup :: proc(ctx: ^State, props: Props) { _ = props; ctx.site = "site" }
 	// Slot counts as one opaque DOM node for layout hydration paths.
 	expect_true(t, strings.contains(hydrate, "hydrate_Layout :: proc(root: dom.DOM_Node, ctx: ^State)"))
 
-	// <slot /> outside a layout is rejected.
-	bad_opts := SFC_OPTS
-	bad_files, bad_err := sfc.compile(`<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`, bad_opts)
-	expect_true(t, len(bad_files) == 0)
-	expect_true(t, strings.contains(bad_err, "only allowed in layout"))
+	// <slot /> outside a layout is allowed and wrapped in <huginn-slot>.
+	outside_files, outside_err := sfc.compile(`<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`, SFC_OPTS)
+	testing.expect_value(t, outside_err, "")
+	expect_true(t, len(outside_files) > 0)
+	free_files(outside_files)
 }

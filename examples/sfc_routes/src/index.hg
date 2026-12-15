@@ -21,6 +21,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<a href="/list">List</a>
 		<a href="/rpc">RPC</a>
 		<a href="/form">Form</a>
+		<a href="/slot">Slot</a>
 	</div>
 </template>
 <style>

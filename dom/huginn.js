@@ -107,6 +107,21 @@
 					const sib = el ? el.nextSibling : null;
 					return sib ? register(sib) : 0;
 				},
+				dom_find_slot(node) {
+					const root = handles[node];
+					if (!root) return 0;
+					const walk = (el) => {
+						const kids = el.childNodes || [];
+						for (const c of kids) {
+							if (c.nodeType === 1 && String(c.tagName || "").toLowerCase() === "huginn-slot") return c;
+							const found = walk(c);
+							if (found) return found;
+						}
+						return null;
+					};
+					const found = walk(root);
+					return found ? register(found) : 0;
+				},
 				dom_set_text(node, ptr, len) {
 					const el = handles[node];
 					if (!el) return;
