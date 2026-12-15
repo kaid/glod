@@ -1,0 +1,498 @@
+// Sans-io HTTP/1.1 connection core.
+//
+// No sockets, no threads, no clock reads, no callbacks into the network layer.
+// A host adapter feeds received bytes into `conn_feed`, drains
+// `conn_pending_output` / `conn_consume_output`, and closes the transport when
+// `conn_finished` is true. The same core can be driven by native nbio, a
+// browser/test transport, or deterministic simulation.
+package server
+
+import "core:mem"
+
+MAX_HEAD_DEFAULT :: 16 * 1024
+MAX_BODY_DEFAULT :: 1 * 1024 * 1024
+
+Header :: struct {
+	name:  string,
+	value: string,
+}
+
+Method :: enum {
+	Unknown,
+	GET,
+	HEAD,
+	POST,
+	PUT,
+	DELETE,
+	PATCH,
+	OPTIONS,
+}
+
+Request :: struct {
+	method:        Method,
+	target:        string,
+	path:          string,
+	query:         string,
+	minor_version: int,
+	headers:       []Header,
+	body:          []byte,
+	keep_alive:    bool,
+}
+
+Response :: struct {
+	status:  int,
+	headers: []Header,
+	body:    []byte,
+	// Force the connection to close after this response (in addition to
+	// HTTP/1.0 / Connection: close rules).
+	close: bool,
+}
+
+Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
+
+Conn_State :: enum { Open, Closed }
+
+Connection :: struct {
+	allocator:    mem.Allocator,
+	in_buf:       [dynamic]u8,
+	out_buf:      [dynamic]u8,
+	headers:      [dynamic]Header,
+	state:        Conn_State,
+	handler:      Handler,
+	handler_user: rawptr,
+	max_head:     int,
+	max_body:     int,
+}
+
+conn_init :: proc(
+	conn: ^Connection,
+	allocator := context.allocator,
+	handler: Handler = nil,
+	handler_user: rawptr = nil,
+) {
+	conn^ = Connection{}
+	conn.allocator = allocator
+	conn.in_buf = make([dynamic]u8, allocator)
+	conn.out_buf = make([dynamic]u8, allocator)
+	conn.headers = make([dynamic]Header, allocator)
+	conn.state = .Open
+	conn.handler = handler
+	conn.handler_user = handler_user
+	conn.max_head = MAX_HEAD_DEFAULT
+	conn.max_body = MAX_BODY_DEFAULT
+}
+
+conn_destroy :: proc(conn: ^Connection) {
+	delete(conn.in_buf)
+	delete(conn.out_buf)
+	delete(conn.headers)
+	conn^ = {}
+}
+
+// Feed received bytes. Returns false once the connection is closed.
+conn_feed :: proc(conn: ^Connection, data: []u8) -> bool {
+	if conn.state == .Closed do return false
+	if len(data) > 0 {
+		append(&conn.in_buf, ..data)
+	}
+	conn_process(conn)
+	return conn.state == .Open
+}
+
+// Peer closed / EOF: no more input will arrive.
+conn_eof :: proc(conn: ^Connection) {
+	if conn.state == .Open {
+		conn.state = .Closed
+	}
+}
+
+// Pending response bytes to hand to the transport. The slice is borrowed until
+// the next call that mutates the connection; call conn_consume_output after the
+// transport accepted `n` bytes.
+conn_pending_output :: proc(conn: ^Connection) -> []u8 {
+	return conn.out_buf[:]
+}
+
+conn_consume_output :: proc(conn: ^Connection, n: int) {
+	if n <= 0 do return
+	if n >= len(conn.out_buf) {
+		clear(&conn.out_buf)
+		return
+	}
+	remaining := len(conn.out_buf) - n
+	mem.copy(rawptr(&conn.out_buf[0]), rawptr(&conn.out_buf[n]), remaining)
+	resize(&conn.out_buf, remaining)
+}
+
+// True when the connection is closed and every output byte was consumed.
+conn_finished :: proc(conn: ^Connection) -> bool {
+	return conn.state == .Closed && len(conn.out_buf) == 0
+}
+
+conn_is_closed :: proc(conn: ^Connection) -> bool {
+	return conn.state == .Closed
+}
+
+// -------------------------------------------------------------- parsing -
+
+Parsed_Head :: struct {
+	ok:            bool,
+	err_status:    int,
+	method:        Method,
+	target:        string,
+	path:          string,
+	query:         string,
+	minor_version: int,
+	body_len:      int,
+	keep_alive:    bool,
+	head_total:    int,
+	has_chunked:   bool,
+}
+
+ascii_lower :: proc(c: u8) -> u8 {
+	return c >= 'A' && c <= 'Z' ? c + 32 : c
+}
+
+eq_ignore_case :: proc(a, b: string) -> bool {
+	if len(a) != len(b) do return false
+	for i in 0..<len(a) {
+		if ascii_lower(a[i]) != ascii_lower(b[i]) do return false
+	}
+	return true
+}
+
+header_get :: proc(headers: []Header, name: string) -> (string, bool) {
+	for h in headers {
+		if eq_ignore_case(h.name, name) do return h.value, true
+	}
+	return "", false
+}
+
+trim_ows :: proc(data: []u8) -> []u8 {
+	lo := 0
+	hi := len(data)
+	for lo < hi && (data[lo] == ' ' || data[lo] == '\t') do lo += 1
+	for hi > lo && (data[hi - 1] == ' ' || data[hi - 1] == '\t') do hi -= 1
+	return data[lo:hi]
+}
+
+find_crlf :: proc(data: []u8, start: int) -> int {
+	for i := start; i + 1 < len(data); i += 1 {
+		if data[i] == '\r' && data[i + 1] == '\n' do return i
+	}
+	return -1
+}
+
+find_head_end :: proc(data: []u8) -> int {
+	if len(data) < 4 do return -1
+	for i := 0; i + 3 < len(data); i += 1 {
+		if data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n' {
+			return i
+		}
+	}
+	return -1
+}
+
+method_from_string :: proc(s: string) -> Method {
+	switch s {
+	case "GET":     return .GET
+	case "HEAD":    return .HEAD
+	case "POST":    return .POST
+	case "PUT":     return .PUT
+	case "DELETE":  return .DELETE
+	case "PATCH":   return .PATCH
+	case "OPTIONS": return .OPTIONS
+	}
+	return .Unknown
+}
+
+contains_token_ci :: proc(value: string, token: string) -> bool {
+	i := 0
+	for i <= len(value) {
+		start := i
+		for i < len(value) && value[i] != ',' do i += 1
+		part := value[start:i]
+		// trim ASCII spaces/tabs
+		lo := 0
+		hi := len(part)
+		for lo < hi && (part[lo] == ' ' || part[lo] == '\t') do lo += 1
+		for hi > lo && (part[hi - 1] == ' ' || part[hi - 1] == '\t') do hi -= 1
+		if eq_ignore_case(part[lo:hi], token) do return true
+		i += 1 // skip comma
+	}
+	return false
+}
+
+parse_content_length :: proc(s: string) -> int {
+	if len(s) == 0 do return -1
+	value := 0
+	for i in 0..<len(s) {
+		c := s[i]
+		if c < '0' || c > '9' do return -1
+		if value > (max(int) - 9) / 10 do return -1
+		value = value * 10 + int(c - '0')
+	}
+	return value
+}
+
+parse_request_head :: proc(conn: ^Connection, data: []u8, head_start: int) -> Parsed_Head {
+	out := Parsed_Head{}
+	out.err_status = 400
+
+	clear(&conn.headers)
+
+	line_end := find_crlf(data, 0)
+	if line_end < 0 || line_end > head_start do return out
+
+	line := string(data[:line_end])
+	sp1 := -1
+	sp2 := -1
+	for i in 0..<len(line) {
+		if line[i] == ' ' {
+			if sp1 < 0 {
+				sp1 = i
+			} else {
+				sp2 = i
+				break
+			}
+		}
+	}
+	if sp1 <= 0 || sp2 < 0 || sp2 + 1 >= len(line) do return out
+	if sp1 + 1 >= sp2 do return out
+
+	method := method_from_string(line[:sp1])
+	if method == .Unknown do return out
+	target := line[sp1 + 1:sp2]
+	version := line[sp2 + 1:]
+	if len(version) != 8 || version[:7] != "HTTP/1." do return out
+	minor := int(version[7] - '0')
+	if minor != 0 && minor != 1 do return out
+
+	content_length := -1
+	chunked := false
+	conn_close := false
+	conn_keep_alive := false
+
+	pos := line_end + 2
+	for pos < head_start {
+		le := find_crlf(data, pos)
+		if le < 0 || le > head_start do return out
+		hline := data[pos:le]
+		if len(hline) == 0 do break
+
+		colon := -1
+		for i in 0..<len(hline) {
+			if hline[i] == ':' {
+				colon = i
+				break
+			}
+		}
+		if colon <= 0 do return out
+
+		name := string(hline[:colon])
+		value_bytes := trim_ows(hline[colon + 1:])
+		value := string(value_bytes)
+
+		if eq_ignore_case(name, "Content-Length") {
+			cl := parse_content_length(value)
+			if cl < 0 do return out
+			if content_length >= 0 && content_length != cl do return out
+			content_length = cl
+		} else if eq_ignore_case(name, "Transfer-Encoding") {
+			if contains_token_ci(value, "chunked") do chunked = true
+		} else if eq_ignore_case(name, "Connection") {
+			if contains_token_ci(value, "close") do conn_close = true
+			if contains_token_ci(value, "keep-alive") do conn_keep_alive = true
+		}
+
+		append(&conn.headers, Header{name = name, value = value})
+		pos = le + 2
+	}
+
+	if content_length < 0 do content_length = 0
+	if content_length > conn.max_body {
+		out.err_status = 413
+		return out
+	}
+	if chunked {
+		out.err_status = 501
+		return out
+	}
+
+	keep_alive := minor == 1
+	if minor == 0 do keep_alive = conn_keep_alive
+	if conn_close do keep_alive = false
+
+	path := target
+	query := ""
+	for i in 0..<len(target) {
+		if target[i] == '?' {
+			path = target[:i]
+			query = target[i + 1:]
+			break
+		}
+	}
+
+	out.ok = true
+	out.err_status = 0
+	out.method = method
+	out.target = target
+	out.path = path
+	out.query = query
+	out.minor_version = minor
+	out.body_len = content_length
+	out.keep_alive = keep_alive
+	out.head_total = head_start + 4
+	out.has_chunked = chunked
+	return out
+}
+
+// ------------------------------------------------------------ response -
+
+status_text :: proc(status: int) -> string {
+	switch status {
+	case 200: return "OK"
+	case 201: return "Created"
+	case 202: return "Accepted"
+	case 204: return "No Content"
+	case 301: return "Moved Permanently"
+	case 302: return "Found"
+	case 304: return "Not Modified"
+	case 400: return "Bad Request"
+	case 404: return "Not Found"
+	case 405: return "Method Not Allowed"
+	case 413: return "Payload Too Large"
+	case 431: return "Request Header Fields Too Large"
+	case 500: return "Internal Server Error"
+	case 501: return "Not Implemented"
+	}
+	return "Unknown"
+}
+
+append_str :: proc(buf: ^[dynamic]u8, s: string) {
+	append(buf, ..transmute([]u8)s)
+}
+
+append_int :: proc(buf: ^[dynamic]u8, value: int) {
+	v := value
+	if v < 0 {
+		append(buf, '-')
+		v = -v
+	}
+	if v == 0 {
+		append(buf, '0')
+		return
+	}
+	tmp: [24]u8
+	n := 0
+	for v > 0 {
+		tmp[n] = u8('0' + v % 10)
+		n += 1
+		v /= 10
+	}
+	for i := n - 1; i >= 0; i -= 1 {
+		append(buf, tmp[i])
+	}
+}
+
+serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, is_head: bool) {
+	status := res.status
+	if status == 0 do status = 200
+	close_conn := res.close || !keep_alive
+
+	append_str(&conn.out_buf, "HTTP/1.1 ")
+	append_int(&conn.out_buf, status)
+	append_str(&conn.out_buf, " ")
+	append_str(&conn.out_buf, status_text(status))
+	append_str(&conn.out_buf, "\r\n")
+
+	for h in res.headers {
+		// Let the server own framing headers.
+		if eq_ignore_case(h.name, "Content-Length") do continue
+		if eq_ignore_case(h.name, "Connection") do continue
+		append_str(&conn.out_buf, h.name)
+		append_str(&conn.out_buf, ": ")
+		append_str(&conn.out_buf, h.value)
+		append_str(&conn.out_buf, "\r\n")
+	}
+	append_str(&conn.out_buf, "Content-Length: ")
+	append_int(&conn.out_buf, len(res.body))
+	append_str(&conn.out_buf, "\r\n")
+	append_str(&conn.out_buf, "Connection: ")
+	append_str(&conn.out_buf, close_conn ? "close" : "keep-alive")
+	append_str(&conn.out_buf, "\r\n\r\n")
+
+	body_allowed := !is_head && status != 204 && status != 304
+	if body_allowed && len(res.body) > 0 {
+		append(&conn.out_buf, ..res.body)
+	}
+
+	if close_conn {
+		conn.state = .Closed
+	}
+}
+
+send_error_response :: proc(conn: ^Connection, status: int) {
+	body := status_text(status)
+	res := Response{status = status, body = transmute([]u8)body, close = true}
+	serialize_response(conn, &res, false, false)
+}
+
+conn_process :: proc(conn: ^Connection) {
+	for conn.state == .Open {
+		data := conn.in_buf[:]
+		head_start := find_head_end(data)
+		if head_start < 0 {
+			if len(data) > conn.max_head {
+				send_error_response(conn, 431)
+				clear(&conn.in_buf)
+			}
+			return
+		}
+
+		head := parse_request_head(conn, data, head_start)
+		if !head.ok {
+			send_error_response(conn, head.err_status)
+			return
+		}
+
+		total_head := head.head_total
+		if len(data) < total_head + head.body_len {
+			// Wait for the rest of the body; headers will be reparsed next feed.
+			return
+		}
+
+		body := data[total_head : total_head + head.body_len]
+		req := Request{
+			method        = head.method,
+			target        = head.target,
+			path          = head.path,
+			query         = head.query,
+			minor_version = head.minor_version,
+			headers       = conn.headers[:],
+			body          = body,
+			keep_alive    = head.keep_alive,
+		}
+
+		res := Response{status = 200}
+		if conn.handler != nil {
+			conn.handler(conn.handler_user, &req, &res)
+		} else {
+			res.status = 404
+			res.body = transmute([]u8)string("not found")
+		}
+
+		consumed := total_head + head.body_len
+		// Serialize before compacting: handler may echo slices pointing into in_buf.
+		serialize_response(conn, &res, head.keep_alive, head.method == .HEAD)
+
+		remaining := len(data) - consumed
+		if remaining > 0 {
+			mem.copy(rawptr(&conn.in_buf[0]), rawptr(&conn.in_buf[consumed]), remaining)
+			resize(&conn.in_buf, remaining)
+		} else {
+			clear(&conn.in_buf)
+		}
+		clear(&conn.headers)
+	}
+}

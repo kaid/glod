@@ -1,0 +1,211 @@
+package tests
+
+import "core:mem"
+import "core:strings"
+import "core:testing"
+import server "../server"
+
+Test_Server_State :: struct {
+	calls: int,
+}
+
+test_response_headers := [1]server.Header{
+	{name = "Content-Type", value = "text/plain"},
+}
+
+test_server_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	st := cast(^Test_Server_State)user
+	st.calls += 1
+	res.headers = test_response_headers[:]
+
+	if req.path == "/echo" {
+		res.status = 200
+		res.body = transmute([]u8)req.query
+	} else if req.path == "/post" {
+		res.status = 201
+		res.body = req.body
+	} else if req.path == "/bye" {
+		res.status = 200
+		res.body = transmute([]u8)string("bye")
+	} else if req.path == "/head" {
+		res.status = 200
+		res.body = transmute([]u8)string("hello")
+	} else {
+		res.status = 200
+		res.body = transmute([]u8)req.path
+	}
+}
+
+make_conn :: proc(conn: ^server.Connection, allocator: mem.Allocator, state: ^Test_Server_State) {
+	server.conn_init(conn, allocator, test_server_handler, rawptr(state))
+}
+
+@(test)
+test_server_http_partial_feed_and_keep_alive :: proc(t: ^testing.T) {
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&track, context.allocator)
+	defer mem.tracking_allocator_destroy(&track)
+	alloc := mem.tracking_allocator(&track)
+
+	state := Test_Server_State{}
+	conn: server.Connection
+	make_conn(&conn, alloc, &state)
+	defer server.conn_destroy(&conn)
+
+	raw := transmute([]u8)string("GET /echo?x=1 HTTP/1.1\r\nHost: test\r\n\r\n")
+	expect_true(t, server.conn_feed(&conn, raw[:20]))
+	testing.expect_value(t, len(server.conn_pending_output(&conn)), 0)
+	testing.expect_value(t, state.calls, 0)
+
+	expect_true(t, server.conn_feed(&conn, raw[20:]))
+	testing.expect_value(t, state.calls, 1)
+
+	out := string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 200 OK\r\n"))
+	expect_true(t, strings.contains(out, "Content-Type: text/plain\r\n"))
+	expect_true(t, strings.contains(out, "Content-Length: 3\r\n"))
+	expect_true(t, strings.contains(out, "Connection: keep-alive\r\n"))
+	expect_true(t, strings.has_suffix(out, "\r\n\r\nx=1"))
+
+	server.conn_consume_output(&conn, len(conn.out_buf))
+	expect_true(t, !server.conn_is_closed(&conn))
+	expect_true(t, !server.conn_finished(&conn))
+
+	server.conn_destroy(&conn)
+	testing.expect_value(t, track.current_memory_allocated, i64(0))
+}
+
+@(test)
+test_server_http_post_body_waits_for_bytes :: proc(t: ^testing.T) {
+	state := Test_Server_State{}
+	conn: server.Connection
+	make_conn(&conn, context.allocator, &state)
+	defer server.conn_destroy(&conn)
+
+	head := transmute([]u8)string("POST /post HTTP/1.1\r\nContent-Length: 5\r\n\r\n")
+	body := transmute([]u8)string("hello")
+
+	expect_true(t, server.conn_feed(&conn, head))
+	testing.expect_value(t, state.calls, 0)
+	testing.expect_value(t, len(server.conn_pending_output(&conn)), 0)
+
+	expect_true(t, server.conn_feed(&conn, body[:2]))
+	testing.expect_value(t, state.calls, 0)
+
+	expect_true(t, server.conn_feed(&conn, body[2:]))
+	testing.expect_value(t, state.calls, 1)
+
+	out := string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 201 Created\r\n"))
+	expect_true(t, strings.contains(out, "Content-Length: 5\r\n"))
+	expect_true(t, strings.has_suffix(out, "\r\n\r\nhello"))
+}
+
+@(test)
+test_server_http_pipelining_and_connection_close :: proc(t: ^testing.T) {
+	state := Test_Server_State{}
+	conn: server.Connection
+	make_conn(&conn, context.allocator, &state)
+	defer server.conn_destroy(&conn)
+
+	piped := transmute([]u8)string("GET /a HTTP/1.1\r\n\r\nGET /b HTTP/1.1\r\n\r\n")
+	expect_true(t, server.conn_feed(&conn, piped))
+	testing.expect_value(t, state.calls, 2)
+
+	out := string(server.conn_pending_output(&conn))
+	// `/a` and `/b` appear as response bodies at the end of each response.
+	first := strings.index(out, "\r\n\r\n/a")
+	second := strings.index(out, "\r\n\r\n/b")
+	expect_true(t, first >= 0)
+	expect_true(t, second > first)
+
+	server.conn_consume_output(&conn, len(conn.out_buf))
+	expect_true(t, !server.conn_is_closed(&conn))
+
+	bye := transmute([]u8)string("GET /bye HTTP/1.1\r\nConnection: close\r\n\r\n")
+	expect_true(t, !server.conn_feed(&conn, bye)) // closes after this request
+	testing.expect_value(t, state.calls, 3)
+	out = string(server.conn_pending_output(&conn))
+	expect_true(t, strings.contains(out, "Connection: close\r\n"))
+	expect_true(t, strings.has_suffix(out, "\r\n\r\nbye"))
+	expect_true(t, server.conn_is_closed(&conn))
+	expect_true(t, !server.conn_finished(&conn))
+
+	server.conn_consume_output(&conn, len(conn.out_buf))
+	expect_true(t, server.conn_finished(&conn))
+}
+
+@(test)
+test_server_http_errors_and_limits :: proc(t: ^testing.T) {
+	state := Test_Server_State{}
+	conn: server.Connection
+	make_conn(&conn, context.allocator, &state)
+	defer server.conn_destroy(&conn)
+
+	// Malformed request line -> 400 + close.
+	_ = server.conn_feed(&conn, transmute([]u8)string("GARBAGE\r\n\r\n"))
+	out := string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 400 Bad Request\r\n"))
+	expect_true(t, server.conn_is_closed(&conn))
+	testing.expect_value(t, state.calls, 0)
+
+	// Body larger than max_body -> 413 + close.
+	server.conn_destroy(&conn)
+	server.conn_init(&conn, context.allocator, test_server_handler, rawptr(&state))
+	conn.max_body = 4
+	_ = server.conn_feed(&conn, transmute([]u8)string("POST /post HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello"))
+	out = string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 413 Payload Too Large\r\n"))
+	expect_true(t, server.conn_is_closed(&conn))
+
+	// Head buffer limit without terminator -> 431 + close.
+	server.conn_destroy(&conn)
+	server.conn_init(&conn, context.allocator, test_server_handler, rawptr(&state))
+	conn.max_head = 8
+	_ = server.conn_feed(&conn, transmute([]u8)string("GET / HTTP/1.1\r\nX: abc"))
+	out = string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 431 Request Header Fields Too Large\r\n"))
+	expect_true(t, server.conn_is_closed(&conn))
+}
+
+@(test)
+test_server_http_head_has_content_length_without_body :: proc(t: ^testing.T) {
+	state := Test_Server_State{}
+	conn: server.Connection
+	make_conn(&conn, context.allocator, &state)
+	defer server.conn_destroy(&conn)
+
+	expect_true(t, server.conn_feed(&conn, transmute([]u8)string("HEAD /head HTTP/1.1\r\n\r\n")))
+	out := string(server.conn_pending_output(&conn))
+	expect_true(t, strings.has_prefix(out, "HTTP/1.1 200 OK\r\n"))
+	expect_true(t, strings.contains(out, "Content-Length: 5\r\n"))
+	expect_true(t, strings.has_suffix(out, "\r\n\r\n"))
+}
+
+@(test)
+test_server_memory_adapter_exchange :: proc(t: ^testing.T) {
+	ma: server.Memory_Adapter
+	server.memory_adapter_init(&ma)
+	defer server.memory_adapter_destroy(&ma)
+
+	state := Test_Server_State{}
+	adapter := server.memory_adapter(&ma)
+	expect_true(t, adapter.start(adapter.data, test_server_handler, rawptr(&state)))
+
+	out := server.memory_adapter_exchange(
+		&ma,
+		transmute([]u8)string("GET /echo?via=adapter HTTP/1.1\r\n\r\n"),
+	)
+	defer delete(out)
+
+	s := string(out)
+	expect_true(t, strings.has_prefix(s, "HTTP/1.1 200 OK\r\n"))
+	expect_true(t, strings.has_suffix(s, "\r\n\r\nvia=adapter"))
+	testing.expect_value(t, state.calls, 1)
+
+	// Header lookup is case-insensitive.
+	hv, ok := server.header_get([]server.Header{{name = "Content-Type", value = "text/plain"}}, "content-type")
+	expect_true(t, ok)
+	testing.expect_value(t, hv, "text/plain")
+	adapter.stop(adapter.data)
+}
