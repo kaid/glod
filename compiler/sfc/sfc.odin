@@ -233,8 +233,8 @@ validate_tree :: proc(node: ^T_Node) -> string {
 		if len(node.children) != 1 || node.children[0].kind != .Element {
 			return "{#each} body must have exactly one root element"
 		}
-		if node_has_control(node.children[0]) {
-			return "nested {#if}/{#each} inside {#each} is not supported yet"
+		if node_has_each(node.children[0]) {
+			return "nested {#each} inside {#each} is not supported yet"
 		}
 		return ""
 	}
@@ -247,10 +247,13 @@ validate_tree :: proc(node: ^T_Node) -> string {
 	return ""
 }
 
-node_has_control :: proc(node: ^T_Node) -> bool {
-	if node.kind == .If || node.kind == .Each do return true
+node_has_each :: proc(node: ^T_Node) -> bool {
+	if node.kind == .Each do return true
 	for c in node.children {
-		if node_has_control(c) do return true
+		if node_has_each(c) do return true
+	}
+	for c in node.else_children {
+		if node_has_each(c) do return true
 	}
 	return false
 }
@@ -1351,7 +1354,76 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 			counter^ += 1
 			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr)
 		}
-	case .If, .Each:
+	case .If:
+		id := counter^
+		counter^ += 1
+		then_var := fmt.tprintf("_if_t%d", id)
+		else_var := fmt.tprintf("_if_e%d", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, then_var)
+		strings.write_string(sb, " := dom.create_element(\"huginn-if\")\n")
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, else_var)
+		strings.write_string(sb, " := dom.create_element(\"huginn-if\")\n")
+		if len(scope_attr) > 0 {
+			vars := [2]string{then_var, else_var}
+		for v in vars {
+				strings.write_string(sb, "\tdom.set_attr(")
+				strings.write_string(sb, v)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, scope_attr)
+				strings.write_string(sb, ", \"\")\n")
+			}
+		}
+		if len(parent_var) > 0 {
+			vars := [2]string{then_var, else_var}
+		for v in vars {
+				strings.write_string(sb, "\tdom.append_child(")
+				strings.write_string(sb, parent_var)
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, v)
+				strings.write_string(sb, ")\n")
+			}
+		}
+		bname := fmt.tprintf("_IfItem_%d", id)
+		rname := fmt.tprintf("_ifitem_%d_run", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, " :: struct { ctx: ^State, ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, ": T_Item, then_node: dom.DOM_Node, else_node: dom.DOM_Node }\n")
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, rname)
+		strings.write_string(sb, " :: proc(b: ")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, ") {\n\t\t_cond := ")
+		strings.write_string(sb, rewrite_item_expr(node.cond, item_name))
+		strings.write_string(sb, "\n\t\tdom.set_display(b.then_node, _cond)\n\t\tdom.set_display(b.else_node, !_cond)\n\t}\n")
+		strings.write_string(sb, "\t_ = hg.create_effect(")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, "{ctx = ctx, ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, " = ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, ", then_node = ")
+		strings.write_string(sb, then_var)
+		strings.write_string(sb, ", else_node = ")
+		strings.write_string(sb, else_var)
+		strings.write_string(sb, "}, ")
+		strings.write_string(sb, rname)
+		strings.write_string(sb, ")\n")
+		for c in node.children {
+			child_var := fmt.tprintf("_n%d", counter^)
+			counter^ += 1
+			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr)
+		}
+		for c in node.else_children {
+			child_var := fmt.tprintf("_n%d", counter^)
+			counter^ += 1
+			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr)
+		}
+
+	case .Each:
 		// validated as unsupported inside {#each}
 	}
 }
@@ -1363,12 +1435,16 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, name)
-	strings.write_string(sb, " :: struct { ctx: ^State, wrapper: dom.DOM_Node }\n\n")
+	strings.write_string(sb, " :: struct { ctx: ^State, wrapper: dom.DOM_Node, child: ^hg.Scope }\n\n")
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, run)
-	strings.write_string(sb, " :: proc(b: ")
+	strings.write_string(sb, " :: proc(b: ^")
 	strings.write_string(sb, name)
-	strings.write_string(sb, ") {\n\tdom.clear_children(b.wrapper)\n\tfor ")
+	strings.write_string(sb, ") {\n")
+	strings.write_string(sb, "\tif b.child != nil do hg.destroy_scope(b.child)\n")
+	strings.write_string(sb, "\t_env := hg.get_env()\n\t_prev := _env.current_scope\n")
+	strings.write_string(sb, "\tb.child = hg.create_scope(nil, context.allocator)\n\t_env.current_scope = b.child\n")
+	strings.write_string(sb, "\tdom.clear_children(b.wrapper)\n\tfor ")
 	strings.write_string(sb, each.item_name)
 	strings.write_string(sb, " in ")
 	strings.write_string(sb, replace_ctx(each.list_expr))
@@ -1376,7 +1452,8 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 	strings.write_string(sb, build)
 	strings.write_string(sb, "(b.ctx, ")
 	strings.write_string(sb, each.item_name)
-	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n}\n\n")
+	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n")
+	strings.write_string(sb, "\t_env.current_scope = _prev\n}\n\n")
 
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, build)
@@ -1519,13 +1596,23 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 
 	for e, i in eachs {
 		w_var := fmt.tprintf("_each_w%d", i)
+		s_var := fmt.tprintf("_each_s%d", i)
+		ename := fmt.tprintf("_Each_%d", i)
 		strings.write_string(&sb, "\t{\n")
 		emit_path_walk(&sb, w_var, "root", e.path)
-		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
-		strings.write_string(&sb, fmt.tprintf("_Each_%d", i))
+		strings.write_string(&sb, "\t\t")
+		strings.write_string(&sb, s_var)
+		strings.write_string(&sb, " := new(")
+		strings.write_string(&sb, ename)
+		strings.write_string(&sb, ", hg.allocator(hg.get_env().current_scope))\n\t\t")
+		strings.write_string(&sb, s_var)
+		strings.write_string(&sb, "^ = ")
+		strings.write_string(&sb, ename)
 		strings.write_string(&sb, "{ctx = ctx, wrapper = ")
 		strings.write_string(&sb, w_var)
-		strings.write_string(&sb, "}, ")
+		strings.write_string(&sb, ", child = nil}\n\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, s_var)
+		strings.write_string(&sb, ", ")
 		strings.write_string(&sb, fmt.tprintf("_each_%d_run", i))
 		strings.write_string(&sb, ")\n\t}\n")
 	}

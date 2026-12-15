@@ -37,6 +37,15 @@ class FakeNode {
 	click() { for (const fn of this.listeners["click"] || []) fn({}); }
 }
 
+function visibleText(node) {
+	if (!node) return "";
+	if (node.nodeType === 3) return node.nodeValue || "";
+	if (node.style && node.style.display === "none") return "";
+	let out = "";
+	for (const c of node.childNodes) out += visibleText(c);
+	return out;
+}
+
 function buildIsland(propsBase64) {
 	const island = new FakeNode(1, "huginn-island");
 	island.attrs.name = "Counter";
@@ -145,11 +154,11 @@ function buildIsland(propsBase64) {
 
 	// {#each} rendered two items (rebuild replaced SSR children with fresh nodes)
 	assert.strictEqual(eachWrapper.childNodes.length, 2);
-	assert.strictEqual(eachWrapper.childNodes[0].childNodes[0].nodeValue, "alpha");
-	assert.strictEqual(eachWrapper.childNodes[1].childNodes[0].nodeValue, "beta");
+	assert.strictEqual(visibleText(eachWrapper.childNodes[0]), "alpha");
+	assert.strictEqual(visibleText(eachWrapper.childNodes[1]), "beta");
 	addBtn.click();
 	assert.strictEqual(eachWrapper.childNodes.length, 3);
-	assert.strictEqual(eachWrapper.childNodes[2].childNodes[0].nodeValue, "new");
+	assert.strictEqual(visibleText(eachWrapper.childNodes[2]), "new item");
 
 	// SFC @(server_action) client stub: double 12 -> 24
 	doubleBtn.click();

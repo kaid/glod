@@ -65,7 +65,13 @@ request_double :: proc(ctx: ^State) {
 		<button class="double" @click={request_double}>x2</button>
 		<ul class="list">
 			{#each hg.get(ctx.items) as item}
-				<li class="item">{item}</li>
+				<li class="item">
+					{#if item == "new"}
+						<span class="new">new item</span>
+					{:else}
+						<span class="old">{item}</span>
+					{/if}
+				</li>
 			{/each}
 		</ul>
 	</div>

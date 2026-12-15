@@ -6,6 +6,7 @@
 package dom
 
 import "base:runtime"
+import hg "../core"
 
 DOM_Node :: u32
 
@@ -75,8 +76,9 @@ set_text :: proc(node: DOM_Node, text: string) {
 Event_Callback :: #type proc(user_data: rawptr)
 
 Event_Entry :: struct {
-	cb:   Event_Callback,
-	user: rawptr,
+	cb:     Event_Callback,
+	user:   rawptr,
+	active: bool,
 }
 
 MAX_EVENTS :: 256
@@ -84,21 +86,37 @@ MAX_EVENTS :: 256
 @(private="file")
 event_table: [MAX_EVENTS + 1]Event_Entry
 @(private="file")
-event_count: u32
-@(private="file")
 g_context_user_ptr: rawptr
 
 set_event_context :: proc(user_ptr: rawptr) {
 	g_context_user_ptr = user_ptr
 }
 
+release_event_hook :: proc(ptr: rawptr) {
+	id := u32(uintptr(ptr))
+	if id == 0 || id > MAX_EVENTS do return
+	event_table[id] = {}
+}
+
 // Register an event listener. Returns a callback id (0 on table full).
+// The callback slot is released automatically when the current scope closes.
 on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: rawptr = nil) -> u32 {
 	if cb == nil || len(event) == 0 do return 0
-	if event_count >= MAX_EVENTS do return 0
-	event_count += 1
-	id := event_count
-	event_table[id] = Event_Entry{cb = cb, user = user_data}
+	id := u32(0)
+	for i in 1..=MAX_EVENTS {
+		if !event_table[i].active {
+			id = u32(i)
+			break
+		}
+	}
+	if id == 0 do return 0
+	event_table[id] = Event_Entry{cb = cb, user = user_data, active = true}
+	if context.user_ptr != nil {
+		env := hg.get_env()
+		if env.current_scope != nil {
+			hg.on_cleanup(env.current_scope, release_event_hook, rawptr(uintptr(id)))
+		}
+	}
 	dom_add_event(u32(node), raw_data(event), i32(len(event)), id)
 	return id
 }
@@ -109,9 +127,9 @@ on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: r
 huginn_event :: proc(id: u32) {
 	context = runtime.default_context()
 	context.user_ptr = g_context_user_ptr
-	if id == 0 || id > event_count do return
+	if id == 0 || id > MAX_EVENTS do return
 	e := event_table[id]
-	if e.cb != nil {
+	if e.active && e.cb != nil {
 		e.cb(e.user)
 	}
 }

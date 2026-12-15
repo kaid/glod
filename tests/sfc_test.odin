@@ -192,8 +192,8 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, len(bad_files) == 0)
 	expect_true(t, strings.contains(bad_err, "exactly one root element"))
 
-	// nested control flow inside {#each} is rejected for now
-	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#if ctx.x}a{/if}</li>{/each}</ul></template>`
+	// nested {#each} inside {#each} is rejected for now
+	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.items as sub}<b>x</b>{/each}</li>{/each}</ul></template>`
 	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
 	expect_true(t, len(nested_files) == 0)
 	expect_true(t, strings.contains(nested_err, "nested"))
