@@ -6,11 +6,14 @@ State :: struct {
 
 Props :: struct {
 	initial: i64,
+	url:     string,
 }
+
+g_url: string
 
 build_opts :: proc(src: int) -> hg.Fetch_Options {
 	_ = src
-	return hg.Fetch_Options{url = "mock://data", method = hg.Http_Method.GET}
+	return hg.Fetch_Options{url = g_url, method = hg.Http_Method.GET}
 }
 
 parse_body :: proc(body: []byte) -> (int, string) {
@@ -24,6 +27,7 @@ parse_body :: proc(body: []byte) -> (int, string) {
 }
 
 setup :: proc(ctx: ^State, props: Props) {
+	g_url = props.url
 	ctx.source = hg.create_signal(int(props.initial))
 	ctx.res = hg.create_resource(ctx.source, build_opts, parse_body)
 }

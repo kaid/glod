@@ -38,6 +38,15 @@ function visibleText(node) {
 
 function tick() { return new Promise((resolve) => setTimeout(resolve, 0)); }
 
+function encodeProps(initial, url) {
+	const urlBytes = new TextEncoder().encode(url);
+	const buf = Buffer.alloc(8 + 4 + urlBytes.length);
+	buf.writeBigInt64LE(BigInt(initial), 0);
+	buf.writeUInt32LE(urlBytes.length, 8);
+	Buffer.from(urlBytes).copy(buf, 12);
+	return buf.toString("base64");
+}
+
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_sfc_resource.wasm";
 	let calls = 0;
@@ -59,6 +68,7 @@ function tick() { return new Promise((resolve) => setTimeout(resolve, 0)); }
 
 	const island = new FakeNode(1, "huginn-island");
 	island.attrs.name = "Resource";
+	island.attrs["data-props"] = encodeProps(0, "mock://data");
 	const div = new FakeNode(1, "div");
 	const btn = new FakeNode(1, "button");
 	const thenNode = new FakeNode(1, "huginn-if");
