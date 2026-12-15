@@ -18,6 +18,8 @@ foreign env {
 	dom_next_sibling :: proc(node: u32) -> u32 ---
 	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
+	dom_set_value    :: proc(node: u32, ptr: [^]u8, len: i32) ---
+	dom_get_value    :: proc(node: u32, out_ptr: [^]u8, out_cap: i32) -> i32 ---
 	dom_set_display  :: proc(node: u32, visible: i32) ---
 	dom_create_element :: proc(tag_ptr: [^]u8, tag_len: i32) -> u32 ---
 	dom_create_text    :: proc(ptr: [^]u8, len: i32) -> u32 ---
@@ -53,6 +55,22 @@ clear_children :: proc(parent: DOM_Node) {
 
 set_display :: proc(node: DOM_Node, visible: bool) {
 	dom_set_display(u32(node), visible ? 1 : 0)
+}
+
+set_value :: proc(node: DOM_Node, value: string) {
+	if len(value) == 0 {
+		dom_set_value(u32(node), nil, 0)
+	} else {
+		dom_set_value(u32(node), raw_data(value), i32(len(value)))
+	}
+}
+
+get_value :: proc(node: DOM_Node, buf: []u8) -> string {
+	if len(buf) == 0 do return ""
+	n := dom_get_value(u32(node), raw_data(buf), i32(len(buf)))
+	if n <= 0 do return ""
+	if int(n) > len(buf) do n = i32(len(buf))
+	return string(buf[:int(n)])
 }
 
 set_attr :: proc(node: DOM_Node, name: string, value: string) {

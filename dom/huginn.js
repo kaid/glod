@@ -116,6 +116,25 @@
 						el.textContent = text;
 					}
 				},
+				dom_set_value(node, ptr, len) {
+					const el = handles[node];
+					if (!el) return;
+					const value = readString(ptr, len);
+					if (typeof el.value === "string" || /^(input|textarea|select|option)$/i.test(el.tagName || "")) {
+						el.value = value;
+					} else if (typeof el.setAttribute === "function") {
+						el.setAttribute("value", value);
+					}
+				},
+				dom_get_value(node, outPtr, outCap) {
+					const el = handles[node];
+					const raw = (el && el.value != null) ? String(el.value) : "";
+					const bytes = encoder.encode(raw);
+					const cap = outCap | 0;
+					const n = Math.min(bytes.length, cap > 0 ? cap : 0);
+					if (n > 0) writeBytes(outPtr, bytes.subarray(0, n));
+					return n;
+				},
 				dom_set_attr(node, namePtr, nameLen, valPtr, valLen) {
 					const el = handles[node];
 					if (!el) return;

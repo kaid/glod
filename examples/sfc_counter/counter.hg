@@ -3,6 +3,7 @@ State :: struct {
 	count: ^hg.Signal(int),
 	show:  ^hg.Signal(bool),
 	items: ^hg.Signal([]string),
+	name:  ^hg.Signal(string),
 	cls:   string,
 }
 
@@ -18,6 +19,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	items[0] = "alpha"
 	items[1] = "beta"
 	ctx.items = hg.create_signal(items)
+	ctx.name = hg.create_signal("odin")
 }
 
 increment :: proc(ctx: ^State) {
@@ -93,6 +95,8 @@ request_double :: proc(ctx: ^State) {
 				</li>
 			{/each}
 		</ul>
+		<input class="name" value={hg.get(ctx.name)} @input={hg.set(ctx.name, input_value)} />
+		<span class="name_out">{hg.get(ctx.name)}</span>
 	</div>
 </template>
 <style>

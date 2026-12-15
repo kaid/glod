@@ -288,6 +288,19 @@ handler_param_count :: proc(script, name: string) -> int {
 	return count
 }
 
+tree_event_uses_input_value :: proc(node: ^T_Node) -> bool {
+	for a in node.attrs {
+		if a.event && uses_ident(a.value, "input_value") do return true
+	}
+	for c in node.children {
+		if tree_event_uses_input_value(c) do return true
+	}
+	for c in node.else_children {
+		if tree_event_uses_input_value(c) do return true
+	}
+	return false
+}
+
 node_has_each :: proc(node: ^T_Node) -> bool {
 	if node.kind == .Each do return true
 	for c in node.children {
@@ -1108,10 +1121,12 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 			emit_ssr_node(sb, c, scope_attr)
 		}
 
-		close := strings.concatenate([]string{"</", node.tag, ">"}, context.temp_allocator)
-		strings.write_string(sb, "\tstrings.write_string(sb, ")
-		write_odin_string(sb, close)
-		strings.write_string(sb, ")\n")
+		if !is_void_tag(node.tag) {
+			close := strings.concatenate([]string{"</", node.tag, ">"}, context.temp_allocator)
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, close)
+			strings.write_string(sb, ")\n")
+		}
 	}
 }
 
@@ -1360,6 +1375,32 @@ rewrite_items_expr :: proc(expr: string, items: []Item_Binding, target: string) 
 	return s
 }
 
+uses_ident :: proc(expr, ident: string) -> bool {
+	i := 0
+	for i < len(expr) {
+		if expr[i] == ident[0] && i + len(ident) <= len(expr) && expr[i:i + len(ident)] == ident {
+			left_ok := i == 0 || !is_ident_char(expr[i - 1])
+			right_ok := i + len(ident) == len(expr) || !is_ident_char(expr[i + len(ident)])
+			if left_ok && right_ok do return true
+		}
+		i += 1
+	}
+	return false
+}
+
+rewrite_event_expr :: proc(expr: string, items: []Item_Binding, target: string) -> string {
+	s := rewrite_items_expr(expr, items, target)
+	return replace_ident(s, "input_value", "_val")
+}
+
+is_void_tag :: proc(tag: string) -> bool {
+	switch tag {
+	case "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr":
+		return true
+	}
+	return false
+}
+
 emit_items_struct_fields :: proc(sb: ^strings.Builder, items: []Item_Binding) {
 	strings.write_string(sb, "ctx: ^State, ")
 	for _, i in items {
@@ -1488,7 +1529,7 @@ emit_build_node :: proc(
 					strings.write_string(sb, tyname)
 					strings.write_string(sb, " :: struct { ")
 					emit_items_struct_fields(sb, items)
-					strings.write_string(sb, "}\n")
+					strings.write_string(sb, "node: dom.DOM_Node }\n")
 					strings.write_string(sb, "\t")
 					strings.write_string(sb, cbname)
 					strings.write_string(sb, " :: proc(data: rawptr) { d := cast(^")
@@ -1500,7 +1541,10 @@ emit_build_node :: proc(
 						strings.write_string(sb, fmt.tprintf("%d", len(items) - 1))
 						strings.write_string(sb, ")")
 					} else {
-						strings.write_string(sb, rewrite_items_expr(a.value, items, "d"))
+						if uses_ident(a.value, "input_value") {
+							strings.write_string(sb, "_buf: [512]u8; _raw := dom.get_value(d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+						}
+						strings.write_string(sb, rewrite_event_expr(a.value, items, "d"))
 					}
 					strings.write_string(sb, " }\n")
 					strings.write_string(sb, "\t")
@@ -1511,6 +1555,8 @@ emit_build_node :: proc(
 					strings.write_string(sb, dname)
 					strings.write_string(sb, "^ = {")
 					emit_items_init_fields(sb, items)
+					strings.write_string(sb, "node = ")
+					strings.write_string(sb, result_var)
 					strings.write_string(sb, "}\n")
 					strings.write_string(sb, "\tdom.on_event(")
 					strings.write_string(sb, result_var)
@@ -1544,9 +1590,14 @@ emit_build_node :: proc(
 				strings.write_string(sb, rname)
 				strings.write_string(sb, " :: proc(b: ")
 				strings.write_string(sb, aname)
-				strings.write_string(sb, ") { dom.set_attr(b.node, ")
-				write_odin_string(sb, a.name)
-				strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
+				strings.write_string(sb, ") { ")
+				if a.name == "value" {
+					strings.write_string(sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+				} else {
+					strings.write_string(sb, "dom.set_attr(b.node, ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
+				}
 				strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 				strings.write_string(sb, ")) }\n")
 				strings.write_string(sb, "\t_ = hg.create_effect(")
@@ -1835,9 +1886,14 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&all_exprs, f.cond)
 		strings.write_byte(&all_exprs, '\n')
 	}
+	event_needs_node := false
+	for e in events {
+		if !is_ident(e.handler) && uses_ident(e.handler, "input_value") do event_needs_node = true
+	}
 	need_fmt := tree_needs_fmt(root)
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || contains(strings.to_string(all_exprs), "hg.")
-	write_imports(&sb, need_strings = false, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
+	need_strings := tree_event_uses_input_value(root)
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || contains(strings.to_string(all_exprs), "hg.")
+	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
 
@@ -1872,9 +1928,14 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, run)
 		strings.write_string(&sb, " :: proc(b: ")
 		strings.write_string(&sb, name)
-		strings.write_string(&sb, ") {\n\tdom.set_attr(b.node, ")
-		write_odin_string(&sb, a.name)
-		strings.write_string(&sb, ", fmt.tprintf(\"%v\", ")
+		strings.write_string(&sb, ") {\n\t")
+		if a.name == "value" {
+			strings.write_string(&sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+		} else {
+			strings.write_string(&sb, "dom.set_attr(b.node, ")
+			write_odin_string(&sb, a.name)
+			strings.write_string(&sb, ", fmt.tprintf(\"%v\", ")
+		}
 		strings.write_string(&sb, replace_ctx(a.expr))
 		strings.write_string(&sb, "))\n}\n\n")
 	}
@@ -1974,18 +2035,49 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
 		emit_path_walk(&sb, node_var, "root", e.path)
-		strings.write_string(&sb, "\t\tdom.on_event(")
-		strings.write_string(&sb, node_var)
-		strings.write_string(&sb, ", ")
-		write_odin_string(&sb, e.event)
-		if is_ident(e.handler) {
-			strings.write_string(&sb, ", proc(data: rawptr) { ")
-			strings.write_string(&sb, e.handler)
-			strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx))\n")
+		needs_node := !is_ident(e.handler) && uses_ident(e.handler, "input_value")
+		if needs_node {
+			ty := fmt.tprintf("_EvNode_%d", i)
+			dv := fmt.tprintf("_evd_%d", i)
+			strings.write_string(&sb, "\t\t")
+			strings.write_string(&sb, ty)
+			strings.write_string(&sb, " :: struct { ctx: ^State, node: dom.DOM_Node }\n")
+			strings.write_string(&sb, "\t\t")
+			strings.write_string(&sb, dv)
+			strings.write_string(&sb, " := new(")
+			strings.write_string(&sb, ty)
+			strings.write_string(&sb, ", hg.allocator(hg.get_env().current_scope))\n\t\t")
+			strings.write_string(&sb, dv)
+			strings.write_string(&sb, "^ = ")
+			strings.write_string(&sb, ty)
+			strings.write_string(&sb, "{ctx = ctx, node = ")
+			strings.write_string(&sb, node_var)
+			strings.write_string(&sb, "}\n")
+			strings.write_string(&sb, "\t\tdom.on_event(")
+			strings.write_string(&sb, node_var)
+			strings.write_string(&sb, ", ")
+			write_odin_string(&sb, e.event)
+			strings.write_string(&sb, ", proc(data: rawptr) { _d := cast(^")
+			strings.write_string(&sb, ty)
+			strings.write_string(&sb, ")data; _buf: [512]u8; _raw := dom.get_value(_d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+			strings.write_string(&sb, rewrite_event_expr(e.handler, nil, "_d"))
+			strings.write_string(&sb, " }, rawptr(")
+			strings.write_string(&sb, dv)
+			strings.write_string(&sb, "))\n")
 		} else {
-			strings.write_string(&sb, ", proc(data: rawptr) { _c := cast(^State)data; ")
-			strings.write_string(&sb, replace_ident(e.handler, "ctx", "_c"))
-			strings.write_string(&sb, " }, rawptr(ctx))\n")
+			strings.write_string(&sb, "\t\tdom.on_event(")
+			strings.write_string(&sb, node_var)
+			strings.write_string(&sb, ", ")
+			write_odin_string(&sb, e.event)
+			if is_ident(e.handler) {
+				strings.write_string(&sb, ", proc(data: rawptr) { ")
+				strings.write_string(&sb, e.handler)
+				strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx))\n")
+			} else {
+				strings.write_string(&sb, ", proc(data: rawptr) { _c := cast(^State)data; ")
+				strings.write_string(&sb, replace_ident(e.handler, "ctx", "_c"))
+				strings.write_string(&sb, " }, rawptr(ctx))\n")
+			}
 		}
 		strings.write_string(&sb, "\t}\n")
 	}

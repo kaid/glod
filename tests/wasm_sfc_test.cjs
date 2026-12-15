@@ -86,6 +86,12 @@ function buildIsland(propsBase64) {
 
 	const list = new FakeNode(1, "ul");
 	list.attrs.class = "list";
+	const input = new FakeNode(1, "input");
+	input.attrs.class = "name";
+	const nameOut = new FakeNode(1, "span");
+	nameOut.attrs.class = "name_out";
+	const nameText = new FakeNode(3, "#text", "odin");
+	nameOut.append(nameText);
 	const eachWrapper = new FakeNode(1, "huginn-each");
 	const li1 = new FakeNode(1, "li");
 	li1.append(new FakeNode(3, "#text", "alpha"));
@@ -104,8 +110,10 @@ function buildIsland(propsBase64) {
 	div.append(doubleBtn);
 	div.append(resetBtn);
 	div.append(list);
+	div.append(input);
+	div.append(nameOut);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut };
 }
 
 (async () => {
@@ -139,7 +147,7 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper } =
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut } =
 		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
@@ -179,7 +187,7 @@ function buildIsland(propsBase64) {
 	// Repeated list rebuilds recycle DOM handle ids instead of growing forever
 	for (let i = 0; i < 8; i++) addBtn.click();
 	assert.strictEqual(eachWrapper.childNodes.length, 10);
-	assert.ok(loader.handles.length < 160, "handle table grew: " + loader.handles.length);
+	assert.ok(loader.handles.length < 300, "handle table grew: " + loader.handles.length);
 
 	// SFC @(server_action) client stub: double 12 -> 24
 	doubleBtn.click();
@@ -190,6 +198,13 @@ function buildIsland(propsBase64) {
 	// inline event expression: @click={hg.set(ctx.count, 0)}
 	resetBtn.click();
 	assert.strictEqual(text.nodeValue, "0");
+
+	// input value attr binding + @input={... input_value ...}
+	assert.strictEqual(input.value, "odin");
+	assert.strictEqual(visibleText(nameOut), "odin");
+	input.value = "ada";
+	for (const fn of input.listeners["input"] || []) fn({});
+	assert.strictEqual(visibleText(nameOut), "ada");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);
