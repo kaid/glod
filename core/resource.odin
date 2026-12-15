@@ -1,0 +1,174 @@
+package core
+import "core:mem"
+
+
+Resource :: struct($T: typeid) {
+	data:    ^Signal(T),
+	loading: ^Signal(bool),
+	error:   ^Signal(string),
+	version: u32,
+}
+
+create_resource :: proc(
+	source: ^Signal($S),
+	$req_builder: proc(src: S) -> Fetch_Options,
+	$parser: proc(body: []byte) -> ($T, string),
+) -> ^Resource(T) {
+	env := get_env()
+	scope := env.current_scope
+	assert(scope != nil && !scope.is_cancelled, "Huginn: create_resource requires an open current scope")
+	ensure_env_initialized(env)
+
+	alloc := allocator(scope)
+
+	res := new(Resource(T), alloc)
+	res.data = create_signal(T{})
+	res.loading = create_signal(true)
+	res.error = create_signal("")
+	res.version = 0
+
+	// In-flight request record lives outside the scope arena: a late callback after
+	// the scope closed must be able to inspect `cancelled` and free itself safely.
+	Request :: struct {
+		state:     rawptr, // ^State, nulled on cancel
+		res:       ^Resource(T),
+		env:       ^Runtime_Env,
+		version:   u32,
+		handle:    Task_Handle,
+		cancelled: bool,
+		allocator: mem.Allocator,
+	}
+
+	State :: struct {
+		res:         ^Resource(T),
+		src:         ^Signal(S),
+		env:         ^Runtime_Env,
+		scope:       ^Scope,
+		req_builder: proc(src: S) -> Fetch_Options,
+		parser:      proc(body: []byte) -> (T, string),
+		current_req: ^Request,
+	}
+
+	on_fetch_done :: proc(body: []byte, err: string, user_data: rawptr) {
+		req := cast(^Request)user_data
+		if req == nil do return
+
+		req_env := req.env
+		prev_user_ptr := context.user_ptr
+		context.user_ptr = rawptr(req_env)
+		defer {
+			context.user_ptr = prev_user_ptr
+			free(req, req.allocator)
+		}
+
+		if req.cancelled do return
+
+		res := req.res
+		if res == nil || req.version != res.version do return
+
+		st := cast(^State)req.state
+		if st != nil && st.current_req == req {
+			st.current_req = nil
+		}
+
+		batch_begin()
+		if err != "" {
+			set(res.error, err)
+			set(res.loading, false)
+		} else {
+			val, perr := st.parser(body)
+			if perr != "" {
+				set(res.error, perr)
+				set(res.loading, false)
+			} else {
+				set(res.error, "")
+				set(res.data, val)
+				set(res.loading, false)
+			}
+		}
+		batch_end()
+	}
+
+	cancel_current :: proc(st: ^State) {
+		req := st.current_req
+		if req == nil do return
+		st.current_req = nil
+
+		req.cancelled = true
+		req.state = nil
+		req.res = nil
+
+		h := req.handle
+		net := st.env.net
+		if net != nil && net.cancel != nil && h != 0 {
+			// Contract: after cancel the driver may still invoke the callback; the
+			// callback sees `cancelled` and frees the request without touching state.
+			// Do not touch `req` after this call.
+			net.cancel(net.data, h)
+		}
+	}
+
+	trigger :: proc(st: ^State, src_val: S) {
+		env := st.env
+		res := st.res
+
+		cancel_current(st)
+		res.version += 1
+		ver := res.version
+
+		batch_begin()
+		set(res.loading, true)
+		set(res.error, "")
+		batch_end()
+
+		if env.net == nil || env.net.fetch == nil {
+			set(res.error, "no net capability")
+			set(res.loading, false)
+			return
+		}
+
+		opts := st.req_builder(src_val)
+		req := new(Request, env_allocator(env))
+		req^ = {
+			state     = rawptr(st),
+			res       = res,
+			env       = env,
+			version   = ver,
+			handle    = 0,
+			cancelled = false,
+			allocator = env_allocator(env),
+		}
+		st.current_req = req
+
+		// Contract: fetch must not invoke the callback synchronously before returning.
+		h := env.net.fetch(env.net.data, st.scope, opts, on_fetch_done, req)
+		req.handle = h
+	}
+
+	on_scope_close :: proc(ptr: rawptr) {
+		st := cast(^State)ptr
+		if st == nil do return
+		cancel_current(st)
+	}
+
+	st := new(State, alloc)
+	st^ = {
+		res         = res,
+		src         = source,
+		env         = env,
+		scope       = scope,
+		req_builder = req_builder,
+		parser      = parser,
+		current_req = nil,
+	}
+
+	on_cleanup(scope, on_scope_close, st)
+
+	// The source effect re-triggers on every source change (and runs once now).
+	create_effect(st, proc(s: ^State) {
+		src_val := get(s.src)
+		trigger(s, src_val)
+	})
+
+	return res
+}
