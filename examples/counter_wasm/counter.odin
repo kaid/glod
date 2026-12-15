@@ -3,8 +3,8 @@
 //   odin build examples/counter_wasm/counter.odin -file \
 //       -target:js_wasm32 -out:counter.wasm
 //
-// HTML:
-//   <huginn-island name="Counter" data-props="MTA=">
+// HTML (props = 8-byte little-endian i64, base64 encoded):
+//   <huginn-island name="Counter" data-props="CgAAAAAAAAA=">
 //     <div><span>0</span><button>+1</button></div>
 //   </huginn-island>
 package main
@@ -67,23 +67,6 @@ ensure_runtime :: proc() {
 	g_ready = true
 }
 
-parse_ascii_int :: proc(bytes: []u8) -> int {
-	value := 0
-	neg := false
-	i := 0
-	if i < len(bytes) && bytes[i] == '-' {
-		neg = true
-		i += 1
-	}
-	for i < len(bytes) {
-		c := bytes[i]
-		if c < '0' || c > '9' do break
-		value = value * 10 + int(c - '0')
-		i += 1
-	}
-	return neg ? -value : value
-}
-
 hydrate_counter :: proc(root: u32, initial: int) {
 	scope := hg.create_scope(nil, context.allocator)
 	if scope != nil {
@@ -135,9 +118,11 @@ huginn_hydrate :: proc(
 		name = string(([^]u8)(uintptr(name_ptr))[:int(name_len)])
 	}
 	initial := 0
-	if props_ptr != 0 && props_len > 0 {
+	if props_ptr != 0 && props_len >= 8 {
 		props := ([^]u8)(uintptr(props_ptr))[:int(props_len)]
-		initial = parse_ascii_int(props)
+		if v, ok := hg.decode_i64_le(props); ok {
+			initial = int(v)
+		}
 	}
 
 	if name == "Counter" {

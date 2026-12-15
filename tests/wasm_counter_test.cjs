@@ -64,8 +64,10 @@ function buildCounterIsland(propsBase64) {
 	const wasmBytes = fs.readFileSync(wasmPath);
 	const loader = await Huginn.load(wasmBytes, { auto: false });
 
-	// data-props = base64("10")
-	const a = buildCounterIsland("MTA=");
+	// data-props = base64(8-byte little-endian i64 10)
+	const props10 = Buffer.alloc(8);
+	props10.writeBigInt64LE(10n);
+	const a = buildCounterIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(a.island), 1);
 	assert.strictEqual(a.text.nodeValue, "10");
 	a.btn.click();
