@@ -1,0 +1,82 @@
+// Wasm DOM bridge (js_wasm32).
+//
+// JS owns the DOM and a handle table; Odin only holds small integer handles
+// returned by the dom_* imports. Hydration walks existing SSR nodes via
+// first-child / next-sibling instead of creating DOM nodes.
+package dom
+
+import "base:runtime"
+
+DOM_Node :: u32
+
+foreign import env "env"
+
+@(default_calling_convention="contextless")
+foreign env {
+	dom_first_child  :: proc(node: u32) -> u32 ---
+	dom_next_sibling :: proc(node: u32) -> u32 ---
+	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
+	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32) ---
+}
+
+first_child :: proc(node: DOM_Node) -> DOM_Node {
+	return DOM_Node(dom_first_child(u32(node)))
+}
+
+next_sibling :: proc(node: DOM_Node) -> DOM_Node {
+	return DOM_Node(dom_next_sibling(u32(node)))
+}
+
+set_text :: proc(node: DOM_Node, text: string) {
+	if len(text) == 0 {
+		dom_set_text(u32(node), nil, 0)
+	} else {
+		dom_set_text(u32(node), raw_data(text), i32(len(text)))
+	}
+}
+
+// ----------------------------------------------------------------- events -
+
+Event_Callback :: #type proc(user_data: rawptr)
+
+Event_Entry :: struct {
+	cb:   Event_Callback,
+	user: rawptr,
+}
+
+MAX_EVENTS :: 256
+
+@(private="file")
+event_table: [MAX_EVENTS + 1]Event_Entry
+@(private="file")
+event_count: u32
+@(private="file")
+g_context_user_ptr: rawptr
+
+set_event_context :: proc(user_ptr: rawptr) {
+	g_context_user_ptr = user_ptr
+}
+
+// Register an event listener. Returns a callback id (0 on table full).
+on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: rawptr = nil) -> u32 {
+	if cb == nil || len(event) == 0 do return 0
+	if event_count >= MAX_EVENTS do return 0
+	event_count += 1
+	id := event_count
+	event_table[id] = Event_Entry{cb = cb, user = user_data}
+	dom_add_event(u32(node), raw_data(event), i32(len(event)), id)
+	return id
+}
+
+// Called from JS when an event fires. Restores the app's implicit context
+// before invoking the registered Odin callback.
+@(export)
+huginn_event :: proc(id: u32) {
+	context = runtime.default_context()
+	context.user_ptr = g_context_user_ptr
+	if id == 0 || id > event_count do return
+	e := event_table[id]
+	if e.cb != nil {
+		e.cb(e.user)
+	}
+}
