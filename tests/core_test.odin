@@ -517,3 +517,33 @@ expect_true :: proc(t: ^testing.T, ok: bool, loc := #caller_location) {
 		testing.expect(t, false, loc = loc)
 	}
 }
+
+@(test)
+test_resource_without_net_stays_loading_for_ssr :: proc(t: ^testing.T) {
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&track, context.allocator)
+	defer mem.tracking_allocator_destroy(&track)
+	backing := mem.tracking_allocator(&track)
+
+	env: hg.Runtime_Env
+	hg.env_init(&env)
+	defer hg.env_destroy(&env)
+
+	prev_user_ptr := context.user_ptr
+	context.user_ptr = &env
+	defer context.user_ptr = prev_user_ptr
+
+	root := hg.create_scope(nil, backing)
+	env.current_scope = root
+	source := hg.create_signal(1)
+	res := hg.create_resource(source, build_item_request, parse_item)
+
+	// No net capability (native SSR shell): keep loading=true so hydration can
+	// fetch and SSR renders the loading branch.
+	testing.expect_value(t, hg.get_untracked(res.loading), true)
+	testing.expect_value(t, hg.get_untracked(res.error), "")
+	testing.expect_value(t, res.version, u32(1))
+
+	hg.destroy_scope(root)
+	testing.expect_value(t, track.current_memory_allocated, i64(0))
+}

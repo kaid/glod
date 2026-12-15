@@ -122,8 +122,9 @@ create_resource :: proc(
 		batch_end()
 
 		if env.net == nil || env.net.fetch == nil {
-			set(res.error, "no net capability")
-			set(res.loading, false)
+			// No network capability in this environment (e.g. native SSR shell).
+			// Keep the resource in its loading state; browser hydration will
+			// install a net capability and start the fetch there.
 			return
 		}
 
