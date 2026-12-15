@@ -233,18 +233,26 @@ tree_uses_hg :: proc(node: ^T_Node) -> bool {
 	return false
 }
 
-validate_tree :: proc(node: ^T_Node) -> string {
+validate_tree :: proc(node: ^T_Node, ancestors: []string) -> string {
 	if node.kind == .Each {
 		if len(node.children) != 1 || node.children[0].kind != .Element {
 			return "{#each} body must have exactly one root element"
 		}
-		return ""
+		for a in ancestors {
+			if a == node.item_name {
+				return "nested {#each} item name shadows an outer item"
+			}
+		}
+		next_anc := make([]string, len(ancestors) + 1, context.temp_allocator)
+		for a, i in ancestors do next_anc[i] = a
+		next_anc[len(ancestors)] = node.item_name
+		return validate_tree(node.children[0], next_anc)
 	}
 	for c in node.children {
-		if e := validate_tree(c); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors); len(e) > 0 do return e
 	}
 	for c in node.else_children {
-		if e := validate_tree(c); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors); len(e) > 0 do return e
 	}
 	return ""
 }
@@ -1339,10 +1347,63 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string, script: string, next_each_id: ^int, defs: ^strings.Builder) {
+Item_Binding :: struct {
+	name: string,
+}
+
+rewrite_items_expr :: proc(expr: string, items: []Item_Binding, target: string) -> string {
+	s := replace_ident(expr, "ctx", strings.concatenate([]string{target, ".ctx"}, context.temp_allocator))
+	for it, i in items {
+		repl := fmt.tprintf("%s.item_%d", target, i)
+		s = replace_ident(s, it.name, repl)
+	}
+	return s
+}
+
+emit_items_struct_fields :: proc(sb: ^strings.Builder, items: []Item_Binding) {
+	strings.write_string(sb, "ctx: ^State, ")
+	for _, i in items {
+		strings.write_string(sb, fmt.tprintf("item_%d: T_Item_%d, ", i, i))
+	}
+}
+
+emit_items_init_fields :: proc(sb: ^strings.Builder, items: []Item_Binding) {
+	strings.write_string(sb, "ctx = ctx, ")
+	for it, i in items {
+		strings.write_string(sb, fmt.tprintf("item_%d = %s, ", i, it.name))
+	}
+}
+
+emit_items_proc_params :: proc(sb: ^strings.Builder, items: []Item_Binding) {
+	for it, i in items {
+		if i > 0 do strings.write_string(sb, ", ")
+		strings.write_string(sb, it.name)
+		strings.write_string(sb, ": $")
+		strings.write_string(sb, fmt.tprintf("T_Item_%d", i))
+	}
+}
+
+emit_items_call_args :: proc(sb: ^strings.Builder, items: []Item_Binding, target: string) {
+	for _, i in items {
+		if i > 0 do strings.write_string(sb, ", ")
+		strings.write_string(sb, fmt.tprintf("%s.item_%d", target, i))
+	}
+}
+
+emit_build_node :: proc(
+	sb: ^strings.Builder,
+	node: ^T_Node,
+	parent_var: string,
+	result_var: string,
+	items: []Item_Binding,
+	counter: ^int,
+	scope_attr: string,
+	script: string,
+	next_each_id: ^int,
+	defs: ^strings.Builder,
+) {
 	switch node.kind {
 	case .Text:
-		if len(parent_var) == 0 { _ = result_var }
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, result_var)
 		strings.write_string(sb, " := dom.create_text(")
@@ -1373,23 +1434,21 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		rname := fmt.tprintf("_bitem_%d_run", id)
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, bname)
-		strings.write_string(sb, " :: struct { ctx: ^State, ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, ": T_Item, node: dom.DOM_Node }\n")
+		strings.write_string(sb, " :: struct { ")
+		emit_items_struct_fields(sb, items)
+		strings.write_string(sb, "node: dom.DOM_Node }\n")
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, rname)
 		strings.write_string(sb, " :: proc(b: ")
 		strings.write_string(sb, bname)
 		strings.write_string(sb, ") { dom.set_text(b.node, fmt.tprintf(\"%v\", ")
-		strings.write_string(sb, rewrite_item_expr(node.text, item_name))
+		strings.write_string(sb, rewrite_items_expr(node.text, items, "b"))
 		strings.write_string(sb, ")) }\n")
 		strings.write_string(sb, "\t_ = hg.create_effect(")
 		strings.write_string(sb, bname)
-		strings.write_string(sb, "{ctx = ctx, ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, " = ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, ", node = ")
+		strings.write_string(sb, "{")
+		emit_items_init_fields(sb, items)
+		strings.write_string(sb, "node = ")
 		strings.write_string(sb, result_var)
 		strings.write_string(sb, "}, ")
 		strings.write_string(sb, rname)
@@ -1427,9 +1486,9 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 					dname := fmt.tprintf("_evd_%d", id)
 					strings.write_string(sb, "\t")
 					strings.write_string(sb, tyname)
-					strings.write_string(sb, " :: struct { ctx: ^State, ")
-					strings.write_string(sb, item_name)
-					strings.write_string(sb, ": T_Item }\n")
+					strings.write_string(sb, " :: struct { ")
+					emit_items_struct_fields(sb, items)
+					strings.write_string(sb, "}\n")
 					strings.write_string(sb, "\t")
 					strings.write_string(sb, cbname)
 					strings.write_string(sb, " :: proc(data: rawptr) { d := cast(^")
@@ -1437,13 +1496,11 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 					strings.write_string(sb, ")data; ")
 					if ev_is_ident {
 						strings.write_string(sb, a.value)
-						strings.write_string(sb, "(d.ctx, d.")
-						strings.write_string(sb, item_name)
+						strings.write_string(sb, "(d.ctx, d.item_")
+						strings.write_string(sb, fmt.tprintf("%d", len(items) - 1))
 						strings.write_string(sb, ")")
 					} else {
-						e := replace_ident(a.value, "ctx", "d.ctx")
-						e = replace_ident(e, item_name, strings.concatenate([]string{"d.", item_name}, context.temp_allocator))
-						strings.write_string(sb, e)
+						strings.write_string(sb, rewrite_items_expr(a.value, items, "d"))
 					}
 					strings.write_string(sb, " }\n")
 					strings.write_string(sb, "\t")
@@ -1452,10 +1509,8 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 					strings.write_string(sb, tyname)
 					strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
 					strings.write_string(sb, dname)
-					strings.write_string(sb, "^ = {ctx = ctx, ")
-					strings.write_string(sb, item_name)
-					strings.write_string(sb, " = ")
-					strings.write_string(sb, item_name)
+					strings.write_string(sb, "^ = {")
+					emit_items_init_fields(sb, items)
 					strings.write_string(sb, "}\n")
 					strings.write_string(sb, "\tdom.on_event(")
 					strings.write_string(sb, result_var)
@@ -1482,9 +1537,9 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 				rname := fmt.tprintf("_aitem_%d_run", id)
 				strings.write_string(sb, "\t")
 				strings.write_string(sb, aname)
-				strings.write_string(sb, " :: struct { ctx: ^State, ")
-				strings.write_string(sb, item_name)
-				strings.write_string(sb, ": T_Item, node: dom.DOM_Node }\n")
+				strings.write_string(sb, " :: struct { ")
+				emit_items_struct_fields(sb, items)
+				strings.write_string(sb, "node: dom.DOM_Node }\n")
 				strings.write_string(sb, "\t")
 				strings.write_string(sb, rname)
 				strings.write_string(sb, " :: proc(b: ")
@@ -1492,15 +1547,13 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 				strings.write_string(sb, ") { dom.set_attr(b.node, ")
 				write_odin_string(sb, a.name)
 				strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
-				strings.write_string(sb, rewrite_item_expr(a.value, item_name))
+				strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 				strings.write_string(sb, ")) }\n")
 				strings.write_string(sb, "\t_ = hg.create_effect(")
 				strings.write_string(sb, aname)
-				strings.write_string(sb, "{ctx = ctx, ")
-				strings.write_string(sb, item_name)
-				strings.write_string(sb, " = ")
-				strings.write_string(sb, item_name)
-				strings.write_string(sb, ", node = ")
+				strings.write_string(sb, "{")
+				emit_items_init_fields(sb, items)
+				strings.write_string(sb, "node = ")
 				strings.write_string(sb, result_var)
 				strings.write_string(sb, "}, ")
 				strings.write_string(sb, rname)
@@ -1518,8 +1571,9 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, result_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
 		}
+
 	case .If:
 		id := counter^
 		counter^ += 1
@@ -1533,7 +1587,7 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		strings.write_string(sb, " := dom.create_element(\"huginn-if\")\n")
 		if len(scope_attr) > 0 {
 			vars := [2]string{then_var, else_var}
-		for v in vars {
+			for v in vars {
 				strings.write_string(sb, "\tdom.set_attr(")
 				strings.write_string(sb, v)
 				strings.write_string(sb, ", ")
@@ -1543,7 +1597,7 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		}
 		if len(parent_var) > 0 {
 			vars := [2]string{then_var, else_var}
-		for v in vars {
+			for v in vars {
 				strings.write_string(sb, "\tdom.append_child(")
 				strings.write_string(sb, parent_var)
 				strings.write_string(sb, ", ")
@@ -1555,23 +1609,21 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		rname := fmt.tprintf("_ifitem_%d_run", id)
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, bname)
-		strings.write_string(sb, " :: struct { ctx: ^State, ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, ": T_Item, then_node: dom.DOM_Node, else_node: dom.DOM_Node }\n")
+		strings.write_string(sb, " :: struct { ")
+		emit_items_struct_fields(sb, items)
+		strings.write_string(sb, "then_node: dom.DOM_Node, else_node: dom.DOM_Node }\n")
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, rname)
 		strings.write_string(sb, " :: proc(b: ")
 		strings.write_string(sb, bname)
 		strings.write_string(sb, ") {\n\t\t_cond := ")
-		strings.write_string(sb, rewrite_item_expr(node.cond, item_name))
+		strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
 		strings.write_string(sb, "\n\t\tdom.set_display(b.then_node, _cond)\n\t\tdom.set_display(b.else_node, !_cond)\n\t}\n")
 		strings.write_string(sb, "\t_ = hg.create_effect(")
 		strings.write_string(sb, bname)
-		strings.write_string(sb, "{ctx = ctx, ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, " = ")
-		strings.write_string(sb, item_name)
-		strings.write_string(sb, ", then_node = ")
+		strings.write_string(sb, "{")
+		emit_items_init_fields(sb, items)
+		strings.write_string(sb, "then_node = ")
 		strings.write_string(sb, then_var)
 		strings.write_string(sb, ", else_node = ")
 		strings.write_string(sb, else_var)
@@ -1581,21 +1633,30 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, then_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
 		}
 		for c in node.else_children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, else_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
 		}
 
 	case .Each:
 		if len(node.children) != 1 do return
 		id := next_each_id^
 		next_each_id^ += 1
-		emit_each_defs(defs, node.cond, node.item_name, node.children[0], id, scope_attr, script, next_each_id, defs)
+		own_items := make([dynamic]Item_Binding, len(items) + 1)
+		for it, i in items do own_items[i] = it
+		own_items[len(items)] = Item_Binding{name = node.item_name}
+		defer delete(own_items)
+
+		emit_nested_each_build_def(defs, node.children[0], node.cond, node.item_name, id, scope_attr, script, own_items[:], next_each_id)
+
 		ew := fmt.tprintf("_each_w%d", id)
 		es := fmt.tprintf("_each_s%d", id)
+		run_ty := fmt.tprintf("_EachRun_%d", id)
+		run_fn := fmt.tprintf("_each_run_%d", id)
+
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, ew)
 		strings.write_string(sb, " := dom.create_element(\"huginn-each\")\n")
@@ -1613,23 +1674,100 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 			strings.write_string(sb, ew)
 			strings.write_string(sb, ")\n")
 		}
-		ename := fmt.tprintf("_Each_%d", id)
+
+		// Local state/run for this nested list (captures ancestor items).
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, run_ty)
+		strings.write_string(sb, " :: struct { ctx: ^State, ")
+		for _, i in items {
+			strings.write_string(sb, fmt.tprintf("item_%d: T_Item_%d, ", i, i))
+		}
+		strings.write_string(sb, "wrapper: dom.DOM_Node, child: ^hg.Scope }\n")
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, run_fn)
+		strings.write_string(sb, " :: proc(b: ^")
+		strings.write_string(sb, run_ty)
+		strings.write_string(sb, ") {\n")
+		strings.write_string(sb, "\t\tif b.child != nil do hg.destroy_scope(b.child)\n")
+		strings.write_string(sb, "\t\t_env := hg.get_env()\n\t\t_prev := _env.current_scope\n")
+		strings.write_string(sb, "\t\tb.child = hg.create_scope(nil, context.allocator)\n\t\t_env.current_scope = b.child\n")
+		strings.write_string(sb, "\t\tdom.clear_children(b.wrapper)\n\t\tfor ")
+		strings.write_string(sb, node.item_name)
+		strings.write_string(sb, " in ")
+		strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
+		strings.write_string(sb, " {\n\t\t\t_node := ")
+		strings.write_string(sb, fmt.tprintf("_each_%d_build", id))
+		strings.write_string(sb, "(b.ctx")
+		for _, i in items {
+			strings.write_string(sb, fmt.tprintf(", b.item_%d", i))
+		}
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, node.item_name)
+		strings.write_string(sb, ")\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t}\n")
+		strings.write_string(sb, "\t\t_env.current_scope = _prev\n\t}\n")
+
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, es)
 		strings.write_string(sb, " := new(")
-		strings.write_string(sb, ename)
+		strings.write_string(sb, run_ty)
 		strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
 		strings.write_string(sb, es)
 		strings.write_string(sb, "^ = ")
-		strings.write_string(sb, ename)
-		strings.write_string(sb, "{ctx = ctx, wrapper = ")
+		strings.write_string(sb, run_ty)
+		strings.write_string(sb, "{ctx = ctx, ")
+		for _, i in items {
+			strings.write_string(sb, fmt.tprintf("item_%d = %s, ", i, items[i].name))
+		}
+		strings.write_string(sb, "wrapper = ")
 		strings.write_string(sb, ew)
 		strings.write_string(sb, ", child = nil}\n\t_ = hg.create_effect(")
 		strings.write_string(sb, es)
 		strings.write_string(sb, ", ")
-		strings.write_string(sb, fmt.tprintf("_each_%d_run", id))
+		strings.write_string(sb, run_fn)
 		strings.write_string(sb, ")\n")
 	}
+}
+
+emit_each_build_def :: proc(
+	sb: ^strings.Builder,
+	item_root: ^T_Node,
+	item_name: string,
+	id: int,
+	scope_attr: string,
+	script: string,
+	items: []Item_Binding,
+	next_each_id: ^int,
+	defs: ^strings.Builder,
+) {
+	build := fmt.tprintf("_each_%d_build", id)
+	strings.write_string(sb, "@(private=\"file\")\n")
+	strings.write_string(sb, build)
+	strings.write_string(sb, " :: proc(ctx: ^State")
+	for it, i in items {
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, it.name)
+		strings.write_string(sb, ": $")
+		strings.write_string(sb, fmt.tprintf("T_Item_%d", i))
+	}
+	strings.write_string(sb, ") -> dom.DOM_Node {\n")
+	counter := 0
+	emit_build_node(sb, item_root, "", "_root", items, &counter, scope_attr, script, next_each_id, defs)
+	strings.write_string(sb, "\treturn _root\n}\n\n")
+}
+
+emit_nested_each_build_def :: proc(
+	defs: ^strings.Builder,
+	item_root: ^T_Node,
+	list_expr: string,
+	item_name: string,
+	id: int,
+	scope_attr: string,
+	script: string,
+	items: []Item_Binding,
+	next_each_id: ^int,
+) {
+	_ = list_expr
+	emit_each_build_def(defs, item_root, item_name, id, scope_attr, script, items, next_each_id, defs)
 }
 
 emit_each_defs :: proc(
@@ -1669,14 +1807,8 @@ emit_each_defs :: proc(
 	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n")
 	strings.write_string(sb, "\t_env.current_scope = _prev\n}\n\n")
 
-	strings.write_string(sb, "@(private=\"file\")\n")
-	strings.write_string(sb, build)
-	strings.write_string(sb, " :: proc(ctx: ^State, ")
-	strings.write_string(sb, item_name)
-	strings.write_string(sb, ": $T_Item) -> dom.DOM_Node {\n")
-	counter := 0
-	emit_build_node(sb, item_root, "", "_root", item_name, &counter, scope_attr, script, next_each_id, nested_defs)
-	strings.write_string(sb, "\treturn _root\n}\n\n")
+	items := [1]Item_Binding{{name = item_name}}
+	emit_each_build_def(sb, item_root, item_name, idx, scope_attr, script, items[:], next_each_id, nested_defs)
 }
 
 emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string, script: string, next_each_id: ^int, defs: ^strings.Builder) {
@@ -1902,7 +2034,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	if len(terr) > 0 do return nil, terr
 	defer destroy_tree(root)
 
-	if verr := validate_tree(root); len(verr) > 0 do return nil, verr
+	if verr := validate_tree(root, nil); len(verr) > 0 do return nil, verr
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))
 

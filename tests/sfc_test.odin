@@ -194,10 +194,10 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(ssr, "_write_val(sb, item)"))
 
 	expect_true(t, strings.contains(hydrate, "_Each_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, "_each_0_build :: proc(ctx: ^State, item: $T_Item) -> dom.DOM_Node"))
+	expect_true(t, strings.contains(hydrate, "_each_0_build :: proc(ctx: ^State, item: $T_Item_0) -> dom.DOM_Node"))
 	expect_true(t, strings.contains(hydrate, "dom.clear_children(b.wrapper)"))
 	expect_true(t, strings.contains(hydrate, `dom.create_element("li")`))
-	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", b.item)`))
+	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", b.item_0)`))
 
 	// each body must have a single root element
 	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>a</li><li>b</li>{/each}</ul></template>`
@@ -206,7 +206,7 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(bad_err, "exactly one root element"))
 
 	// nested {#each} inside {#each} is supported
-	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.sub as sub}<b>{sub}</b>{/each}</li>{/each}</ul></template>`
+	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.sub as sub}<b title={item}>{sub}</b>{/each}</li>{/each}</ul></template>`
 	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
 	testing.expect_value(t, nested_err, "")
 	testing.expect_value(t, len(nested_files), 4)
@@ -217,8 +217,9 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	}
 	expect_true(t, strings.contains(nested_ssr, "for item in ctx.items {"))
 	expect_true(t, strings.contains(nested_ssr, "for sub in ctx.sub {"))
-	expect_true(t, strings.contains(nested_hy, "_Each_1 :: struct"))
-	expect_true(t, strings.contains(nested_hy, "_each_1_build :: proc(ctx: ^State, sub: $T_Item)"))
+	expect_true(t, strings.contains(nested_hy, "_EachRun_1 :: struct"))
+	expect_true(t, strings.contains(nested_hy, "_each_1_build :: proc(ctx: ^State, item: $T_Item_0, sub: $T_Item_1)"))
+	expect_true(t, strings.contains(nested_hy, `dom.set_attr(b.node, "title", fmt.tprintf("%v", b.item_0))`))
 	free_files(nested_files)
 }
 
@@ -283,7 +284,7 @@ remove :: proc(ctx: ^State, item: string) { _ = ctx; _ = item }
 	for f in files {
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(hydrate, "_EvItem_") && strings.contains(hydrate, "item: T_Item }"))
-	expect_true(t, strings.contains(hydrate, "remove(d.ctx, d.item)"))
+	expect_true(t, strings.contains(hydrate, "_EvItem_") && strings.contains(hydrate, "item_0: T_Item_0,"))
+	expect_true(t, strings.contains(hydrate, "remove(d.ctx, d.item_0)"))
 	expect_true(t, strings.contains(hydrate, "hg.allocator(hg.get_env().current_scope)"))
 }
