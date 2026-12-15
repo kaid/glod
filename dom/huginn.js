@@ -79,6 +79,18 @@
 						el.textContent = text;
 					}
 				},
+				dom_set_attr(node, namePtr, nameLen, valPtr, valLen) {
+					const el = handles[node];
+					if (!el) return;
+					const name = readString(namePtr, nameLen);
+					const value = readString(valPtr, valLen);
+					if (typeof el.setAttribute === "function") {
+						el.setAttribute(name, value);
+					} else {
+						el.attrs = el.attrs || {};
+						el.attrs[name] = value;
+					}
+				},
 				dom_add_event(node, evPtr, evLen, callbackId) {
 					const el = handles[node];
 					if (!el || typeof el.addEventListener !== "function") return;

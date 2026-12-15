@@ -63,8 +63,12 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	if req.path == "/" {
 		env := hg.get_env()
 		scope := env.current_scope
+		props := components.Props{initial = 10}
 		ctx := new(components.State, hg.allocator(scope))
-		components.setup(ctx)
+		components.setup(ctx, props)
+
+		props_writer := hg.writer_init()
+		_ = hg.encode_typed(&props_writer, &props)
 
 		// Request-scope allocations are released after the response is serialized.
 		inner := strings.builder_make()
@@ -73,7 +77,7 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		page := strings.builder_make()
 		strings.write_string(&page, `<!doctype html><html><head><meta charset="utf-8"><title>Huginn SFC Counter</title></head><body>`)
 		strings.write_string(&page, `<h1>Huginn SFC SSR + Wasm island</h1>`)
-		server.render_island(&page, "Counter", nil, strings.to_string(inner))
+		server.render_island(&page, "Counter", hg.writer_bytes(&props_writer), strings.to_string(inner))
 		strings.write_string(&page, `<script src="/huginn.js"></script>`)
 		strings.write_string(&page, `<script>Huginn.load("/counter.wasm");</script>`)
 		strings.write_string(&page, `</body></html>`)

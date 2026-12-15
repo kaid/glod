@@ -37,16 +37,19 @@ huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, 
 	context = runtime.default_context()
 	context.user_ptr = rawptr(&g_env)
 	ensure_runtime()
-	_ = props_ptr
-	_ = props_len
-
 	name := ""
 	if name_ptr != 0 && name_len > 0 {
 		name = string(([^]u8)(uintptr(name_ptr))[:int(name_len)])
 	}
 	if name == "Counter" {
+		props := components.Props{}
+		if props_ptr != 0 && props_len > 0 {
+			data := ([^]u8)(uintptr(props_ptr))[:int(props_len)]
+			r := hg.reader_init(data)
+			_ = hg.decode_typed(&r, &props)
+		}
 		ctx := new(components.State, hg.allocator(g_env.current_scope))
-		components.setup(ctx)
+		components.setup(ctx, props)
 		components.hydrate_Counter(dom.DOM_Node(root), ctx)
 		return 1
 	}

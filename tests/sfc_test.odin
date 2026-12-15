@@ -9,9 +9,11 @@ SFC_SOURCE :: `// leading comment
 <script lang="odin">
 State :: struct {
 	count: ^hg.Signal(int),
+	kind:  string,
 }
 
 setup :: proc(ctx: ^State) {
+	ctx.kind = "counter"
 	ctx.count = hg.create_signal(0)
 }
 
@@ -20,7 +22,7 @@ increment :: proc(ctx: ^State) {
 }
 </script>
 <template>
-	<div class="counter">
+	<div class={ctx.kind}>
 		<span class="value">{hg.get(ctx.count)}</span>
 		<button class="inc" @click={increment}>+1</button>
 	</div>
@@ -71,7 +73,7 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.has_prefix(ssr, "#+build !js\npackage components\n"))
 	expect_true(t, strings.contains(ssr, "import hg \"../../../core\""))
 	expect_true(t, strings.contains(ssr, "ssr_Counter :: proc(sb: ^strings.Builder, ctx: ^State)"))
-	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<div class=\"counter\">")`))
+	expect_true(t, strings.contains(ssr, "_write_attr_val(sb, ctx.kind)"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get(ctx.count))"))
 	expect_true(t, strings.contains(ssr, "strings.write_string(sb, \"+1\")"))
 	expect_true(t, !strings.contains(ssr, "@click"))
@@ -80,6 +82,8 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.has_prefix(hydrate, "#+build js\npackage components\n"))
 	expect_true(t, strings.contains(hydrate, "hydrate_Counter :: proc(root: dom.DOM_Node, ctx: ^State)"))
 	expect_true(t, strings.contains(hydrate, "_Bind_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, "_Attr_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, `dom.set_attr(b.node, "class", fmt.tprintf("%v", b.ctx.kind))`))
 	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, fmt.tprintf(\"%v\", hg.get(b.ctx.count)))"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_n0, 0)"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_e0, 1)"))
@@ -99,11 +103,11 @@ test_sfc_compiler_rejects_unsupported_template_shapes :: proc(t: ^testing.T) {
 	expect_true(t, len(files) == 0)
 	expect_true(t, strings.contains(err, "mixed text"))
 
-	// Dynamic non-event attribute.
-	dyn_attr := `<script lang="odin">State :: struct{}</script><template><div class={ctx.x}></div></template>`
-	files, err = sfc.compile(dyn_attr, SFC_OPTS)
+	// Unterminated attribute expression.
+	bad_attr := `<script lang="odin">State :: struct{}</script><template><div class={ctx.x></div></template>`
+	files, err = sfc.compile(bad_attr, SFC_OPTS)
 	expect_true(t, len(files) == 0)
-	expect_true(t, strings.contains(err, "dynamic non-event attributes"))
+	expect_true(t, strings.contains(err, "unterminated attribute expression"))
 
 	// Event handler must be an identifier.
 	bad_event := `<script lang="odin">State :: struct{}</script><template><button @click={ctx.x()}></button></template>`

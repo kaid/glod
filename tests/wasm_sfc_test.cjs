@@ -31,14 +31,15 @@ class FakeNode {
 	}
 	addEventListener(name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); }
 	getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; }
+	setAttribute(name, value) { this.attrs[name] = String(value); }
 	click() { for (const fn of this.listeners["click"] || []) fn({}); }
 }
 
-function buildIsland() {
+function buildIsland(propsBase64) {
 	const island = new FakeNode(1, "huginn-island");
 	island.attrs.name = "Counter";
+	if (propsBase64 !== undefined) island.attrs["data-props"] = propsBase64;
 	const div = new FakeNode(1, "div");
-	div.attrs.class = "counter";
 	const span = new FakeNode(1, "span");
 	span.attrs.class = "value";
 	const text = new FakeNode(3, "#text", "0");
@@ -49,19 +50,23 @@ function buildIsland() {
 	div.append(span);
 	div.append(btn);
 	island.append(div);
-	return { island, text, btn };
+	return { island, div, text, btn };
 }
 
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_sfc_counter.wasm";
 	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
-	const { island, text, btn } = buildIsland();
+	const props10 = Buffer.alloc(8);
+	props10.writeBigInt64LE(10n);
+	const { island, div, text, btn } = buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
-	assert.strictEqual(text.nodeValue, "0");
+	assert.strictEqual(text.nodeValue, "10");
+	// dynamic attribute binding ran via the effect
+	assert.strictEqual(div.attrs.class, "counter");
 	btn.click();
-	assert.strictEqual(text.nodeValue, "1");
+	assert.strictEqual(text.nodeValue, "11");
 	btn.click();
-	assert.strictEqual(text.nodeValue, "2");
+	assert.strictEqual(text.nodeValue, "12");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

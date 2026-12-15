@@ -37,9 +37,10 @@ Generated_File :: struct {
 Node_Kind :: enum { Element, Text, Expr }
 
 Attr :: struct {
-	name:  string,
-	value: string,
-	event: bool,
+	name:    string,
+	value:   string,
+	event:   bool,
+	is_dynamic: bool,
 }
 
 T_Node :: struct {
@@ -66,6 +67,12 @@ Event_Binding :: struct {
 	path:    Binding_Path,
 	event:   string,
 	handler: string,
+}
+
+Attr_Binding :: struct {
+	path: Binding_Path,
+	name: string,
+	expr: string,
 }
 
 // ------------------------------------------------------------- utilities -
@@ -319,11 +326,12 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 					}
 					append(&elem.attrs, Attr{name = event_name, value = raw_value, event = true})
 				} else {
-					if value_is_expr {
-						fail(p, "dynamic non-event attributes are not supported yet")
-						return
-					}
-					append(&elem.attrs, Attr{name = attr_name, value = raw_value, event = false})
+					append(&elem.attrs, Attr{
+						name    = attr_name,
+						value   = raw_value,
+						event   = false,
+						is_dynamic = value_is_expr,
+					})
 				}
 			}
 
@@ -417,6 +425,7 @@ collect_bindings :: proc(
 	path: ^[dynamic]int,
 	texts: ^[dynamic]Text_Binding,
 	events: ^[dynamic]Event_Binding,
+	attrs: ^[dynamic]Attr_Binding,
 ) {
 	if node.kind == .Expr {
 		p := make([]int, len(path^))
@@ -426,15 +435,19 @@ collect_bindings :: proc(
 	}
 	if node.kind == .Element {
 		for a in node.attrs {
+			p := make([]int, len(path^))
+			copy(p, path^[:])
 			if a.event {
-				p := make([]int, len(path^))
-				copy(p, path^[:])
 				append(events, Event_Binding{path = p, event = a.name, handler = a.value})
+			} else if a.is_dynamic {
+				append(attrs, Attr_Binding{path = p, name = a.name, expr = a.value})
+			} else {
+				delete(p)
 			}
 		}
 		for i in 0..<len(node.children) {
 			append(path, i)
-			collect_bindings(node.children[i], path, texts, events)
+			collect_bindings(node.children[i], path, texts, events, attrs)
 			pop(path)
 		}
 	}
@@ -474,22 +487,43 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.write_string(sb, ")\n")
 
 	case .Element:
-		open := strings.builder_make()
-		strings.write_byte(&open, '<')
-		strings.write_string(&open, node.tag)
+		chunk := strings.builder_make()
+		strings.write_byte(&chunk, '<')
+		strings.write_string(&chunk, node.tag)
+
+		flush_chunk :: proc(sb: ^strings.Builder, chunk: ^strings.Builder) {
+			text := strings.to_string(chunk^)
+			if len(text) > 0 {
+				strings.write_string(sb, "\tstrings.write_string(sb, ")
+				write_odin_string(sb, text)
+				strings.write_string(sb, ")\n")
+				strings.builder_reset(chunk)
+			}
+		}
+
 		for a in node.attrs {
 			if a.event do continue
-			strings.write_byte(&open, ' ')
-			strings.write_string(&open, a.name)
-			strings.write_string(&open, "=\"")
-			write_html_escaped_static(&open, a.value)
-			strings.write_byte(&open, '"')
+			if a.is_dynamic {
+				flush_chunk(sb, &chunk)
+				part := strings.concatenate([]string{" ", a.name, "=\""}, context.temp_allocator)
+				strings.write_string(sb, "\tstrings.write_string(sb, ")
+				write_odin_string(sb, part)
+				strings.write_string(sb, ")\n")
+				strings.write_string(sb, "\t_write_attr_val(sb, ")
+				strings.write_string(sb, a.value)
+				strings.write_string(sb, ")\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, \"\\\"\")\n")
+			} else {
+				strings.write_byte(&chunk, ' ')
+				strings.write_string(&chunk, a.name)
+				strings.write_string(&chunk, "=\"")
+				write_html_escaped_static(&chunk, a.value)
+				strings.write_byte(&chunk, '"')
+			}
 		}
-		strings.write_byte(&open, '>')
-		strings.write_string(sb, "\tstrings.write_string(sb, ")
-		write_odin_string(sb, strings.to_string(open))
-		strings.write_string(sb, ")\n")
-		strings.builder_destroy(&open)
+		strings.write_byte(&chunk, '>')
+		flush_chunk(sb, &chunk)
+		strings.builder_destroy(&chunk)
 
 		for c in node.children {
 			emit_ssr_node(sb, c)
@@ -520,7 +554,7 @@ gen_script_file :: proc(comp: Component, opts: Compile_Options) -> string {
 	return strings.to_string(sb)
 }
 
-gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, opts: Compile_Options) -> string {
+gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build !js\n")
 	strings.write_string(&sb, "package ")
@@ -532,7 +566,11 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, opts
 		strings.write_string(&exprs, t.expr)
 		strings.write_byte(&exprs, '\n')
 	}
-	need_fmt := len(texts) > 0
+	for a in attrs {
+		strings.write_string(&exprs, a.expr)
+		strings.write_byte(&exprs, '\n')
+	}
+	need_fmt := len(texts) > 0 || len(attrs) > 0
 	need_hg := contains(strings.to_string(exprs), "hg.")
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
 	strings.builder_destroy(&exprs)
@@ -554,8 +592,27 @@ _esc_write :: proc(sb: ^strings.Builder, s: string) {
 }
 
 @(private="file")
+_esc_attr_write :: proc(sb: ^strings.Builder, s: string) {
+	for i in 0..<len(s) {
+		c := s[i]
+		switch c {
+		case '&': strings.write_string(sb, "&amp;")
+		case '<': strings.write_string(sb, "&lt;")
+		case '>': strings.write_string(sb, "&gt;")
+		case '"': strings.write_string(sb, "&quot;")
+		case:     strings.write_byte(sb, c)
+		}
+	}
+}
+
+@(private="file")
 _write_val :: proc(sb: ^strings.Builder, v: any) {
 	_esc_write(sb, fmt.tprintf("%v", v))
+}
+
+@(private="file")
+_write_attr_val :: proc(sb: ^strings.Builder, v: any) {
+	_esc_attr_write(sb, fmt.tprintf("%v", v))
 }
 
 `)
@@ -587,7 +644,7 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, opts: Compile_Options) -> string {
+gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
 	strings.write_string(&sb, "package ")
@@ -599,11 +656,32 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&all_exprs, t.expr)
 		strings.write_byte(&all_exprs, '\n')
 	}
-	need_fmt := len(texts) > 0
-	need_hg := (len(texts) > 0) || contains(strings.to_string(all_exprs), "hg.")
+	for a in attrs {
+		strings.write_string(&all_exprs, a.expr)
+		strings.write_byte(&all_exprs, '\n')
+	}
+	need_fmt := len(texts) > 0 || len(attrs) > 0
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || contains(strings.to_string(all_exprs), "hg.")
 	write_imports(&sb, need_strings = false, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
+
+	for a, i in attrs {
+		name := fmt.tprintf("_Attr_%d", i)
+		run := fmt.tprintf("_attr_%d_run", i)
+		strings.write_string(&sb, "@(private=\"file\")\n")
+		strings.write_string(&sb, name)
+		strings.write_string(&sb, " :: struct {\n\tctx: ^State,\n\tnode: dom.DOM_Node,\n}\n\n")
+		strings.write_string(&sb, "@(private=\"file\")\n")
+		strings.write_string(&sb, run)
+		strings.write_string(&sb, " :: proc(b: ")
+		strings.write_string(&sb, name)
+		strings.write_string(&sb, ") {\n\tdom.set_attr(b.node, ")
+		write_odin_string(&sb, a.name)
+		strings.write_string(&sb, ", fmt.tprintf(\"%v\", ")
+		strings.write_string(&sb, replace_ctx(a.expr))
+		strings.write_string(&sb, "))\n}\n\n")
+	}
 
 	for t, i in texts {
 		name := fmt.tprintf("_Bind_%d", i)
@@ -636,6 +714,21 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, node_var)
 		strings.write_string(&sb, "}, ")
 		strings.write_string(&sb, fmt.tprintf("_bind_%d_run", i))
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, "\t}\n")
+	}
+
+	for a, i in attrs {
+		node_var := fmt.tprintf("_a%d", i)
+		strings.write_byte(&sb, '\t')
+		strings.write_string(&sb, "{\n")
+		emit_path_walk(&sb, node_var, "root", a.path)
+		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, fmt.tprintf("_Attr_%d", i))
+		strings.write_string(&sb, "{ctx = ctx, node = ")
+		strings.write_string(&sb, node_var)
+		strings.write_string(&sb, "}, ")
+		strings.write_string(&sb, fmt.tprintf("_attr_%d_run", i))
 		strings.write_string(&sb, ")\n")
 		strings.write_string(&sb, "\t}\n")
 	}
@@ -677,9 +770,10 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
+	attrs := make([dynamic]Attr_Binding)
 	path := make([dynamic]int)
 	append(&path, 0) // the template root is the first child of <huginn-island>
-	collect_bindings(root, &path, &texts, &events)
+	collect_bindings(root, &path, &texts, &events, &attrs)
 	delete(path)
 
 	out := make([]Generated_File, 3)
@@ -689,16 +783,18 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	}
 	out[1] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_ssr.gen.odin"}),
-		content = gen_ssr_file(comp, root, texts[:], opts),
+		content = gen_ssr_file(comp, root, texts[:], attrs[:], opts),
 	}
 	out[2] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_hydrate.gen.odin"}),
-		content = gen_hydrate_file(comp, texts[:], events[:], opts),
+		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], opts),
 	}
 
 	for t in texts do delete(t.path)
 	for e in events do delete(e.path)
+	for a in attrs do delete(a.path)
 	delete(texts)
 	delete(events)
+	delete(attrs)
 	return out, ""
 }
