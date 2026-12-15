@@ -29,6 +29,7 @@
 		const opts = options || {};
 		const documentRef = opts.document || (typeof document !== "undefined" ? document : null);
 		const handles = [null];
+		const netControllers = new Map();
 		let exports = null;
 
 		function register(node) {
@@ -131,6 +132,78 @@
 						for (const c of p.childNodes) c.parent = null;
 						p.childNodes.length = 0;
 					}
+				},
+				js_net_fetch(handle, urlPtr, urlLen, method, headersPtr, headersLen, bodyPtr, bodyLen) {
+					const url = readString(urlPtr, urlLen);
+					const methodName = ["GET", "POST", "PUT", "DELETE", "PATCH"][method] || "GET";
+					const headers = {};
+					const headerText = readString(headersPtr, headersLen);
+					if (headerText) {
+						for (const line of headerText.split("\n")) {
+							const idx = line.indexOf(":");
+							if (idx > 0) {
+								headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+							}
+						}
+					}
+					const body = (bodyLen > 0) ? memoryBytes().slice(bodyPtr, bodyPtr + bodyLen) : undefined;
+					const controller = new AbortController();
+					netControllers.set(handle, controller);
+					const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+					const finishError = (msg) => {
+						const bytes = encoder.encode(msg);
+						const ptr = bytes.length ? exports.huginn_alloc(bytes.length) : 0;
+						if (ptr) writeBytes(ptr, bytes);
+						if (typeof exports.huginn_net_done === "function") {
+							exports.huginn_net_done(handle, 0, 0, 0, ptr, bytes.length);
+						}
+						if (ptr) exports.huginn_free(ptr, bytes.length);
+						netControllers.delete(handle);
+					};
+					if (!fetchImpl) {
+						Promise.resolve().then(() => finishError("fetch unavailable"));
+						return;
+					}
+					Promise.resolve()
+						.then(() => fetchImpl(url, {
+							method: methodName,
+							headers: headers,
+							body: body,
+							signal: controller.signal,
+						}))
+						.then(async (resp) => {
+							const raw = (resp && typeof resp.arrayBuffer === "function")
+								? new Uint8Array(await resp.arrayBuffer())
+								: encoder.encode(String((resp && resp.body) || ""));
+							if (resp && resp.ok === false) {
+								const msg = encoder.encode("HTTP " + resp.status);
+								const eptr = msg.length ? exports.huginn_alloc(msg.length) : 0;
+								if (eptr) writeBytes(eptr, msg);
+								const bptr = raw.length ? exports.huginn_alloc(raw.length) : 0;
+								if (bptr) writeBytes(bptr, raw);
+								if (typeof exports.huginn_net_done === "function") {
+									exports.huginn_net_done(handle, 0, bptr, raw.length, eptr, msg.length);
+								}
+								if (bptr) exports.huginn_free(bptr, raw.length);
+								if (eptr) exports.huginn_free(eptr, msg.length);
+								netControllers.delete(handle);
+								return;
+							}
+							const bptr = raw.length ? exports.huginn_alloc(raw.length) : 0;
+							if (bptr) writeBytes(bptr, raw);
+							if (typeof exports.huginn_net_done === "function") {
+								exports.huginn_net_done(handle, 1, bptr, raw.length, 0, 0);
+							}
+							if (bptr) exports.huginn_free(bptr, raw.length);
+							netControllers.delete(handle);
+						})
+						.catch((err) => {
+							finishError(String((err && err.message) || err || "fetch failed"));
+						});
+				},
+				js_net_cancel(handle) {
+					const controller = netControllers.get(handle);
+					if (controller && typeof controller.abort === "function") controller.abort();
 				},
 				dom_add_event(node, evPtr, evLen, callbackId) {
 					const el = handles[node];
