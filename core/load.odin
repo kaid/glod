@@ -1,0 +1,46 @@
+// Server-side route load request (SvelteKit/SolidStart style `load`).
+package core
+
+Param :: struct {
+	name:  string,
+	value: string,
+}
+
+Load_Request :: struct {
+	path:   string,
+	params: []Param,
+	query:  string,
+}
+
+load_param :: proc(req: ^Load_Request, name: string) -> string {
+	if req == nil do return ""
+	for p in req.params {
+		if p.name == name do return p.value
+	}
+	return ""
+}
+
+load_query :: proc(req: ^Load_Request, name: string) -> string {
+	if req == nil || len(req.query) == 0 do return ""
+	q := req.query
+	i := 0
+	for i <= len(q) {
+		start := i
+		for i < len(q) && q[i] != '&' do i += 1
+		part := q[start:i]
+		if len(part) > 0 {
+			eq := -1
+			for j in 0..<len(part) {
+				if part[j] == '=' {
+					eq = j
+					break
+				}
+			}
+			key := eq >= 0 ? part[:eq] : part
+			val := eq >= 0 ? part[eq + 1:] : ""
+			if key == name do return val
+		}
+		i += 1
+	}
+	return ""
+}

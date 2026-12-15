@@ -64,10 +64,50 @@ join_path :: proc(dir, name: string) -> string {
 }
 
 Project_Comp :: struct {
-	stem:     string,
-	name:     string,
-	file:     string,
-	is_route: bool,
+	stem:      string,
+	name:      string,
+	file:      string,
+	is_route:  bool,
+	route_path: string,
+	has_load:  bool,
+}
+
+sanitize_stem :: proc(base: string) -> string {
+	b := strings.builder_make()
+	prev_us := false
+	for i in 0..<len(base) {
+		c := base[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if ok {
+			if c >= 'A' && c <= 'Z' do c = c - 'A' + 'a'
+			strings.write_byte(&b, c)
+			prev_us = false
+		} else if !prev_us {
+			strings.write_byte(&b, '_')
+			prev_us = true
+		}
+	}
+	res := strings.to_string(b)
+	for len(res) > 0 && res[len(res) - 1] == '_' {
+		res = res[:len(res) - 1]
+	}
+	return res
+}
+
+parse_route_path :: proc(base: string) -> string {
+	if base == "index" do return "/"
+	segs := strings.split(base, ".", context.temp_allocator)
+	b := strings.builder_make()
+	for seg in segs {
+		strings.write_byte(&b, '/')
+		if len(seg) >= 3 && seg[0] == '[' && seg[len(seg) - 1] == ']' {
+			strings.write_byte(&b, ':')
+			strings.write_string(&b, seg[1:len(seg) - 1])
+		} else {
+			strings.write_string(&b, seg)
+		}
+	}
+	return strings.to_string(b)
 }
 
 strip_leading_underscore :: proc(s: string) -> string {
@@ -154,12 +194,18 @@ _all_styles :: proc() -> string {
 		if !c.is_route do continue
 		strings.write_string(&ssr, "render_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, " :: proc(req: ^server.Request, res: ^server.Response) {\n")
-		strings.write_string(&ssr, "\t_ = req\n")
+		strings.write_string(&ssr, " :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {\n")
 		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
-		strings.write_string(&ssr, "\tprops := c_")
-		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ".Props{}\n\tctx := new(c_")
+		if c.has_load {
+			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query}\n\tprops, lerr := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 {\n\t\tres.status = 500\n\t\tres.body = transmute([]u8)lerr\n\t\treturn\n\t}\n")
+		} else {
+			strings.write_string(&ssr, "\t_ = req\n\t_ = params\n\tprops := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".Props{}\n")
+		}
+		strings.write_string(&ssr, "\tctx := new(c_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
 		strings.write_string(&ssr, c.stem)
@@ -181,7 +227,33 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
 
-	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	strings.write_string(&ssr, `@(private="file")
+_match_route :: proc(pattern: string, path: string, out: []hg.Param) -> (n: int, ok: bool) {
+	pi, si := 0, 0
+	if pi < len(pattern) && pattern[pi] == '/' do pi += 1
+	if si < len(path) && path[si] == '/' do si += 1
+	for pi < len(pattern) || si < len(path) {
+		pstart := pi
+		for pi < len(pattern) && pattern[pi] != '/' do pi += 1
+		pseg := pattern[pstart:pi]
+		if pi < len(pattern) && pattern[pi] == '/' do pi += 1
+		sstart := si
+		for si < len(path) && path[si] != '/' do si += 1
+		sseg := path[sstart:si]
+		if si < len(path) && path[si] == '/' do si += 1
+		if len(pseg) == 0 do return 0, false
+		if pseg[0] == ':' {
+			if len(sseg) == 0 || n >= len(out) do return 0, false
+			out[n] = hg.Param{name = pseg[1:], value = sseg}
+			n += 1
+		} else if pseg != sseg {
+			return 0, false
+		}
+	}
+	return n, true
+}
+
+app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	app := cast(^App)user
 	if req.path == "/huginn.js" {
 		res.status = 200
@@ -196,23 +268,28 @@ _all_styles :: proc() -> string {
 		return
 	}
 	hg.get_env().net = &app.net
-	switch req.path {
 `)
 	for c in comps {
 		if !c.is_route do continue
-		strings.write_string(&ssr, "\tcase ")
-		route := c.stem == "index" ? "/" : strings.concatenate([]string{"/", c.stem})
-		write_odin_string(&ssr, route)
-		strings.write_string(&ssr, ":\n\t\trender_")
-		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, "(req, res)\n\t\treturn\n")
+		if strings.index(c.route_path, ":") >= 0 {
+			strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+			write_odin_string(&ssr, c.route_path)
+			strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+		} else {
+			strings.write_string(&ssr, "\tif req.path == ")
+			write_odin_string(&ssr, c.route_path)
+			strings.write_string(&ssr, " {\n\t\trender_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "(req, res, nil)\n\t\treturn\n\t}\n")
+		}
 	}
-	strings.write_string(&ssr, `}
-	res.status = 404
+	strings.write_string(&ssr, `	res.status = 404
 	res.body = transmute([]u8)string("not found")
 }
-
-parse_port :: proc(s: string) -> int {
+`)
+	strings.write_string(&ssr, `parse_port :: proc(s: string) -> int {
 	v := 0
 	if len(s) == 0 do return 0
 	for i in 0..<len(s) {
@@ -389,11 +466,16 @@ run_project :: proc(args: []string) {
 		base_nm := strip_hg(name)
 		is_route := !strings.has_prefix(base_nm, "_")
 		stem := make_stem(strip_leading_underscore(base_nm))
+		if is_route do stem = sanitize_stem(base_nm)
+		route_path := ""
+		if is_route do route_path = parse_route_path(base_nm)
 		append(&comps, Project_Comp{
-			stem     = stem,
-			name     = make_component_name(stem),
-			file     = join_path(src_dir, name),
-			is_route = is_route,
+			stem       = stem,
+			name       = make_component_name(stem),
+			file       = join_path(src_dir, name),
+			is_route   = is_route,
+			route_path = route_path,
+			has_load   = false,
 		})
 	}
 
@@ -411,6 +493,10 @@ run_project :: proc(args: []string) {
 		if rerr != nil {
 			fmt.eprintfln("huginc: cannot read %s: %v", c.file, rerr)
 			os.exit(1)
+		}
+		// update has_load in comps array (range copy)
+		for &mc in comps {
+			if mc.stem == c.stem do mc.has_load = strings.contains(string(src), "load :: proc")
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{
 			component_name  = c.name,

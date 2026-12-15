@@ -95,6 +95,20 @@ function propsI64(n) {
 	for (const fn of input.listeners["input"] || []) fn({});
 	assert.strictEqual(inputText.nodeValue, "ada");
 
+	// ---- route "/post/[id]" : server load props serialized to island ----
+	const postIsland = new FakeNode(1, "huginn-island");
+	postIsland.attrs.name = "PostId";
+	// Props{id: "42"} => u32 len 2 + "42" => base64 "AgAAADQy"
+	postIsland.attrs["data-props"] = "AgAAADQy";
+	const postDiv = new FakeNode(1, "div");
+	const postP = new FakeNode(1, "p");
+	const postText = new FakeNode(3, "#text", "42");
+	postP.append(postText);
+	postDiv.append(postP);
+	postIsland.append(postDiv);
+	assert.strictEqual(loader.hydrateElement(postIsland), 1);
+	assert.strictEqual(postText.nodeValue, "42");
+
 	console.log("wasm routes test: OK");
 })().catch((err) => {
 	console.error(err);

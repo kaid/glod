@@ -16,6 +16,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<p>{ctx.msg}</p>
 		<Counter initial={7} />
 		<a href="/about">About</a>
+		<a href="/post/42">Post 42</a>
 	</div>
 </template>
 <style>
