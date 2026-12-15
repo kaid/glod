@@ -105,10 +105,11 @@ Each_Binding :: struct {
 	item_root: ^T_Node,
 }
 
-Stop_Kind :: enum { None, Close_Tag, Else, End_Block }
+Stop_Kind :: enum { None, Close_Tag, Else, Else_If, End_Block }
 Stop_Result :: struct {
 	kind: Stop_Kind,
 	name: string,
+	cond: string,
 }
 
 // ------------------------------------------------------------- utilities -
@@ -584,14 +585,28 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 
 						stop := parse_nodes(p, &node.children, "", "if")
 						if len(p.err) > 0 do return {}
-						if stop.kind == .Else {
-							stop2 := parse_nodes(p, &node.else_children, "", "if")
+						cur_if := node
+						for stop.kind == .Else_If || stop.kind == .Else {
+							if stop.kind == .Else_If {
+								nested := new_node(.If)
+								nested.cond = stop.cond
+								append(&cur_if.else_children, nested)
+								stop = parse_nodes(p, &nested.children, "", "if")
+								if len(p.err) > 0 do return {}
+								cur_if = nested
+								continue
+							}
+							// plain else: parse remaining else branch
+							stop = parse_nodes(p, &cur_if.else_children, "", "if")
 							if len(p.err) > 0 do return {}
-							if stop2.kind != .End_Block || stop2.name != "if" {
+							if stop.kind != .End_Block || stop.name != "if" {
 								fail(p, "expected {/if} after {:else}")
 								return {}
 							}
-						} else if stop.kind != .End_Block || stop.name != "if" {
+							stop = Stop_Result{kind = .End_Block, name = "if"}
+							break
+						}
+						if stop.kind != .End_Block || stop.name != "if" {
 							fail(p, "expected {/if}")
 							return {}
 						}
@@ -629,6 +644,17 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 				if d == ':' {
 					if stop_block == "if" && content == "else" {
 						return Stop_Result{kind = .Else}
+					}
+					if stop_block == "if" && len(content) > 5 && content[:5] == "else " {
+						rest := trim_space(content[5:])
+						if len(rest) > 2 && rest[:2] == "if" && (len(rest) == 2 || rest[2] == ' ' || rest[2] == '\t') {
+							cond2 := trim_space(rest[2:])
+							if len(cond2) == 0 {
+								fail(p, "empty {:else if} condition")
+								return {}
+							}
+							return Stop_Result{kind = .Else_If, cond = cond2}
+						}
 					}
 					fail(p, "unexpected {:else}")
 					return {}
@@ -763,8 +789,8 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						fail(p, "event attributes must use @event={handler}")
 						return {}
 					}
-					if !is_ident(raw_value) {
-						fail(p, "event handler must be an identifier in the SFC MVP")
+					if len(raw_value) == 0 {
+						fail(p, "empty event handler")
 						return {}
 					}
 					if len(event_name) == 0 {
@@ -1394,8 +1420,9 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		}
 		for a in node.attrs {
 			if a.event {
-				arity := handler_param_count(script, a.value)
-				if arity >= 2 {
+				ev_is_ident := is_ident(a.value)
+				arity := ev_is_ident ? handler_param_count(script, a.value) : 0
+				if !ev_is_ident || arity >= 2 {
 					id := counter^
 					counter^ += 1
 					tyname := fmt.tprintf("_EvItem_%d", id)
@@ -1411,10 +1438,17 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 					strings.write_string(sb, " :: proc(data: rawptr) { d := cast(^")
 					strings.write_string(sb, tyname)
 					strings.write_string(sb, ")data; ")
-					strings.write_string(sb, a.value)
-					strings.write_string(sb, "(d.ctx, d.")
-					strings.write_string(sb, item_name)
-					strings.write_string(sb, ") }\n")
+					if ev_is_ident {
+						strings.write_string(sb, a.value)
+						strings.write_string(sb, "(d.ctx, d.")
+						strings.write_string(sb, item_name)
+						strings.write_string(sb, ")")
+					} else {
+						e := replace_ident(a.value, "ctx", "d.ctx")
+						e = replace_ident(e, item_name, strings.concatenate([]string{"d.", item_name}, context.temp_allocator))
+						strings.write_string(sb, e)
+					}
+					strings.write_string(sb, " }\n")
 					strings.write_string(sb, "\t")
 					strings.write_string(sb, dname)
 					strings.write_string(sb, " := new(")
@@ -1761,9 +1795,15 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, node_var)
 		strings.write_string(&sb, ", ")
 		write_odin_string(&sb, e.event)
-		strings.write_string(&sb, ", proc(data: rawptr) { ")
-		strings.write_string(&sb, e.handler)
-		strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx))\n")
+		if is_ident(e.handler) {
+			strings.write_string(&sb, ", proc(data: rawptr) { ")
+			strings.write_string(&sb, e.handler)
+			strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx))\n")
+		} else {
+			strings.write_string(&sb, ", proc(data: rawptr) { _c := cast(^State)data; ")
+			strings.write_string(&sb, replace_ident(e.handler, "ctx", "_c"))
+			strings.write_string(&sb, " }, rawptr(ctx))\n")
+		}
 		strings.write_string(&sb, "\t}\n")
 	}
 

@@ -80,6 +80,7 @@ request_double :: proc(ctx: ^State) {
 		{/if}
 		<button class="add" @click={add_item}>add</button>
 		<button class="double" @click={request_double}>x2</button>
+		<button class="reset" @click={hg.set(ctx.count, 0)}>reset</button>
 		<ul class="list">
 			{#each hg.get(ctx.items) as item}
 				<li class="item">

@@ -80,6 +80,10 @@ function buildIsland(propsBase64) {
 	doubleBtn.attrs.class = "double";
 	doubleBtn.append(new FakeNode(3, "#text", "x2"));
 
+	const resetBtn = new FakeNode(1, "button");
+	resetBtn.attrs.class = "reset";
+	resetBtn.append(new FakeNode(3, "#text", "reset"));
+
 	const list = new FakeNode(1, "ul");
 	list.attrs.class = "list";
 	const eachWrapper = new FakeNode(1, "huginn-each");
@@ -98,9 +102,10 @@ function buildIsland(propsBase64) {
 	div.append(elseNode);
 	div.append(addBtn);
 	div.append(doubleBtn);
+	div.append(resetBtn);
 	div.append(list);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, eachWrapper };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper };
 }
 
 (async () => {
@@ -134,7 +139,7 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, eachWrapper } =
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper } =
 		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
@@ -181,6 +186,10 @@ function buildIsland(propsBase64) {
 	assert.strictEqual(text.nodeValue, "12");
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	assert.strictEqual(text.nodeValue, "24");
+
+	// inline event expression: @click={hg.set(ctx.count, 0)}
+	resetBtn.click();
+	assert.strictEqual(text.nodeValue, "0");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

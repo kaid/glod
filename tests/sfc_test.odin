@@ -116,11 +116,11 @@ test_sfc_compiler_rejects_unsupported_template_shapes :: proc(t: ^testing.T) {
 	expect_true(t, len(files) == 0)
 	expect_true(t, strings.contains(err, "unterminated attribute expression"))
 
-	// Event handler must be an identifier.
-	bad_event := `<script lang="odin">State :: struct{}</script><template><button @click={ctx.x()}></button></template>`
+	// Empty event handler expression.
+	bad_event := `<script lang="odin">State :: struct{}</script><template><button @click={}></button></template>`
 	files, err = sfc.compile(bad_event, SFC_OPTS)
 	expect_true(t, len(files) == 0)
-	expect_true(t, strings.contains(err, "event handler must be an identifier"))
+	expect_true(t, strings.contains(err, "empty event handler"))
 }
 
 @(test)
@@ -155,6 +155,19 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "dom.set_display(b.then_node, _cond)"))
 	expect_true(t, strings.contains(hydrate, "dom.set_display(b.else_node, !_cond)"))
+
+	// {:else if ...} compiles into nested If nodes
+	chain := `<script lang="odin">State :: struct { a: bool, b: bool }</script>
+<template><div>{#if ctx.a}<span>a</span>{:else if ctx.b}<span>b</span>{:else}<span>c</span>{/if}</div></template>`
+	chain_files, chain_err := sfc.compile(chain, SFC_OPTS)
+	testing.expect_value(t, chain_err, "")
+	chain_hydrate := ""
+	for f in chain_files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do chain_hydrate = f.content
+	}
+	expect_true(t, strings.contains(chain_hydrate, "_If_0"))
+	expect_true(t, strings.contains(chain_hydrate, "_If_1"))
+	free_files(chain_files)
 
 	// Unclosed {#if}
 	bad := `<script lang="odin">State :: struct{}</script><template><div>{#if ctx.x}<span>x</span></div></template>`
