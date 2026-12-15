@@ -49,6 +49,8 @@ Attr :: struct {
 	name:    string,
 	value:   string,
 	event:   bool,
+	prevent: bool,
+	stop:    bool,
 	is_dynamic: bool,
 }
 
@@ -96,6 +98,8 @@ Event_Binding :: struct {
 	path:    Binding_Path,
 	event:   string,
 	handler: string,
+	prevent: bool,
+	stop:    bool,
 }
 
 Attr_Binding :: struct {
@@ -938,11 +942,48 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						fail(p, "empty event handler")
 						return {}
 					}
+					prevent := false
+					stop := false
+					for len(event_name) > 0 {
+						if strings.has_suffix(event_name, ".prevent") {
+							prevent = true
+							event_name = event_name[:len(event_name) - len(".prevent")]
+						} else if strings.has_suffix(event_name, ".stop") {
+							stop = true
+							event_name = event_name[:len(event_name) - len(".stop")]
+						} else {
+							break
+						}
+					}
 					if len(event_name) == 0 {
 						fail(p, "empty event name")
 						return {}
 					}
-					append(&elem.attrs, Attr{name = event_name, value = raw_value, event = true})
+					append(&elem.attrs, Attr{name = event_name, value = raw_value, event = true, prevent = prevent, stop = stop})
+				} else if has_prefix(attr_name, "bind:") {
+					bind_name := attr_name[5:]
+					if !value_is_expr {
+						fail(p, "bind directives must use bind:name={signal}")
+						return {}
+					}
+					if len(raw_value) == 0 {
+						fail(p, "empty bind expression")
+						return {}
+					}
+					if bind_name == "value" {
+						get_expr := strings.concatenate([]string{"hg.get(", raw_value, ")"}, context.allocator)
+						set_expr := strings.concatenate([]string{"hg.set(", raw_value, ", input_value)"}, context.allocator)
+						append(&elem.attrs, Attr{name = "value", value = get_expr, is_dynamic = true})
+						append(&elem.attrs, Attr{name = "input", value = set_expr, event = true})
+					} else if bind_name == "checked" {
+						get_expr := strings.concatenate([]string{"hg.get(", raw_value, ")"}, context.allocator)
+						set_expr := strings.concatenate([]string{"hg.set(", raw_value, ", input_checked)"}, context.allocator)
+						append(&elem.attrs, Attr{name = "checked", value = get_expr, is_dynamic = true})
+						append(&elem.attrs, Attr{name = "change", value = set_expr, event = true})
+					} else {
+						fail(p, "unsupported bind directive (supported: value, checked)")
+						return {}
+					}
 				} else {
 					append(&elem.attrs, Attr{
 						name       = attr_name,
@@ -1078,7 +1119,7 @@ collect_bindings :: proc(
 	if node.kind == .Element {
 		for a in node.attrs {
 			if a.event {
-				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value})
+				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
 			} else if a.is_dynamic {
 				append(attrs, Attr_Binding{path = copy_path_with(path), name = a.name, expr = a.value})
 			}
@@ -1572,7 +1613,13 @@ _esc_attr_write :: proc(sb: ^strings.Builder, s: string) {
 
 @(private="file")
 _write_val :: proc(sb: ^strings.Builder, v: any) {
-	_esc_write(sb, fmt.tprintf("%v", v))
+	s := fmt.tprintf("%v", v)
+	if len(s) == 0 {
+		// Keep an empty text node in SSR output so hydration paths stay stable.
+		strings.write_string(sb, "​")
+		return
+	}
+	_esc_write(sb, s)
 }
 
 @(private="file")
@@ -1716,6 +1763,14 @@ emit_items_proc_params :: proc(sb: ^strings.Builder, items: []Item_Binding) {
 		strings.write_string(sb, ": $")
 		strings.write_string(sb, fmt.tprintf("T_Item_%d", i))
 	}
+}
+
+append_event_flags :: proc(sb: ^strings.Builder, prevent, stop: bool) {
+	if !prevent && !stop do return
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, prevent ? "true" : "false")
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, stop ? "true" : "false")
 }
 
 emit_items_call_args :: proc(sb: ^strings.Builder, items: []Item_Binding, target: string) {
@@ -1866,7 +1921,9 @@ emit_build_node :: proc(
 					strings.write_string(sb, cbname)
 					strings.write_string(sb, ", rawptr(")
 					strings.write_string(sb, dname)
-					strings.write_string(sb, "))\n")
+					strings.write_string(sb, ")")
+					append_event_flags(sb, a.prevent, a.stop)
+					strings.write_string(sb, ")\n")
 				} else {
 					strings.write_string(sb, "\tdom.on_event(")
 					strings.write_string(sb, result_var)
@@ -1874,7 +1931,9 @@ emit_build_node :: proc(
 					write_odin_string(sb, a.name)
 					strings.write_string(sb, ", proc(data: rawptr) { ")
 					strings.write_string(sb, a.value)
-					strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx))\n")
+					strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx)")
+					append_event_flags(sb, a.prevent, a.stop)
+					strings.write_string(sb, ")\n")
 				}
 			} else if a.is_dynamic {
 				id := counter^
@@ -2515,7 +2574,9 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 			strings.write_string(&sb, rewrite_event_expr(e.handler, nil, "_d"))
 			strings.write_string(&sb, " }, rawptr(")
 			strings.write_string(&sb, dv)
-			strings.write_string(&sb, "))\n")
+			strings.write_string(&sb, ")")
+			append_event_flags(&sb, e.prevent, e.stop)
+			strings.write_string(&sb, ")\n")
 		} else {
 			strings.write_string(&sb, "\t\tdom.on_event(")
 			strings.write_string(&sb, node_var)
@@ -2524,12 +2585,14 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 			if is_ident(e.handler) {
 				strings.write_string(&sb, ", proc(data: rawptr) { ")
 				strings.write_string(&sb, e.handler)
-				strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx))\n")
+				strings.write_string(&sb, "(cast(^State)data) }, rawptr(ctx)")
 			} else {
 				strings.write_string(&sb, ", proc(data: rawptr) { _c := cast(^State)data; ")
 				strings.write_string(&sb, replace_ident(e.handler, "ctx", "_c"))
-				strings.write_string(&sb, " }, rawptr(ctx))\n")
+				strings.write_string(&sb, " }, rawptr(ctx)")
 			}
+			append_event_flags(&sb, e.prevent, e.stop)
+			strings.write_string(&sb, ")\n")
 		}
 		strings.write_string(&sb, "\t}\n")
 	}

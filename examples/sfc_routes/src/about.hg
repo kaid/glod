@@ -13,7 +13,7 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<div class="about">
 		<h1>About</h1>
-		<input class="name" value={hg.get(ctx.name)} @input={hg.set(ctx.name, input_value)} />
+		<input class="name" bind:value={ctx.name} />
 		<span class="out">{hg.get(ctx.name)}</span>
 		<a href="/">Home</a>
 	</div>

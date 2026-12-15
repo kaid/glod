@@ -1,0 +1,37 @@
+<script lang="odin">
+State :: struct {
+	name:  ^hg.Signal(string),
+	saved: ^hg.Signal(string),
+	agree: ^hg.Signal(bool),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.name = hg.create_signal("odin")
+	ctx.saved = hg.create_signal("")
+	ctx.agree = hg.create_signal(true)
+}
+
+save :: proc(ctx: ^State) {
+	hg.set(ctx.saved, hg.get(ctx.name))
+}
+</script>
+<template>
+	<div class="form">
+		<h1>Form</h1>
+		<form @submit.prevent={save}>
+			<input class="name" bind:value={ctx.name} />
+			<input class="agree" type="checkbox" bind:checked={ctx.agree} />
+			<button class="save" type="submit">save</button>
+		</form>
+		<span class="preview">{hg.get(ctx.name)}</span>
+		<span class="agree_out">{hg.get(ctx.agree)}</span>
+		<span class="saved">{hg.get(ctx.saved)}</span>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.form { padding: 1rem; }
+</style>

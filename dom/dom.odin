@@ -29,7 +29,7 @@ foreign env {
 	dom_remove_child   :: proc(parent: u32, child: u32) -> i32 ---
 	dom_reorder_children :: proc(parent: u32, ids: [^]u32, len: i32) ---
 	dom_clear_children :: proc(parent: u32) ---
-	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32) ---
+	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32, flags: u32) ---
 }
 
 first_child :: proc(node: DOM_Node) -> DOM_Node {
@@ -148,7 +148,14 @@ release_event_hook :: proc(ptr: rawptr) {
 // Register an event listener. Returns a callback id (0 on table full).
 // The id packs slot:16 | generation:16 so a stale listener on a detached DOM
 // node can never hit a recycled event slot.
-on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: rawptr = nil) -> u32 {
+on_event :: proc(
+	node: DOM_Node,
+	event: string,
+	cb: Event_Callback,
+	user_data: rawptr = nil,
+	prevent := false,
+	stop := false,
+) -> u32 {
 	if cb == nil || len(event) == 0 do return 0
 	slot := u32(0)
 	for i in 1..=MAX_EVENTS {
@@ -168,7 +175,10 @@ on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: r
 			hg.on_cleanup(env.current_scope, release_event_hook, rawptr(uintptr(id)))
 		}
 	}
-	dom_add_event(u32(node), raw_data(event), i32(len(event)), id)
+	flags := u32(0)
+	if prevent do flags |= 1
+	if stop do flags |= 2
+	dom_add_event(u32(node), raw_data(event), i32(len(event)), id, flags)
 	return id
 }
 

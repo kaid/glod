@@ -250,6 +250,34 @@ test_sfc_keyed_each_codegen :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_bind_directives_and_event_modifiers :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { name: ^hg.Signal(string), agree: ^hg.Signal(bool) }\nsave :: proc(ctx: ^State) {}</script>
+<template><form @submit.prevent.stop={save}><input bind:value={ctx.name} /><input type="checkbox" bind:checked={ctx.agree} /></form></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(hydrate, `dom.on_event(_e0, "submit", proc(data: rawptr) { save(cast(^State)data) }, rawptr(ctx), true, true)`))
+	expect_true(t, strings.contains(hydrate, `dom.set_value(b.node, fmt.tprintf("%v", hg.get(b.ctx.name)))`))
+	expect_true(t, strings.contains(hydrate, `hg.set(_d.ctx.name, _val)`))
+	expect_true(t, strings.contains(hydrate, `dom.set_bool_attr(b.node, "checked", hg.get(b.ctx.agree))`))
+	expect_true(t, strings.contains(hydrate, `hg.set(_d.ctx.agree, _checked)`))
+	ssr := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+	}
+	expect_true(t, strings.contains(ssr, "Keep an empty text node in SSR output"))
+
+	bad := `<script lang="odin">State :: struct{}</script><template><input bind:foo={ctx.x} /></template>`
+	bad_files, bad_err := sfc.compile(bad, SFC_OPTS)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "unsupported bind directive"))
+}
+
+@(test)
 test_sfc_server_action_codegen :: proc(t: ^testing.T) {
 	src := `<script lang="odin">
 State :: struct { count: ^hg.Signal(int) }

@@ -371,11 +371,15 @@
 							finishError(String((err && err.message) || err || "rpc failed"));
 						});
 				},
-				dom_add_event(node, evPtr, evLen, callbackId) {
+				dom_add_event(node, evPtr, evLen, callbackId, flags) {
 					const el = handles[node];
 					if (!el || typeof el.addEventListener !== "function") return;
 					const name = readString(evPtr, evLen);
-					el.addEventListener(name, function () {
+					const prevent = (flags & 1) !== 0;
+					const stop = (flags & 2) !== 0;
+					el.addEventListener(name, function (ev) {
+						if (prevent && ev && typeof ev.preventDefault === "function") ev.preventDefault();
+						if (stop && ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
 						invokeEvent(callbackId);
 					});
 				},
