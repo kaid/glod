@@ -37,6 +37,7 @@ Op_Kind :: enum u8 {
 	Nursery_Exit,
 	Recv,
 	Send,
+	Accept,
 }
 
 Ns_State :: enum u8 { Free_, Live, Cancelled }
@@ -63,6 +64,7 @@ Op_View :: struct {
 	user:        rawptr,
 	fd:          i32,
 	buf:         []u8,
+	offset:      i64,
 	deadline_ns: i64,
 }
 
@@ -75,6 +77,7 @@ Submission :: struct {
 	user:        rawptr,
 	fd:          i32,
 	buf:         []u8,
+	offset:      i64,
 	deadline_ns: i64,
 }
 
@@ -98,6 +101,7 @@ Op :: struct {
 	fd:          i32,
 	buf:         rawptr,
 	len:         int,
+	offset:      i64,
 	deadline_ns: i64,
 }
 
@@ -145,12 +149,12 @@ make_timeout :: proc(nursery: Nursery_Handle, deadline_ns: i64, user: rawptr = n
 	return Submission{kind = .Timeout, nursery = nursery, user = user, deadline_ns = deadline_ns}
 }
 
-make_read :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = nil) -> Submission {
-	return Submission{kind = .Read, nursery = nursery, fd = fd, buf = buf, user = user}
+make_read :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = nil, offset: i64 = 0) -> Submission {
+	return Submission{kind = .Read, nursery = nursery, fd = fd, buf = buf, user = user, offset = offset}
 }
 
-make_write :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = nil) -> Submission {
-	return Submission{kind = .Write, nursery = nursery, fd = fd, buf = buf, user = user}
+make_write :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = nil, offset: i64 = 0) -> Submission {
+	return Submission{kind = .Write, nursery = nursery, fd = fd, buf = buf, user = user, offset = offset}
 }
 
 make_recv :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = nil) -> Submission {
@@ -163,6 +167,10 @@ make_send :: proc(nursery: Nursery_Handle, fd: i32, buf: []u8, user: rawptr = ni
 
 make_nursery_wait :: proc(nursery: Nursery_Handle, target: Nursery_Handle, user: rawptr = nil) -> Submission {
 	return Submission{kind = .Nursery_Wait, nursery = nursery, target = target, user = user}
+}
+
+make_accept :: proc(nursery: Nursery_Handle, fd: i32, user: rawptr = nil) -> Submission {
+	return Submission{kind = .Accept, nursery = nursery, fd = fd, user = user}
 }
 
 // ------------------------------------------------------------- engine -
@@ -227,6 +235,7 @@ alloc_op :: proc(e: ^Engine) -> (Op_Handle, ^Op) {
 			op.fd = 0
 			op.buf = nil
 			op.len = 0
+			op.offset = 0
 			op.deadline_ns = 0
 			return make_op_handle(u32(i), gen), op
 		}
@@ -387,8 +396,12 @@ submit :: proc(e: ^Engine, sub: Submission) -> (Op_Handle, Err) {
 	#partial switch sub.kind {
 	case .Timeout:
 		if sub.deadline_ns <= 0 do return NO_OP, .Invalid_Arg
-	case .Read, .Write, .Recv, .Send:
+	case .Read, .Write:
+		if sub.fd < 0 || len(sub.buf) == 0 || raw_data(sub.buf) == nil || sub.offset < 0 do return NO_OP, .Invalid_Arg
+	case .Recv, .Send:
 		if sub.fd < 0 || len(sub.buf) == 0 || raw_data(sub.buf) == nil do return NO_OP, .Invalid_Arg
+	case .Accept:
+		if sub.fd < 0 do return NO_OP, .Invalid_Arg
 	case .Nursery_Wait:
 		if sub.target == NO_NURSERY || sub.target == sub.nursery do return NO_OP, .Invalid_Handle
 		if lookup_nursery(e, sub.target) == nil do return NO_OP, .Invalid_Handle
@@ -406,6 +419,7 @@ submit :: proc(e: ^Engine, sub: Submission) -> (Op_Handle, Err) {
 	op.fd = sub.fd
 	op.buf = raw_data(sub.buf)
 	op.len = len(sub.buf)
+	op.offset = sub.offset
 	op.deadline_ns = sub.deadline_ns
 	owner.pending += 1
 
@@ -488,10 +502,22 @@ op_view :: proc(e: ^Engine, h: Op_Handle) -> (Op_View, Err) {
 		target  = op.target,
 		user    = op.user,
 		fd      = op.fd,
+		offset  = op.offset,
 		deadline_ns = op.deadline_ns,
 	}
 	if op.buf != nil && op.len > 0 {
 		view.buf = ([^]u8)(op.buf)[:op.len]
 	}
 	return view, .None
+}
+
+// Handle helpers for drivers (handle layout is part of the driver contract).
+op_handle_slot :: proc(h: Op_Handle) -> int {
+	slot, _ := split_handle(u64(h))
+	return int(slot)
+}
+
+nursery_handle_slot :: proc(h: Nursery_Handle) -> int {
+	slot, _ := split_handle(u64(h))
+	return int(slot)
 }

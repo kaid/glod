@@ -1,0 +1,331 @@
+// Native server transport adapter: one nbio event loop per adapter thread.
+// Accepts sockets with nbio and drives each server.Connection through the
+// huginn sans-io Loop + Nbio_Driver. HTTP parsing/handlers stay in the sans-io
+// server core.
+package server_native
+
+import "base:runtime"
+import "core:mem"
+import "core:nbio"
+import "core:net"
+import "core:sync"
+import "core:time"
+import server ".."
+import hgrt "../../runtime"
+import native "../../runtime/native"
+import sansio "../../runtime/sansio"
+
+READ_CHUNK :: 4096
+
+Native_Adapter :: struct {
+	endpoint:  net.Endpoint,
+	handler:   server.Handler,
+	user:      rawptr,
+	allocator: mem.Allocator,
+
+	loop:         hgrt.Loop,
+	ndrv:         native.Nbio_Driver,
+	loop_ready:   bool,
+	listen_socket: net.TCP_Socket,
+	listen_open:  bool,
+	listen_op:    ^nbio.Operation,
+	accept_armed: bool,
+	root:         sansio.Nursery_Handle,
+	conns:        [dynamic]^Native_Conn,
+	started:      bool,
+	stopping:     u32, // atomic flag
+}
+
+Native_Conn :: struct {
+	adapter:         ^Native_Adapter,
+	socket:          net.TCP_Socket,
+	socket_open:     bool,
+	conn:            server.Connection,
+	nursery:         sansio.Nursery_Handle,
+	nursery_closed:  bool,
+	read_buf:        [READ_CHUNK]u8,
+	read_op:         sansio.Op_Handle,
+	write_op:        sansio.Op_Handle,
+	read_in_flight:  bool,
+	write_in_flight: bool,
+	send_buf:        [dynamic]u8,
+	done:            bool,
+}
+
+native_adapter_init :: proc(
+	adapter: ^Native_Adapter,
+	endpoint: net.Endpoint,
+	handler: server.Handler,
+	user: rawptr = nil,
+	allocator := context.allocator,
+) {
+	adapter^ = Native_Adapter{}
+	adapter.endpoint = endpoint
+	adapter.handler = handler
+	adapter.user = user
+	adapter.allocator = allocator
+	adapter.root = sansio.NO_NURSERY
+	adapter.conns = make([dynamic]^Native_Conn, allocator)
+}
+
+native_adapter_destroy :: proc(adapter: ^Native_Adapter) {
+	if adapter == nil do return
+	delete(adapter.conns)
+	adapter^ = {}
+}
+
+// Ask the serving thread to stop. Safe to call from another thread.
+native_adapter_stop :: proc(adapter: ^Native_Adapter) {
+	sync.atomic_store(&adapter.stopping, u32(1))
+}
+
+native_accept_cb :: proc(op: ^nbio.Operation) {
+	context = runtime.default_context()
+	adapter := cast(^Native_Adapter)op.user_data[0]
+	if adapter == nil do return
+
+	adapter.accept_armed = false
+	adapter.listen_op = nil
+	if !adapter.started do return
+	if op.accept.err != nil do return
+	if sync.atomic_load(&adapter.stopping) != 0 {
+		net.close(net.Any_Socket(op.accept.client))
+		return
+	}
+
+	client := op.accept.client
+	sc := new(Native_Conn, adapter.allocator)
+	sc.adapter = adapter
+	sc.socket = client
+	sc.socket_open = true
+	sc.nursery = sansio.NO_NURSERY
+	sc.send_buf = make([dynamic]u8, adapter.allocator)
+	server.conn_init(&sc.conn, adapter.allocator, adapter.handler, adapter.user)
+
+	n, err := hgrt.loop_nursery_spawn(&adapter.loop, adapter.root, rawptr(sc))
+	if err != .None {
+		net.close(net.Any_Socket(client))
+		server.conn_destroy(&sc.conn)
+		delete(sc.send_buf)
+		free(sc, adapter.allocator)
+		return
+	}
+	sc.nursery = n
+	append(&adapter.conns, sc)
+
+	native_submit_recv(sc)
+}
+
+native_arm_accept :: proc(adapter: ^Native_Adapter) {
+	if adapter.accept_armed || adapter.listen_op != nil do return
+	if !adapter.listen_open do return
+
+	op := nbio.prep_accept(adapter.listen_socket, native_accept_cb, nbio.NO_TIMEOUT, adapter.ndrv.evloop)
+	if op == nil do return
+	op.user_data[0] = rawptr(adapter)
+	adapter.listen_op = op
+	adapter.accept_armed = true
+	nbio.exec(op)
+}
+
+native_submit_recv :: proc(sc: ^Native_Conn) {
+	if sc.done || sc.read_in_flight do return
+	if server.conn_is_closed(&sc.conn) do return
+	if !sc.socket_open do return
+
+	adapter := sc.adapter
+	fd := i32(i64(sc.socket))
+	op, err := hgrt.loop_submit(
+		&adapter.loop,
+		sansio.make_recv(sc.nursery, fd, sc.read_buf[:], rawptr(sc)),
+	)
+	if err != .None {
+		native_close_conn(sc)
+		return
+	}
+	sc.read_op = op
+	sc.read_in_flight = true
+}
+
+native_flush_output :: proc(sc: ^Native_Conn) {
+	if sc.done || sc.write_in_flight do return
+
+	out := server.conn_pending_output(&sc.conn)
+	if len(out) == 0 {
+		if server.conn_is_closed(&sc.conn) {
+			native_close_conn(sc)
+		}
+		return
+	}
+
+	// Copy and consume immediately: the connection may receive more input and
+	// grow out_buf while the nbio send is still in flight.
+	resize(&sc.send_buf, len(out))
+	copy(sc.send_buf[:], out)
+	server.conn_consume_output(&sc.conn, len(out))
+
+	adapter := sc.adapter
+	fd := i32(i64(sc.socket))
+	op, err := hgrt.loop_submit(
+		&adapter.loop,
+		sansio.make_send(sc.nursery, fd, sc.send_buf[:], rawptr(sc)),
+	)
+	if err != .None {
+		native_close_conn(sc)
+		return
+	}
+	sc.write_op = op
+	sc.write_in_flight = true
+}
+
+native_close_conn :: proc(sc: ^Native_Conn) {
+	if sc == nil || sc.done do return
+	sc.done = true
+	adapter := sc.adapter
+
+	if sc.nursery != sansio.NO_NURSERY && !sc.nursery_closed {
+		// Driver removes pending nbio operations before the core marks the
+		// subtree cancelled and queues Cancelled completions.
+		hgrt.loop_cancel(&adapter.loop, sc.nursery)
+		hgrt.loop_nursery_done(&adapter.loop, sc.nursery)
+		sc.nursery_closed = true
+	}
+
+	if sc.socket_open {
+		net.close(net.Any_Socket(sc.socket))
+		sc.socket_open = false
+	}
+}
+
+native_on_read_done :: proc(sc: ^Native_Conn, res: i32) {
+	if res < 0 {
+		native_close_conn(sc)
+		return
+	}
+	n := int(res)
+	if n == 0 {
+		server.conn_eof(&sc.conn)
+	} else {
+		_ = server.conn_feed(&sc.conn, sc.read_buf[:n])
+	}
+
+	native_flush_output(sc)
+
+	if !sc.done && !server.conn_is_closed(&sc.conn) {
+		native_submit_recv(sc)
+	}
+}
+
+native_on_write_done :: proc(sc: ^Native_Conn, res: i32) {
+	if res < 0 {
+		native_close_conn(sc)
+		return
+	}
+	clear(&sc.send_buf)
+	native_flush_output(sc)
+}
+
+native_adapter_drain :: proc(adapter: ^Native_Adapter) {
+	cq: [64]sansio.Completion
+	for {
+		n := hgrt.loop_drain(&adapter.loop, cq[:])
+		if n == 0 do break
+		for i := 0; i < n; i += 1 {
+			c := cq[i]
+			if c.kind == .Nursery_Exit do continue
+			sc := cast(^Native_Conn)c.user
+			if sc == nil || sc.done do continue
+
+			if sc.read_in_flight && c.op == sc.read_op {
+				sc.read_in_flight = false
+				native_on_read_done(sc, c.res)
+			} else if sc.write_in_flight && c.op == sc.write_op {
+				sc.write_in_flight = false
+				native_on_write_done(sc, c.res)
+			}
+		}
+	}
+}
+
+native_adapter_shutdown :: proc(adapter: ^Native_Adapter) {
+	// Stop accepting first.
+	if adapter.listen_op != nil {
+		nbio.remove(adapter.listen_op)
+		adapter.listen_op = nil
+	}
+	adapter.accept_armed = false
+	if adapter.listen_open {
+		net.close(net.Any_Socket(adapter.listen_socket))
+		adapter.listen_open = false
+	}
+
+	// Tear down every connection (removes nbio ops, closes sockets).
+	for sc in adapter.conns {
+		if !sc.done {
+			native_close_conn(sc)
+		}
+	}
+	if adapter.root != sansio.NO_NURSERY {
+		hgrt.loop_nursery_done(&adapter.loop, adapter.root)
+		adapter.root = sansio.NO_NURSERY
+	}
+
+	// Drain queued completions before freeing connection records so stale
+	// `user` pointers are never observed after free.
+	native_adapter_drain(adapter)
+
+	for sc in adapter.conns {
+		server.conn_destroy(&sc.conn)
+		delete(sc.send_buf)
+		free(sc, adapter.allocator)
+	}
+	clear(&adapter.conns)
+	adapter.started = false
+}
+
+// Run the adapter loop on the calling thread. Acquires nbio's thread event
+// loop itself; returns after stop and full cleanup.
+native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
+	if adapter == nil do return false
+	if adapter.started do return false
+
+	if !native.nbio_driver_init(&adapter.ndrv, adapter.allocator) {
+		return false
+	}
+	hgrt.loop_init(&adapter.loop, native.nbio_driver(&adapter.ndrv))
+	adapter.loop_ready = true
+
+	ok := false
+	listen, lerr := nbio.listen_tcp(adapter.endpoint, 1024, adapter.ndrv.evloop)
+	if lerr == nil {
+		adapter.listen_socket = listen
+		adapter.listen_open = true
+
+		root, rerr := hgrt.loop_nursery_spawn(&adapter.loop, sansio.NO_NURSERY, nil)
+		if rerr == .None {
+			adapter.root = root
+			adapter.started = true
+			ok = true
+		} else {
+			net.close(net.Any_Socket(listen))
+			adapter.listen_open = false
+		}
+	}
+
+	if ok {
+		for sync.atomic_load(&adapter.stopping) == 0 {
+			native_arm_accept(adapter)
+			_ = nbio.tick(5 * time.Millisecond)
+			now_ns := i64(time.now()._nsec)
+			_ = hgrt.loop_tick(&adapter.loop, now_ns)
+			native_adapter_drain(adapter)
+		}
+		native_adapter_shutdown(adapter)
+	}
+
+	if adapter.loop_ready {
+		hgrt.loop_destroy(&adapter.loop)
+		adapter.loop_ready = false
+	}
+	return ok
+}
