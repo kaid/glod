@@ -1,0 +1,102 @@
+// File-based routes build: generated app package hydrates Index/Counter/About.
+const fs = require("fs");
+const assert = require("assert");
+const Huginn = require("../dom/huginn.js");
+
+class FakeNode {
+	constructor(nodeType, tag, value) {
+		this.nodeType = nodeType;
+		this.tagName = tag;
+		this.nodeValue = value !== undefined ? value : null;
+		this.childNodes = [];
+		this.parent = null;
+		this.attrs = {};
+		this.listeners = {};
+		this.style = {};
+	}
+	append(child) { child.parent = this; this.childNodes.push(child); return child; }
+	appendChild(child) { return this.append(child); }
+	get firstChild() { return this.childNodes[0] || null; }
+	get nextSibling() {
+		if (!this.parent) return null;
+		const i = this.parent.childNodes.indexOf(this);
+		return this.parent.childNodes[i + 1] || null;
+	}
+	addEventListener(name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); }
+	getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; }
+	setAttribute(name, value) { this.attrs[name] = String(value); }
+	click() { for (const fn of this.listeners["click"] || []) fn({}); }
+}
+
+function propsI64(n) {
+	const b = Buffer.alloc(8);
+	b.writeBigInt64LE(BigInt(n));
+	return b.toString("base64");
+}
+
+(async () => {
+	const wasmPath = process.argv[2] || "/tmp/huginn_routes.wasm";
+	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
+
+	// ---- route "/" : Index island containing Counter island ----
+	const indexIsland = new FakeNode(1, "huginn-island");
+	indexIsland.attrs.name = "Index";
+	const homeDiv = new FakeNode(1, "div");
+	const h1 = new FakeNode(1, "h1");
+	h1.append(new FakeNode(3, "#text", "Huginn Routes"));
+	const p = new FakeNode(1, "p");
+	const msgText = new FakeNode(3, "#text", "home");
+	p.append(msgText);
+
+	const counterIsland = new FakeNode(1, "huginn-island");
+	counterIsland.attrs.name = "Counter";
+	counterIsland.attrs["data-props"] = propsI64(7);
+	const counterDiv = new FakeNode(1, "div");
+	const valueSpan = new FakeNode(1, "span");
+	const valueText = new FakeNode(3, "#text", "7");
+	valueSpan.append(valueText);
+	const incBtn = new FakeNode(1, "button");
+	incBtn.append(new FakeNode(3, "#text", "+1"));
+	counterDiv.append(valueSpan);
+	counterDiv.append(incBtn);
+	counterIsland.append(counterDiv);
+
+	homeDiv.append(h1);
+	homeDiv.append(p);
+	homeDiv.append(counterIsland);
+	indexIsland.append(homeDiv);
+
+	assert.strictEqual(loader.hydrateElement(indexIsland), 1);
+	assert.strictEqual(loader.hydrateElement(counterIsland), 1);
+	assert.strictEqual(msgText.nodeValue, "home");
+	assert.strictEqual(valueText.nodeValue, "7");
+	incBtn.click();
+	assert.strictEqual(valueText.nodeValue, "8");
+
+	// ---- route "/about" : input binding ----
+	const aboutIsland = new FakeNode(1, "huginn-island");
+	aboutIsland.attrs.name = "About";
+	const aboutDiv = new FakeNode(1, "div");
+	const aboutH1 = new FakeNode(1, "h1");
+	aboutH1.append(new FakeNode(3, "#text", "About"));
+	const input = new FakeNode(1, "input");
+	const inputEv = new FakeNode(1, "span");
+	const inputText = new FakeNode(3, "#text", "odin");
+	inputEv.append(inputText);
+	aboutDiv.append(aboutH1);
+	aboutDiv.append(input);
+	aboutDiv.append(inputEv);
+	aboutIsland.append(aboutDiv);
+
+	assert.strictEqual(loader.hydrateElement(aboutIsland), 1);
+	assert.strictEqual(input.value, "odin");
+	assert.strictEqual(inputText.nodeValue, "odin");
+	input.value = "ada";
+	for (const fn of input.listeners["input"] || []) fn({});
+	assert.strictEqual(inputText.nodeValue, "ada");
+
+	console.log("wasm routes test: OK");
+})().catch((err) => {
+	console.error(err);
+	process.exit(1);
+});

@@ -1,0 +1,23 @@
+<script lang="odin">
+State :: struct {
+	msg: string,
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.msg = "home"
+}
+</script>
+<template>
+	<div class="home">
+		<h1>Huginn Routes</h1>
+		<p>{ctx.msg}</p>
+		<Counter initial={7} />
+		<a href="/about">About</a>
+	</div>
+</template>
+<style>
+.home { font-family: sans-serif; }
+</style>

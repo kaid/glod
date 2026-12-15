@@ -63,10 +63,304 @@ join_path :: proc(dir, name: string) -> string {
 }
 
 Project_Comp :: struct {
-	stem:   string,
-	name:   string,
-	file:   string,
+	stem:     string,
+	name:     string,
+	file:     string,
+	is_route: bool,
 }
+
+strip_leading_underscore :: proc(s: string) -> string {
+	i := 0
+	for i < len(s) && s[i] == '_' do i += 1
+	return s[i:]
+}
+
+parent_dir_path :: proc(path: string) -> string {
+	for i := len(path) - 1; i >= 0; i -= 1 {
+		if path[i] == '/' do return path[:i]
+	}
+	return ""
+}
+
+prefix_import :: proc(p: string) -> string {
+	return strings.concatenate([]string{"../", p}, context.allocator)
+}
+
+gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: string, dom_import: string, driver_js_import: string) {
+	parent := parent_dir_path(core_import)
+	server_base := len(parent) > 0 ? strings.concatenate([]string{parent, "/server"}) : "server"
+	server_native_base := strings.concatenate([]string{server_base, "/native"})
+	driver_native_base := len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/native"}) : "drivers/native"
+	djs := len(driver_js_import) > 0 ? driver_js_import : (len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/js"}) : "drivers/js")
+
+	app_dir := join_path(out_dir, "app")
+	if !os.exists(app_dir) {
+		if err := os.make_directory_all(app_dir); err != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", app_dir, err)
+			os.exit(1)
+		}
+	}
+
+	// ---------------- SSR main (native) ----------------
+	ssr := strings.builder_make()
+	strings.write_string(&ssr, "#+build !js\npackage main\n\n")
+	strings.write_string(&ssr, "import \"core:fmt\"\nimport \"core:net\"\nimport \"core:os\"\nimport \"core:strings\"\n")
+	strings.write_string(&ssr, "import hg ")
+	write_odin_string(&ssr, prefix_import(core_import))
+	strings.write_string(&ssr, "\nimport server ")
+	write_odin_string(&ssr, prefix_import(server_base))
+	strings.write_string(&ssr, "\nimport server_native ")
+	write_odin_string(&ssr, prefix_import(server_native_base))
+	strings.write_string(&ssr, "\nimport driver_native ")
+	write_odin_string(&ssr, prefix_import(driver_native_base))
+	strings.write_string(&ssr, "\n")
+	for c in comps {
+		strings.write_string(&ssr, "import c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, " ")
+		write_odin_string(&ssr, strings.concatenate([]string{"../", c.stem}))
+		strings.write_string(&ssr, "\n")
+	}
+	strings.write_string(&ssr, `
+App :: struct {
+	js:   []u8,
+	wasm: []u8,
+	net:  hg.Net_Capability,
+}
+
+html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
+js_headers := [1]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}}
+wasm_headers := [1]server.Header{{name = "Content-Type", value = "application/wasm"}}
+
+@(private="file")
+_all_styles :: proc() -> string {
+	b := strings.builder_make()
+`)
+	for c in comps {
+		strings.write_string(&ssr, "\tstrings.write_string(&b, c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".style_")
+		strings.write_string(&ssr, c.name)
+		strings.write_string(&ssr, "())\n")
+	}
+	strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
+
+	for c in comps {
+		if !c.is_route do continue
+		strings.write_string(&ssr, "render_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, " :: proc(req: ^server.Request, res: ^server.Response) {\n")
+		strings.write_string(&ssr, "\t_ = req\n")
+		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
+		strings.write_string(&ssr, "\tprops := c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".Props{}\n\tctx := new(c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".setup(ctx, props)\n")
+		strings.write_string(&ssr, "\tw := hg.writer_init()\n\t_ = hg.encode_typed(&w, &props)\n")
+		strings.write_string(&ssr, "\tinner := strings.builder_make()\n\tc_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".ssr_")
+		strings.write_string(&ssr, c.name)
+		strings.write_string(&ssr, "(&inner, ctx)\n")
+		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		strings.write_string(&ssr, "\tserver.render_island(&html, ")
+		write_odin_string(&ssr, c.name)
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script></body></html>\")\n")
+		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
+	}
+
+	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	app := cast(^App)user
+	if req.path == "/huginn.js" {
+		res.status = 200
+		res.headers = js_headers[:]
+		res.body = app.js
+		return
+	}
+	if req.path == "/app.wasm" {
+		res.status = 200
+		res.headers = wasm_headers[:]
+		res.body = app.wasm
+		return
+	}
+	hg.get_env().net = &app.net
+	switch req.path {
+`)
+	for c in comps {
+		if !c.is_route do continue
+		strings.write_string(&ssr, "\tcase ")
+		route := c.stem == "index" ? "/" : strings.concatenate([]string{"/", c.stem})
+		write_odin_string(&ssr, route)
+		strings.write_string(&ssr, ":\n\t\trender_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "(req, res)\n\t\treturn\n")
+	}
+	strings.write_string(&ssr, `}
+	res.status = 404
+	res.body = transmute([]u8)string("not found")
+}
+
+parse_port :: proc(s: string) -> int {
+	v := 0
+	if len(s) == 0 do return 0
+	for i in 0..<len(s) {
+		c := s[i]
+		if c < '0' || c > '9' do return 0
+		v = v * 10 + int(c - '0')
+	}
+	return v
+}
+
+main :: proc() {
+	port := 8085
+	js_path := "dom/huginn.js"
+	wasm_path := "app.wasm"
+	if len(os.args) > 1 do port = parse_port(os.args[1])
+	if len(os.args) > 2 do js_path = os.args[2]
+	if len(os.args) > 3 do wasm_path = os.args[3]
+	js, jerr := os.read_entire_file(js_path, context.allocator)
+	if jerr != nil {
+		fmt.eprintfln("cannot read %s", js_path)
+		os.exit(1)
+	}
+	wasm, werr := os.read_entire_file(wasm_path, context.allocator)
+	if werr != nil {
+		fmt.eprintfln("cannot read %s", wasm_path)
+		os.exit(1)
+	}
+	app := App{js = js, wasm = wasm, net = driver_native.net_capability()}
+	adapter: server_native.Native_Adapter
+	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator)
+	defer server_native.native_adapter_destroy(&adapter)
+	fmt.printfln("Huginn app: http://127.0.0.1:%d/", port)
+	_ = server_native.native_adapter_run(&adapter)
+}
+`)
+	ssr_path := join_path(app_dir, "app_ssr.gen.odin")
+	if err := os.write_entire_file(ssr_path, strings.to_string(ssr)); err != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", ssr_path, err)
+		os.exit(1)
+	}
+	fmt.println("generated", ssr_path)
+	strings.builder_destroy(&ssr)
+
+	// ---------------- Wasm main (js) ----------------
+	wasm := strings.builder_make()
+	strings.write_string(&wasm, "#+build js\npackage main\n\n")
+	strings.write_string(&wasm, "import \"base:runtime\"\nimport hg ")
+	write_odin_string(&wasm, prefix_import(core_import))
+	strings.write_string(&wasm, "\nimport dom ")
+	write_odin_string(&wasm, prefix_import(dom_import))
+	strings.write_string(&wasm, "\nimport driver_js ")
+	write_odin_string(&wasm, prefix_import(djs))
+	strings.write_string(&wasm, "\n")
+	for c in comps {
+		strings.write_string(&wasm, "import c_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, " ")
+		write_odin_string(&wasm, strings.concatenate([]string{"../", c.stem}))
+		strings.write_string(&wasm, "\n")
+	}
+	strings.write_string(&wasm, `
+g_env:   hg.Runtime_Env
+g_scope: ^hg.Scope
+g_net:   hg.Net_Capability
+g_ready: bool
+
+ensure_runtime :: proc() {
+	if g_ready do return
+	hg.env_init(&g_env, context.allocator)
+	g_scope = hg.create_scope(nil, context.allocator)
+	g_env.current_scope = g_scope
+	g_net = driver_js.net_capability()
+	g_env.net = &g_net
+	dom.set_event_context(rawptr(&g_env))
+	g_ready = true
+}
+
+@(export)
+huginn_alloc :: proc(size: u32) -> u32 {
+	context = runtime.default_context()
+	if size == 0 do return 0
+	buf := make([]u8, int(size), context.allocator)
+	return u32(uintptr(raw_data(buf)))
+}
+
+@(export)
+huginn_free :: proc(ptr: u32, size: u32) {
+	context = runtime.default_context()
+	if ptr == 0 || size == 0 do return
+	free(rawptr(uintptr(ptr)), context.allocator)
+}
+
+@(export)
+huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, props_len: u32) -> u32 {
+	context = runtime.default_context()
+	context.user_ptr = rawptr(&g_env)
+	ensure_runtime()
+	name := ""
+	if name_ptr != 0 && name_len > 0 {
+		name = string(([^]u8)(uintptr(name_ptr))[:int(name_len)])
+	}
+	props_bytes: []u8 = nil
+	if props_ptr != 0 && props_len > 0 {
+		props_bytes = ([^]u8)(uintptr(props_ptr))[:int(props_len)]
+	}
+	switch name {
+`)
+	for c in comps {
+		strings.write_string(&wasm, "\tcase ")
+		write_odin_string(&wasm, c.name)
+		strings.write_string(&wasm, ":\n\t\tprops := c_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".Props{}\n\t\tif len(props_bytes) > 0 {\n\t\t\tr := hg.reader_init(props_bytes)\n\t\t\t_ = hg.decode_typed(&r, &props)\n\t\t}\n\t\tctx := new(c_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".State, hg.allocator(g_env.current_scope))\n\t\tc_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".setup(ctx, props)\n\t\tc_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".hydrate_")
+		strings.write_string(&wasm, c.name)
+		strings.write_string(&wasm, "(dom.DOM_Node(root), ctx)\n\t\treturn 1\n")
+	}
+	strings.write_string(&wasm, `}
+	return 0
+}
+
+main :: proc() {}
+`)
+	wasm_path := join_path(app_dir, "app_wasm.gen.odin")
+	if err := os.write_entire_file(wasm_path, strings.to_string(wasm)); err != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", wasm_path, err)
+		os.exit(1)
+	}
+	fmt.println("generated", wasm_path)
+	strings.builder_destroy(&wasm)
+}
+
+write_odin_string :: proc(sb: ^strings.Builder, s: string) {
+	strings.write_byte(sb, '"')
+	for i in 0..<len(s) {
+		c := s[i]
+		switch c {
+		case '\\': strings.write_string(sb, "\\\\")
+		case '"':  strings.write_string(sb, "\\\"")
+		case '\n': strings.write_string(sb, "\\n")
+		case '\r': strings.write_string(sb, "\\r")
+		case '\t': strings.write_string(sb, "\\t")
+		case:     strings.write_byte(sb, c)
+		}
+	}
+	strings.write_byte(sb, '"')
+}
+
 
 run_project :: proc(args: []string) {
 	if len(args) < 6 || len(args) > 7 {
@@ -101,11 +395,14 @@ run_project :: proc(args: []string) {
 	comps := make([dynamic]Project_Comp, context.allocator)
 	defer delete(comps)
 	for name in names {
-		stem := make_stem(strip_hg(name))
+		base_nm := strip_hg(name)
+		is_route := !strings.has_prefix(base_nm, "_")
+		stem := make_stem(strip_leading_underscore(base_nm))
 		append(&comps, Project_Comp{
-			stem = stem,
-			name = make_component_name(stem),
-			file = join_path(src_dir, name),
+			stem     = stem,
+			name     = make_component_name(stem),
+			file     = join_path(src_dir, name),
+			is_route = is_route,
 		})
 	}
 
@@ -159,6 +456,7 @@ run_project :: proc(args: []string) {
 		}
 		delete(files)
 	}
+	gen_project_app(out_dir, comps[:], core_import, dom_import, driver_js_import)
 }
 
 main :: proc() {
