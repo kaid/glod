@@ -238,9 +238,6 @@ validate_tree :: proc(node: ^T_Node) -> string {
 		if len(node.children) != 1 || node.children[0].kind != .Element {
 			return "{#each} body must have exactly one root element"
 		}
-		if node_has_each(node.children[0]) {
-			return "nested {#each} inside {#each} is not supported yet"
-		}
 		return ""
 	}
 	for c in node.children {
@@ -1342,7 +1339,7 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string, script: string) {
+emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string, script: string, next_each_id: ^int, defs: ^strings.Builder) {
 	switch node.kind {
 	case .Text:
 		if len(parent_var) == 0 { _ = result_var }
@@ -1521,7 +1518,7 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr, script)
+			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
 		}
 	case .If:
 		id := counter^
@@ -1584,20 +1581,68 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr, script)
+			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
 		}
 		for c in node.else_children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr, script)
+			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr, script, next_each_id, defs)
 		}
 
 	case .Each:
-		// validated as unsupported inside {#each}
+		if len(node.children) != 1 do return
+		id := next_each_id^
+		next_each_id^ += 1
+		emit_each_defs(defs, node.cond, node.item_name, node.children[0], id, scope_attr, script, next_each_id, defs)
+		ew := fmt.tprintf("_each_w%d", id)
+		es := fmt.tprintf("_each_s%d", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, ew)
+		strings.write_string(sb, " := dom.create_element(\"huginn-each\")\n")
+		if len(scope_attr) > 0 {
+			strings.write_string(sb, "\tdom.set_attr(")
+			strings.write_string(sb, ew)
+			strings.write_string(sb, ", ")
+			write_odin_string(sb, scope_attr)
+			strings.write_string(sb, ", \"\")\n")
+		}
+		if len(parent_var) > 0 {
+			strings.write_string(sb, "\tdom.append_child(")
+			strings.write_string(sb, parent_var)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, ew)
+			strings.write_string(sb, ")\n")
+		}
+		ename := fmt.tprintf("_Each_%d", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, es)
+		strings.write_string(sb, " := new(")
+		strings.write_string(sb, ename)
+		strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+		strings.write_string(sb, es)
+		strings.write_string(sb, "^ = ")
+		strings.write_string(sb, ename)
+		strings.write_string(sb, "{ctx = ctx, wrapper = ")
+		strings.write_string(sb, ew)
+		strings.write_string(sb, ", child = nil}\n\t_ = hg.create_effect(")
+		strings.write_string(sb, es)
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, fmt.tprintf("_each_%d_run", id))
+		strings.write_string(sb, ")\n")
 	}
 }
 
-emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string, script: string) {
+emit_each_defs :: proc(
+	sb: ^strings.Builder,
+	list_expr: string,
+	item_name: string,
+	item_root: ^T_Node,
+	idx: int,
+	scope_attr: string,
+	script: string,
+	next_each_id: ^int,
+	nested_defs: ^strings.Builder,
+) {
 	name := fmt.tprintf("_Each_%d", idx)
 	run := fmt.tprintf("_each_%d_run", idx)
 	build := fmt.tprintf("_each_%d_build", idx)
@@ -1614,24 +1659,28 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 	strings.write_string(sb, "\t_env := hg.get_env()\n\t_prev := _env.current_scope\n")
 	strings.write_string(sb, "\tb.child = hg.create_scope(nil, context.allocator)\n\t_env.current_scope = b.child\n")
 	strings.write_string(sb, "\tdom.clear_children(b.wrapper)\n\tfor ")
-	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, item_name)
 	strings.write_string(sb, " in ")
-	strings.write_string(sb, replace_ctx(each.list_expr))
+	strings.write_string(sb, replace_ctx(list_expr))
 	strings.write_string(sb, " {\n\t\t_node := ")
 	strings.write_string(sb, build)
 	strings.write_string(sb, "(b.ctx, ")
-	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, item_name)
 	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n")
 	strings.write_string(sb, "\t_env.current_scope = _prev\n}\n\n")
 
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, build)
 	strings.write_string(sb, " :: proc(ctx: ^State, ")
-	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, item_name)
 	strings.write_string(sb, ": $T_Item) -> dom.DOM_Node {\n")
 	counter := 0
-	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter, scope_attr, script)
+	emit_build_node(sb, item_root, "", "_root", item_name, &counter, scope_attr, script, next_each_id, nested_defs)
 	strings.write_string(sb, "\treturn _root\n}\n\n")
+}
+
+emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string, script: string, next_each_id: ^int, defs: ^strings.Builder) {
+	emit_each_defs(sb, each.list_expr, each.item_name, each.item_root, idx, scope_attr, script, next_each_id, defs)
 }
 
 gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
@@ -1660,8 +1709,10 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
 
+	defs := strings.builder_make()
+	next_each_id := len(eachs)
 	for e, i in eachs {
-		emit_each_codegen(&sb, e, i, scope_attr, comp.script)
+		emit_each_codegen(&sb, e, i, scope_attr, comp.script, &next_each_id, &defs)
 	}
 
 	for f, i in ifs {
@@ -1808,6 +1859,8 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	}
 
 	strings.write_string(&sb, "}\n")
+	strings.write_string(&sb, strings.to_string(defs))
+	strings.builder_destroy(&defs)
 	return strings.to_string(sb)
 }
 

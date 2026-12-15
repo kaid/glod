@@ -205,11 +205,21 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, len(bad_files) == 0)
 	expect_true(t, strings.contains(bad_err, "exactly one root element"))
 
-	// nested {#each} inside {#each} is rejected for now
-	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.items as sub}<b>x</b>{/each}</li>{/each}</ul></template>`
+	// nested {#each} inside {#each} is supported
+	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.sub as sub}<b>{sub}</b>{/each}</li>{/each}</ul></template>`
 	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
-	expect_true(t, len(nested_files) == 0)
-	expect_true(t, strings.contains(nested_err, "nested"))
+	testing.expect_value(t, nested_err, "")
+	testing.expect_value(t, len(nested_files), 4)
+	nested_ssr, nested_hy := "", ""
+	for f in nested_files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do nested_ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do nested_hy = f.content
+	}
+	expect_true(t, strings.contains(nested_ssr, "for item in ctx.items {"))
+	expect_true(t, strings.contains(nested_ssr, "for sub in ctx.sub {"))
+	expect_true(t, strings.contains(nested_hy, "_Each_1 :: struct"))
+	expect_true(t, strings.contains(nested_hy, "_each_1_build :: proc(ctx: ^State, sub: $T_Item)"))
+	free_files(nested_files)
 }
 
 @(test)
