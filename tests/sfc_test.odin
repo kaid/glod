@@ -242,3 +242,22 @@ done :: proc(user: rawptr, res: i64, err: string) {
 	expect_true(t, strings.contains(script, `driver_js.rpc_call("double"`))
 	expect_true(t, strings.contains(script, "import driver_js"))
 }
+
+@(test)
+test_sfc_each_item_event_handler_arity :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { items: ^hg.Signal([]string) }
+remove :: proc(ctx: ^State, item: string) { _ = ctx; _ = item }
+</script>
+<template><ul>{#each hg.get(ctx.items) as item}<li><span>{item}</span><button @click={remove}>x</button></li>{/each}</ul></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(hydrate, "_EvItem_") && strings.contains(hydrate, "item: T_Item }"))
+	expect_true(t, strings.contains(hydrate, "remove(d.ctx, d.item)"))
+	expect_true(t, strings.contains(hydrate, "hg.allocator(hg.get_env().current_scope)"))
+}

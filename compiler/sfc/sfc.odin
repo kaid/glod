@@ -247,6 +247,37 @@ validate_tree :: proc(node: ^T_Node) -> string {
 	return ""
 }
 
+handler_param_count :: proc(script, name: string) -> int {
+	needle := strings.concatenate([]string{name, " :: proc("}, context.temp_allocator)
+	idx := strings.index(script, needle)
+	if idx < 0 do return 1
+	start := idx + len(needle)
+	depth := 1
+	i := start
+	for i < len(script) && depth > 0 {
+		c := script[i]
+		if c == '(' do depth += 1
+		else if c == ')' do depth -= 1
+		i += 1
+	}
+	if depth != 0 do return 1
+	params := trim_space(script[start:i - 1])
+	if len(params) == 0 do return 0
+	count := 1
+	adepth := 0
+	for j in 0..<len(params) {
+		c := params[j]
+		if c == '(' || c == '[' || c == '{' {
+			adepth += 1
+		} else if c == ')' || c == ']' || c == '}' {
+			adepth -= 1
+		} else if c == ',' && adepth == 0 {
+			count += 1
+		}
+	}
+	return count
+}
+
 node_has_each :: proc(node: ^T_Node) -> bool {
 	if node.kind == .Each do return true
 	for c in node.children {
@@ -1224,7 +1255,7 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string) {
+emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string, script: string) {
 	switch node.kind {
 	case .Text:
 		if len(parent_var) == 0 { _ = result_var }
@@ -1302,13 +1333,56 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		}
 		for a in node.attrs {
 			if a.event {
-				strings.write_string(sb, "\tdom.on_event(")
-				strings.write_string(sb, result_var)
-				strings.write_string(sb, ", ")
-				write_odin_string(sb, a.name)
-				strings.write_string(sb, ", proc(data: rawptr) { ")
-				strings.write_string(sb, a.value)
-				strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx))\n")
+				arity := handler_param_count(script, a.value)
+				if arity >= 2 {
+					id := counter^
+					counter^ += 1
+					tyname := fmt.tprintf("_EvItem_%d", id)
+					cbname := fmt.tprintf("_evitem_%d_cb", id)
+					dname := fmt.tprintf("_evd_%d", id)
+					strings.write_string(sb, "\t")
+					strings.write_string(sb, tyname)
+					strings.write_string(sb, " :: struct { ctx: ^State, ")
+					strings.write_string(sb, item_name)
+					strings.write_string(sb, ": T_Item }\n")
+					strings.write_string(sb, "\t")
+					strings.write_string(sb, cbname)
+					strings.write_string(sb, " :: proc(data: rawptr) { d := cast(^")
+					strings.write_string(sb, tyname)
+					strings.write_string(sb, ")data; ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, "(d.ctx, d.")
+					strings.write_string(sb, item_name)
+					strings.write_string(sb, ") }\n")
+					strings.write_string(sb, "\t")
+					strings.write_string(sb, dname)
+					strings.write_string(sb, " := new(")
+					strings.write_string(sb, tyname)
+					strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+					strings.write_string(sb, dname)
+					strings.write_string(sb, "^ = {ctx = ctx, ")
+					strings.write_string(sb, item_name)
+					strings.write_string(sb, " = ")
+					strings.write_string(sb, item_name)
+					strings.write_string(sb, "}\n")
+					strings.write_string(sb, "\tdom.on_event(")
+					strings.write_string(sb, result_var)
+					strings.write_string(sb, ", ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", ")
+					strings.write_string(sb, cbname)
+					strings.write_string(sb, ", rawptr(")
+					strings.write_string(sb, dname)
+					strings.write_string(sb, "))\n")
+				} else {
+					strings.write_string(sb, "\tdom.on_event(")
+					strings.write_string(sb, result_var)
+					strings.write_string(sb, ", ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", proc(data: rawptr) { ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx))\n")
+				}
 			} else if a.is_dynamic {
 				id := counter^
 				counter^ += 1
@@ -1352,7 +1426,7 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr)
+			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr, script)
 		}
 	case .If:
 		id := counter^
@@ -1415,12 +1489,12 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr)
+			emit_build_node(sb, c, then_var, child_var, item_name, counter, scope_attr, script)
 		}
 		for c in node.else_children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr)
+			emit_build_node(sb, c, else_var, child_var, item_name, counter, scope_attr, script)
 		}
 
 	case .Each:
@@ -1428,7 +1502,7 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 	}
 }
 
-emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string) {
+emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string, script: string) {
 	name := fmt.tprintf("_Each_%d", idx)
 	run := fmt.tprintf("_each_%d_run", idx)
 	build := fmt.tprintf("_each_%d_build", idx)
@@ -1461,7 +1535,7 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 	strings.write_string(sb, each.item_name)
 	strings.write_string(sb, ": $T_Item) -> dom.DOM_Node {\n")
 	counter := 0
-	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter, scope_attr)
+	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter, scope_attr, script)
 	strings.write_string(sb, "\treturn _root\n}\n\n")
 }
 
@@ -1492,7 +1566,7 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	strings.write_byte(&sb, '\n')
 
 	for e, i in eachs {
-		emit_each_codegen(&sb, e, i, scope_attr)
+		emit_each_codegen(&sb, e, i, scope_attr, comp.script)
 	}
 
 	for f, i in ifs {

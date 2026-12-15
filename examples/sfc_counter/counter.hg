@@ -28,6 +28,23 @@ toggle :: proc(ctx: ^State) {
 	hg.set(ctx.show, !hg.get(ctx.show))
 }
 
+remove_item :: proc(ctx: ^State, item: string) {
+	old := hg.get(ctx.items)
+	kept := 0
+	for it in old {
+		if it != item do kept += 1
+	}
+	next := make([]string, kept)
+	j := 0
+	for it in old {
+		if it != item {
+			next[j] = it
+			j += 1
+		}
+	}
+	hg.set(ctx.items, next)
+}
+
 add_item :: proc(ctx: ^State) {
 	old := hg.get(ctx.items)
 	next := make([]string, len(old) + 1)
@@ -71,6 +88,7 @@ request_double :: proc(ctx: ^State) {
 					{:else}
 						<span class="old">{item}</span>
 					{/if}
+					<button class="rm" @click={remove_item}>x</button>
 				</li>
 			{/each}
 		</ul>

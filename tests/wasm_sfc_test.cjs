@@ -40,6 +40,7 @@ class FakeNode {
 function visibleText(node) {
 	if (!node) return "";
 	if (node.nodeType === 3) return node.nodeValue || "";
+	if (node.tagName === "button") return "";
 	if (node.style && node.style.display === "none") return "";
 	let out = "";
 	for (const c of node.childNodes) out += visibleText(c);
@@ -159,6 +160,15 @@ function buildIsland(propsBase64) {
 	addBtn.click();
 	assert.strictEqual(eachWrapper.childNodes.length, 3);
 	assert.strictEqual(visibleText(eachWrapper.childNodes[2]), "new item");
+
+	// per-item event handler receives (ctx, item): remove the first "alpha" item
+	const firstLi = eachWrapper.childNodes[0];
+	const removeBtn = firstLi.childNodes[2];
+	assert.strictEqual(removeBtn.tagName, "button");
+	removeBtn.click();
+	assert.strictEqual(eachWrapper.childNodes.length, 2);
+	assert.strictEqual(visibleText(eachWrapper.childNodes[0]), "beta");
+	assert.strictEqual(visibleText(eachWrapper.childNodes[1]), "new item");
 
 	// SFC @(server_action) client stub: double 12 -> 24
 	doubleBtn.click();
