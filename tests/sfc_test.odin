@@ -128,3 +128,30 @@ test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(files), 3)
 
 }
+
+@(test)
+test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { show: bool }</script>
+<template><div>{#if ctx.show}<span>yes</span>{:else}<span>no</span>{/if}</div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, "_display_write(sb, ctx.show)"))
+	expect_true(t, strings.contains(ssr, "_display_write(sb, !(ctx.show))"))
+	expect_true(t, strings.contains(ssr, "<huginn-if"))
+	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, "dom.set_display(b.then_node, _cond)"))
+	expect_true(t, strings.contains(hydrate, "dom.set_display(b.else_node, !_cond)"))
+
+	// Unclosed {#if}
+	bad := `<script lang="odin">State :: struct{}</script><template><div>{#if ctx.x}<span>x</span></div></template>`
+	bad_files, bad_err := sfc.compile(bad, SFC_OPTS)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "unclosed") || strings.contains(bad_err, "expected"))
+}

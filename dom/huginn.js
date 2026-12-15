@@ -91,6 +91,12 @@
 						el.attrs[name] = value;
 					}
 				},
+				dom_set_display(node, visible) {
+					const el = handles[node];
+					if (!el) return;
+					if (!el.style) el.style = {};
+					el.style.display = visible ? "contents" : "none";
+				},
 				dom_add_event(node, evPtr, evLen, callbackId) {
 					const el = handles[node];
 					if (!el || typeof el.addEventListener !== "function") return;

@@ -17,6 +17,7 @@ foreign env {
 	dom_next_sibling :: proc(node: u32) -> u32 ---
 	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
+	dom_set_display  :: proc(node: u32, visible: i32) ---
 	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32) ---
 }
 
@@ -26,6 +27,10 @@ first_child :: proc(node: DOM_Node) -> DOM_Node {
 
 next_sibling :: proc(node: DOM_Node) -> DOM_Node {
 	return DOM_Node(dom_next_sibling(u32(node)))
+}
+
+set_display :: proc(node: DOM_Node, visible: bool) {
+	dom_set_display(u32(node), visible ? 1 : 0)
 }
 
 set_attr :: proc(node: DOM_Node, name: string, value: string) {

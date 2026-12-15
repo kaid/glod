@@ -34,7 +34,7 @@ Generated_File :: struct {
 	content: string,
 }
 
-Node_Kind :: enum { Element, Text, Expr }
+Node_Kind :: enum { Element, Text, Expr, If }
 
 Attr :: struct {
 	name:    string,
@@ -44,11 +44,13 @@ Attr :: struct {
 }
 
 T_Node :: struct {
-	kind:     Node_Kind,
-	tag:      string,
-	text:     string,
-	attrs:    [dynamic]Attr,
-	children: [dynamic]^T_Node,
+	kind:          Node_Kind,
+	tag:           string,
+	text:          string,
+	cond:          string,
+	attrs:         [dynamic]Attr,
+	children:      [dynamic]^T_Node,
+	else_children: [dynamic]^T_Node,
 }
 
 Component :: struct {
@@ -73,6 +75,18 @@ Attr_Binding :: struct {
 	path: Binding_Path,
 	name: string,
 	expr: string,
+}
+
+If_Binding :: struct {
+	then_path: Binding_Path,
+	else_path: Binding_Path,
+	cond:      string,
+}
+
+Stop_Kind :: enum { None, Close_Tag, Else, End_If }
+Stop_Result :: struct {
+	kind: Stop_Kind,
+	name: string,
 }
 
 // ------------------------------------------------------------- utilities -
@@ -191,9 +205,69 @@ new_node :: proc(kind: Node_Kind, tag: string = "", text: string = "") -> ^T_Nod
 	return n
 }
 
-parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
+parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_if: bool) -> Stop_Result {
 	for p.pos < len(p.src) && len(p.err) == 0 {
 		c := p.src[p.pos]
+
+		// Template control tags: {#if ...}, {:else}, {/if}
+		if c == '{' && p.pos + 1 < len(p.src) {
+			d := p.src[p.pos + 1]
+			if d == '#' || d == ':' || d == '/' {
+				start := p.pos + 2
+				close_rel := strings.index(p.src[start:], "}")
+				if close_rel < 0 {
+					fail(p, "unterminated template directive")
+					return {}
+				}
+				content := trim_space(p.src[start:start + close_rel])
+				p.pos = start + close_rel + 1
+
+				if d == '#' {
+					if len(content) > 2 && content[:2] == "if" && (content[2] == ' ' || content[2] == '\t') {
+						cond := trim_space(content[2:])
+						if len(cond) == 0 {
+							fail(p, "empty {#if} condition")
+							return {}
+						}
+						node := new_node(.If)
+						node.cond = cond
+						append(out, node)
+
+						stop := parse_nodes(p, &node.children, "", true)
+						if len(p.err) > 0 do return {}
+						if stop.kind == .Else {
+							stop2 := parse_nodes(p, &node.else_children, "", true)
+							if len(p.err) > 0 do return {}
+							if stop2.kind != .End_If {
+								fail(p, "expected {/if} after {:else}")
+								return {}
+							}
+						} else if stop.kind != .End_If {
+							fail(p, "expected {/if}")
+							return {}
+						}
+						continue
+					}
+					fail(p, "unsupported template block (only {#if} is supported)")
+					return {}
+				}
+				if d == ':' {
+					if stop_if && content == "else" {
+						return Stop_Result{kind = .Else}
+					}
+					fail(p, "unexpected {:else}")
+					return {}
+				}
+				// d == '/'
+				if content == "if" {
+					if stop_if do return Stop_Result{kind = .End_If}
+					fail(p, "unexpected {/if}")
+					return {}
+				}
+				fail(p, "unsupported closing block tag")
+				return {}
+			}
+		}
 
 		if c == '<' {
 			// closing tag?
@@ -203,19 +277,19 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 				for p.pos < len(p.src) && p.src[p.pos] != '>' do p.pos += 1
 				if p.pos >= len(p.src) {
 					fail(p, "unterminated closing tag")
-					return
+					return {}
 				}
 				name := trim_space(p.src[start:p.pos])
 				p.pos += 1
 				if len(stop_tag) == 0 {
 					fail(p, "unexpected closing tag")
-					return
+					return {}
 				}
 				if name != stop_tag {
 					fail(p, "mismatched closing tag")
-					return
+					return {}
 				}
-				return
+				return Stop_Result{kind = .Close_Tag, name = name}
 			}
 
 			// opening tag
@@ -229,18 +303,18 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 			tag := p.src[start:p.pos]
 			if len(tag) == 0 {
 				fail(p, "empty tag name")
-				return
+				return {}
 			}
 
 			elem := new_node(.Element, tag)
-			append(&parent.children, elem)
+			append(out, elem)
 			self_closing := false
 
 			for {
 				skip_ws(p)
 				if p.pos >= len(p.src) {
 					fail(p, "unterminated opening tag")
-					return
+					return {}
 				}
 				if p.src[p.pos] == '>' {
 					p.pos += 1
@@ -261,12 +335,12 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 				attr_name := p.src[name_start:p.pos]
 				if len(attr_name) == 0 {
 					fail(p, "invalid attribute name")
-					return
+					return {}
 				}
 				skip_ws(p)
 				if p.pos >= len(p.src) || p.src[p.pos] != '=' {
 					fail(p, "attributes must have values in the SFC MVP")
-					return
+					return {}
 				}
 				p.pos += 1
 				skip_ws(p)
@@ -275,7 +349,7 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 				value_is_expr := false
 				if p.pos >= len(p.src) {
 					fail(p, "missing attribute value")
-					return
+					return {}
 				}
 				ch := p.src[p.pos]
 				if ch == '"' || ch == '\'' {
@@ -285,7 +359,7 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 					for p.pos < len(p.src) && p.src[p.pos] != quote do p.pos += 1
 					if p.pos >= len(p.src) {
 						fail(p, "unterminated attribute string")
-						return
+						return {}
 					}
 					raw_value = p.src[vstart:p.pos]
 					p.pos += 1
@@ -295,7 +369,7 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 					for p.pos < len(p.src) && p.src[p.pos] != '}' do p.pos += 1
 					if p.pos >= len(p.src) {
 						fail(p, "unterminated attribute expression")
-						return
+						return {}
 					}
 					raw_value = trim_space(p.src[vstart:p.pos])
 					value_is_expr = true
@@ -314,43 +388,54 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 					event_name := attr_name[1:]
 					if !value_is_expr {
 						fail(p, "event attributes must use @event={handler}")
-						return
+						return {}
 					}
 					if !is_ident(raw_value) {
 						fail(p, "event handler must be an identifier in the SFC MVP")
-						return
+						return {}
 					}
 					if len(event_name) == 0 {
 						fail(p, "empty event name")
-						return
+						return {}
 					}
 					append(&elem.attrs, Attr{name = event_name, value = raw_value, event = true})
 				} else {
 					append(&elem.attrs, Attr{
-						name    = attr_name,
-						value   = raw_value,
-						event   = false,
+						name       = attr_name,
+						value      = raw_value,
+						event      = false,
 						is_dynamic = value_is_expr,
 					})
 				}
 			}
 
 			if !self_closing {
-				parse_nodes(p, elem, tag)
+				res := parse_nodes(p, &elem.children, tag, false)
+				if len(p.err) > 0 do return {}
+				if res.kind != .Close_Tag || res.name != tag {
+					fail(p, "unclosed element")
+					return {}
+				}
 			}
 			continue
 		}
 
-		// text / interpolation segment until next '<'
+		// text / interpolation segment until next '<' or control directive
 		start := p.pos
-		for p.pos < len(p.src) && p.src[p.pos] != '<' do p.pos += 1
+		for p.pos < len(p.src) && p.src[p.pos] != '<' {
+			if p.src[p.pos] == '{' && p.pos + 1 < len(p.src) {
+				d := p.src[p.pos + 1]
+				if d == '#' || d == ':' || d == '/' do break
+			}
+			p.pos += 1
+		}
 		seg := p.src[start:p.pos]
 		trimmed := trim_space(seg)
 		if len(trimmed) == 0 do continue
 
 		brace := strings.index(trimmed, "{")
 		if brace < 0 {
-			append(&parent.children, new_node(.Text, "", trimmed))
+			append(out, new_node(.Text, "", trimmed))
 			continue
 		}
 
@@ -358,38 +443,34 @@ parse_nodes :: proc(p: ^TParser, parent: ^T_Node, stop_tag: string) {
 		close_rel := strings.index(trimmed[brace:], "}")
 		if close_rel < 0 {
 			fail(p, "unterminated template expression")
-			return
+			return {}
 		}
 		close_idx := brace + close_rel
 		before := trim_space(trimmed[:brace])
 		after := trim_space(trimmed[close_idx + 1:])
 		if len(before) > 0 || len(after) > 0 {
 			fail(p, "mixed text and interpolation is not supported yet (use one expression per element)")
-			return
+			return {}
 		}
 		expr := trim_space(trimmed[brace + 1:close_idx])
 		if len(expr) == 0 {
 			fail(p, "empty template expression")
-			return
+			return {}
 		}
-		append(&parent.children, new_node(.Expr, "", expr))
+		append(out, new_node(.Expr, "", expr))
 	}
 
-	if len(stop_tag) > 0 && len(p.err) == 0 {
-		fail(p, "unclosed element")
+	if len(p.err) == 0 {
+		if len(stop_tag) > 0 do fail(p, "unclosed element")
+		else if stop_if do fail(p, "unclosed {#if} block")
 	}
-}
-
-release_synth :: proc(synth: ^T_Node) {
-	delete(synth.children)
-	delete(synth.attrs)
-	free(synth)
+	return {}
 }
 
 parse_template :: proc(template: string) -> (root: ^T_Node, err: string) {
 	p := TParser{src = template}
 	synth := new_node(.Element, "")
-	parse_nodes(&p, synth, "")
+	parse_nodes(&p, &synth.children, "", false)
 	if len(p.err) > 0 {
 		destroy_tree(synth)
 		return nil, p.err
@@ -406,6 +487,7 @@ parse_template :: proc(template: string) -> (root: ^T_Node, err: string) {
 	// Detach the real root before releasing the synthetic container.
 	delete(synth.children)
 	delete(synth.attrs)
+	delete(synth.else_children)
 	free(synth)
 	return root, ""
 }
@@ -413,12 +495,27 @@ parse_template :: proc(template: string) -> (root: ^T_Node, err: string) {
 destroy_tree :: proc(n: ^T_Node) {
 	if n == nil do return
 	for c in n.children do destroy_tree(c)
+	for c in n.else_children do destroy_tree(c)
 	delete(n.attrs)
 	delete(n.children)
+	delete(n.else_children)
 	free(n)
 }
 
 // ------------------------------------------------------------- bindings -
+
+dom_node_count :: proc(node: ^T_Node) -> int {
+	if node.kind == .If do return 2
+	return 1
+}
+
+copy_path_with :: proc(path: ^[dynamic]int, extra: int = 0, has_extra: bool = false) -> Binding_Path {
+	n := len(path^) + (has_extra ? 1 : 0)
+	p := make([]int, n)
+	for i in 0..<len(path^) do p[i] = path^[i]
+	if has_extra do p[n - 1] = extra
+	return p
+}
 
 collect_bindings :: proc(
 	node: ^T_Node,
@@ -426,31 +523,66 @@ collect_bindings :: proc(
 	texts: ^[dynamic]Text_Binding,
 	events: ^[dynamic]Event_Binding,
 	attrs: ^[dynamic]Attr_Binding,
+	ifs: ^[dynamic]If_Binding,
 ) {
 	if node.kind == .Expr {
-		p := make([]int, len(path^))
-		copy(p, path^[:])
-		append(texts, Text_Binding{path = p, expr = node.text})
+		append(texts, Text_Binding{path = copy_path_with(path), expr = node.text})
 		return
 	}
 	if node.kind == .Element {
 		for a in node.attrs {
-			p := make([]int, len(path^))
-			copy(p, path^[:])
 			if a.event {
-				append(events, Event_Binding{path = p, event = a.name, handler = a.value})
+				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value})
 			} else if a.is_dynamic {
-				append(attrs, Attr_Binding{path = p, name = a.name, expr = a.value})
-			} else {
-				delete(p)
+				append(attrs, Attr_Binding{path = copy_path_with(path), name = a.name, expr = a.value})
 			}
 		}
-		for i in 0..<len(node.children) {
-			append(path, i)
-			collect_bindings(node.children[i], path, texts, events, attrs)
+		offset := 0
+		for child in node.children {
+			append(path, offset)
+			collect_bindings(child, path, texts, events, attrs, ifs)
 			pop(path)
+			offset += dom_node_count(child)
 		}
+		return
 	}
+	if node.kind == .If {
+		then_path := copy_path_with(path)
+		else_path := copy_path_with(path)
+		else_path[len(else_path) - 1] += 1
+		append(ifs, If_Binding{then_path = then_path, else_path = else_path, cond = node.cond})
+
+		// path currently points at the then wrapper; children are relative to it.
+		offset := 0
+		for child in node.children {
+			append(path, offset)
+			collect_bindings(child, path, texts, events, attrs, ifs)
+			pop(path)
+			offset += dom_node_count(child)
+		}
+		// switch to the else wrapper (the very next sibling)
+		last := len(path^) - 1
+		path^[last] += 1
+		offset = 0
+		for child in node.else_children {
+			append(path, offset)
+			collect_bindings(child, path, texts, events, attrs, ifs)
+			pop(path)
+			offset += dom_node_count(child)
+		}
+		path^[last] -= 1
+	}
+}
+
+tree_has_if :: proc(node: ^T_Node) -> bool {
+	if node.kind == .If do return true
+	for c in node.children {
+		if tree_has_if(c) do return true
+	}
+	for c in node.else_children {
+		if tree_has_if(c) do return true
+	}
+	return false
 }
 
 // --------------------------------------------------------------- codegen -
@@ -485,6 +617,22 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.write_string(sb, "\t_write_val(sb, ")
 		strings.write_string(sb, node.text)
 		strings.write_string(sb, ")\n")
+
+	case .If:
+		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
+		strings.write_string(sb, "\t_display_write(sb, ")
+		strings.write_string(sb, node.cond)
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
+		for c in node.children do emit_ssr_node(sb, c)
+		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
+		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
+		strings.write_string(sb, "\t_display_write(sb, !(")
+		strings.write_string(sb, node.cond)
+		strings.write_string(sb, "))\n")
+		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
+		for c in node.else_children do emit_ssr_node(sb, c)
+		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 
 	case .Element:
 		chunk := strings.builder_make()
@@ -554,7 +702,7 @@ gen_script_file :: proc(comp: Component, opts: Compile_Options) -> string {
 	return strings.to_string(sb)
 }
 
-gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, opts: Compile_Options) -> string {
+gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, ifs: []If_Binding, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build !js\n")
 	strings.write_string(&sb, "package ")
@@ -570,8 +718,13 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 		strings.write_string(&exprs, a.expr)
 		strings.write_byte(&exprs, '\n')
 	}
+	for f in ifs {
+		strings.write_string(&exprs, f.cond)
+		strings.write_byte(&exprs, '\n')
+	}
 	need_fmt := len(texts) > 0 || len(attrs) > 0
 	need_hg := contains(strings.to_string(exprs), "hg.")
+	has_if := tree_has_if(root)
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
 	strings.builder_destroy(&exprs)
 	strings.write_byte(&sb, '\n')
@@ -618,6 +771,15 @@ _write_attr_val :: proc(sb: ^strings.Builder, v: any) {
 `)
 	}
 
+	if has_if {
+		strings.write_string(&sb, `@(private="file")
+_display_write :: proc(sb: ^strings.Builder, visible: bool) {
+	strings.write_string(sb, visible ? "contents" : "none")
+}
+
+`)
+	}
+
 	strings.write_string(&sb, "ssr_")
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State) {\n")
@@ -644,7 +806,7 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, opts: Compile_Options) -> string {
+gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
 	strings.write_string(&sb, "package ")
@@ -660,11 +822,30 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&all_exprs, a.expr)
 		strings.write_byte(&all_exprs, '\n')
 	}
+	for f in ifs {
+		strings.write_string(&all_exprs, f.cond)
+		strings.write_byte(&all_exprs, '\n')
+	}
 	need_fmt := len(texts) > 0 || len(attrs) > 0
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || contains(strings.to_string(all_exprs), "hg.")
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || contains(strings.to_string(all_exprs), "hg.")
 	write_imports(&sb, need_strings = false, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
+
+	for f, i in ifs {
+		name := fmt.tprintf("_If_%d", i)
+		run := fmt.tprintf("_if_%d_run", i)
+		strings.write_string(&sb, "@(private=\"file\")\n")
+		strings.write_string(&sb, name)
+		strings.write_string(&sb, " :: struct {\n\tctx: ^State,\n\tthen_node: dom.DOM_Node,\n\telse_node: dom.DOM_Node,\n}\n\n")
+		strings.write_string(&sb, "@(private=\"file\")\n")
+		strings.write_string(&sb, run)
+		strings.write_string(&sb, " :: proc(b: ")
+		strings.write_string(&sb, name)
+		strings.write_string(&sb, ") {\n\t_cond := ")
+		strings.write_string(&sb, replace_ctx(f.cond))
+		strings.write_string(&sb, "\n\tdom.set_display(b.then_node, _cond)\n\tdom.set_display(b.else_node, !_cond)\n}\n\n")
+	}
 
 	for a, i in attrs {
 		name := fmt.tprintf("_Attr_%d", i)
@@ -733,6 +914,23 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, "\t}\n")
 	}
 
+	for f, i in ifs {
+		t_var := fmt.tprintf("_if_t%d", i)
+		e_var := fmt.tprintf("_if_e%d", i)
+		strings.write_string(&sb, "\t{\n")
+		emit_path_walk(&sb, t_var, "root", f.then_path)
+		emit_path_walk(&sb, e_var, "root", f.else_path)
+		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, fmt.tprintf("_If_%d", i))
+		strings.write_string(&sb, "{ctx = ctx, then_node = ")
+		strings.write_string(&sb, t_var)
+		strings.write_string(&sb, ", else_node = ")
+		strings.write_string(&sb, e_var)
+		strings.write_string(&sb, "}, ")
+		strings.write_string(&sb, fmt.tprintf("_if_%d_run", i))
+		strings.write_string(&sb, ")\n\t}\n")
+	}
+
 	for e, i in events {
 		node_var := fmt.tprintf("_e%d", i)
 		strings.write_byte(&sb, '\t')
@@ -771,9 +969,10 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
 	attrs := make([dynamic]Attr_Binding)
+	ifs := make([dynamic]If_Binding)
 	path := make([dynamic]int)
 	append(&path, 0) // the template root is the first child of <huginn-island>
-	collect_bindings(root, &path, &texts, &events, &attrs)
+	collect_bindings(root, &path, &texts, &events, &attrs, &ifs)
 	delete(path)
 
 	out := make([]Generated_File, 3)
@@ -783,18 +982,23 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	}
 	out[1] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_ssr.gen.odin"}),
-		content = gen_ssr_file(comp, root, texts[:], attrs[:], opts),
+		content = gen_ssr_file(comp, root, texts[:], attrs[:], ifs[:], opts),
 	}
 	out[2] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_hydrate.gen.odin"}),
-		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], opts),
+		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], opts),
 	}
 
 	for t in texts do delete(t.path)
 	for e in events do delete(e.path)
 	for a in attrs do delete(a.path)
+	for f in ifs {
+		delete(f.then_path)
+		delete(f.else_path)
+	}
 	delete(texts)
 	delete(events)
 	delete(attrs)
+	delete(ifs)
 	return out, ""
 }

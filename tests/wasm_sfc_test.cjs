@@ -17,6 +17,7 @@ class FakeNode {
 		this.parent = null;
 		this.attrs = {};
 		this.listeners = {};
+		this.style = {};
 	}
 	append(child) {
 		child.parent = this;
@@ -39,18 +40,34 @@ function buildIsland(propsBase64) {
 	const island = new FakeNode(1, "huginn-island");
 	island.attrs.name = "Counter";
 	if (propsBase64 !== undefined) island.attrs["data-props"] = propsBase64;
+
 	const div = new FakeNode(1, "div");
+
 	const span = new FakeNode(1, "span");
 	span.attrs.class = "value";
 	const text = new FakeNode(3, "#text", "0");
+	span.append(text);
+
 	const btn = new FakeNode(1, "button");
 	btn.attrs.class = "inc";
 	btn.append(new FakeNode(3, "#text", "+1"));
-	span.append(text);
+
+	const toggleBtn = new FakeNode(1, "button");
+	toggleBtn.attrs.class = "toggle";
+	toggleBtn.append(new FakeNode(3, "#text", "toggle"));
+
+	const thenNode = new FakeNode(1, "huginn-if");
+	thenNode.append(new FakeNode(1, "span"));
+	const elseNode = new FakeNode(1, "huginn-if");
+	elseNode.append(new FakeNode(1, "span"));
+
 	div.append(span);
 	div.append(btn);
+	div.append(toggleBtn);
+	div.append(thenNode);
+	div.append(elseNode);
 	island.append(div);
-	return { island, div, text, btn };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode };
 }
 
 (async () => {
@@ -58,15 +75,25 @@ function buildIsland(propsBase64) {
 	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn } = buildIsland(props10.toString("base64"));
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode } =
+		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
 	// dynamic attribute binding ran via the effect
 	assert.strictEqual(div.attrs.class, "counter");
+	// {#if} wrapper visibility
+	assert.strictEqual(thenNode.style.display, "contents");
+	assert.strictEqual(elseNode.style.display, "none");
 	btn.click();
 	assert.strictEqual(text.nodeValue, "11");
 	btn.click();
 	assert.strictEqual(text.nodeValue, "12");
+	toggleBtn.click();
+	assert.strictEqual(thenNode.style.display, "none");
+	assert.strictEqual(elseNode.style.display, "contents");
+	toggleBtn.click();
+	assert.strictEqual(thenNode.style.display, "contents");
+	assert.strictEqual(elseNode.style.display, "none");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

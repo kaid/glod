@@ -1,6 +1,7 @@
 <script lang="odin">
 State :: struct {
 	count: ^hg.Signal(int),
+	show:  ^hg.Signal(bool),
 	cls:   string,
 }
 
@@ -11,16 +12,27 @@ Props :: struct {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.cls = "counter"
 	ctx.count = hg.create_signal(int(props.initial))
+	ctx.show = hg.create_signal(true)
 }
 
 increment :: proc(ctx: ^State) {
 	hg.set(ctx.count, hg.get(ctx.count) + 1)
+}
+
+toggle :: proc(ctx: ^State) {
+	hg.set(ctx.show, !hg.get(ctx.show))
 }
 </script>
 <template>
 	<div class={ctx.cls}>
 		<span class="value">{hg.get(ctx.count)}</span>
 		<button class="inc" @click={increment}>+1</button>
+		<button class="toggle" @click={toggle}>toggle</button>
+		{#if hg.get(ctx.show)}
+			<span class="then">shown</span>
+		{:else}
+			<span class="else">hidden</span>
+		{/if}
 	</div>
 </template>
 <style>
