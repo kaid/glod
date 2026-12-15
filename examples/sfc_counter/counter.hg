@@ -35,6 +35,21 @@ add_item :: proc(ctx: ^State) {
 	next[len(old)] = "new"
 	hg.set(ctx.items, next)
 }
+
+@(server_action)
+double_action :: proc(x: i64) -> i64 {
+	return x * 2
+}
+
+rpc_on_done :: proc(user: rawptr, res: i64, err: string) {
+	ctx := cast(^State)user
+	if len(err) > 0 do return
+	hg.set(ctx.count, int(res))
+}
+
+request_double :: proc(ctx: ^State) {
+	double_action_rpc(i64(hg.get(ctx.count)), rawptr(ctx), rpc_on_done)
+}
 </script>
 <template>
 	<div class={ctx.cls}>
@@ -47,6 +62,7 @@ add_item :: proc(ctx: ^State) {
 			<span class="else">hidden</span>
 		{/if}
 		<button class="add" @click={add_item}>add</button>
+		<button class="double" @click={request_double}>x2</button>
 		<ul class="list">
 			{#each hg.get(ctx.items) as item}
 				<li class="item">{item}</li>

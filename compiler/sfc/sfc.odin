@@ -25,8 +25,9 @@ Compile_Options :: struct {
 	component_name: string, // PascalCase, e.g. "Counter"
 	file_stem:      string, // lower_snake, e.g. "counter"
 	package_name:   string,
-	core_import:    string,
-	dom_import:     string,
+	core_import:     string,
+	dom_import:      string,
+	driver_js_import: string,
 }
 
 Generated_File :: struct {
@@ -58,6 +59,14 @@ Component :: struct {
 	script:   string,
 	template: string,
 	style:    string,
+}
+
+Action_Decl :: struct {
+	name:       string,
+	param_name: string,
+	param_type: string,
+	ret_type:   string,
+	decl_text:  string,
 }
 
 Binding_Path :: []int
@@ -244,6 +253,115 @@ node_has_control :: proc(node: ^T_Node) -> bool {
 		if node_has_control(c) do return true
 	}
 	return false
+}
+
+to_pascal :: proc(name: string) -> string {
+	b := strings.builder_make()
+	upper := true
+	for i in 0..<len(name) {
+		c := name[i]
+		if c == '_' {
+			upper = true
+			continue
+		}
+		if upper && c >= 'a' && c <= 'z' do c = c - 'a' + 'A'
+		upper = false
+		strings.write_byte(&b, c)
+	}
+	return strings.to_string(b)
+}
+
+find_matching_brace :: proc(src: string, open: int) -> int {
+	depth := 0
+	i := open
+	for i < len(src) {
+		c := src[i]
+		switch c {
+		case '"', '\'', '`':
+			quote := c
+			i += 1
+			for i < len(src) && src[i] != quote {
+				if quote != '`' && src[i] == '\\' do i += 1
+				i += 1
+			}
+		case '/':
+			if i + 1 < len(src) && src[i + 1] == '/' {
+				for i < len(src) && src[i] != '\n' do i += 1
+				continue
+			}
+			if i + 1 < len(src) && src[i + 1] == '*' {
+				i += 2
+				for i + 1 < len(src) && !(src[i] == '*' && src[i + 1] == '/') do i += 1
+				i += 1
+			}
+		case '{':
+			depth += 1
+		case '}':
+			depth -= 1
+			if depth == 0 do return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+extract_actions :: proc(script: string) -> (remaining: string, actions: []Action_Decl, err: string) {
+	out := strings.builder_make()
+	acts := make([dynamic]Action_Decl)
+	i := 0
+	for {
+		idx := strings.index(script[i:], "@(server_action)")
+		if idx < 0 {
+			strings.write_string(&out, script[i:])
+			break
+		}
+		attr_pos := i + idx
+		strings.write_string(&out, script[i:attr_pos])
+		p := attr_pos + len("@(server_action)")
+		for p < len(script) && (script[p] == ' ' || script[p] == '\t' || script[p] == '\r' || script[p] == '\n') do p += 1
+		decl_start := p
+		proc_rel := strings.index(script[p:], ":: proc(")
+		if proc_rel < 0 do return "", nil, "server_action must precede a proc declaration"
+		proc_pos := p + proc_rel
+		name := trim_space(script[p:proc_pos])
+		if !is_ident(name) do return "", nil, "invalid server_action name"
+		paren_start := proc_pos + len(":: proc(")
+		paren_rel := strings.index(script[paren_start:], ")")
+		if paren_rel < 0 do return "", nil, "unterminated server_action parameter list"
+		paren_end := paren_start + paren_rel
+		params := trim_space(script[paren_start:paren_end])
+		if strings.index(params, ",") >= 0 do return "", nil, "server_action must take exactly one parameter"
+		colon := strings.index(params, ":")
+		if colon <= 0 do return "", nil, "server_action must take exactly one parameter"
+		param_name := trim_space(params[:colon])
+		param_type := trim_space(params[colon + 1:])
+		if !is_ident(param_name) || len(param_type) == 0 do return "", nil, "invalid server_action parameter"
+		q := paren_end + 1
+		for q < len(script) && (script[q] == ' ' || script[q] == '\t' || script[q] == '\r' || script[q] == '\n') do q += 1
+		if !has_prefix(script[q:], "->") do return "", nil, "server_action must declare a return type"
+		q += 2
+		for q < len(script) && (script[q] == ' ' || script[q] == '\t' || script[q] == '\r' || script[q] == '\n') do q += 1
+		ret_start := q
+		for q < len(script) && script[q] != '{' do q += 1
+		if q >= len(script) do return "", nil, "server_action body must use braces"
+		ret_type := trim_space(script[ret_start:q])
+		if len(ret_type) == 0 do return "", nil, "missing server_action return type"
+		brace_end := find_matching_brace(script, q)
+		if brace_end < 0 do return "", nil, "unterminated server_action body"
+		decl_end := brace_end + 1
+		decl_text := script[decl_start:decl_end]
+		append(&acts, Action_Decl{
+			name       = name,
+			param_name = param_name,
+			param_type = param_type,
+			ret_type   = ret_type,
+			decl_text  = decl_text,
+		})
+		// preserve a newline so generated line numbers stay roughly aligned
+		strings.write_byte(&out, '\n')
+		i = decl_end
+	}
+	return strings.to_string(out), acts[:], ""
 }
 
 // --------------------------------------------------------------- parsing -
@@ -908,7 +1026,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 	}
 }
 
-gen_script_file :: proc(comp: Component, opts: Compile_Options) -> string {
+gen_script_file :: proc(comp: Component, actions: []Action_Decl, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "package ")
 	strings.write_string(&sb, opts.package_name)
@@ -916,13 +1034,86 @@ gen_script_file :: proc(comp: Component, opts: Compile_Options) -> string {
 	write_imports(&sb,
 		need_strings = contains(comp.script, "strings."),
 		need_fmt     = contains(comp.script, "fmt."),
-		need_hg      = contains(comp.script, "hg."),
+		need_hg      = contains(comp.script, "hg.") || len(actions) > 0,
 		need_dom     = contains(comp.script, "dom."),
 		opts         = opts,
 	)
+	if len(actions) > 0 {
+		strings.write_string(&sb, "import \"core:mem\"\n")
+		strings.write_string(&sb, "import driver_js ")
+		write_odin_string(&sb, opts.driver_js_import)
+		strings.write_byte(&sb, '\n')
+	}
 	strings.write_byte(&sb, '\n')
 	strings.write_string(&sb, comp.script)
 	strings.write_byte(&sb, '\n')
+
+	for a in actions {
+		p := to_pascal(a.name)
+		strings.write_string(&sb, "\n@(private=\"file\")\n")
+		strings.write_string(&sb, "_Huginn_Rpc_")
+		strings.write_string(&sb, p)
+		strings.write_string(&sb, " :: struct {\n\tuser: rawptr,\n\tcb: proc(user: rawptr, result: ")
+		strings.write_string(&sb, a.ret_type)
+		strings.write_string(&sb, ", err: string),\n\tallocator: mem.Allocator,\n}\n")
+		strings.write_string(&sb, "@(private=\"file\")\n_huginn_rpc_done_")
+		strings.write_string(&sb, p)
+		strings.write_string(&sb, " :: proc(user: rawptr, body: []u8, err: string) {\n\tc := cast(^_Huginn_Rpc_")
+		strings.write_string(&sb, p)
+		strings.write_string(&sb, ")user\n\tdefer free(c, c.allocator)\n\tgot: ")
+		strings.write_string(&sb, a.ret_type)
+		strings.write_string(&sb, "\n\tif len(err) > 0 {\n\t\tc.cb(c.user, got, err)\n\t\treturn\n\t}\n")
+		strings.write_string(&sb, "\tr := hg.reader_init(body)\n\tif !hg.decode_typed(&r, &got, c.allocator) {\n\t\tc.cb(c.user, got, \"bad response\")\n\t\treturn\n\t}\n\tc.cb(c.user, got, \"\")\n}\n")
+		strings.write_string(&sb, a.name)
+		strings.write_string(&sb, "_rpc :: proc(")
+		strings.write_string(&sb, a.param_name)
+		strings.write_string(&sb, ": ")
+		strings.write_string(&sb, a.param_type)
+		strings.write_string(&sb, ", user: rawptr, cb: proc(user: rawptr, result: ")
+		strings.write_string(&sb, a.ret_type)
+		strings.write_string(&sb, ", err: string)) -> u32 {\n\talloc := context.allocator\n\tc := new(_Huginn_Rpc_")
+		strings.write_string(&sb, p)
+		strings.write_string(&sb, ", alloc)\n\tc^ = {user = user, cb = cb, allocator = alloc}\n")
+		strings.write_string(&sb, "\tw := hg.writer_init(alloc)\n\tdefer hg.writer_destroy(&w)\n\targ := ")
+		strings.write_string(&sb, a.param_name)
+		strings.write_string(&sb, "\n\t_ = hg.encode_typed(&w, &arg)\n\treturn driver_js.rpc_call(")
+		write_odin_string(&sb, a.name)
+		strings.write_string(&sb, ", hg.writer_bytes(&w), rawptr(c), _huginn_rpc_done_")
+		strings.write_string(&sb, p)
+		strings.write_string(&sb, ")\n}\n")
+		delete(p)
+	}
+	return strings.to_string(sb)
+}
+
+gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> string {
+	sb := strings.builder_make()
+	strings.write_string(&sb, "#+build !js\n")
+	strings.write_string(&sb, "package ")
+	strings.write_string(&sb, opts.package_name)
+	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, "import \"core:mem\"\n")
+	strings.write_string(&sb, "import hg ")
+	write_odin_string(&sb, opts.core_import)
+	strings.write_string(&sb, "\n\n")
+	for a in actions {
+		strings.write_string(&sb, a.decl_text)
+		strings.write_string(&sb, "\n\n")
+	}
+	strings.write_string(&sb, "huginn_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {\n")
+	strings.write_string(&sb, "\t_ = user\n\tswitch name {\n")
+	for a in actions {
+		strings.write_string(&sb, "\tcase ")
+		write_odin_string(&sb, a.name)
+		strings.write_string(&sb, ":\n\t\targ: ")
+		strings.write_string(&sb, a.param_type)
+		strings.write_string(&sb, "\n\t\tr := hg.reader_init(body)\n\t\tif !hg.decode_typed(&r, &arg, allocator) do return nil, false, true\n")
+		strings.write_string(&sb, "\t\tres := ")
+		strings.write_string(&sb, a.name)
+		strings.write_string(&sb, "(arg)\n\t\tw := hg.writer_init(allocator)\n\t\tdefer hg.writer_destroy(&w)\n")
+		strings.write_string(&sb, "\t\tif !hg.encode_typed(&w, &res) do return nil, false, true\n\t\tout := make([]u8, len(hg.writer_bytes(&w)), allocator)\n\t\tcopy(out, hg.writer_bytes(&w))\n\t\treturn out, true, true\n")
+	}
+	strings.write_string(&sb, "\t}\n\treturn nil, false, false\n}\n")
 	return strings.to_string(sb)
 }
 
@@ -1387,6 +1578,11 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	comp, serr := split_component(source)
 	if len(serr) > 0 do return nil, serr
 
+	remaining, actions, aerr := extract_actions(comp.script)
+	if len(aerr) > 0 do return nil, aerr
+	comp.script = remaining
+	defer delete(remaining)
+
 	root, terr := parse_template(comp.template)
 	if len(terr) > 0 do return nil, terr
 	defer destroy_tree(root)
@@ -1405,10 +1601,12 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	collect_bindings(root, &path, &texts, &events, &attrs, &ifs, &eachs)
 	delete(path)
 
-	out := make([]Generated_File, 4)
+	count := 4
+	if len(actions) > 0 do count = 5
+	out := make([]Generated_File, count)
 	out[0] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_script.gen.odin"}),
-		content = gen_script_file(comp, opts),
+		content = gen_script_file(comp, actions, opts),
 	}
 	out[1] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_ssr.gen.odin"}),
@@ -1422,6 +1620,20 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 		name    = strings.concatenate([]string{opts.file_stem, "_style.gen.odin"}),
 		content = gen_style_file(comp, scope_attr, opts),
 	}
+	if len(actions) > 0 {
+		if len(opts.driver_js_import) == 0 {
+			for f in out[:3] do delete(f.name)
+			for f in out[:3] do delete(f.content)
+			delete(out)
+			delete(actions)
+			return nil, "driver_js_import is required when using @(server_action)"
+		}
+		out[4] = Generated_File{
+			name    = strings.concatenate([]string{opts.file_stem, "_actions.gen.odin"}),
+			content = gen_actions_file(actions, opts),
+		}
+	}
+	delete(actions)
 
 	for t in texts do delete(t.path)
 	for e in events do delete(e.path)

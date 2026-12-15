@@ -14,9 +14,13 @@ Action :: struct {
 	fn:   Action_Proc,
 }
 
+Action_Fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool)
+
 Action_Table :: struct {
-	actions:   [dynamic]Action,
-	allocator: mem.Allocator,
+	actions:       [dynamic]Action,
+	allocator:     mem.Allocator,
+	fallback:      Action_Fallback,
+	fallback_user: rawptr,
 }
 
 RPC_PREFIX :: "/__huginn/action/"
@@ -41,6 +45,11 @@ action_table_add :: proc(t: ^Action_Table, name: string, user: rawptr, fn: Actio
 	append(&t.actions, Action{name = name, user = user, fn = fn})
 }
 
+action_table_set_fallback :: proc(t: ^Action_Table, user: rawptr, fallback: Action_Fallback) {
+	t.fallback = fallback
+	t.fallback_user = user
+}
+
 action_table_find :: proc(t: ^Action_Table, name: string) -> ^Action {
 	for i in 0..<len(t.actions) {
 		if t.actions[i].name == name do return &t.actions[i]
@@ -62,13 +71,24 @@ action_table_dispatch :: proc(t: ^Action_Table, req: ^Request, res: ^Response) -
 
 	name := req.path[len(RPC_PREFIX):]
 	action := action_table_find(t, name)
-	if action == nil || action.fn == nil {
+	resp: []u8
+	ok := false
+	if action != nil && action.fn != nil {
+		resp, ok = action.fn(action.user, req.body, context.allocator)
+	} else if t.fallback != nil {
+		found := false
+		resp, ok, found = t.fallback(t.fallback_user, name, req.body, context.allocator)
+		if !found {
+			res.status = 404
+			res.body = transmute([]u8)string("unknown action")
+			return true
+		}
+	} else {
 		res.status = 404
 		res.body = transmute([]u8)string("unknown action")
 		return true
 	}
 
-	resp, ok := action.fn(action.user, req.body, context.allocator)
 	if !ok {
 		res.status = 500
 		res.body = transmute([]u8)string("action failed")

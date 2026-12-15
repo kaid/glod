@@ -1,10 +1,10 @@
 // huginc — Huginn SFC compiler CLI (MVP)
 //
-//   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import>
+//   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]
 //
 // Example (from repo root):
 //   odin run compiler/huginc -file -- examples/sfc_counter/counter.hg \
-//       examples/sfc_counter/gen components ../../.. ../../..
+//       examples/sfc_counter/gen components ../../../core ../../../dom ../../../drivers/js
 package main
 
 import "core:fmt"
@@ -59,8 +59,8 @@ join_path :: proc(dir, name: string) -> string {
 }
 
 main :: proc() {
-	if len(os.args) != 6 {
-		fmt.eprintln("usage: huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import>")
+	if len(os.args) < 6 || len(os.args) > 7 {
+		fmt.eprintln("usage: huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]")
 		os.exit(1)
 	}
 
@@ -69,6 +69,8 @@ main :: proc() {
 	package_name := os.args[3]
 	core_import := os.args[4]
 	dom_import := os.args[5]
+	driver_js_import := ""
+	if len(os.args) >= 7 do driver_js_import = os.args[6]
 
 	base := strip_hg(base_name(input))
 	stem := make_stem(base)
@@ -85,8 +87,9 @@ main :: proc() {
 		component_name = component_name,
 		file_stem      = stem,
 		package_name   = package_name,
-		core_import    = core_import,
-		dom_import     = dom_import,
+		core_import       = core_import,
+		dom_import        = dom_import,
+		driver_js_import  = driver_js_import,
 	})
 	if len(err) > 0 {
 		fmt.eprintfln("huginc: %s: %s", input, err)

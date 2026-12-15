@@ -66,6 +66,10 @@ function buildIsland(propsBase64) {
 	addBtn.attrs.class = "add";
 	addBtn.append(new FakeNode(3, "#text", "add"));
 
+	const doubleBtn = new FakeNode(1, "button");
+	doubleBtn.attrs.class = "double";
+	doubleBtn.append(new FakeNode(3, "#text", "x2"));
+
 	const list = new FakeNode(1, "ul");
 	list.attrs.class = "list";
 	const eachWrapper = new FakeNode(1, "huginn-each");
@@ -83,9 +87,10 @@ function buildIsland(propsBase64) {
 	div.append(thenNode);
 	div.append(elseNode);
 	div.append(addBtn);
+	div.append(doubleBtn);
 	div.append(list);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, eachWrapper };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, eachWrapper };
 }
 
 (async () => {
@@ -94,13 +99,31 @@ function buildIsland(propsBase64) {
 		createElement(tag) { return new FakeNode(1, tag); },
 		createTextNode(text) { return new FakeNode(3, "#text", text); },
 	};
+	const fetchImpl = async (url, init) => {
+		assert.strictEqual(url, "http://mock/__huginn/action/double_action");
+		assert.strictEqual(init.method, "POST");
+		const input = new Uint8Array(init.body);
+		const dv = new DataView(input.buffer, input.byteOffset, input.byteLength);
+		const value = dv.getBigInt64(0, true);
+		const outBuf = Buffer.alloc(8);
+		outBuf.writeBigInt64LE(value * 2n);
+		return {
+			ok: true,
+			status: 200,
+			async arrayBuffer() {
+				return outBuf.buffer.slice(outBuf.byteOffset, outBuf.byteOffset + outBuf.byteLength);
+			},
+		};
+	};
 	const loader = await Huginn.load(fs.readFileSync(wasmPath), {
 		auto: false,
 		document: fakeDocument,
+		fetchImpl,
+		baseUrl: "http://mock",
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, eachWrapper } =
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, eachWrapper } =
 		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
@@ -127,6 +150,12 @@ function buildIsland(propsBase64) {
 	addBtn.click();
 	assert.strictEqual(eachWrapper.childNodes.length, 3);
 	assert.strictEqual(eachWrapper.childNodes[2].childNodes[0].nodeValue, "new");
+
+	// SFC @(server_action) client stub: double 12 -> 24
+	doubleBtn.click();
+	assert.strictEqual(text.nodeValue, "12");
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.strictEqual(text.nodeValue, "24");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

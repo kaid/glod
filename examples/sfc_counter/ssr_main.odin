@@ -18,8 +18,9 @@ import server_native "../../server/native"
 import components "./gen"
 
 App :: struct {
-	js:   []u8,
-	wasm: []u8,
+	table: server.Action_Table,
+	js:    []u8,
+	wasm:  []u8,
 }
 
 html_headers := [1]server.Header{
@@ -46,6 +47,8 @@ parse_port :: proc(s: string) -> (int, bool) {
 
 app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	app := cast(^App)user
+
+	if server.action_table_dispatch(&app.table, req, res) do return
 
 	if req.path == "/huginn.js" {
 		res.status = 200
@@ -119,6 +122,10 @@ main :: proc() {
 	}
 
 	app := App{js = js, wasm = wasm}
+	server.action_table_init(&app.table)
+	defer server.action_table_destroy(&app.table)
+	server.action_table_set_fallback(&app.table, nil, components.huginn_action_fallback)
+
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(
 		&adapter,

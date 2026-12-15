@@ -36,8 +36,9 @@ SFC_OPTS :: sfc.Compile_Options{
 	component_name = "Counter",
 	file_stem      = "counter",
 	package_name   = "components",
-	core_import    = "../../../core",
-	dom_import     = "../../../dom",
+	core_import       = "../../../core",
+	dom_import        = "../../../dom",
+	driver_js_import  = "../../../drivers/js",
 }
 
 free_files :: proc(files: []sfc.Generated_File) {
@@ -131,7 +132,7 @@ test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
 	files, err := sfc.compile(string(src), SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 4)
+	testing.expect_value(t, len(files), 5)
 
 }
 
@@ -196,4 +197,48 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
 	expect_true(t, len(nested_files) == 0)
 	expect_true(t, strings.contains(nested_err, "nested"))
+}
+
+@(test)
+test_sfc_server_action_codegen :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { count: ^hg.Signal(int) }
+
+@(server_action)
+double :: proc(x: i64) -> i64 {
+	return x * 2
+}
+
+req :: proc(ctx: ^State) {
+	double_rpc(i64(hg.get(ctx.count)), rawptr(ctx), done)
+}
+
+done :: proc(user: rawptr, res: i64, err: string) {
+	_ = user
+	_ = res
+	_ = err
+}
+</script>
+<template><div><span>{hg.get(ctx.count)}</span><button @click={req}>x2</button></div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	testing.expect_value(t, len(files), 5)
+	script := ""
+	actions := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
+		if strings.has_suffix(f.name, "_actions.gen.odin") do actions = f.content
+	}
+	// action body is moved to the server-only file
+	expect_true(t, strings.contains(actions, "double :: proc(x: i64) -> i64"))
+	expect_true(t, strings.contains(actions, "huginn_action_fallback :: proc"))
+	expect_true(t, strings.contains(actions, `case "double":`))
+	expect_true(t, strings.contains(actions, "hg.decode_typed(&r, &arg, allocator)"))
+	expect_true(t, strings.contains(actions, "hg.encode_typed(&w, &res)"))
+	expect_true(t, !strings.contains(script, "return x * 2"))
+	// client stub
+	expect_true(t, strings.contains(script, "double_rpc :: proc(x: i64, user: rawptr, cb:"))
+	expect_true(t, strings.contains(script, `driver_js.rpc_call("double"`))
+	expect_true(t, strings.contains(script, "import driver_js"))
 }
