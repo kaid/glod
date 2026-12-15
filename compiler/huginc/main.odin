@@ -370,20 +370,37 @@ main :: proc() {
 		strings.write_string(&wasm, "\n")
 	}
 	strings.write_string(&wasm, `
-g_env:   hg.Runtime_Env
-g_scope: ^hg.Scope
-g_net:   hg.Net_Capability
-g_ready: bool
+g_env:        hg.Runtime_Env
+g_page_scope: ^hg.Scope
+g_net:        hg.Net_Capability
+g_ready:      bool
 
-ensure_runtime :: proc() {
+runtime_init :: proc() {
 	if g_ready do return
 	hg.env_init(&g_env, context.allocator)
-	g_scope = hg.create_scope(nil, context.allocator)
-	g_env.current_scope = g_scope
 	g_net = driver_js.net_capability()
 	g_env.net = &g_net
 	dom.set_event_context(rawptr(&g_env))
 	g_ready = true
+}
+
+reset_page_scope :: proc() {
+	if g_page_scope != nil do hg.destroy_scope(g_page_scope)
+	g_page_scope = hg.create_scope(nil, context.allocator)
+	g_env.current_scope = g_page_scope
+}
+
+ensure_runtime :: proc() {
+	if !g_ready do runtime_init()
+	if g_page_scope == nil do reset_page_scope()
+}
+
+@(export)
+huginn_reset_page :: proc() {
+	context = runtime.default_context()
+	context.user_ptr = rawptr(&g_env)
+	ensure_runtime()
+	reset_page_scope()
 }
 
 @(export)
@@ -421,7 +438,7 @@ huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, 
 		write_odin_string(&wasm, c.name)
 		strings.write_string(&wasm, ":\n\t\tprops := c_")
 		strings.write_string(&wasm, c.stem)
-		strings.write_string(&wasm, ".Props{}\n\t\tif len(props_bytes) > 0 {\n\t\t\tr := hg.reader_init(props_bytes)\n\t\t\t_ = hg.decode_typed(&r, &props)\n\t\t}\n\t\tctx := new(c_")
+		strings.write_string(&wasm, ".Props{}\n\t\tif len(props_bytes) > 0 {\n\t\t\tr := hg.reader_init(props_bytes)\n\t\t\t_ = hg.decode_typed(&r, &props, hg.allocator(g_env.current_scope))\n\t\t}\n\t\tctx := new(c_")
 		strings.write_string(&wasm, c.stem)
 		strings.write_string(&wasm, ".State, hg.allocator(g_env.current_scope))\n\t\tc_")
 		strings.write_string(&wasm, c.stem)

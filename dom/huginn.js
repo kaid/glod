@@ -28,6 +28,7 @@
 	async function load(wasm, options) {
 		const opts = options || {};
 		const documentRef = opts.document || (typeof document !== "undefined" ? document : null);
+		const windowRef = opts.window || (typeof window !== "undefined" ? window : null);
 		const handles = [null];
 		const freeIds = [];
 		const nodeIds = typeof WeakMap !== "undefined" ? new WeakMap() : null;
@@ -422,6 +423,76 @@
 			exports._start();
 		}
 
+		async function navigate(href, push = true) {
+			if (!documentRef) return false;
+			try {
+				const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+				if (!fetchImpl) throw new Error("no fetch for navigation");
+				const base = (windowRef && windowRef.location && windowRef.location.href) ||
+					(documentRef.baseURI || "http://localhost/");
+				const url = new URL(href, base);
+				const resp = await fetchImpl(url.pathname + url.search, {
+					headers: { "X-Huginn-Navigation": "1" },
+				});
+				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
+				const text = await resp.text();
+				let newDoc = null;
+				if (opts.parseHTML) {
+					newDoc = opts.parseHTML(text);
+				} else if (typeof DOMParser !== "undefined") {
+					newDoc = new DOMParser().parseFromString(text, "text/html");
+				}
+				if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
+				if (exports && typeof exports.huginn_reset_page === "function") {
+					exports.huginn_reset_page();
+				}
+				if (documentRef.body) releaseNode(documentRef.body);
+				if (newDoc.body.querySelectorAll) {
+					const scripts = newDoc.body.querySelectorAll("script");
+					for (const s of Array.from(scripts)) {
+						if (s.remove) s.remove();
+					}
+				}
+				if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
+				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+				hydrateAll();
+				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
+					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
+				}
+				if (windowRef && typeof windowRef.scrollTo === "function") windowRef.scrollTo(0, 0);
+				return true;
+			} catch (err) {
+				if (windowRef && windowRef.location) {
+					windowRef.location.href = href;
+				}
+				return false;
+			}
+		}
+
+		function installRouter() {
+			if (opts.router === false || !documentRef || typeof documentRef.addEventListener !== "function") return;
+			documentRef.addEventListener("click", (ev) => {
+				if (!ev || ev.defaultPrevented) return;
+				if (ev.button !== undefined && ev.button !== 0) return;
+				if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+				let el = ev.target;
+				while (el && !(el.tagName && String(el.tagName).toLowerCase() === "a")) el = el.parentNode;
+				if (!el) return;
+				const href = typeof el.getAttribute === "function" ? el.getAttribute("href") : null;
+				if (!href || href[0] !== "/" || href.startsWith("//")) return;
+				if (el.target && el.target !== "_self") return;
+				if (typeof ev.preventDefault === "function") ev.preventDefault();
+				navigate(href);
+			});
+			if (windowRef && typeof windowRef.addEventListener === "function") {
+				windowRef.addEventListener("popstate", () => {
+					if (windowRef.location) {
+						navigate(windowRef.location.pathname + windowRef.location.search, false);
+					}
+				});
+			}
+		}
+
 		if (opts.auto !== false && documentRef) {
 			if (documentRef.readyState === "loading") {
 				documentRef.addEventListener("DOMContentLoaded", hydrateAll);
@@ -429,6 +500,7 @@
 				hydrateAll();
 			}
 		}
+		installRouter();
 
 		return {
 			exports,
@@ -436,6 +508,7 @@
 			hydrateElement,
 			hydrateAll,
 			register,
+			navigate,
 		};
 	}
 

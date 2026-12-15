@@ -107,6 +107,7 @@ Event_Entry :: struct {
 	cb:     Event_Callback,
 	user:   rawptr,
 	active: bool,
+	gen:    u16,
 }
 
 MAX_EVENTS :: 256
@@ -122,23 +123,31 @@ set_event_context :: proc(user_ptr: rawptr) {
 
 release_event_hook :: proc(ptr: rawptr) {
 	id := u32(uintptr(ptr))
-	if id == 0 || id > MAX_EVENTS do return
-	event_table[id] = {}
+	slot := id & 0xFFFF
+	gen := u16(id >> 16)
+	if slot == 0 || slot > MAX_EVENTS do return
+	if event_table[slot].gen == gen {
+		event_table[slot].active = false
+	}
 }
 
 // Register an event listener. Returns a callback id (0 on table full).
-// The callback slot is released automatically when the current scope closes.
+// The id packs slot:16 | generation:16 so a stale listener on a detached DOM
+// node can never hit a recycled event slot.
 on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: rawptr = nil) -> u32 {
 	if cb == nil || len(event) == 0 do return 0
-	id := u32(0)
+	slot := u32(0)
 	for i in 1..=MAX_EVENTS {
 		if !event_table[i].active {
-			id = u32(i)
+			slot = u32(i)
 			break
 		}
 	}
-	if id == 0 do return 0
-	event_table[id] = Event_Entry{cb = cb, user = user_data, active = true}
+	if slot == 0 do return 0
+	next_gen := u16(event_table[slot].gen + 1)
+	if next_gen == 0 do next_gen = 1
+	event_table[slot] = Event_Entry{cb = cb, user = user_data, active = true, gen = next_gen}
+	id := (u32(next_gen) << 16) | slot
 	if context.user_ptr != nil {
 		env := hg.get_env()
 		if env.current_scope != nil {
@@ -155,9 +164,11 @@ on_event :: proc(node: DOM_Node, event: string, cb: Event_Callback, user_data: r
 huginn_event :: proc(id: u32) {
 	context = runtime.default_context()
 	context.user_ptr = g_context_user_ptr
-	if id == 0 || id > MAX_EVENTS do return
-	e := event_table[id]
-	if e.active && e.cb != nil {
+	slot := id & 0xFFFF
+	gen := u16(id >> 16)
+	if slot == 0 || slot > MAX_EVENTS do return
+	e := event_table[slot]
+	if e.active && e.gen == gen && e.cb != nil {
 		e.cb(e.user)
 	}
 }
