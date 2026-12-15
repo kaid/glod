@@ -75,9 +75,23 @@ Project_Comp :: struct {
 }
 
 Project_Source :: struct {
-	rel_dir: string,
-	name:    string,
-	file:    string,
+	rel_dir:   string,
+	name:      string,
+	file:      string,
+	is_server: bool,
+}
+
+Project_Endpoint :: struct {
+	pkg:        string,
+	file:       string,
+	rel_dir:    string,
+	route_path: string,
+}
+
+strip_server_odin :: proc(name: string) -> string {
+	suffix := ".server.odin"
+	if strings.has_suffix(name, suffix) do return name[:len(name) - len(suffix)]
+	return name
 }
 
 collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator) {
@@ -96,11 +110,12 @@ collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, all
 			child_rel := strings.clone(sub_rel, allocator)
 			// child_rel is owned by the stored sources (short-lived compiler process)
 			collect_sources(join_path(dir, e.name), child_rel, out, allocator)
-		} else if strings.has_suffix(e.name, ".hg") {
+		} else if strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
 			append(out, Project_Source{
-				rel_dir = strings.clone(rel_dir, allocator),
-				name    = strings.clone(e.name, allocator),
-				file    = join_path(dir, e.name),
+				rel_dir   = strings.clone(rel_dir, allocator),
+				name      = strings.clone(e.name, allocator),
+				file      = join_path(dir, e.name),
+				is_server = strings.has_suffix(e.name, ".server.odin"),
 			})
 		}
 	}
@@ -163,6 +178,12 @@ strip_leading_underscore :: proc(s: string) -> string {
 	return s[i:]
 }
 
+server_package_from_core :: proc(core_import: string) -> string {
+	parent := parent_dir_path(core_import)
+	if len(parent) > 0 do return strings.concatenate([]string{parent, "/server"}, context.allocator)
+	return "server"
+}
+
 parent_dir_path :: proc(path: string) -> string {
 	for i := len(path) - 1; i >= 0; i -= 1 {
 		if path[i] == '/' do return path[:i]
@@ -174,9 +195,9 @@ prefix_import :: proc(p: string) -> string {
 	return strings.concatenate([]string{"../", p}, context.allocator)
 }
 
-gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: string, dom_import: string, driver_js_import: string) {
+gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, core_import: string, dom_import: string, driver_js_import: string) {
 	parent := parent_dir_path(core_import)
-	server_base := len(parent) > 0 ? strings.concatenate([]string{parent, "/server"}) : "server"
+	server_base := server_package_from_core(core_import)
 	server_native_base := strings.concatenate([]string{server_base, "/native"})
 	driver_native_base := len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/native"}) : "drivers/native"
 	djs := len(driver_js_import) > 0 ? driver_js_import : (len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/js"}) : "drivers/js")
@@ -207,6 +228,13 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: str
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " ")
 		write_odin_string(&ssr, strings.concatenate([]string{"../", c.stem}))
+		strings.write_string(&ssr, "\n")
+	}
+	for ep in endpoints {
+		strings.write_string(&ssr, "import ")
+		strings.write_string(&ssr, ep.pkg)
+		strings.write_string(&ssr, " ")
+		write_odin_string(&ssr, strings.concatenate([]string{"../", ep.pkg}))
 		strings.write_string(&ssr, "\n")
 	}
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
@@ -380,21 +408,40 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	}
 	hg.get_env().net = &app.net
 `)
+	// Static API endpoints first, then dynamic; static page routes before dynamic.
+	for ep in endpoints {
+		if strings.index(ep.route_path, ":") >= 0 do continue
+		strings.write_string(&ssr, "\tif req.path == ")
+		write_odin_string(&ssr, ep.route_path)
+		strings.write_string(&ssr, " {\n\t\t")
+		strings.write_string(&ssr, ep.pkg)
+		strings.write_string(&ssr, ".handle(req, res, nil)\n\t\treturn\n\t}\n")
+	}
+	for ep in endpoints {
+		if strings.index(ep.route_path, ":") < 0 do continue
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, ep.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\t")
+		strings.write_string(&ssr, ep.pkg)
+		strings.write_string(&ssr, ".handle(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+	}
 	for c in comps {
 		if !c.is_route do continue
-		if strings.index(c.route_path, ":") >= 0 {
-			strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
-			write_odin_string(&ssr, c.route_path)
-			strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
-			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
-		} else {
-			strings.write_string(&ssr, "\tif req.path == ")
-			write_odin_string(&ssr, c.route_path)
-			strings.write_string(&ssr, " {\n\t\trender_")
-			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, "(req, res, nil)\n\t\treturn\n\t}\n")
-		}
+		if strings.index(c.route_path, ":") >= 0 do continue
+		strings.write_string(&ssr, "\tif req.path == ")
+		write_odin_string(&ssr, c.route_path)
+		strings.write_string(&ssr, " {\n\t\trender_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "(req, res, nil)\n\t\treturn\n\t}\n")
+	}
+	for c in comps {
+		if !c.is_route do continue
+		if strings.index(c.route_path, ":") < 0 do continue
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, c.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
 	strings.write_string(&ssr, `	res.status = 404
 	res.body = transmute([]u8)string("not found")
@@ -580,7 +627,32 @@ run_project :: proc(args: []string) {
 
 	comps := make([dynamic]Project_Comp, context.allocator)
 	defer delete(comps)
+	endpoints := make([dynamic]Project_Endpoint, context.allocator)
+	defer delete(endpoints)
 	for src in sources {
+		if src.is_server {
+			base_nm := strip_server_odin(src.name)
+			dir_prefix := sanitize_stem(src.rel_dir)
+			local_stem := strip_leading_underscore(sanitize_stem(base_nm))
+			if len(local_stem) == 0 do local_stem = "index"
+			stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
+			route_path := ""
+			base_part := parse_route_path(base_nm)
+			if len(src.rel_dir) == 0 {
+				route_path = base_part
+			} else if base_nm == "index" {
+				route_path = strings.concatenate([]string{"/", src.rel_dir}, context.allocator)
+			} else {
+				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
+			}
+			append(&endpoints, Project_Endpoint{
+				pkg        = strings.concatenate([]string{"endpoint_", stem}, context.allocator),
+				file       = src.file,
+				rel_dir    = src.rel_dir,
+				route_path = route_path,
+			})
+			continue
+		}
 		base_nm := strip_hg(src.name)
 		is_layout := base_nm == "layout"
 		is_route := !strings.has_prefix(base_nm, "_") && !is_layout
@@ -666,7 +738,41 @@ run_project :: proc(args: []string) {
 		}
 		delete(files)
 	}
-	gen_project_app(out_dir, comps[:], core_import, dom_import, driver_js_import)
+
+	// Generate endpoint packages from .server.odin snippets.
+	server_base := server_package_from_core(core_import)
+	for ep in endpoints {
+		ep_dir := join_path(out_dir, ep.pkg)
+		if !os.exists(ep_dir) {
+			if mkerr := os.make_directory_all(ep_dir); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", ep_dir, mkerr)
+				os.exit(1)
+			}
+		}
+		snippet, rerr := os.read_entire_file(ep.file, context.allocator)
+		if rerr != nil {
+			fmt.eprintfln("huginc: cannot read %s: %v", ep.file, rerr)
+			os.exit(1)
+		}
+		src := strings.builder_make()
+		strings.write_string(&src, "package ")
+		strings.write_string(&src, ep.pkg)
+		strings.write_string(&src, "\nimport hg ")
+		write_odin_string(&src, prefix_import(core_import))
+		strings.write_string(&src, "\nimport server ")
+		write_odin_string(&src, prefix_import(server_base))
+		strings.write_string(&src, "\n\n")
+		strings.write_string(&src, string(snippet))
+		delete(snippet)
+		path := join_path(ep_dir, "handler.gen.odin")
+		if werr := os.write_entire_file(path, strings.to_string(src)); werr != nil {
+			fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
+			os.exit(1)
+		}
+		fmt.println("generated", path)
+		strings.builder_destroy(&src)
+	}
+	gen_project_app(out_dir, comps[:], endpoints[:], core_import, dom_import, driver_js_import)
 }
 
 run_cmd :: proc(cmd: []string) -> bool {

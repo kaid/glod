@@ -210,3 +210,24 @@ test_server_memory_adapter_exchange :: proc(t: ^testing.T) {
 	testing.expect_value(t, hv, "text/plain")
 	ap->stop()
 }
+
+@(test)
+test_server_respond_helpers :: proc(t: ^testing.T) {
+	res: server.Response
+	server.respond_json(&res, 201, `{"ok":true}`)
+	defer delete(res.headers)
+	testing.expect_value(t, res.status, 201)
+	testing.expect_value(t, string(res.body), `{"ok":true}`)
+	ct, ok := server.header_get(res.headers, "content-type")
+	expect_true(t, ok)
+	testing.expect_value(t, ct, "application/json; charset=utf-8")
+
+	res2: server.Response
+	server.respond_text(&res2, 404, "missing")
+	defer delete(res2.headers)
+	testing.expect_value(t, res2.status, 404)
+	testing.expect_value(t, string(res2.body), "missing")
+	ct2, ok2 := server.header_get(res2.headers, "content-type")
+	expect_true(t, ok2)
+	testing.expect_value(t, ct2, "text/plain; charset=utf-8")
+}

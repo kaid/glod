@@ -435,6 +435,10 @@
 					headers: { "X-Huginn-Navigation": "1" },
 				});
 				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
+				const ctype = resp.headers && typeof resp.headers.get === "function"
+					? (resp.headers.get("content-type") || "").toLowerCase()
+					: "";
+				if (ctype && !ctype.includes("text/html")) throw new Error("not an HTML document");
 				const text = await resp.text();
 				let newDoc = null;
 				if (opts.parseHTML) {
