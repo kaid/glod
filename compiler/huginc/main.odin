@@ -3,6 +3,7 @@
 //   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]
 //   huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]
 //   huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]
+//   huginc dev <src_dir> <out_dir> <out_bin> <port> <core_import> <dom_import> [driver_js_import]
 //
 // Example (from repo root):
 //   odin run compiler/huginc -file -- examples/sfc_counter/counter.hg \
@@ -15,6 +16,7 @@ import "core:fmt"
 import "core:os"
 import "core:slice"
 import "core:strings"
+import "core:time"
 import sfc "../sfc"
 
 base_name :: proc(path: string) -> string {
@@ -243,6 +245,11 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
 	write_odin_string(&ssr, "../app.wasm")
 	strings.write_string(&ssr, ")\n")
+	build_id := os.get_env("HUGINN_BUILD_ID", context.allocator)
+	if len(build_id) == 0 do build_id = "dev"
+	strings.write_string(&ssr, "HUGINN_DEV :: #config(HUGINN_DEV, false)\nDEV_BUILD_ID :: ")
+	write_odin_string(&ssr, build_id)
+	strings.write_string(&ssr, "\n")
 	strings.write_string(&ssr, `
 App :: struct {
 	net: hg.Net_Capability,
@@ -362,7 +369,9 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script></body></html>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(v===null)v=t;else if(t!==v)location.reload()}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
 
@@ -404,6 +413,10 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		res.status = 200
 		res.headers = wasm_headers[:]
 		res.body = _EMBED_WASM
+		return
+	}
+	if HUGINN_DEV && req.path == "/__huginn_reload" {
+		server.respond_text(res, 200, DEV_BUILD_ID)
 		return
 	}
 	hg.get_env().net = &app.net
@@ -605,10 +618,10 @@ write_odin_string :: proc(sb: ^strings.Builder, s: string) {
 }
 
 
-run_project :: proc(args: []string) {
+run_project :: proc(args: []string) -> bool {
 	if len(args) < 6 || len(args) > 7 {
 		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]")
-		os.exit(1)
+		return false
 	}
 	src_dir := args[2]
 	out_dir := args[3]
@@ -622,7 +635,7 @@ run_project :: proc(args: []string) {
 	collect_sources(src_dir, "", &sources, context.allocator)
 	if len(sources) == 0 {
 		fmt.eprintfln("huginc: no .hg files in %s", src_dir)
-		os.exit(1)
+		return false
 	}
 
 	comps := make([dynamic]Project_Comp, context.allocator)
@@ -696,7 +709,7 @@ run_project :: proc(args: []string) {
 		src, rerr := os.read_entire_file(c.file, context.allocator)
 		if rerr != nil {
 			fmt.eprintfln("huginc: cannot read %s: %v", c.file, rerr)
-			os.exit(1)
+			return false
 		}
 		// update has_load in comps array (range copy)
 		for &mc in comps {
@@ -717,20 +730,20 @@ run_project :: proc(args: []string) {
 		delete(children)
 		if len(err) > 0 {
 			fmt.eprintfln("huginc: %s: %s", c.file, err)
-			os.exit(1)
+			return false
 		}
 		pkg_dir := join_path(out_dir, c.stem)
 		if !os.exists(pkg_dir) {
 			if mkerr := os.make_directory_all(pkg_dir); mkerr != nil {
 				fmt.eprintfln("huginc: cannot create %s: %v", pkg_dir, mkerr)
-				os.exit(1)
+				return false
 			}
 		}
 		for f in files {
 			path := join_path(pkg_dir, f.name)
 			if werr := os.write_entire_file(path, f.content); werr != nil {
 				fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
-				os.exit(1)
+				return false
 			}
 			fmt.println("generated", path)
 			delete(f.name)
@@ -746,13 +759,13 @@ run_project :: proc(args: []string) {
 		if !os.exists(ep_dir) {
 			if mkerr := os.make_directory_all(ep_dir); mkerr != nil {
 				fmt.eprintfln("huginc: cannot create %s: %v", ep_dir, mkerr)
-				os.exit(1)
+				return false
 			}
 		}
 		snippet, rerr := os.read_entire_file(ep.file, context.allocator)
 		if rerr != nil {
 			fmt.eprintfln("huginc: cannot read %s: %v", ep.file, rerr)
-			os.exit(1)
+			return false
 		}
 		src := strings.builder_make()
 		strings.write_string(&src, "package ")
@@ -767,12 +780,13 @@ run_project :: proc(args: []string) {
 		path := join_path(ep_dir, "handler.gen.odin")
 		if werr := os.write_entire_file(path, strings.to_string(src)); werr != nil {
 			fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
-			os.exit(1)
+			return false
 		}
 		fmt.println("generated", path)
 		strings.builder_destroy(&src)
 	}
 	gen_project_app(out_dir, comps[:], endpoints[:], core_import, dom_import, driver_js_import)
+	return true
 }
 
 run_cmd :: proc(cmd: []string) -> bool {
@@ -795,6 +809,30 @@ run_cmd :: proc(cmd: []string) -> bool {
 	return true
 }
 
+build_project :: proc(
+	src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import: string,
+	dev: bool,
+) -> bool {
+	p_args := make([dynamic]string, context.allocator)
+	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
+	if len(driver_js_import) > 0 do append(&p_args, driver_js_import)
+	ok := run_project(p_args[:])
+	delete(p_args)
+	if !ok do return false
+
+	app_dir := join_path(out_dir, "app")
+	wasm_path := join_path(out_dir, "app.wasm")
+	cmd_wasm := []string{"odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path})}
+	if !run_cmd(cmd_wasm) do return false
+
+	cmd_native := make([dynamic]string, context.allocator)
+	defer delete(cmd_native)
+	append(&cmd_native, "odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin}))
+	if dev do append(&cmd_native, "-define:HUGINN_DEV=true")
+	if !run_cmd(cmd_native[:]) do return false
+	return true
+}
+
 run_build :: proc(args: []string) {
 	if len(args) < 7 || len(args) > 8 {
 		fmt.eprintln("usage: huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]")
@@ -808,31 +846,127 @@ run_build :: proc(args: []string) {
 	driver_js_import := ""
 	if len(args) >= 8 do driver_js_import = args[7]
 
-	p_args := make([dynamic]string, context.allocator)
-	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
-	if len(driver_js_import) > 0 do append(&p_args, driver_js_import)
-	run_project(p_args[:])
-	delete(p_args)
-
-	app_dir := join_path(out_dir, "app")
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, false) {
+		os.exit(1)
+	}
 	wasm_path := join_path(out_dir, "app.wasm")
-
-	cmd_wasm := []string{"odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path})}
-	if !run_cmd(cmd_wasm) do os.exit(1)
-
-	cmd_native := []string{"odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin})}
-	if !run_cmd(cmd_native) do os.exit(1)
 	fmt.printfln("built single binary %s (embedded %s)", out_bin, wasm_path)
 }
 
+fnv_mix :: proc(h: u64, data: []u8) -> u64 {
+	x := h
+	for b in data {
+		x ~= u64(b)
+		x *= 1099511628211
+	}
+	return x
+}
+
+source_fingerprint_dir :: proc(dir: string, h: ^u64) {
+	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+	if derr != nil do return
+	defer os.file_info_slice_delete(entries, context.allocator)
+	slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+	for e in entries {
+		if e.type == .Directory {
+			if strings.has_prefix(e.name, ".") || e.name == "gen" do continue
+			h^ = fnv_mix(h^, transmute([]u8)e.name)
+			source_fingerprint_dir(e.fullpath, h)
+		} else if strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
+			h^ = fnv_mix(h^, transmute([]u8)e.name)
+			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
+			if rerr == nil {
+				h^ = fnv_mix(h^, data)
+				delete(data)
+			}
+		}
+	}
+}
+
+source_fingerprint :: proc(src_dir: string) -> u64 {
+	h := u64(1469598103934665603)
+	source_fingerprint_dir(src_dir, &h)
+	return h
+}
+
+start_server :: proc(bin, port: string) -> (os.Process, bool) {
+	desc := os.Process_Desc{
+		command = []string{bin, port},
+		stdout  = os.stdout,
+		stderr  = os.stderr,
+		stdin   = os.stdin,
+	}
+	child, err := os.process_start(desc)
+	if err != nil {
+		fmt.eprintfln("huginc dev: cannot start server: %v", err)
+		return {}, false
+	}
+	fmt.printfln("huginc dev: serving http://127.0.0.1:%s/", port)
+	return child, true
+}
+
+run_dev :: proc(args: []string) {
+	if len(args) < 8 || len(args) > 9 {
+		fmt.eprintln("usage: huginc dev <src_dir> <out_dir> <out_bin> <port> <core_import> <dom_import> [driver_js_import]")
+		os.exit(1)
+	}
+	src_dir := args[2]
+	out_dir := args[3]
+	out_bin := args[4]
+	port := args[5]
+	core_import := args[6]
+	dom_import := args[7]
+	driver_js_import := ""
+	if len(args) >= 9 do driver_js_import = args[8]
+
+	seq := 1
+	token := fmt.tprintf("dev-%d", seq)
+	_ = os.set_env("HUGINN_BUILD_ID", token)
+	last_fp := source_fingerprint(src_dir)
+	server: os.Process
+	has_server := false
+
+	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true) {
+		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
+	} else {
+		server, has_server = start_server(out_bin, port)
+	}
+
+	for {
+		time.sleep(300 * time.Millisecond)
+		fp := source_fingerprint(src_dir)
+		if fp == last_fp do continue
+		last_fp = fp
+		seq += 1
+		token = fmt.tprintf("dev-%d", seq)
+		_ = os.set_env("HUGINN_BUILD_ID", token)
+		fmt.printfln("huginc dev: source changed, rebuilding (%s)", token)
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true) {
+			fmt.eprintln("huginc dev: build failed; keeping previous server")
+			continue
+		}
+		if has_server {
+			_ = os.process_kill(server)
+			_, _ = os.process_wait(server, 2 * time.Second)
+			has_server = false
+		}
+		time.sleep(100 * time.Millisecond)
+		server, has_server = start_server(out_bin, port)
+	}
+}
 
 main :: proc() {
 	if len(os.args) >= 2 && os.args[1] == "project" {
-		run_project(os.args)
+		if !run_project(os.args) do os.exit(1)
 		return
 	}
 	if len(os.args) >= 2 && os.args[1] == "build" {
 		run_build(os.args)
+		return
+	}
+	if len(os.args) >= 2 && os.args[1] == "dev" {
+		run_dev(os.args)
 		return
 	}
 	if len(os.args) < 6 || len(os.args) > 7 {
