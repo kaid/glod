@@ -1,0 +1,21 @@
+<script lang="odin">
+State :: struct {
+	title: string,
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.title = "Blog Section"
+}
+</script>
+<template>
+	<section class="blog_layout">
+		<h2 class="blog_title">{ctx.title}</h2>
+		<div class="blog_body"><slot /></div>
+	</section>
+</template>
+<style>
+.blog_layout { border-left: 2px solid #333; padding-left: 0.5rem; }
+</style>

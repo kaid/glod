@@ -138,6 +138,63 @@ function wrapLayout(routeIsland) {
 	assert.strictEqual(postLayout.brandText.nodeValue, "Huginn Site");
 	assert.strictEqual(postText.nodeValue, "42");
 
+	// ---- nested directory route "/blog" : Layout > BlogLayout > BlogIndex ----
+	const blogIndexIsland = new FakeNode(1, "huginn-island");
+	blogIndexIsland.attrs.name = "BlogIndex";
+	const blogIndexDiv = new FakeNode(1, "div");
+	const blogH1 = new FakeNode(1, "h1");
+	blogH1.append(new FakeNode(3, "#text", "Blog"));
+	blogIndexDiv.append(blogH1);
+	blogIndexIsland.append(blogIndexDiv);
+
+	const blogLayoutIsland = new FakeNode(1, "huginn-island");
+	blogLayoutIsland.attrs.name = "BlogLayout";
+	const blogSection = new FakeNode(1, "section");
+	const blogH2 = new FakeNode(1, "h2");
+	const blogTitleText = new FakeNode(3, "#text", "?");
+	blogH2.append(blogTitleText);
+	const blogBody = new FakeNode(1, "div");
+	blogBody.append(blogIndexIsland);
+	blogSection.append(blogH2);
+	blogSection.append(blogBody);
+	blogLayoutIsland.append(blogSection);
+
+	const blogOuter = wrapLayout(blogLayoutIsland);
+	assert.strictEqual(loader.hydrateElement(blogOuter.layoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(blogLayoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(blogIndexIsland), 1);
+	assert.strictEqual(blogOuter.brandText.nodeValue, "Huginn Site");
+	assert.strictEqual(blogTitleText.nodeValue, "Blog Section");
+
+	// ---- nested dynamic route "/blog/post/:id" : load props through nested layouts ----
+	const blogPostIsland = new FakeNode(1, "huginn-island");
+	blogPostIsland.attrs.name = "BlogPostId";
+	// Props{id: "17"} => "AgAAADE3"
+	blogPostIsland.attrs["data-props"] = "AgAAADE3";
+	const blogPostDiv = new FakeNode(1, "div");
+	const blogPostP = new FakeNode(1, "p");
+	const blogPostText = new FakeNode(3, "#text", "17");
+	blogPostP.append(blogPostText);
+	blogPostDiv.append(blogPostP);
+	blogPostIsland.append(blogPostDiv);
+	const blogPostLayoutIsland = new FakeNode(1, "huginn-island");
+	blogPostLayoutIsland.attrs.name = "BlogLayout";
+	const blogPostSection = new FakeNode(1, "section");
+	const blogPostH2 = new FakeNode(1, "h2");
+	const blogPostTitle = new FakeNode(3, "#text", "?");
+	blogPostH2.append(blogPostTitle);
+	const blogPostBody = new FakeNode(1, "div");
+	blogPostBody.append(blogPostIsland);
+	blogPostSection.append(blogPostH2);
+	blogPostSection.append(blogPostBody);
+	blogPostLayoutIsland.append(blogPostSection);
+	const blogPostOuter = wrapLayout(blogPostLayoutIsland);
+	assert.strictEqual(loader.hydrateElement(blogPostOuter.layoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(blogPostLayoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(blogPostIsland), 1);
+	assert.strictEqual(blogPostTitle.nodeValue, "Blog Section");
+	assert.strictEqual(blogPostText.nodeValue, "17");
+
 	console.log("wasm routes test: OK");
 })().catch((err) => {
 	console.error(err);

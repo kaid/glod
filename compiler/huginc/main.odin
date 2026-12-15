@@ -67,10 +67,56 @@ Project_Comp :: struct {
 	stem:      string,
 	name:      string,
 	file:      string,
+	rel_dir:   string,
 	is_route:  bool,
 	is_layout: bool,
 	route_path: string,
 	has_load:  bool,
+}
+
+Project_Source :: struct {
+	rel_dir: string,
+	name:    string,
+	file:    string,
+}
+
+collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator) {
+	entries, derr := os.read_all_directory_by_path(dir, allocator)
+	if derr != nil {
+		fmt.eprintfln("huginc: cannot read %s: %v", dir, derr)
+		os.exit(1)
+	}
+	defer os.file_info_slice_delete(entries, allocator)
+	slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+	for e in entries {
+		if e.type == .Directory {
+			if strings.has_prefix(e.name, ".") || e.name == "gen" do continue
+			sub_rel := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
+			defer delete(sub_rel, allocator)
+			child_rel := strings.clone(sub_rel, allocator)
+			// child_rel is owned by the stored sources (short-lived compiler process)
+			collect_sources(join_path(dir, e.name), child_rel, out, allocator)
+		} else if strings.has_suffix(e.name, ".hg") {
+			append(out, Project_Source{
+				rel_dir = strings.clone(rel_dir, allocator),
+				name    = strings.clone(e.name, allocator),
+				file    = join_path(dir, e.name),
+			})
+		}
+	}
+}
+
+path_depth :: proc(s: string) -> int {
+	if len(s) == 0 do return 0
+	d := 1
+	for i in 0..<len(s) do if s[i] == '/' do d += 1
+	return d
+}
+
+dir_is_ancestor :: proc(anc, dir: string) -> bool {
+	if len(anc) == 0 do return true
+	if dir == anc do return true
+	return len(dir) > len(anc) && dir[:len(anc)] == anc && dir[len(anc)] == '/'
 }
 
 sanitize_stem :: proc(base: string) -> string {
@@ -142,16 +188,6 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, core_import: str
 			os.exit(1)
 		}
 	}
-
-	has_layout := false
-	layout_idx := -1
-	for c, i in comps {
-		if c.is_layout {
-			has_layout = true
-			layout_idx = i
-		}
-	}
-	layout_comp := has_layout ? comps[layout_idx] : Project_Comp{}
 
 	// ---------------- SSR main (native) ----------------
 	ssr := strings.builder_make()
@@ -227,35 +263,77 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n")
-		if has_layout {
-			strings.write_string(&ssr, "\tpage_island := strings.builder_make()\n\tserver.render_island(&page_island, ")
-			write_odin_string(&ssr, c.name)
-			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
-			strings.write_string(&ssr, "\tlayout_props := c_")
-			strings.write_string(&ssr, layout_comp.stem)
-			strings.write_string(&ssr, ".Props{}\n\tlayout_ctx := new(c_")
-			strings.write_string(&ssr, layout_comp.stem)
-			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
-			strings.write_string(&ssr, layout_comp.stem)
-			strings.write_string(&ssr, ".setup(layout_ctx, layout_props)\n\tlayout_w := hg.writer_init()\n\t_ = hg.encode_typed(&layout_w, &layout_props)\n")
-			strings.write_string(&ssr, "\tlayout_inner := strings.builder_make()\n\tc_")
-			strings.write_string(&ssr, layout_comp.stem)
-			strings.write_string(&ssr, ".ssr_")
-			strings.write_string(&ssr, layout_comp.name)
-			strings.write_string(&ssr, "(&layout_inner, layout_ctx, strings.to_string(page_island))\n")
+		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_island(&island_0, ")
+		write_odin_string(&ssr, c.name)
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+		route_layouts := make([dynamic]Project_Comp, context.allocator)
+		for l in comps {
+			if l.is_layout && dir_is_ancestor(l.rel_dir, c.rel_dir) do append(&route_layouts, l)
 		}
+		slice.sort_by(route_layouts[:], proc(a, b: Project_Comp) -> bool {
+			return path_depth(a.rel_dir) > path_depth(b.rel_dir)
+		})
+		for l, li in route_layouts {
+			idx := li + 1
+			prev := li
+			pn := fmt.tprintf("layout_props_%d", li)
+			cn := fmt.tprintf("layout_ctx_%d", li)
+			wn := fmt.tprintf("layout_w_%d", li)
+			inner_n := fmt.tprintf("layout_inner_%d", li)
+			island := fmt.tprintf("island_%d", idx)
+			strings.write_string(&ssr, "\t")
+			strings.write_string(&ssr, pn)
+			strings.write_string(&ssr, " := c_")
+			strings.write_string(&ssr, l.stem)
+			strings.write_string(&ssr, ".Props{}\n\t")
+			strings.write_string(&ssr, cn)
+			strings.write_string(&ssr, " := new(c_")
+			strings.write_string(&ssr, l.stem)
+			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+			strings.write_string(&ssr, l.stem)
+			strings.write_string(&ssr, ".setup(")
+			strings.write_string(&ssr, cn)
+			strings.write_string(&ssr, ", ")
+			strings.write_string(&ssr, pn)
+			strings.write_string(&ssr, ")\n\t")
+			strings.write_string(&ssr, wn)
+			strings.write_string(&ssr, " := hg.writer_init()\n\t_ = hg.encode_typed(&")
+			strings.write_string(&ssr, wn)
+			strings.write_string(&ssr, ", &")
+			strings.write_string(&ssr, pn)
+			strings.write_string(&ssr, ")\n\t")
+			strings.write_string(&ssr, inner_n)
+			strings.write_string(&ssr, " := strings.builder_make()\n\tc_")
+			strings.write_string(&ssr, l.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, l.name)
+			strings.write_string(&ssr, "(&")
+			strings.write_string(&ssr, inner_n)
+			strings.write_string(&ssr, ", ")
+			strings.write_string(&ssr, cn)
+			strings.write_string(&ssr, ", strings.to_string(island_")
+			strings.write_string(&ssr, fmt.tprintf("%d", prev))
+			strings.write_string(&ssr, "))\n\t")
+			strings.write_string(&ssr, island)
+			strings.write_string(&ssr, " := strings.builder_make()\n\tserver.render_island(&")
+			strings.write_string(&ssr, island)
+			strings.write_string(&ssr, ", ")
+			write_odin_string(&ssr, l.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&")
+			strings.write_string(&ssr, wn)
+			strings.write_string(&ssr, "), strings.to_string(")
+			strings.write_string(&ssr, inner_n)
+			strings.write_string(&ssr, "))\n")
+		}
+		outer_idx := len(route_layouts)
+		delete(route_layouts)
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
-		strings.write_string(&ssr, "\tserver.render_island(&html, ")
-		if has_layout {
-			write_odin_string(&ssr, layout_comp.name)
-			strings.write_string(&ssr, ", hg.writer_bytes(&layout_w), strings.to_string(layout_inner))\n")
-		} else {
-			write_odin_string(&ssr, c.name)
-			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
-		}
+		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
+		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
+		strings.write_string(&ssr, "))\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script></body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -492,38 +570,40 @@ run_project :: proc(args: []string) {
 	driver_js_import := ""
 	if len(args) >= 7 do driver_js_import = args[6]
 
-	entries, derr := os.read_all_directory_by_path(src_dir, context.allocator)
-	if derr != nil {
-		fmt.eprintfln("huginc: cannot read %s: %v", src_dir, derr)
-		os.exit(1)
-	}
-	defer os.file_info_slice_delete(entries, context.allocator)
-
-	names := make([dynamic]string, context.allocator)
-	defer delete(names)
-	for e in entries {
-		if strings.has_suffix(e.name, ".hg") do append(&names, e.name)
-	}
-	slice.sort(names[:])
-	if len(names) == 0 {
+	sources := make([dynamic]Project_Source, context.allocator)
+	defer delete(sources)
+	collect_sources(src_dir, "", &sources, context.allocator)
+	if len(sources) == 0 {
 		fmt.eprintfln("huginc: no .hg files in %s", src_dir)
 		os.exit(1)
 	}
 
 	comps := make([dynamic]Project_Comp, context.allocator)
 	defer delete(comps)
-	for name in names {
-		base_nm := strip_hg(name)
+	for src in sources {
+		base_nm := strip_hg(src.name)
 		is_layout := base_nm == "layout"
 		is_route := !strings.has_prefix(base_nm, "_") && !is_layout
-		stem := make_stem(strip_leading_underscore(base_nm))
-		if is_route do stem = sanitize_stem(base_nm)
+		local_stem := is_route ? sanitize_stem(base_nm) : make_stem(strip_leading_underscore(base_nm))
+		dir_prefix := sanitize_stem(src.rel_dir)
+		// sanitize_stem on "blog/admin" gives "blog_admin"
+		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
 		route_path := ""
-		if is_route do route_path = parse_route_path(base_nm)
+		if is_route {
+			base_part := parse_route_path(base_nm)
+			if len(src.rel_dir) == 0 {
+				route_path = base_part
+			} else if base_nm == "index" {
+				route_path = strings.concatenate([]string{"/", src.rel_dir}, context.allocator)
+			} else {
+				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
+			}
+		}
 		append(&comps, Project_Comp{
 			stem       = stem,
 			name       = make_component_name(stem),
-			file       = join_path(src_dir, name),
+			file       = src.file,
+			rel_dir    = src.rel_dir,
 			is_route   = is_route,
 			is_layout  = is_layout,
 			route_path = route_path,

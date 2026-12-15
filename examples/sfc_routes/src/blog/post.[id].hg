@@ -1,0 +1,29 @@
+<script lang="odin">
+State :: struct {
+	id: string,
+}
+
+Props :: struct {
+	id: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	id := hg.load_param(req, "id")
+	if len(id) == 0 do return {}, "missing post id"
+	return Props{id = id}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.id = props.id
+}
+</script>
+<template>
+	<div class="blog_post">
+		<h1>Blog Post</h1>
+		<p class="post_id">{ctx.id}</p>
+		<a href="/blog">Blog</a>
+	</div>
+</template>
+<style>
+.blog_post { padding: 1rem; }
+</style>

@@ -1,0 +1,20 @@
+<script lang="odin">
+State :: struct {}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = ctx
+	_ = props
+}
+</script>
+<template>
+	<div class="blog_index">
+		<h1>Blog</h1>
+		<a href="/blog/post/9">Post 9</a>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.blog_index { padding: 1rem; }
+</style>
