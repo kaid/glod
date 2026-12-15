@@ -57,6 +57,7 @@ T_Node :: struct {
 Component :: struct {
 	script:   string,
 	template: string,
+	style:    string,
 }
 
 Binding_Path :: []int
@@ -268,7 +269,87 @@ split_component :: proc(src: string) -> (comp: Component, err: string) {
 	comp.script = trim_space(script)
 	comp.template = template
 	if len(comp.script) == 0 do return {}, "empty <script> block"
+	if style, stok := find_section(src, "style"); stok {
+		comp.style = trim_space(style)
+	}
 	return comp, ""
+}
+
+fnv1a :: proc(s: string) -> u32 {
+	h := u32(2166136261)
+	for i in 0..<len(s) {
+		h ~= u32(s[i])
+		h *= 16777619
+	}
+	return h
+}
+
+// Insert the scope attribute before pseudo-classes on each selector of a
+// comma-separated selector list.
+scope_selector :: proc(sel: string, attr: string) -> string {
+	b := strings.builder_make()
+	part_start := 0
+	for i := 0; i <= len(sel); i += 1 {
+		if i < len(sel) && sel[i] != ',' do continue
+		part := trim_space(sel[part_start:i])
+		if len(part) > 0 {
+			if has_prefix(part, "@") {
+				strings.write_string(&b, part)
+			} else {
+				colon := strings.index(part, ":")
+				if colon < 0 {
+					strings.write_string(&b, part)
+					strings.write_string(&b, "[")
+					strings.write_string(&b, attr)
+					strings.write_string(&b, "]")
+				} else {
+					strings.write_string(&b, part[:colon])
+					strings.write_string(&b, "[")
+					strings.write_string(&b, attr)
+					strings.write_string(&b, "]")
+					strings.write_string(&b, part[colon:])
+				}
+			}
+		}
+		if i < len(sel) {
+			strings.write_string(&b, ", ")
+			part_start = i + 1
+		}
+	}
+	return strings.to_string(b)
+}
+
+scope_css :: proc(css: string, attr: string) -> string {
+	out := strings.builder_make()
+	i := 0
+	for i < len(css) {
+		brace := strings.index(css[i:], "{")
+		if brace < 0 {
+			strings.write_string(&out, css[i:])
+			break
+		}
+		brace += i
+		close_rel := strings.index(css[brace:], "}")
+		if close_rel < 0 {
+			strings.write_string(&out, css[i:])
+			break
+		}
+		close_idx := brace + close_rel
+		sel_part := css[i:brace]
+		body := css[brace:close_idx + 1]
+		trimmed := trim_space(sel_part)
+		if has_prefix(trimmed, "@") {
+			strings.write_string(&out, sel_part)
+			strings.write_string(&out, body)
+		} else {
+			scoped_sel := scope_selector(sel_part, attr)
+			strings.write_string(&out, scoped_sel)
+			delete(scoped_sel)
+			strings.write_string(&out, body)
+		}
+		i = close_idx + 1
+	}
+	return strings.to_string(out)
 }
 
 TParser :: struct {
@@ -730,7 +811,7 @@ write_imports :: proc(sb: ^strings.Builder, need_strings, need_fmt, need_hg, nee
 	}
 }
 
-emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
+emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 	switch node.kind {
 	case .Text:
 		strings.write_string(sb, "\tstrings.write_string(sb, ")
@@ -753,7 +834,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.write_string(sb, " in ")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, " {\n")
-		for c in node.children do emit_ssr_node(sb, c)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr)
 		strings.write_string(sb, "\t}\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
@@ -763,20 +844,24 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, ")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.children do emit_ssr_node(sb, c)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
 		strings.write_string(sb, "\t_display_write(sb, !(")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, "))\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.else_children do emit_ssr_node(sb, c)
+		for c in node.else_children do emit_ssr_node(sb, c, scope_attr)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 
 	case .Element:
 		chunk := strings.builder_make()
 		strings.write_byte(&chunk, '<')
 		strings.write_string(&chunk, node.tag)
+		if len(scope_attr) > 0 {
+			strings.write_byte(&chunk, ' ')
+			strings.write_string(&chunk, scope_attr)
+		}
 
 		flush_chunk :: proc(sb: ^strings.Builder, chunk: ^strings.Builder) {
 			text := strings.to_string(chunk^)
@@ -813,7 +898,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.builder_destroy(&chunk)
 
 		for c in node.children {
-			emit_ssr_node(sb, c)
+			emit_ssr_node(sb, c, scope_attr)
 		}
 
 		close := strings.concatenate([]string{"</", node.tag, ">"}, context.temp_allocator)
@@ -841,7 +926,7 @@ gen_script_file :: proc(comp: Component, opts: Compile_Options) -> string {
 	return strings.to_string(sb)
 }
 
-gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, ifs: []If_Binding, opts: Compile_Options) -> string {
+gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, ifs: []If_Binding, scope_attr: string, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build !js\n")
 	strings.write_string(&sb, "package ")
@@ -923,7 +1008,7 @@ _display_write :: proc(sb: ^strings.Builder, visible: bool) {
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State) {\n")
 	strings.write_string(&sb, "\t_ = ctx\n")
-	emit_ssr_node(&sb, root)
+	emit_ssr_node(&sb, root, scope_attr)
 	strings.write_string(&sb, "}\n")
 	return strings.to_string(sb)
 }
@@ -945,7 +1030,7 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int) {
+emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int, scope_attr: string) {
 	switch node.kind {
 	case .Text:
 		if len(parent_var) == 0 { _ = result_var }
@@ -1007,6 +1092,13 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		strings.write_string(sb, " := dom.create_element(")
 		write_odin_string(sb, node.tag)
 		strings.write_string(sb, ")\n")
+		if len(scope_attr) > 0 {
+			strings.write_string(sb, "\tdom.set_attr(")
+			strings.write_string(sb, result_var)
+			strings.write_string(sb, ", ")
+			write_odin_string(sb, scope_attr)
+			strings.write_string(sb, ", \"\")\n")
+		}
 		if len(parent_var) > 0 {
 			strings.write_string(sb, "\tdom.append_child(")
 			strings.write_string(sb, parent_var)
@@ -1066,14 +1158,14 @@ emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string,
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, result_var, child_var, item_name, counter)
+			emit_build_node(sb, c, result_var, child_var, item_name, counter, scope_attr)
 		}
 	case .If, .Each:
 		// validated as unsupported inside {#each}
 	}
 }
 
-emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int) {
+emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string) {
 	name := fmt.tprintf("_Each_%d", idx)
 	run := fmt.tprintf("_each_%d_run", idx)
 	build := fmt.tprintf("_each_%d_build", idx)
@@ -1101,11 +1193,11 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int) {
 	strings.write_string(sb, each.item_name)
 	strings.write_string(sb, ": $T_Item) -> dom.DOM_Node {\n")
 	counter := 0
-	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter)
+	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter, scope_attr)
 	strings.write_string(sb, "\treturn _root\n}\n\n")
 }
 
-gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, root: ^T_Node, opts: Compile_Options) -> string {
+gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
 	strings.write_string(&sb, "package ")
@@ -1132,7 +1224,7 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	strings.write_byte(&sb, '\n')
 
 	for e, i in eachs {
-		emit_each_codegen(&sb, e, i)
+		emit_each_codegen(&sb, e, i, scope_attr)
 	}
 
 	for f, i in ifs {
@@ -1266,6 +1358,23 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	return strings.to_string(sb)
 }
 
+
+gen_style_file :: proc(comp: Component, scope_attr: string, opts: Compile_Options) -> string {
+	sb := strings.builder_make()
+	strings.write_string(&sb, "#+build !js\n")
+	strings.write_string(&sb, "package ")
+	strings.write_string(&sb, opts.package_name)
+	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, "style_")
+	strings.write_string(&sb, opts.component_name)
+	strings.write_string(&sb, " :: proc() -> string {\n\treturn ")
+	scoped_css := scope_css(comp.style, scope_attr)
+	write_odin_string(&sb, scoped_css)
+	delete(scoped_css)
+	strings.write_string(&sb, "\n}\n")
+	return strings.to_string(sb)
+}
+
 // Compile one SFC source string into generated files. Caller owns `files[i].content`.
 compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_File, err: string) {
 	if !is_ident(opts.component_name) do return nil, "invalid component name"
@@ -1284,6 +1393,8 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	if verr := validate_tree(root); len(verr) > 0 do return nil, verr
 
+	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))
+
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
 	attrs := make([dynamic]Attr_Binding)
@@ -1294,18 +1405,22 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	collect_bindings(root, &path, &texts, &events, &attrs, &ifs, &eachs)
 	delete(path)
 
-	out := make([]Generated_File, 3)
+	out := make([]Generated_File, 4)
 	out[0] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_script.gen.odin"}),
 		content = gen_script_file(comp, opts),
 	}
 	out[1] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_ssr.gen.odin"}),
-		content = gen_ssr_file(comp, root, texts[:], attrs[:], ifs[:], opts),
+		content = gen_ssr_file(comp, root, texts[:], attrs[:], ifs[:], scope_attr, opts),
 	}
 	out[2] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_hydrate.gen.odin"}),
-		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], eachs[:], root, opts),
+		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], eachs[:], root, scope_attr, opts),
+	}
+	out[3] = Generated_File{
+		name    = strings.concatenate([]string{opts.file_stem, "_style.gen.odin"}),
+		content = gen_style_file(comp, scope_attr, opts),
 	}
 
 	for t in texts do delete(t.path)

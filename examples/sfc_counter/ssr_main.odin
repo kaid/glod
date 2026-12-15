@@ -75,7 +75,9 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		components.ssr_Counter(&inner, ctx)
 
 		page := strings.builder_make()
-		strings.write_string(&page, `<!doctype html><html><head><meta charset="utf-8"><title>Huginn SFC Counter</title></head><body>`)
+		strings.write_string(&page, `<!doctype html><html><head><meta charset="utf-8"><title>Huginn SFC Counter</title><style>`)
+		strings.write_string(&page, components.style_Counter())
+		strings.write_string(&page, `</style></head><body>`)
 		strings.write_string(&page, `<h1>Huginn SFC SSR + Wasm island</h1>`)
 		server.render_island(&page, "Counter", hg.writer_bytes(&props_writer), strings.to_string(inner))
 		strings.write_string(&page, `<script src="/huginn.js"></script>`)

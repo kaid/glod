@@ -53,15 +53,17 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	files, err := sfc.compile(SFC_SOURCE, SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 3)
+	testing.expect_value(t, len(files), 4)
 
 	script := ""
 	ssr := ""
 	hydrate := ""
+	style := ""
 	for f in files {
 		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+		if strings.has_suffix(f.name, "_style.gen.odin") do style = f.content
 	}
 
 	// script: package + injected hg import + user declarations
@@ -73,6 +75,10 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.has_prefix(ssr, "#+build !js\npackage components\n"))
 	expect_true(t, strings.contains(ssr, "import hg \"../../../core\""))
 	expect_true(t, strings.contains(ssr, "ssr_Counter :: proc(sb: ^strings.Builder, ctx: ^State)"))
+	expect_true(t, strings.contains(ssr, "data-huginn-"))
+	expect_true(t, strings.contains(style, "style_Counter :: proc() -> string"))
+	expect_true(t, strings.contains(style, ".counter[data-huginn-"))
+	expect_true(t, strings.contains(style, "color: red"))
 	expect_true(t, strings.contains(ssr, "_write_attr_val(sb, ctx.kind)"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get(ctx.count))"))
 	expect_true(t, strings.contains(ssr, "strings.write_string(sb, \"+1\")"))
@@ -125,7 +131,7 @@ test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
 	files, err := sfc.compile(string(src), SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 3)
+	testing.expect_value(t, len(files), 4)
 
 }
 
