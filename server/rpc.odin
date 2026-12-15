@@ -1,0 +1,81 @@
+// Minimal binary RPC / server-action dispatch over the sans-io HTTP server.
+//
+// Endpoint: POST /__huginn/action/<name>
+// Request/response bodies are opaque bytes (use core.binary encode/decode).
+package server
+
+import "core:mem"
+
+Action_Proc :: proc(user: rawptr, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool)
+
+Action :: struct {
+	name: string,
+	user: rawptr,
+	fn:   Action_Proc,
+}
+
+Action_Table :: struct {
+	actions:   [dynamic]Action,
+	allocator: mem.Allocator,
+}
+
+RPC_PREFIX :: "/__huginn/action/"
+
+@(private = "file")
+rpc_headers := [1]Header{
+	{name = "Content-Type", value = "application/octet-stream"},
+}
+
+action_table_init :: proc(t: ^Action_Table, allocator := context.allocator) {
+	t.actions = make([dynamic]Action, allocator)
+	t.allocator = allocator
+}
+
+action_table_destroy :: proc(t: ^Action_Table) {
+	if t == nil do return
+	delete(t.actions)
+	t^ = {}
+}
+
+action_table_add :: proc(t: ^Action_Table, name: string, user: rawptr, fn: Action_Proc) {
+	append(&t.actions, Action{name = name, user = user, fn = fn})
+}
+
+action_table_find :: proc(t: ^Action_Table, name: string) -> ^Action {
+	for i in 0..<len(t.actions) {
+		if t.actions[i].name == name do return &t.actions[i]
+	}
+	return nil
+}
+
+// Dispatch a request if it targets /__huginn/action/...; returns true when it
+// owns the response.
+action_table_dispatch :: proc(t: ^Action_Table, req: ^Request, res: ^Response) -> bool {
+	if len(req.path) < len(RPC_PREFIX) || req.path[:len(RPC_PREFIX)] != RPC_PREFIX {
+		return false
+	}
+	if req.method != .POST {
+		res.status = 405
+		res.body = transmute([]u8)string("method not allowed")
+		return true
+	}
+
+	name := req.path[len(RPC_PREFIX):]
+	action := action_table_find(t, name)
+	if action == nil || action.fn == nil {
+		res.status = 404
+		res.body = transmute([]u8)string("unknown action")
+		return true
+	}
+
+	resp, ok := action.fn(action.user, req.body, context.allocator)
+	if !ok {
+		res.status = 500
+		res.body = transmute([]u8)string("action failed")
+		return true
+	}
+	res.status = 200
+	res.headers = rpc_headers[:]
+	res.body = resp
+	return true
+}

@@ -205,6 +205,57 @@
 					const controller = netControllers.get(handle);
 					if (controller && typeof controller.abort === "function") controller.abort();
 				},
+				js_rpc_call(callId, namePtr, nameLen, bodyPtr, bodyLen) {
+					const name = readString(namePtr, nameLen);
+					const body = (bodyLen > 0)
+						? memoryBytes().slice(bodyPtr, bodyPtr + bodyLen)
+						: new Uint8Array(0);
+					const url = (opts.baseUrl || "") + "/__huginn/action/" + encodeURIComponent(name);
+					const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+					const finishError = (msg) => {
+						const bytes = encoder.encode(msg);
+						const ptr = bytes.length ? exports.huginn_alloc(bytes.length) : 0;
+						if (ptr) writeBytes(ptr, bytes);
+						if (typeof exports.huginn_rpc_done === "function") {
+							exports.huginn_rpc_done(callId, 0, 0, 0, ptr, bytes.length);
+						}
+						if (ptr) exports.huginn_free(ptr, bytes.length);
+					};
+					if (!fetchImpl) {
+						Promise.resolve().then(() => finishError("fetch unavailable"));
+						return;
+					}
+					Promise.resolve()
+						.then(() => fetchImpl(url, {
+							method: "POST",
+							headers: { "Content-Type": "application/octet-stream" },
+							body: body,
+						}))
+						.then(async (resp) => {
+							const raw = (resp && typeof resp.arrayBuffer === "function")
+								? new Uint8Array(await resp.arrayBuffer())
+								: new Uint8Array(0);
+							const bptr = raw.length ? exports.huginn_alloc(raw.length) : 0;
+							if (bptr) writeBytes(bptr, raw);
+							if (resp && resp.ok === false) {
+								const msg = encoder.encode("HTTP " + resp.status);
+								const eptr = msg.length ? exports.huginn_alloc(msg.length) : 0;
+								if (eptr) writeBytes(eptr, msg);
+								if (typeof exports.huginn_rpc_done === "function") {
+									exports.huginn_rpc_done(callId, 0, bptr, raw.length, eptr, msg.length);
+								}
+								if (eptr) exports.huginn_free(eptr, msg.length);
+							} else {
+								if (typeof exports.huginn_rpc_done === "function") {
+									exports.huginn_rpc_done(callId, 1, bptr, raw.length, 0, 0);
+								}
+							}
+							if (bptr) exports.huginn_free(bptr, raw.length);
+						})
+						.catch((err) => {
+							finishError(String((err && err.message) || err || "rpc failed"));
+						});
+				},
 				dom_add_event(node, evPtr, evLen, callbackId) {
 					const el = handles[node];
 					if (!el || typeof el.addEventListener !== "function") return;
