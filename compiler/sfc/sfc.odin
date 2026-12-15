@@ -21,6 +21,12 @@ package sfc
 import "core:fmt"
 import "core:strings"
 
+Child_Descriptor :: struct {
+	tag:         string, // PascalCase tag, e.g. "Counter"
+	alias:       string, // Odin import alias, e.g. "counter"
+	import_path: string, // relative import from the parent generated subpackage
+}
+
 Compile_Options :: struct {
 	component_name: string, // PascalCase, e.g. "Counter"
 	file_stem:      string, // lower_snake, e.g. "counter"
@@ -28,6 +34,7 @@ Compile_Options :: struct {
 	core_import:     string,
 	dom_import:      string,
 	driver_js_import: string,
+	children:         []Child_Descriptor,
 }
 
 Generated_File :: struct {
@@ -53,6 +60,9 @@ T_Node :: struct {
 	attrs:         [dynamic]Attr,
 	children:      [dynamic]^T_Node,
 	else_children: [dynamic]^T_Node,
+	is_child:      bool,
+	child_alias:   string,
+	child_import:  string,
 }
 
 Component :: struct {
@@ -206,6 +216,7 @@ rewrite_item_expr :: proc(expr, item_name: string) -> string {
 }
 
 tree_needs_fmt :: proc(node: ^T_Node) -> bool {
+	if node.is_child do return false
 	if node.kind == .Expr do return true
 	for a in node.attrs {
 		if !a.event && a.is_dynamic && !is_bool_attr(a.name) do return true
@@ -233,7 +244,32 @@ tree_uses_hg :: proc(node: ^T_Node) -> bool {
 	return false
 }
 
-validate_tree :: proc(node: ^T_Node, ancestors: []string) -> string {
+mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
+	if node.kind == .Element { if len(children) > 0 {
+			for ch in children {
+				if node.tag == ch.tag {
+					node.is_child = true
+					node.child_alias = ch.alias
+					node.child_import = ch.import_path
+					break
+				}
+			}
+		}
+	}
+	for c in node.children do mark_children(c, children)
+	for c in node.else_children do mark_children(c, children)
+}
+
+validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false) -> string {
+	if node.is_child {
+		if in_each do return "child components inside {#each} are not supported yet"
+		if len(node.children) > 0 do return "child components cannot have children yet"
+		for a in node.attrs {
+			if a.event do return "events on child components are not supported yet"
+			if !is_ident(a.name) do return "invalid child component prop name"
+		}
+		return ""
+	}
 	if node.kind == .Each {
 		if len(node.children) != 1 || node.children[0].kind != .Element {
 			return "{#each} body must have exactly one root element"
@@ -246,13 +282,13 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string) -> string {
 		next_anc := make([]string, len(ancestors) + 1, context.temp_allocator)
 		for a, i in ancestors do next_anc[i] = a
 		next_anc[len(ancestors)] = node.item_name
-		return validate_tree(node.children[0], next_anc)
+		return validate_tree(node.children[0], next_anc, true)
 	}
 	for c in node.children {
-		if e := validate_tree(c, ancestors); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each); len(e) > 0 do return e
 	}
 	for c in node.else_children {
-		if e := validate_tree(c, ancestors); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each); len(e) > 0 do return e
 	}
 	return ""
 }
@@ -310,6 +346,17 @@ tree_event_needs_node :: proc(node: ^T_Node) -> bool {
 	}
 	for c in node.else_children {
 		if tree_event_needs_node(c) do return true
+	}
+	return false
+}
+
+tree_has_child :: proc(node: ^T_Node) -> bool {
+	if node.is_child do return true
+	for c in node.children {
+		if tree_has_child(c) do return true
+	}
+	for c in node.else_children {
+		if tree_has_child(c) do return true
 	}
 	return false
 }
@@ -973,6 +1020,7 @@ collect_bindings :: proc(
 		append(texts, Text_Binding{path = copy_path_with(path), expr = node.text})
 		return
 	}
+	if node.is_child do return
 	if node.kind == .Element {
 		for a in node.attrs {
 			if a.event {
@@ -1057,7 +1105,88 @@ write_imports :: proc(sb: ^strings.Builder, need_strings, need_fmt, need_hg, nee
 	}
 }
 
-emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
+emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
+	alias := node.child_alias
+	pname := fmt.tprintf("_child_props_%d", id)
+	w := fmt.tprintf("_child_writer_%d", id)
+	ctxv := fmt.tprintf("_child_ctx_%d", id)
+	html := fmt.tprintf("_child_html_%d", id)
+	enc := fmt.tprintf("_child_enc_%d", id)
+	strings.write_string(sb, "\t{\n\t\t")
+	strings.write_string(sb, pname)
+	strings.write_string(sb, " := ")
+	strings.write_string(sb, alias)
+	strings.write_string(sb, ".Props{")
+	for a, i in node.attrs {
+		if i > 0 do strings.write_string(sb, ", ")
+		strings.write_string(sb, a.name)
+		strings.write_string(sb, " = ")
+		if a.is_dynamic {
+			strings.write_string(sb, a.value)
+		} else {
+			write_odin_string(sb, a.value)
+		}
+	}
+	strings.write_string(sb, "}\n\t\t")
+	strings.write_string(sb, w)
+	strings.write_string(sb, " := hg.writer_init()\n\t\t_ = hg.encode_typed(&")
+	strings.write_string(sb, w)
+	strings.write_string(sb, ", &")
+	strings.write_string(sb, pname)
+	strings.write_string(sb, ")\n\t\t")
+	strings.write_string(sb, ctxv)
+	strings.write_string(sb, " := new(")
+	strings.write_string(sb, alias)
+	strings.write_string(sb, ".State, hg.allocator(hg.get_env().current_scope))\n\t\t")
+	strings.write_string(sb, alias)
+	strings.write_string(sb, ".setup(")
+	strings.write_string(sb, ctxv)
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, pname)
+	strings.write_string(sb, ")\n\t\t")
+	strings.write_string(sb, html)
+	strings.write_string(sb, " := strings.builder_make()\n\t\t")
+	strings.write_string(sb, alias)
+	strings.write_string(sb, ".ssr_")
+	strings.write_string(sb, node.tag)
+	strings.write_string(sb, "(&")
+	strings.write_string(sb, html)
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, ctxv)
+	strings.write_string(sb, ")\n\t\t")
+	strings.write_string(sb, enc)
+	strings.write_string(sb, ", _child_err := base64.encode(hg.writer_bytes(&")
+	strings.write_string(sb, w)
+	strings.write_string(sb, "), allocator = context.allocator)\n\t\t_ = _child_err\n")
+	open := strings.concatenate([]string{"<huginn-island name=\"", node.tag, "\""}, context.temp_allocator)
+	strings.write_string(sb, "\t\tstrings.write_string(sb, ")
+	write_odin_string(sb, open)
+	strings.write_string(sb, ")\n\t\tif len(")
+	strings.write_string(sb, enc)
+	strings.write_string(sb, ") > 0 {\n\t\t\tstrings.write_string(sb, \" data-props=\\\"\")\n\t\t\tstrings.write_string(sb, ")
+	strings.write_string(sb, enc)
+	strings.write_string(sb, ")\n\t\t\tstrings.write_string(sb, \"\\\"\")\n\t\t}\n")
+	strings.write_string(sb, "\t\tstrings.write_string(sb, \">\")\n\t\tstrings.write_string(sb, strings.to_string(")
+	strings.write_string(sb, html)
+	strings.write_string(sb, "))\n\t\tstrings.write_string(sb, \"</huginn-island>\")\n")
+	strings.write_string(sb, "\t\tif len(")
+	strings.write_string(sb, enc)
+	strings.write_string(sb, ") > 0 do delete(")
+	strings.write_string(sb, enc)
+	strings.write_string(sb, ")\n\t\tstrings.builder_destroy(&")
+	strings.write_string(sb, html)
+	strings.write_string(sb, ")\n\t\thg.writer_destroy(&")
+	strings.write_string(sb, w)
+	strings.write_string(sb, ")\n\t}\n")
+}
+
+emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, child_counter: ^int) {
+	if node.is_child {
+		id := child_counter^
+		child_counter^ += 1
+		emit_ssr_child(sb, node, id)
+		return
+	}
 	switch node.kind {
 	case .Text:
 		strings.write_string(sb, "\tstrings.write_string(sb, ")
@@ -1080,7 +1209,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 		strings.write_string(sb, " in ")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, " {\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter)
 		strings.write_string(sb, "\t}\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
@@ -1090,14 +1219,14 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, ")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
 		strings.write_string(sb, "\t_display_write(sb, !(")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, "))\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.else_children do emit_ssr_node(sb, c, scope_attr)
+		for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter)
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 
 	case .Element:
@@ -1152,7 +1281,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 		strings.builder_destroy(&chunk)
 
 		for c in node.children {
-			emit_ssr_node(sb, c, scope_attr)
+			emit_ssr_node(sb, c, scope_attr, child_counter)
 		}
 
 		if !is_void_tag(node.tag) {
@@ -1292,6 +1421,13 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 	return strings.to_string(sb)
 }
 
+contains_tree_child :: proc(node: ^T_Node, tag: string) -> bool {
+	if node.is_child && node.tag == tag do return true
+	for c in node.children do if contains_tree_child(c, tag) do return true
+	for c in node.else_children do if contains_tree_child(c, tag) do return true
+	return false
+}
+
 gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attrs: []Attr_Binding, ifs: []If_Binding, scope_attr: string, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build !js\n")
@@ -1316,7 +1452,27 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 	need_hg := tree_uses_hg(root)
 	has_if := tree_has_if(root)
 	has_bool_attr := tree_has_bool_attr(root)
+	has_child := tree_has_child(root)
+	need_hg = need_hg || has_child
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
+	if has_child {
+		strings.write_string(&sb, "import base64 \"core:encoding/base64\"\n")
+		seen := make([dynamic]string, context.temp_allocator)
+		for ch in opts.children {
+			if contains_tree_child(root, ch.tag) {
+				unique := true
+				for s2 in seen do if s2 == ch.alias do unique = false
+				if unique {
+					append(&seen, ch.alias)
+					strings.write_string(&sb, "import ")
+					strings.write_string(&sb, ch.alias)
+					strings.write_string(&sb, " ")
+					write_odin_string(&sb, ch.import_path)
+					strings.write_string(&sb, "\n")
+				}
+			}
+		}
+	}
 	strings.builder_destroy(&exprs)
 	strings.write_byte(&sb, '\n')
 
@@ -1386,7 +1542,8 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc(sb: ^strings.Builder, ctx: ^State) {\n")
 	strings.write_string(&sb, "\t_ = ctx\n")
-	emit_ssr_node(&sb, root, scope_attr)
+	cc := 0
+	emit_ssr_node(&sb, root, scope_attr, &cc)
 	strings.write_string(&sb, "}\n")
 	return strings.to_string(sb)
 }
@@ -1510,6 +1667,7 @@ emit_build_node :: proc(
 	next_each_id: ^int,
 	defs: ^strings.Builder,
 ) {
+	if node.is_child do return
 	switch node.kind {
 	case .Text:
 		strings.write_string(sb, "\t")
@@ -2218,6 +2376,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	if len(terr) > 0 do return nil, terr
 	defer destroy_tree(root)
 
+	mark_children(root, opts.children)
 	if verr := validate_tree(root, nil); len(verr) > 0 do return nil, verr
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))

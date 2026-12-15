@@ -288,3 +288,52 @@ remove :: proc(ctx: ^State, item: string) { _ = ctx; _ = item }
 	expect_true(t, strings.contains(hydrate, "remove(d.ctx, d.item_0)"))
 	expect_true(t, strings.contains(hydrate, "hg.allocator(hg.get_env().current_scope)"))
 }
+
+@(test)
+test_sfc_child_component_codegen_and_validation :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter"}}
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	opts.children = child[:]
+
+	src := `<script lang="odin">
+State :: struct { base: ^hg.Signal(int) }
+Props :: struct { start: i64 }
+setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props.start)) }
+</script>
+<template><div><span>{hg.get(ctx.base)}</span><Counter initial={i64(hg.get(ctx.base))} /></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, `import counter "../counter"`))
+	expect_true(t, strings.contains(ssr, `import base64 "core:encoding/base64"`))
+	expect_true(t, strings.contains(ssr, "_child_props_0 := counter.Props{initial = i64(hg.get(ctx.base))}"))
+	expect_true(t, strings.contains(ssr, "counter.setup(_child_ctx_0, _child_props_0)"))
+	expect_true(t, strings.contains(ssr, "counter.ssr_Counter(&_child_html_0, _child_ctx_0)"))
+	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<huginn-island name=\"Counter\"")`))
+	expect_true(t, strings.contains(ssr, "data-props="))
+	// Parent hydrate only traverses the child island as one static element.
+	expect_true(t, !strings.contains(hydrate, "counter."))
+
+	// Child inside {#each} is rejected.
+	bad_each := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
+	bad_opts := opts
+	bad_opts.children = child[:]
+	bad_files, bad_err := sfc.compile(bad_each, bad_opts)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "child components inside {#each}"))
+
+	// Events on child components are rejected.
+	bad_event := `<script lang="odin">State :: struct{}</script><template><div><Counter initial={1} @click={inc} /></div></template>`
+	ev_files, ev_err := sfc.compile(bad_event, bad_opts)
+	expect_true(t, len(ev_files) == 0)
+	expect_true(t, strings.contains(ev_err, "events on child components"))
+}
