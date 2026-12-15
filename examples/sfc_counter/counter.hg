@@ -54,8 +54,8 @@ add_item :: proc(ctx: ^State) {
 }
 
 @(server_action)
-double_action :: proc(x: i64) -> i64 {
-	return x * 2
+double_action :: proc(x: i64, factor: i64) -> i64 {
+	return x * factor
 }
 
 rpc_on_done :: proc(user: rawptr, res: i64, err: string) {
@@ -65,7 +65,7 @@ rpc_on_done :: proc(user: rawptr, res: i64, err: string) {
 }
 
 request_double :: proc(ctx: ^State) {
-	double_action_rpc(i64(hg.get(ctx.count)), rawptr(ctx), rpc_on_done)
+	double_action_rpc(i64(hg.get(ctx.count)), 2, rawptr(ctx), rpc_on_done)
 }
 </script>
 <template>

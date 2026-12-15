@@ -205,12 +205,12 @@ test_sfc_server_action_codegen :: proc(t: ^testing.T) {
 State :: struct { count: ^hg.Signal(int) }
 
 @(server_action)
-double :: proc(x: i64) -> i64 {
-	return x * 2
+double :: proc(x: i64, factor: i64) -> i64 {
+	return x * factor
 }
 
 req :: proc(ctx: ^State) {
-	double_rpc(i64(hg.get(ctx.count)), rawptr(ctx), done)
+	double_rpc(i64(hg.get(ctx.count)), 2, rawptr(ctx), done)
 }
 
 done :: proc(user: rawptr, res: i64, err: string) {
@@ -231,14 +231,17 @@ done :: proc(user: rawptr, res: i64, err: string) {
 		if strings.has_suffix(f.name, "_actions.gen.odin") do actions = f.content
 	}
 	// action body is moved to the server-only file
-	expect_true(t, strings.contains(actions, "double :: proc(x: i64) -> i64"))
+	expect_true(t, strings.contains(actions, "double :: proc(x: i64, factor: i64) -> i64"))
 	expect_true(t, strings.contains(actions, "huginn_action_fallback :: proc"))
 	expect_true(t, strings.contains(actions, `case "double":`))
-	expect_true(t, strings.contains(actions, "hg.decode_typed(&r, &arg, allocator)"))
+	expect_true(t, strings.contains(actions, "arg_0: i64"))
+	expect_true(t, strings.contains(actions, "arg_1: i64"))
+	expect_true(t, strings.contains(actions, "hg.decode_typed(&r, &arg_0, allocator)"))
+	expect_true(t, strings.contains(actions, "res := double(arg_0, arg_1)"))
 	expect_true(t, strings.contains(actions, "hg.encode_typed(&w, &res)"))
-	expect_true(t, !strings.contains(script, "return x * 2"))
+	expect_true(t, !strings.contains(script, "return x * factor"))
 	// client stub
-	expect_true(t, strings.contains(script, "double_rpc :: proc(x: i64, user: rawptr, cb:"))
+	expect_true(t, strings.contains(script, "double_rpc :: proc(x: i64, factor: i64, user: rawptr, cb:"))
 	expect_true(t, strings.contains(script, `driver_js.rpc_call("double"`))
 	expect_true(t, strings.contains(script, "import driver_js"))
 }

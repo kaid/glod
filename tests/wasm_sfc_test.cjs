@@ -115,8 +115,9 @@ function buildIsland(propsBase64) {
 		const input = new Uint8Array(init.body);
 		const dv = new DataView(input.buffer, input.byteOffset, input.byteLength);
 		const value = dv.getBigInt64(0, true);
+		const factor = dv.getBigInt64(8, true);
 		const outBuf = Buffer.alloc(8);
-		outBuf.writeBigInt64LE(value * 2n);
+		outBuf.writeBigInt64LE(value * factor);
 		return {
 			ok: true,
 			status: 200,

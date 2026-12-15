@@ -61,12 +61,16 @@ Component :: struct {
 	style:    string,
 }
 
+Action_Param :: struct {
+	name: string,
+	typ:  string,
+}
+
 Action_Decl :: struct {
-	name:       string,
-	param_name: string,
-	param_type: string,
-	ret_type:   string,
-	decl_text:  string,
+	name:      string,
+	params:    []Action_Param,
+	ret_type:  string,
+	decl_text: string,
 }
 
 Binding_Path :: []int
@@ -363,13 +367,34 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 		paren_rel := strings.index(script[paren_start:], ")")
 		if paren_rel < 0 do return "", nil, "unterminated server_action parameter list"
 		paren_end := paren_start + paren_rel
-		params := trim_space(script[paren_start:paren_end])
-		if strings.index(params, ",") >= 0 do return "", nil, "server_action must take exactly one parameter"
-		colon := strings.index(params, ":")
-		if colon <= 0 do return "", nil, "server_action must take exactly one parameter"
-		param_name := trim_space(params[:colon])
-		param_type := trim_space(params[colon + 1:])
-		if !is_ident(param_name) || len(param_type) == 0 do return "", nil, "invalid server_action parameter"
+		params_text := trim_space(script[paren_start:paren_end])
+		params_list := make([dynamic]Action_Param)
+		if len(params_text) > 0 {
+			part_start := 0
+			depth := 0
+			for idx2 in 0..=len(params_text) {
+				at_end := idx2 == len(params_text)
+				if !at_end {
+					c := params_text[idx2]
+					if c == '(' || c == '[' || c == '{' {
+						depth += 1
+					} else if c == ')' || c == ']' || c == '}' {
+						depth -= 1
+					}
+				}
+				if at_end || (params_text[idx2] == ',' && depth == 0) {
+					part := trim_space(params_text[part_start:idx2])
+					part_start = idx2 + 1
+					if len(part) == 0 do continue
+					colon := strings.index(part, ":")
+					if colon <= 0 do return "", nil, "invalid server_action parameter"
+					pname := trim_space(part[:colon])
+					ptype := trim_space(part[colon + 1:])
+					if !is_ident(pname) || len(ptype) == 0 do return "", nil, "invalid server_action parameter"
+					append(&params_list, Action_Param{name = pname, typ = ptype})
+				}
+			}
+		}
 		q := paren_end + 1
 		for q < len(script) && (script[q] == ' ' || script[q] == '\t' || script[q] == '\r' || script[q] == '\n') do q += 1
 		if !has_prefix(script[q:], "->") do return "", nil, "server_action must declare a return type"
@@ -385,11 +410,10 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 		decl_end := brace_end + 1
 		decl_text := script[decl_start:decl_end]
 		append(&acts, Action_Decl{
-			name       = name,
-			param_name = param_name,
-			param_type = param_type,
-			ret_type   = ret_type,
-			decl_text  = decl_text,
+			name      = name,
+			params    = params_list[:],
+			ret_type  = ret_type,
+			decl_text = decl_text,
 		})
 		// preserve a newline so generated line numbers stay roughly aligned
 		strings.write_byte(&out, '\n')
@@ -1100,19 +1124,39 @@ gen_script_file :: proc(comp: Component, actions: []Action_Decl, opts: Compile_O
 		strings.write_string(&sb, "\tr := hg.reader_init(body)\n\tif !hg.decode_typed(&r, &got, c.allocator) {\n\t\tc.cb(c.user, got, \"bad response\")\n\t\treturn\n\t}\n\tc.cb(c.user, got, \"\")\n}\n")
 		strings.write_string(&sb, a.name)
 		strings.write_string(&sb, "_rpc :: proc(")
-		strings.write_string(&sb, a.param_name)
-		strings.write_string(&sb, ": ")
-		strings.write_string(&sb, a.param_type)
-		strings.write_string(&sb, ", user: rawptr, cb: proc(user: rawptr, result: ")
+		for pm, pi in a.params {
+			if pi > 0 do strings.write_string(&sb, ", ")
+			strings.write_string(&sb, pm.name)
+			strings.write_string(&sb, ": ")
+			strings.write_string(&sb, pm.typ)
+		}
+		if len(a.params) > 0 do strings.write_string(&sb, ", ")
+		strings.write_string(&sb, "user: rawptr, cb: proc(user: rawptr, result: ")
 		strings.write_string(&sb, a.ret_type)
 		strings.write_string(&sb, ", err: string)) -> u32 {\n\talloc := context.allocator\n\tc := new(_Huginn_Rpc_")
 		strings.write_string(&sb, p)
 		strings.write_string(&sb, ", alloc)\n\tc^ = {user = user, cb = cb, allocator = alloc}\n")
-		strings.write_string(&sb, "\tw := hg.writer_init(alloc)\n\tdefer hg.writer_destroy(&w)\n\targ := ")
-		strings.write_string(&sb, a.param_name)
-		strings.write_string(&sb, "\n\t_ = hg.encode_typed(&w, &arg)\n\treturn driver_js.rpc_call(")
+		if len(a.params) > 0 {
+			strings.write_string(&sb, "\tw := hg.writer_init(alloc)\n\tdefer hg.writer_destroy(&w)\n")
+			for pm, pi in a.params {
+				strings.write_string(&sb, "\targ_")
+				strings.write_string(&sb, fmt.tprintf("%d", pi))
+				strings.write_string(&sb, " := ")
+				strings.write_string(&sb, pm.name)
+				strings.write_string(&sb, "\n\t_ = hg.encode_typed(&w, &arg_")
+				strings.write_string(&sb, fmt.tprintf("%d", pi))
+				strings.write_string(&sb, ")\n")
+			}
+			strings.write_string(&sb, "\treturn driver_js.rpc_call(")
+		} else {
+			strings.write_string(&sb, "\treturn driver_js.rpc_call(")
+		}
 		write_odin_string(&sb, a.name)
-		strings.write_string(&sb, ", hg.writer_bytes(&w), rawptr(c), _huginn_rpc_done_")
+		if len(a.params) > 0 {
+			strings.write_string(&sb, ", hg.writer_bytes(&w), rawptr(c), _huginn_rpc_done_")
+		} else {
+			strings.write_string(&sb, ", nil, rawptr(c), _huginn_rpc_done_")
+		}
 		strings.write_string(&sb, p)
 		strings.write_string(&sb, ")\n}\n")
 		delete(p)
@@ -1139,12 +1183,29 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 	for a in actions {
 		strings.write_string(&sb, "\tcase ")
 		write_odin_string(&sb, a.name)
-		strings.write_string(&sb, ":\n\t\targ: ")
-		strings.write_string(&sb, a.param_type)
-		strings.write_string(&sb, "\n\t\tr := hg.reader_init(body)\n\t\tif !hg.decode_typed(&r, &arg, allocator) do return nil, false, true\n")
+		strings.write_string(&sb, ":\n")
+		if len(a.params) > 0 {
+			strings.write_string(&sb, "\t\tr := hg.reader_init(body)\n")
+			for pm, pi in a.params {
+				strings.write_string(&sb, "\t\targ_")
+				strings.write_string(&sb, fmt.tprintf("%d", pi))
+				strings.write_string(&sb, ": ")
+				strings.write_string(&sb, pm.typ)
+				strings.write_string(&sb, "\n\t\tif !hg.decode_typed(&r, &arg_")
+				strings.write_string(&sb, fmt.tprintf("%d", pi))
+				strings.write_string(&sb, ", allocator) do return nil, false, true\n")
+			}
+		}
 		strings.write_string(&sb, "\t\tres := ")
 		strings.write_string(&sb, a.name)
-		strings.write_string(&sb, "(arg)\n\t\tw := hg.writer_init(allocator)\n\t\tdefer hg.writer_destroy(&w)\n")
+		strings.write_string(&sb, "(")
+		for pm, pi in a.params {
+			if pi > 0 do strings.write_string(&sb, ", ")
+			_ = pm
+			strings.write_string(&sb, "arg_")
+			strings.write_string(&sb, fmt.tprintf("%d", pi))
+		}
+		strings.write_string(&sb, ")\n\t\tw := hg.writer_init(allocator)\n\t\tdefer hg.writer_destroy(&w)\n")
 		strings.write_string(&sb, "\t\tif !hg.encode_typed(&w, &res) do return nil, false, true\n\t\tout := make([]u8, len(hg.writer_bytes(&w)), allocator)\n\t\tcopy(out, hg.writer_bytes(&w))\n\t\treturn out, true, true\n")
 	}
 	strings.write_string(&sb, "\t}\n\treturn nil, false, false\n}\n")
@@ -1793,6 +1854,9 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 			name    = strings.concatenate([]string{opts.file_stem, "_actions.gen.odin"}),
 			content = gen_actions_file(actions, opts),
 		}
+	}
+	for a in actions {
+		if len(a.params) > 0 do delete(a.params)
 	}
 	delete(actions)
 
