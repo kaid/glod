@@ -34,9 +34,18 @@ function propsI64(n) {
 	return b.toString("base64");
 }
 
+function propsString(s) {
+	const bytes = Buffer.from(s, "utf8");
+	const b = Buffer.alloc(4 + bytes.length);
+	b.writeUInt32LE(bytes.length, 0);
+	bytes.copy(b, 4);
+	return b.toString("base64");
+}
+
 function wrapLayout(routeIsland) {
 	const layoutIsland = new FakeNode(1, "huginn-island");
 	layoutIsland.attrs.name = "Layout";
+	layoutIsland.attrs["data-props"] = propsString("Huginn Site");
 	const layoutDiv = new FakeNode(1, "div");
 	const header = new FakeNode(1, "header");
 	const brand = new FakeNode(1, "span");
@@ -194,6 +203,27 @@ function wrapLayout(routeIsland) {
 	assert.strictEqual(loader.hydrateElement(blogPostIsland), 1);
 	assert.strictEqual(blogPostTitle.nodeValue, "Blog Section");
 	assert.strictEqual(blogPostText.nodeValue, "17");
+
+	// ---- error page island: Props{status=404, message="not found"} ----
+	const errorIsland = new FakeNode(1, "huginn-island");
+	errorIsland.attrs.name = "Error";
+	errorIsland.attrs["data-props"] = "lAEAAAAAAAAJAAAAbm90IGZvdW5k";
+	const errorDiv = new FakeNode(1, "div");
+	const errorH1 = new FakeNode(1, "h1");
+	const errorStatusText = new FakeNode(3, "#text", "?");
+	errorH1.append(errorStatusText);
+	const errorP = new FakeNode(1, "p");
+	const errorMessageText = new FakeNode(3, "#text", "?");
+	errorP.append(errorMessageText);
+	errorDiv.append(errorH1);
+	errorDiv.append(errorP);
+	errorIsland.append(errorDiv);
+	const errorOuter = wrapLayout(errorIsland);
+	assert.strictEqual(loader.hydrateElement(errorOuter.layoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(errorIsland), 1);
+	assert.strictEqual(errorOuter.brandText.nodeValue, "Huginn Site");
+	assert.strictEqual(errorStatusText.nodeValue, "404");
+	assert.strictEqual(errorMessageText.nodeValue, "not found");
 
 	console.log("wasm routes test: OK");
 })().catch((err) => {

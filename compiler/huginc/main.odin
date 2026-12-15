@@ -72,6 +72,7 @@ Project_Comp :: struct {
 	rel_dir:   string,
 	is_route:  bool,
 	is_layout: bool,
+	is_error:  bool,
 	route_path: string,
 	has_load:  bool,
 	has_actions: bool,
@@ -290,6 +291,25 @@ _all_styles :: proc() -> string {
 	}
 	strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
 
+	error_comp := Project_Comp{}
+	has_error := false
+	for c in comps {
+		if c.is_error && len(c.rel_dir) == 0 {
+			error_comp = c
+			has_error = true
+			break
+		}
+	}
+	root_layout := Project_Comp{}
+	has_root_layout := false
+	for c in comps {
+		if c.is_layout && len(c.rel_dir) == 0 {
+			root_layout = c
+			has_root_layout = true
+			break
+		}
+	}
+
 	for c in comps {
 		if !c.is_route do continue
 		strings.write_string(&ssr, "render_")
@@ -299,7 +319,13 @@ _all_styles :: proc() -> string {
 		if c.has_load {
 			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query}\n\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 {\n\t\tres.status = 500\n\t\tres.body = transmute([]u8)lerr\n\t\treturn\n\t}\n")
+			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 {\n")
+			if has_error {
+				strings.write_string(&ssr, "\t\trender_error_page(req, res, params, 500, lerr)\n")
+			} else {
+				strings.write_string(&ssr, "\t\tres.status = 500\n\t\tres.body = transmute([]u8)lerr\n")
+			}
+			strings.write_string(&ssr, "\t\treturn\n\t}\n")
 		} else {
 			strings.write_string(&ssr, "\t_ = req\n\t_ = params\n\tprops := c_")
 			strings.write_string(&ssr, c.stem)
@@ -336,9 +362,30 @@ _all_styles :: proc() -> string {
 			island := fmt.tprintf("island_%d", idx)
 			strings.write_string(&ssr, "\t")
 			strings.write_string(&ssr, pn)
-			strings.write_string(&ssr, " := c_")
-			strings.write_string(&ssr, l.stem)
-			strings.write_string(&ssr, ".Props{}\n\t")
+			if l.has_load {
+				strings.write_string(&ssr, ", layout_err_")
+				strings.write_string(&ssr, fmt.tprintf("%d", li))
+				strings.write_string(&ssr, " := c_")
+				strings.write_string(&ssr, l.stem)
+				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query})\n")
+				strings.write_string(&ssr, "\tif len(layout_err_")
+				strings.write_string(&ssr, fmt.tprintf("%d", li))
+				strings.write_string(&ssr, ") > 0 {\n")
+				if has_error {
+					strings.write_string(&ssr, "\t\trender_error_page(req, res, params, 500, layout_err_")
+					strings.write_string(&ssr, fmt.tprintf("%d", li))
+					strings.write_string(&ssr, ")\n")
+				} else {
+					strings.write_string(&ssr, "\t\tres.status = 500\n\t\tres.body = transmute([]u8)layout_err_")
+					strings.write_string(&ssr, fmt.tprintf("%d", li))
+					strings.write_string(&ssr, ")\n")
+				}
+				strings.write_string(&ssr, "\t\treturn\n\t}\n\t")
+			} else {
+				strings.write_string(&ssr, " := c_")
+				strings.write_string(&ssr, l.stem)
+				strings.write_string(&ssr, ".Props{}\n\t")
+			}
 			strings.write_string(&ssr, cn)
 			strings.write_string(&ssr, " := new(c_")
 			strings.write_string(&ssr, l.stem)
@@ -391,6 +438,69 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(v===null)v=t;else if(t!==v)location.reload()}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
+	}
+
+	if has_error {
+		strings.write_string(&ssr, "render_error_page :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param, status: int, message: string) {\n")
+		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n\t_ = req\n\t_ = params\n")
+		strings.write_string(&ssr, "\tprops := c_")
+		strings.write_string(&ssr, error_comp.stem)
+		strings.write_string(&ssr, ".Props{status = status, message = message}\n")
+		strings.write_string(&ssr, "\tctx := new(c_")
+		strings.write_string(&ssr, error_comp.stem)
+		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+		strings.write_string(&ssr, error_comp.stem)
+		strings.write_string(&ssr, ".setup(ctx, props)\n")
+		strings.write_string(&ssr, "\tw := hg.writer_init()\n\t_ = hg.encode_typed(&w, &props)\n")
+		strings.write_string(&ssr, "\tinner := strings.builder_make()\n\tc_")
+		strings.write_string(&ssr, error_comp.stem)
+		strings.write_string(&ssr, ".ssr_")
+		strings.write_string(&ssr, error_comp.name)
+		strings.write_string(&ssr, "(&inner, ctx)\n")
+		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_island(&island_0, ")
+		write_odin_string(&ssr, error_comp.name)
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
+		outer_idx := 0
+		if has_root_layout {
+			strings.write_string(&ssr, "\tlayout_props_0")
+			if root_layout.has_load {
+				strings.write_string(&ssr, ", layout_err_0 := c_")
+				strings.write_string(&ssr, root_layout.stem)
+				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query})\n\tif len(layout_err_0) > 0 do layout_props_0 = c_")
+				strings.write_string(&ssr, root_layout.stem)
+				strings.write_string(&ssr, ".Props{}\n")
+			} else {
+				strings.write_string(&ssr, " := c_")
+				strings.write_string(&ssr, root_layout.stem)
+				strings.write_string(&ssr, ".Props{}\n")
+			}
+			strings.write_string(&ssr, "\tlayout_ctx_0 := new(c_")
+			strings.write_string(&ssr, root_layout.stem)
+			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+			strings.write_string(&ssr, root_layout.stem)
+			strings.write_string(&ssr, ".setup(layout_ctx_0, layout_props_0)\n")
+			strings.write_string(&ssr, "\tlayout_w_0 := hg.writer_init()\n\t_ = hg.encode_typed(&layout_w_0, &layout_props_0)\n")
+			strings.write_string(&ssr, "\tlayout_inner_0 := strings.builder_make()\n\tc_")
+			strings.write_string(&ssr, root_layout.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, root_layout.name)
+			strings.write_string(&ssr, "(&layout_inner_0, layout_ctx_0, strings.to_string(island_0))\n")
+			strings.write_string(&ssr, "\tisland_1 := strings.builder_make()\n\tserver.render_island(&island_1, ")
+			write_odin_string(&ssr, root_layout.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&layout_w_0), strings.to_string(layout_inner_0))\n")
+			outer_idx = 1
+		}
+		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
+		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
+		strings.write_string(&ssr, "))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(v===null)v=t;else if(t!==v)location.reload()}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
+		strings.write_string(&ssr, "\tres.status = status\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
 
 	strings.write_string(&ssr, `@(private="file")
@@ -475,10 +585,11 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
-	strings.write_string(&ssr, `	res.status = 404
-	res.body = transmute([]u8)string("not found")
-}
-`)
+	if has_error {
+		strings.write_string(&ssr, "\trender_error_page(req, res, nil, 404, \"not found\")\n}\n")
+	} else {
+		strings.write_string(&ssr, "\tres.status = 404\n\tres.body = transmute([]u8)string(\"not found\")\n}\n")
+	}
 	strings.write_string(&ssr, `parse_port :: proc(s: string) -> int {
 	v := 0
 	if len(s) == 0 do return 0
@@ -690,7 +801,8 @@ run_project :: proc(args: []string) -> bool {
 		}
 		base_nm := strip_hg(src.name)
 		is_layout := base_nm == "layout"
-		is_route := !strings.has_prefix(base_nm, "_") && !is_layout
+		is_error := base_nm == "error"
+		is_route := !strings.has_prefix(base_nm, "_") && !is_layout && !is_error
 		local_stem := is_route ? sanitize_stem(base_nm) : make_stem(strip_leading_underscore(base_nm))
 		dir_prefix := sanitize_stem(src.rel_dir)
 		// sanitize_stem on "blog/admin" gives "blog_admin"
@@ -713,6 +825,7 @@ run_project :: proc(args: []string) -> bool {
 			rel_dir    = src.rel_dir,
 			is_route   = is_route,
 			is_layout  = is_layout,
+			is_error   = is_error,
 			route_path = route_path,
 			has_load   = false,
 		})
@@ -721,7 +834,7 @@ run_project :: proc(args: []string) -> bool {
 	for c in comps {
 		children := make([dynamic]sfc.Child_Descriptor, context.allocator)
 		for other in comps {
-			if other.stem == c.stem || other.is_layout do continue
+			if other.stem == c.stem || other.is_layout || other.is_error do continue
 			append(&children, sfc.Child_Descriptor{
 				tag         = other.name,
 				alias       = other.stem,
