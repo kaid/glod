@@ -19,6 +19,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<a href="/post/42">Post 42</a>
 		<a href="/blog">Blog</a>
 		<a href="/list">List</a>
+		<a href="/rpc">RPC</a>
 	</div>
 </template>
 <style>

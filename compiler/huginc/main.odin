@@ -74,6 +74,7 @@ Project_Comp :: struct {
 	is_layout: bool,
 	route_path: string,
 	has_load:  bool,
+	has_actions: bool,
 }
 
 Project_Source :: struct {
@@ -215,7 +216,7 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	// ---------------- SSR main (native) ----------------
 	ssr := strings.builder_make()
 	strings.write_string(&ssr, "#+build !js\npackage main\n\n")
-	strings.write_string(&ssr, "import \"core:fmt\"\nimport \"core:net\"\nimport \"core:os\"\nimport \"core:strings\"\n")
+	strings.write_string(&ssr, "import \"core:fmt\"\nimport \"core:mem\"\nimport \"core:net\"\nimport \"core:os\"\nimport \"core:strings\"\n")
 	strings.write_string(&ssr, "import hg ")
 	write_odin_string(&ssr, prefix_import(core_import))
 	strings.write_string(&ssr, "\nimport server ")
@@ -253,11 +254,28 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	strings.write_string(&ssr, `
 App :: struct {
 	net: hg.Net_Capability,
+	table: server.Action_Table,
 }
 
 html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
 js_headers := [1]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}}
 wasm_headers := [1]server.Header{{name = "Content-Type", value = "application/wasm"}}
+
+@(private="file")
+_app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {
+	_ = user
+	_ = name
+	_ = body
+	_ = allocator
+`)
+	for c in comps {
+		if !c.has_actions do continue
+		strings.write_string(&ssr, "\tif r, o, f := c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".huginn_action_fallback(nil, name, body, allocator); f do return r, o, true\n")
+	}
+	strings.write_string(&ssr, `	return nil, false, false
+}
 
 @(private="file")
 _all_styles :: proc() -> string {
@@ -419,6 +437,7 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		server.respond_text(res, 200, DEV_BUILD_ID)
 		return
 	}
+	if server.action_table_dispatch(&app.table, req, res) do return
 	hg.get_env().net = &app.net
 `)
 	// Static API endpoints first, then dynamic; static page routes before dynamic.
@@ -475,6 +494,9 @@ main :: proc() {
 	port := 8085
 	if len(os.args) > 1 do port = parse_port(os.args[1])
 	app := App{net = driver_native.net_capability()}
+	server.action_table_init(&app.table)
+	defer server.action_table_destroy(&app.table)
+	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator)
 	defer server_native.native_adapter_destroy(&adapter)
@@ -713,7 +735,10 @@ run_project :: proc(args: []string) -> bool {
 		}
 		// update has_load in comps array (range copy)
 		for &mc in comps {
-			if mc.stem == c.stem do mc.has_load = strings.contains(string(src), "load :: proc")
+			if mc.stem == c.stem {
+				mc.has_load = strings.contains(string(src), "load :: proc")
+				mc.has_actions = strings.contains(string(src), "@(server_action)")
+			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{
 			component_name  = c.name,
