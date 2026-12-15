@@ -36,6 +36,8 @@ create_resource :: proc(
 		version:   u32,
 		handle:    Task_Handle,
 		cancelled: bool,
+		in_fetch:  bool,
+		done:      bool,
 		allocator: mem.Allocator,
 	}
 
@@ -58,7 +60,11 @@ create_resource :: proc(
 		context.user_ptr = rawptr(req_env)
 		defer {
 			context.user_ptr = prev_user_ptr
-			free(req, req.allocator)
+			if req.in_fetch {
+				req.done = true
+			} else {
+				free(req, req.allocator)
+			}
 		}
 
 		if req.cancelled do return
@@ -137,12 +143,19 @@ create_resource :: proc(
 			version   = ver,
 			handle    = 0,
 			cancelled = false,
+			in_fetch  = true,
+			done      = false,
 			allocator = env_allocator(env),
 		}
 		st.current_req = req
 
-		// Contract: fetch must not invoke the callback synchronously before returning.
+		// A driver may complete synchronously (e.g. native blocking SSR fetch).
 		h := env.net->fetch(st.scope, opts, on_fetch_done, req)
+		if req.done {
+			free(req, req.allocator)
+			return
+		}
+		req.in_fetch = false
 		req.handle = h
 	}
 
