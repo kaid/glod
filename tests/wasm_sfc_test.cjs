@@ -171,6 +171,11 @@ function buildIsland(propsBase64) {
 	assert.strictEqual(visibleText(eachWrapper.childNodes[0]), "beta");
 	assert.strictEqual(visibleText(eachWrapper.childNodes[1]), "new item");
 
+	// Repeated list rebuilds recycle DOM handle ids instead of growing forever
+	for (let i = 0; i < 8; i++) addBtn.click();
+	assert.strictEqual(eachWrapper.childNodes.length, 10);
+	assert.ok(loader.handles.length < 160, "handle table grew: " + loader.handles.length);
+
 	// SFC @(server_action) client stub: double 12 -> 24
 	doubleBtn.click();
 	assert.strictEqual(text.nodeValue, "12");

@@ -29,13 +29,48 @@
 		const opts = options || {};
 		const documentRef = opts.document || (typeof document !== "undefined" ? document : null);
 		const handles = [null];
+		const freeIds = [];
+		const nodeIds = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 		const netControllers = new Map();
 		let exports = null;
 
 		function register(node) {
 			if (!node) return 0;
-			handles.push(node);
-			return handles.length - 1;
+			let id;
+			if (freeIds.length > 0) {
+				id = freeIds.pop();
+				handles[id] = node;
+			} else {
+				handles.push(node);
+				id = handles.length - 1;
+			}
+			if (nodeIds) {
+				let ids = nodeIds.get(node);
+				if (!ids) {
+					ids = new Set();
+					nodeIds.set(node, ids);
+				}
+				ids.add(id);
+			}
+			return id;
+		}
+
+		function releaseNode(node) {
+			if (!node) return;
+			if (nodeIds) {
+				const ids = nodeIds.get(node);
+				if (ids) {
+					for (const id of ids) {
+						handles[id] = null;
+						freeIds.push(id);
+					}
+					nodeIds.delete(node);
+				}
+			}
+			if (node.childNodes && node.childNodes.length) {
+				const children = Array.from(node.childNodes);
+				for (const c of children) releaseNode(c);
+			}
 		}
 
 		function memoryBytes() {
@@ -126,6 +161,8 @@
 				dom_clear_children(parent) {
 					const p = handles[parent];
 					if (!p) return;
+					const children = p.childNodes ? Array.from(p.childNodes) : [];
+					for (const c of children) releaseNode(c);
 					if (typeof p.replaceChildren === "function") {
 						p.replaceChildren();
 					} else if (Array.isArray(p.childNodes)) {
