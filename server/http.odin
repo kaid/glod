@@ -50,6 +50,17 @@ Response :: struct {
 
 Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
 
+// Optional per-request lifecycle hooks. The adapter/server layer uses them to
+// establish e.g. a request-scoped arena (context.allocator) and capability env
+// (context.user_ptr) around one handler call. `enter` returns the allocator and
+// user pointer to install for the handler; `leave` runs after the response has
+// been serialized into the connection's output buffer.
+Request_Hooks :: struct {
+	user:  rawptr,
+	enter: proc(user: rawptr, req: ^Request) -> (allocator: mem.Allocator, user_ptr: rawptr, ok: bool),
+	leave: proc(user: rawptr, req: ^Request),
+}
+
 Conn_State :: enum { Open, Closed }
 
 Connection :: struct {
@@ -60,6 +71,7 @@ Connection :: struct {
 	state:        Conn_State,
 	handler:      Handler,
 	handler_user: rawptr,
+	hooks:        Request_Hooks,
 	max_head:     int,
 	max_body:     int,
 }
@@ -474,6 +486,25 @@ conn_process :: proc(conn: ^Connection) {
 			keep_alive    = head.keep_alive,
 		}
 
+		prev_allocator := context.allocator
+		prev_user_ptr := context.user_ptr
+		hook_allocator := prev_allocator
+		hook_user_ptr := prev_user_ptr
+		hook_entered := false
+		if conn.hooks.enter != nil {
+			alloc, up, ok := conn.hooks.enter(conn.hooks.user, &req)
+			if ok {
+				hook_allocator = alloc
+				hook_user_ptr = up
+				hook_entered = true
+			}
+		}
+		// NOTE: Odin's implicit `context` is block-scoped; assign in the same
+		// block as the handler call (an assignment inside `if { ... }` does not
+		// survive past that inner block).
+		context.allocator = hook_entered ? hook_allocator : prev_allocator
+		context.user_ptr = hook_entered ? hook_user_ptr : prev_user_ptr
+
 		res := Response{status = 200}
 		if conn.handler != nil {
 			conn.handler(conn.handler_user, &req, &res)
@@ -483,8 +514,15 @@ conn_process :: proc(conn: ^Connection) {
 		}
 
 		consumed := total_head + head.body_len
-		// Serialize before compacting: handler may echo slices pointing into in_buf.
+		// Serialize before compacting: handler may echo slices pointing into in_buf
+		// or request-scope memory owned by the hooks.
 		serialize_response(conn, &res, head.keep_alive, head.method == .HEAD)
+
+		context.allocator = prev_allocator
+		context.user_ptr = prev_user_ptr
+		if conn.hooks.leave != nil {
+			conn.hooks.leave(conn.hooks.user, &req)
+		}
 
 		remaining := len(data) - consumed
 		if remaining > 0 {

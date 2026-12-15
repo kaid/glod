@@ -27,16 +27,16 @@ memory_driver :: proc(d: ^Memory_Driver) -> Driver {
 	}
 }
 
-memory_driver_submit :: proc(data: rawptr, loop: ^Loop, op: sansio.Op_Handle) -> bool {
-	d := cast(^Memory_Driver)data
+memory_driver_submit :: proc(drv: ^Driver, loop: ^Loop, op: sansio.Op_Handle) -> bool {
+	d := cast(^Memory_Driver)drv.data
 	view, err := sansio.op_view(&loop.engine, op)
 	if err != .None do return false
 	append(&d.pending, view)
 	return true
 }
 
-memory_driver_on_cancel :: proc(data: rawptr, loop: ^Loop, nursery: sansio.Nursery_Handle) {
-	d := cast(^Memory_Driver)data
+memory_driver_on_cancel :: proc(drv: ^Driver, loop: ^Loop, nursery: sansio.Nursery_Handle) {
+	d := cast(^Memory_Driver)drv.data
 	// Drop our armed copies for the cancelled subtree; the core will turn them
 	// into Cancelled completions itself.
 	write := 0

@@ -38,8 +38,9 @@ nbio_driver_init :: proc(d: ^Nbio_Driver, allocator := context.allocator) -> boo
 	return true
 }
 
-nbio_driver_destroy :: proc(data: rawptr) {
-	d := cast(^Nbio_Driver)data
+nbio_driver_destroy :: proc(drv: ^hgrt.Driver) {
+	if drv == nil do return
+	d := cast(^Nbio_Driver)drv.data
 	if d == nil do return
 
 	for i in 0..<sansio.MAX_OPS {
@@ -63,16 +64,12 @@ nbio_driver :: proc(d: ^Nbio_Driver) -> hgrt.Driver {
 		data    = rawptr(d),
 		submit  = nbio_driver_submit,
 		on_nursery_cancel = nbio_driver_on_cancel,
-		destroy = nbio_driver_destroy_proc,
+		destroy = nbio_driver_destroy,
 	}
 }
 
-nbio_driver_destroy_proc :: proc(data: rawptr) {
-	nbio_driver_destroy(data)
-}
-
-nbio_driver_submit :: proc(data: rawptr, loop: ^hgrt.Loop, op: sansio.Op_Handle) -> bool {
-	d := cast(^Nbio_Driver)data
+nbio_driver_submit :: proc(drv: ^hgrt.Driver, loop: ^hgrt.Loop, op: sansio.Op_Handle) -> bool {
+	d := cast(^Nbio_Driver)drv.data
 	view, err := sansio.op_view(&loop.engine, op)
 	if err != .None do return false
 
@@ -166,8 +163,8 @@ nbio_callback :: proc(op: ^nbio.Operation) {
 	_ = sansio.complete(&loop.engine, handle, res)
 }
 
-nbio_driver_on_cancel :: proc(data: rawptr, loop: ^hgrt.Loop, nursery: sansio.Nursery_Handle) {
-	d := cast(^Nbio_Driver)data
+nbio_driver_on_cancel :: proc(drv: ^hgrt.Driver, loop: ^hgrt.Loop, nursery: sansio.Nursery_Handle) {
+	d := cast(^Nbio_Driver)drv.data
 	for i in 0..<sansio.MAX_OPS {
 		p := d.pending[i]
 		if p == nil do continue

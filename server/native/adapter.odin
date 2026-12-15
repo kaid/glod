@@ -10,6 +10,7 @@ import "core:nbio"
 import "core:net"
 import "core:sync"
 import "core:time"
+import core "../../core"
 import server ".."
 import hgrt "../../runtime"
 import native "../../runtime/native"
@@ -36,11 +37,19 @@ Native_Adapter :: struct {
 	stopping:     u32, // atomic flag
 }
 
+Native_Request_State :: struct {
+	conn:   ^Native_Conn,
+	scope:  ^core.Scope,
+	active: bool,
+}
+
 Native_Conn :: struct {
 	adapter:         ^Native_Adapter,
 	socket:          net.TCP_Socket,
 	socket_open:     bool,
 	conn:            server.Connection,
+	env:             core.Runtime_Env,
+	req:             Native_Request_State,
 	nursery:         sansio.Nursery_Handle,
 	nursery_closed:  bool,
 	read_buf:        [READ_CHUNK]u8,
@@ -50,6 +59,38 @@ Native_Conn :: struct {
 	write_in_flight: bool,
 	send_buf:        [dynamic]u8,
 	done:            bool,
+}
+
+// Per-request scope: the handler gets `context.allocator` = request arena and
+// `context.user_ptr` = the connection's Runtime_Env with current_scope set.
+native_request_enter :: proc(user: rawptr, req: ^server.Request) -> (mem.Allocator, rawptr, bool) {
+	_ = req
+	st := cast(^Native_Request_State)user
+	if st == nil || st.active do return {}, nil, false
+	sc := st.conn
+	adapter := sc.adapter
+
+	scope := core.create_scope(nil, adapter.allocator)
+	if scope == nil do return {}, nil, false
+
+	st.scope = scope
+	st.active = true
+	sc.env.current_scope = scope
+	return core.allocator(scope), rawptr(&sc.env), true
+}
+
+native_request_leave :: proc(user: rawptr, req: ^server.Request) {
+	_ = req
+	st := cast(^Native_Request_State)user
+	if st == nil || !st.active do return
+
+	sc := st.conn
+	scope := st.scope
+	sc.env.current_scope = nil
+	st.scope = nil
+	st.active = false
+
+	core.destroy_scope(scope)
 }
 
 native_adapter_init :: proc(
@@ -111,6 +152,13 @@ native_accept_cb :: proc(op: ^nbio.Operation) {
 		return
 	}
 	sc.nursery = n
+	core.env_init(&sc.env, adapter.allocator)
+	sc.req.conn = sc
+	sc.conn.hooks = server.Request_Hooks{
+		user  = rawptr(&sc.req),
+		enter = native_request_enter,
+		leave = native_request_leave,
+	}
 	append(&adapter.conns, sc)
 
 	native_submit_recv(sc)
@@ -225,6 +273,25 @@ native_on_write_done :: proc(sc: ^Native_Conn, res: i32) {
 	native_flush_output(sc)
 }
 
+native_free_conn :: proc(sc: ^Native_Conn) {
+	if sc == nil do return
+	adapter := sc.adapter
+
+	for i := 0; i < len(adapter.conns); i += 1 {
+		if adapter.conns[i] == sc {
+			last := len(adapter.conns) - 1
+			adapter.conns[i] = adapter.conns[last]
+			pop(&adapter.conns)
+			break
+		}
+	}
+
+	core.env_destroy(&sc.env)
+	server.conn_destroy(&sc.conn)
+	delete(sc.send_buf)
+	free(sc, adapter.allocator)
+}
+
 native_adapter_drain :: proc(adapter: ^Native_Adapter) {
 	cq: [64]sansio.Completion
 	for {
@@ -232,7 +299,13 @@ native_adapter_drain :: proc(adapter: ^Native_Adapter) {
 		if n == 0 do break
 		for i := 0; i < n; i += 1 {
 			c := cq[i]
-			if c.kind == .Nursery_Exit do continue
+			if c.kind == .Nursery_Exit {
+				sc := cast(^Native_Conn)c.user
+				if sc != nil && sc.adapter == adapter && c.nursery == sc.nursery {
+					native_free_conn(sc)
+				}
+				continue
+			}
 			sc := cast(^Native_Conn)c.user
 			if sc == nil || sc.done do continue
 
@@ -270,16 +343,13 @@ native_adapter_shutdown :: proc(adapter: ^Native_Adapter) {
 		adapter.root = sansio.NO_NURSERY
 	}
 
-	// Drain queued completions before freeing connection records so stale
-	// `user` pointers are never observed after free.
+	// Drain queued completions: Nursery_Exit records free closed connections.
 	native_adapter_drain(adapter)
 
-	for sc in adapter.conns {
-		server.conn_destroy(&sc.conn)
-		delete(sc.send_buf)
-		free(sc, adapter.allocator)
+	// Fallback for anything that never got an exit record.
+	for len(adapter.conns) > 0 {
+		native_free_conn(adapter.conns[len(adapter.conns) - 1])
 	}
-	clear(&adapter.conns)
 	adapter.started = false
 }
 

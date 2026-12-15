@@ -379,22 +379,22 @@ Mock_Net :: struct {
 }
 
 mock_fetch :: proc(
-	data: rawptr,
+	cap: ^hg.Net_Capability,
 	scope: ^hg.Scope,
 	options: hg.Fetch_Options,
 	cb: hg.Fetch_Callback,
 	user_data: rawptr,
 ) -> hg.Task_Handle {
 	_ = scope
-	m := cast(^Mock_Net)data
+	m := cast(^Mock_Net)cap.data
 	m.next_id += 1
 	id := hg.Task_Handle(m.next_id)
 	append(&m.requests, Mock_Request{cb = cb, user_data = user_data, options = options, id = id})
 	return id
 }
 
-mock_cancel :: proc(data: rawptr, handle: hg.Task_Handle) {
-	m := cast(^Mock_Net)data
+mock_cancel :: proc(cap: ^hg.Net_Capability, handle: hg.Task_Handle) {
+	m := cast(^Mock_Net)cap.data
 	m.cancel_count += 1
 	for i := 0; i < len(m.requests); i += 1 {
 		if m.requests[i].id == handle {

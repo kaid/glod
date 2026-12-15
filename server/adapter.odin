@@ -11,10 +11,10 @@ import "core:mem"
 // built on conn_feed / conn_pending_output / conn_consume_output / conn_finished).
 Adapter :: struct {
 	data:      rawptr,
-	start:     proc(data: rawptr, handler: Handler, handler_user: rawptr) -> bool,
-	stop:      proc(data: rawptr),
-	wakeup_fd: proc(data: rawptr) -> i32,
-	destroy:   proc(data: rawptr),
+	start:     proc(adapter: ^Adapter, handler: Handler, handler_user: rawptr) -> bool,
+	stop:      proc(adapter: ^Adapter),
+	wakeup_fd: proc(adapter: ^Adapter) -> i32,
+	destroy:   proc(adapter: ^Adapter),
 }
 
 // In-memory adapter: serves one raw HTTP exchange at a time through a fresh
@@ -44,16 +44,16 @@ memory_adapter :: proc(ma: ^Memory_Adapter) -> Adapter {
 	}
 }
 
-memory_adapter_start :: proc(data: rawptr, handler: Handler, handler_user: rawptr) -> bool {
-	ma := cast(^Memory_Adapter)data
+memory_adapter_start :: proc(adapter: ^Adapter, handler: Handler, handler_user: rawptr) -> bool {
+	ma := cast(^Memory_Adapter)adapter.data
 	ma.handler = handler
 	ma.user = handler_user
 	ma.started = true
 	return true
 }
 
-memory_adapter_stop :: proc(data: rawptr) {
-	ma := cast(^Memory_Adapter)data
+memory_adapter_stop :: proc(adapter: ^Adapter) {
+	ma := cast(^Memory_Adapter)adapter.data
 	ma.started = false
 }
 

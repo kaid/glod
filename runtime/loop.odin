@@ -6,8 +6,11 @@ import "sansio"
 // fetch/timers, an in-memory test driver, ...).
 //
 // Contract:
-//   - submit is called once for each live I/O op (Read/Write/Recv/Send) after
-//     the core accepted it. Return false to fail the op immediately.
+// Driver is an Odin vtable: procedures receive `drv: ^Driver` so callers use
+// selector call syntax (`drv->submit(loop, op)` == `drv.submit(drv, loop, op)`).
+//
+//   - submit is called once for each live I/O op (Read/Write/Recv/Send/Accept)
+//     after the core accepted it. Return false to fail the op immediately.
 //   - on_nursery_cancel is called BEFORE the core marks the subtree cancelled,
 //     so the driver can inspect still-pending ops and release/cancel its own
 //     resources. It must not call back into the loop synchronously.
@@ -17,10 +20,10 @@ import "sansio"
 //     not need to implement timers themselves.
 Driver :: struct {
 	data:              rawptr,
-	submit:            proc(data: rawptr, loop: ^Loop, op: sansio.Op_Handle) -> bool,
-	on_nursery_cancel: proc(data: rawptr, loop: ^Loop, nursery: sansio.Nursery_Handle),
-	wakeup_fd:         proc(data: rawptr) -> i32,
-	destroy:           proc(data: rawptr),
+	submit:            proc(drv: ^Driver, loop: ^Loop, op: sansio.Op_Handle) -> bool,
+	on_nursery_cancel: proc(drv: ^Driver, loop: ^Loop, nursery: sansio.Nursery_Handle),
+	wakeup_fd:         proc(drv: ^Driver) -> i32,
+	destroy:           proc(drv: ^Driver),
 }
 
 // Loop couples a sans-io Engine with a Driver. It is single-threaded and
@@ -39,8 +42,9 @@ loop_init :: proc(loop: ^Loop, driver: Driver = {}) {
 
 loop_destroy :: proc(loop: ^Loop) {
 	if !loop.initialized do return
-	if loop.driver.destroy != nil {
-		loop.driver.destroy(loop.driver.data)
+	drv := &loop.driver
+	if drv.destroy != nil {
+		drv->destroy()
 	}
 	loop.driver = {}
 	loop.initialized = false
@@ -61,10 +65,11 @@ loop_submit :: proc(loop: ^Loop, sub: sansio.Submission) -> (sansio.Op_Handle, s
 	// The core may already have completed the op if its nursery was cancelled.
 	if sansio.op_pending(&loop.engine, h) {
 		#partial switch sub.kind {
-		case .Read, .Write, .Recv, .Send:
-			if loop.driver.submit == nil {
+		case .Read, .Write, .Recv, .Send, .Accept:
+			drv := &loop.driver
+			if drv.submit == nil {
 				sansio.complete(&loop.engine, h, i32(sansio.Err.Bad_State))
-			} else if !loop.driver.submit(loop.driver.data, loop, h) {
+			} else if !drv->submit(loop, h) {
 				sansio.complete(&loop.engine, h, i32(sansio.Err.Bad_State))
 			}
 		case .Timeout, .Nursery_Wait:
@@ -81,8 +86,9 @@ loop_complete :: proc(loop: ^Loop, op: sansio.Op_Handle, res: i32) -> bool {
 loop_cancel :: proc(loop: ^Loop, nursery: sansio.Nursery_Handle, reason: i32 = i32(sansio.Err.Cancelled)) {
 	// Let the driver release its real resources while the engine still shows
 	// the pending ops in this subtree.
-	if loop.driver.on_nursery_cancel != nil {
-		loop.driver.on_nursery_cancel(loop.driver.data, loop, nursery)
+	drv := &loop.driver
+	if drv.on_nursery_cancel != nil {
+		drv->on_nursery_cancel(loop, nursery)
 	}
 	sansio.nursery_cancel(&loop.engine, nursery, reason)
 }
@@ -104,6 +110,7 @@ loop_pending_of :: proc(loop: ^Loop, nursery: sansio.Nursery_Handle) -> (int, sa
 }
 
 loop_wakeup_fd :: proc(loop: ^Loop) -> i32 {
-	if loop.driver.wakeup_fd == nil do return -1
-	return loop.driver.wakeup_fd(loop.driver.data)
+	drv := &loop.driver
+	if drv.wakeup_fd == nil do return -1
+	return drv->wakeup_fd()
 }

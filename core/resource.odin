@@ -104,7 +104,7 @@ create_resource :: proc(
 			// Contract: after cancel the driver may still invoke the callback; the
 			// callback sees `cancelled` and frees the request without touching state.
 			// Do not touch `req` after this call.
-			net.cancel(net.data, h)
+			net->cancel(h)
 		}
 	}
 
@@ -141,7 +141,7 @@ create_resource :: proc(
 		st.current_req = req
 
 		// Contract: fetch must not invoke the callback synchronously before returning.
-		h := env.net.fetch(env.net.data, st.scope, opts, on_fetch_done, req)
+		h := env.net->fetch(st.scope, opts, on_fetch_done, req)
 		req.handle = h
 	}
 

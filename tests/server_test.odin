@@ -190,7 +190,8 @@ test_server_memory_adapter_exchange :: proc(t: ^testing.T) {
 
 	state := Test_Server_State{}
 	adapter := server.memory_adapter(&ma)
-	expect_true(t, adapter.start(adapter.data, test_server_handler, rawptr(&state)))
+	ap := &adapter
+	expect_true(t, ap->start(test_server_handler, rawptr(&state)))
 
 	out := server.memory_adapter_exchange(
 		&ma,
@@ -207,5 +208,5 @@ test_server_memory_adapter_exchange :: proc(t: ^testing.T) {
 	hv, ok := server.header_get([]server.Header{{name = "Content-Type", value = "text/plain"}}, "content-type")
 	expect_true(t, ok)
 	testing.expect_value(t, hv, "text/plain")
-	adapter.stop(adapter.data)
+	ap->stop()
 }

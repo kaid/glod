@@ -5,16 +5,24 @@ import "core:strings"
 import "core:testing"
 import "core:thread"
 import "core:time"
+import hg "../core"
 import server "../server"
 import server_native "../server/native"
 
 Native_Test_State :: struct {
-	calls: int,
+	calls:     int,
+	saw_scope: bool,
 }
 
 native_test_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	st := cast(^Native_Test_State)user
 	st.calls += 1
+	if context.user_ptr != nil {
+		env := hg.get_env()
+		if env.current_scope != nil do st.saw_scope = true
+		// A request-scoped signal should be creatable and disposed at leave.
+		_ = hg.create_signal(1)
+	}
 	if req.path == "/ping" {
 		res.status = 200
 		res.body = transmute([]u8)string("pong")
@@ -82,4 +90,5 @@ test_native_server_serves_http_over_loopback :: proc(t: ^testing.T) {
 	thread.destroy(th)
 
 	testing.expect_value(t, state.calls, 1)
+	expect_true(t, state.saw_scope)
 }

@@ -28,30 +28,37 @@ Fetch_Options :: struct {
 	timeout: u64,
 }
 
-// Capabilities are structs of procedure pointers plus an opaque `data` pointer.
-// Drivers fill both; tests inject mocks. The sans-io core never calls these.
+// Capabilities are Odin-style vtables: a data pointer plus procedure fields
+// whose first parameter is the capability pointer itself. This lets callers use
+// selector call syntax:
+//
+//     env.net->fetch(scope, options, callback, user_data)
+//     env.clock->set_timeout(scope, delay_ns, callback, user_data)
+//
+// `x->f(a)` is equivalent to `x.f(x, a)`; the callee reads its implementation
+// state from `cap.data`.
 Net_Capability :: struct {
 	data:   rawptr,
 	fetch:  proc(
-		data: rawptr,
+		cap: ^Net_Capability,
 		scope: ^Scope,
 		options: Fetch_Options,
 		callback: Fetch_Callback,
 		user_data: rawptr,
 	) -> Task_Handle,
-	cancel: proc(data: rawptr, handle: Task_Handle),
+	cancel: proc(cap: ^Net_Capability, handle: Task_Handle),
 }
 
 Clock_Capability :: struct {
 	data:          rawptr,
 	set_timeout:   proc(
-		data: rawptr,
+		cap: ^Clock_Capability,
 		scope: ^Scope,
 		delay_ns: i64,
 		callback: proc(user_data: rawptr),
 		user_data: rawptr,
 	) -> Timer_Handle,
-	clear_timeout: proc(data: rawptr, handle: Timer_Handle),
+	clear_timeout: proc(cap: ^Clock_Capability, handle: Timer_Handle),
 }
 
 Runtime_Env :: struct {
