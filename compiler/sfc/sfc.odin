@@ -58,6 +58,7 @@ T_Node :: struct {
 	text:          string,
 	cond:          string,
 	item_name:     string,
+	key_expr:      string,
 	attrs:         [dynamic]Attr,
 	children:      [dynamic]^T_Node,
 	else_children: [dynamic]^T_Node,
@@ -113,6 +114,7 @@ Each_Binding :: struct {
 	path:      Binding_Path,
 	list_expr: string,
 	item_name: string,
+	key_expr:  string,
 	item_root: ^T_Node,
 }
 
@@ -723,7 +725,34 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 							return {}
 						}
 						list_expr := trim_space(rest[:as_idx])
-						item_name := trim_space(rest[as_idx + 4:])
+						item_part := trim_space(rest[as_idx + 4:])
+						key_expr := ""
+						item_name := item_part
+						if len(item_part) > 0 && item_part[len(item_part) - 1] == ')' {
+							depth := 0
+							open := -1
+							for i := len(item_part) - 1; i >= 0; i -= 1 {
+								if item_part[i] == ')' {
+									depth += 1
+								} else if item_part[i] == '(' {
+									depth -= 1
+									if depth == 0 {
+										open = i
+										break
+									}
+								}
+							}
+							if open <= 0 {
+								fail(p, "invalid {#each} key expression")
+								return {}
+							}
+							key_expr = trim_space(item_part[open + 1:len(item_part) - 1])
+							item_name = trim_space(item_part[:open])
+							if len(key_expr) == 0 {
+								fail(p, "empty {#each} key expression")
+								return {}
+							}
+						}
 						if len(list_expr) == 0 || !is_ident(item_name) {
 							fail(p, "invalid {#each} expression or item name")
 							return {}
@@ -731,6 +760,7 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						node := new_node(.Each)
 						node.cond = list_expr
 						node.item_name = item_name
+						node.key_expr = key_expr
 						append(out, node)
 
 						stop := parse_nodes(p, &node.children, "", "each")
@@ -1095,10 +1125,18 @@ collect_bindings :: proc(
 				path      = copy_path_with(path),
 				list_expr = node.cond,
 				item_name = node.item_name,
+				key_expr  = node.key_expr,
 				item_root = node.children[0],
 			})
 		}
 	}
+}
+
+tree_has_keyed_each :: proc(node: ^T_Node) -> bool {
+	if node.kind == .Each && len(node.key_expr) > 0 do return true
+	for c in node.children do if tree_has_keyed_each(c) do return true
+	for c in node.else_children do if tree_has_keyed_each(c) do return true
+	return false
 }
 
 tree_has_if :: proc(node: ^T_Node) -> bool {
@@ -1971,12 +2009,8 @@ emit_build_node :: proc(
 		own_items[len(items)] = Item_Binding{name = node.item_name}
 		defer delete(own_items)
 
-		emit_nested_each_build_def(defs, node.children[0], node.cond, node.item_name, id, scope_attr, script, own_items[:], next_each_id)
-
 		ew := fmt.tprintf("_each_w%d", id)
 		es := fmt.tprintf("_each_s%d", id)
-		run_ty := fmt.tprintf("_EachRun_%d", id)
-		run_fn := fmt.tprintf("_each_run_%d", id)
 
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, ew)
@@ -1996,58 +2030,99 @@ emit_build_node :: proc(
 			strings.write_string(sb, ")\n")
 		}
 
-		// Local state/run for this nested list (captures ancestor items).
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, run_ty)
-		strings.write_string(sb, " :: struct { ctx: ^State, ")
-		for _, i in items {
-			strings.write_string(sb, fmt.tprintf("item_%d: T_Item_%d, ", i, i))
-		}
-		strings.write_string(sb, "wrapper: dom.DOM_Node, child: ^hg.Scope }\n")
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, run_fn)
-		strings.write_string(sb, " :: proc(b: ^")
-		strings.write_string(sb, run_ty)
-		strings.write_string(sb, ") {\n")
-		strings.write_string(sb, "\t\tif b.child != nil do hg.destroy_scope(b.child)\n")
-		strings.write_string(sb, "\t\t_env := hg.get_env()\n\t\t_prev := _env.current_scope\n")
-		strings.write_string(sb, "\t\tb.child = hg.create_scope(nil, context.allocator)\n\t\t_env.current_scope = b.child\n")
-		strings.write_string(sb, "\t\tdom.clear_children(b.wrapper)\n\t\tfor ")
-		strings.write_string(sb, node.item_name)
-		strings.write_string(sb, " in ")
-		strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
-		strings.write_string(sb, " {\n\t\t\t_node := ")
-		strings.write_string(sb, fmt.tprintf("_each_%d_build", id))
-		strings.write_string(sb, "(b.ctx")
-		for _, i in items {
-			strings.write_string(sb, fmt.tprintf(", b.item_%d", i))
-		}
-		strings.write_string(sb, ", ")
-		strings.write_string(sb, node.item_name)
-		strings.write_string(sb, ")\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t}\n")
-		strings.write_string(sb, "\t\t_env.current_scope = _prev\n\t}\n")
+		if len(node.key_expr) > 0 {
+			emit_keyed_each_defs(
+				defs, defs, id, node.children[0], node.item_name, scope_attr, script,
+				items, own_items[:], next_each_id,
+				rewrite_items_expr(node.cond, items, "b"),
+				rewrite_items_expr(node.key_expr, items, "b"),
+			)
+			name := fmt.tprintf("_Each_%d", id)
+			entry := fmt.tprintf("_Each_%d_Entry", id)
+			cleanup := fmt.tprintf("_each_%d_cleanup", id)
+			run_fn := fmt.tprintf("_each_%d_run", id)
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, es)
+			strings.write_string(sb, " := new(")
+			strings.write_string(sb, name)
+			strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+			strings.write_string(sb, es)
+			strings.write_string(sb, "^ = ")
+			strings.write_string(sb, name)
+			strings.write_string(sb, "{ctx = ctx, wrapper = ")
+			strings.write_string(sb, ew)
+			strings.write_string(sb, ", scope = hg.get_env().current_scope, entries = make([dynamic]")
+			strings.write_string(sb, entry)
+			strings.write_string(sb, ", context.allocator)")
+			for it, i in items {
+				strings.write_string(sb, fmt.tprintf(", item_%d = %s", i, it.name))
+			}
+			strings.write_string(sb, "}\n\t_ = hg.on_cleanup(hg.get_env().current_scope, ")
+			strings.write_string(sb, cleanup)
+			strings.write_string(sb, ", rawptr(")
+			strings.write_string(sb, es)
+			strings.write_string(sb, "))\n\t_ = hg.create_effect(")
+			strings.write_string(sb, es)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, run_fn)
+			strings.write_string(sb, ")\n")
+		} else {
+			emit_nested_each_build_def(defs, node.children[0], node.cond, node.item_name, id, scope_attr, script, own_items[:], next_each_id)
+			run_ty := fmt.tprintf("_EachRun_%d", id)
+			run_fn := fmt.tprintf("_each_run_%d", id)
 
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, es)
-		strings.write_string(sb, " := new(")
-		strings.write_string(sb, run_ty)
-		strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
-		strings.write_string(sb, es)
-		strings.write_string(sb, "^ = ")
-		strings.write_string(sb, run_ty)
-		strings.write_string(sb, "{ctx = ctx, ")
-		for _, i in items {
-			strings.write_string(sb, fmt.tprintf("item_%d = %s, ", i, items[i].name))
+			// Local state/run for this nested list (captures ancestor items).
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, run_ty)
+			strings.write_string(sb, " :: struct { ctx: ^State, ")
+			for _, i in items {
+				strings.write_string(sb, fmt.tprintf("item_%d: T_Item_%d, ", i, i))
+			}
+			strings.write_string(sb, "wrapper: dom.DOM_Node, child: ^hg.Scope }\n")
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, run_fn)
+			strings.write_string(sb, " :: proc(b: ^")
+			strings.write_string(sb, run_ty)
+			strings.write_string(sb, ") {\n")
+			strings.write_string(sb, "\t\tif b.child != nil do hg.destroy_scope(b.child)\n")
+			strings.write_string(sb, "\t\t_env := hg.get_env()\n\t\t_prev := _env.current_scope\n")
+			strings.write_string(sb, "\t\tb.child = hg.create_scope(nil, context.allocator)\n\t\t_env.current_scope = b.child\n")
+			strings.write_string(sb, "\t\tdom.clear_children(b.wrapper)\n\t\tfor ")
+			strings.write_string(sb, node.item_name)
+			strings.write_string(sb, " in ")
+			strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
+			strings.write_string(sb, " {\n\t\t\t_node := ")
+			strings.write_string(sb, fmt.tprintf("_each_%d_build", id))
+			strings.write_string(sb, "(b.ctx")
+			for _, i in items {
+				strings.write_string(sb, fmt.tprintf(", b.item_%d", i))
+			}
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, node.item_name)
+			strings.write_string(sb, ")\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t}\n")
+			strings.write_string(sb, "\t\t_env.current_scope = _prev\n\t}\n")
+
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, es)
+			strings.write_string(sb, " := new(")
+			strings.write_string(sb, run_ty)
+			strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+			strings.write_string(sb, es)
+			strings.write_string(sb, "^ = ")
+			strings.write_string(sb, run_ty)
+			strings.write_string(sb, "{ctx = ctx, ")
+			for _, i in items {
+				strings.write_string(sb, fmt.tprintf("item_%d = %s, ", i, items[i].name))
+			}
+			strings.write_string(sb, "wrapper = ")
+			strings.write_string(sb, ew)
+			strings.write_string(sb, ", child = nil}\n\t_ = hg.create_effect(")
+			strings.write_string(sb, es)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, run_fn)
+			strings.write_string(sb, ")\n")
 		}
-		strings.write_string(sb, "wrapper = ")
-		strings.write_string(sb, ew)
-		strings.write_string(sb, ", child = nil}\n\t_ = hg.create_effect(")
-		strings.write_string(sb, es)
-		strings.write_string(sb, ", ")
-		strings.write_string(sb, run_fn)
-		strings.write_string(sb, ")\n")
-	}
-}
+	}}
 
 emit_each_build_def :: proc(
 	sb: ^strings.Builder,
@@ -2091,6 +2166,76 @@ emit_nested_each_build_def :: proc(
 	emit_each_build_def(defs, item_root, item_name, id, scope_attr, script, items, next_each_id, defs)
 }
 
+emit_keyed_each_defs :: proc(
+	out: ^strings.Builder,
+	nested_defs: ^strings.Builder,
+	id: int,
+	item_root: ^T_Node,
+	item_name: string,
+	scope_attr: string,
+	script: string,
+	ancestor_items: []Item_Binding,
+	build_params: []Item_Binding,
+	next_each_id: ^int,
+	list_expr_rewritten: string,
+	key_expr_rewritten: string,
+) {
+	name := fmt.tprintf("_Each_%d", id)
+	entry := fmt.tprintf("_Each_%d_Entry", id)
+	run := fmt.tprintf("_each_%d_run", id)
+	cleanup := fmt.tprintf("_each_%d_cleanup", id)
+	build := fmt.tprintf("_each_%d_build", id)
+
+	strings.write_string(out, "@(private=\"file\")\n")
+	strings.write_string(out, entry)
+	strings.write_string(out, " :: struct {\n\tkey: string,\n\tnode: dom.DOM_Node,\n\tchild: ^hg.Scope,\n}\n\n")
+	strings.write_string(out, "@(private=\"file\")\n")
+	strings.write_string(out, name)
+	strings.write_string(out, " :: struct {\n\tctx: ^State,\n\twrapper: dom.DOM_Node,\n\tscope: ^hg.Scope,\n\tentries: [dynamic]")
+	strings.write_string(out, entry)
+	strings.write_string(out, ",\n\tinitialized: bool,\n")
+	for _, i in ancestor_items {
+		strings.write_string(out, fmt.tprintf("\titem_%d: T_Item_%d,\n", i, i))
+	}
+	strings.write_string(out, "}\n\n")
+	strings.write_string(out, "@(private=\"file\")\n")
+	strings.write_string(out, cleanup)
+	strings.write_string(out, " :: proc(p: rawptr) {\n\tb := cast(^")
+	strings.write_string(out, name)
+	strings.write_string(out, ")p\n\tif b != nil do delete(b.entries)\n}\n\n")
+
+	strings.write_string(out, "@(private=\"file\")\n")
+	strings.write_string(out, run)
+	strings.write_string(out, " :: proc(b: ^")
+	strings.write_string(out, name)
+	strings.write_string(out, ") {\n")
+	strings.write_string(out, "\tif !b.initialized {\n\t\tdom.clear_children(b.wrapper)\n\t\tb.initialized = true\n\t}\n")
+	strings.write_string(out, "\t_env := hg.get_env()\n\t_prev := _env.current_scope\n\t_next := make([dynamic]")
+	strings.write_string(out, entry)
+	strings.write_string(out, ", context.allocator)\n\tfor ")
+	strings.write_string(out, item_name)
+	strings.write_string(out, " in ")
+	strings.write_string(out, list_expr_rewritten)
+	strings.write_string(out, " {\n\t\t_key := fmt.tprintf(\"%v\", ")
+	strings.write_string(out, key_expr_rewritten)
+	strings.write_string(out, ")\n\t\t_found := -1\n\t\tfor _old, _oi in b.entries {\n\t\t\tif _old.key == _key {\n\t\t\t\t_used := false\n\t\t\t\tfor _ne in _next {\n\t\t\t\t\tif _ne.node == _old.node {\n\t\t\t\t\t\t_used = true\n\t\t\t\t\t\tbreak\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif !_used {\n\t\t\t\t\t_found = _oi\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif _found >= 0 {\n\t\t\tappend(&_next, b.entries[_found])\n\t\t} else {\n\t\t\t_sc := hg.create_scope(b.scope, context.allocator)\n\t\t\t_env.current_scope = _sc\n\t\t\t_node := ")
+	strings.write_string(out, build)
+	strings.write_string(out, "(b.ctx")
+	for _, i in ancestor_items {
+		strings.write_string(out, fmt.tprintf(", b.item_%d", i))
+	}
+	strings.write_string(out, ", ")
+	strings.write_string(out, item_name)
+	strings.write_string(out, ")\n\t\t\t_env.current_scope = _prev\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t\tappend(&_next, ")
+	strings.write_string(out, entry)
+	strings.write_string(out, "{key = strings.clone(_key, hg.allocator(_sc)), node = _node, child = _sc})\n\t\t}\n\t}\n")
+	strings.write_string(out, "\tfor _old in b.entries {\n\t\t_kept := false\n\t\tfor _ne in _next {\n\t\t\tif _ne.node == _old.node {\n\t\t\t\t_kept = true\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tif !_kept {\n\t\t\tdom.remove_child(b.wrapper, _old.node)\n\t\t\thg.destroy_scope(_old.child)\n\t\t}\n\t}\n")
+	strings.write_string(out, "\t_ids := make([dynamic]u32, context.allocator)\n\tdefer delete(_ids)\n\tfor _ne in _next do append(&_ids, u32(_ne.node))\n\tdom.reorder_children(b.wrapper, _ids[:])\n")
+	strings.write_string(out, "\tdelete(b.entries)\n\tb.entries = _next\n}\n\n")
+
+	emit_each_build_def(out, item_root, item_name, id, scope_attr, script, build_params, next_each_id, nested_defs)
+}
+
 emit_each_defs :: proc(
 	sb: ^strings.Builder,
 	list_expr: string,
@@ -2099,9 +2244,19 @@ emit_each_defs :: proc(
 	idx: int,
 	scope_attr: string,
 	script: string,
+	key_expr: string,
 	next_each_id: ^int,
 	nested_defs: ^strings.Builder,
 ) {
+	if len(key_expr) > 0 {
+		items := [1]Item_Binding{{name = item_name}}
+		emit_keyed_each_defs(
+			sb, nested_defs, idx, item_root, item_name, scope_attr, script,
+			nil, items[:], next_each_id,
+			replace_ctx(list_expr), replace_ctx(key_expr),
+		)
+		return
+	}
 	name := fmt.tprintf("_Each_%d", idx)
 	run := fmt.tprintf("_each_%d_run", idx)
 	build := fmt.tprintf("_each_%d_build", idx)
@@ -2133,7 +2288,7 @@ emit_each_defs :: proc(
 }
 
 emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, scope_attr: string, script: string, next_each_id: ^int, defs: ^strings.Builder) {
-	emit_each_defs(sb, each.list_expr, each.item_name, each.item_root, idx, scope_attr, script, next_each_id, defs)
+	emit_each_defs(sb, each.list_expr, each.item_name, each.item_root, idx, scope_attr, script, each.key_expr, next_each_id, defs)
 }
 
 gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
@@ -2160,8 +2315,8 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	for e in events {
 		if !is_ident(e.handler) && event_uses_input_state(e.handler) do event_needs_node = true
 	}
-	need_fmt := tree_needs_fmt(root)
-	need_strings := tree_event_uses_input_value(root)
+	need_fmt := tree_needs_fmt(root) || tree_has_keyed_each(root)
+	need_strings := tree_event_uses_input_value(root) || tree_has_keyed_each(root)
 	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || contains(strings.to_string(all_exprs), "hg.")
 	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
@@ -2299,9 +2454,22 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, s_var)
 		strings.write_string(&sb, "^ = ")
 		strings.write_string(&sb, ename)
-		strings.write_string(&sb, "{ctx = ctx, wrapper = ")
-		strings.write_string(&sb, w_var)
-		strings.write_string(&sb, ", child = nil}\n\t\t_ = hg.create_effect(")
+		if len(e.key_expr) > 0 {
+			strings.write_string(&sb, "{ctx = ctx, wrapper = ")
+			strings.write_string(&sb, w_var)
+			strings.write_string(&sb, ", scope = hg.get_env().current_scope, entries = make([dynamic]")
+			strings.write_string(&sb, ename)
+			strings.write_string(&sb, "_Entry, context.allocator)}\n\t\t")
+			strings.write_string(&sb, "_ = hg.on_cleanup(hg.get_env().current_scope, _each_")
+			strings.write_string(&sb, fmt.tprintf("%d", i))
+			strings.write_string(&sb, "_cleanup, rawptr(")
+			strings.write_string(&sb, s_var)
+			strings.write_string(&sb, "))\n\t\t_ = hg.create_effect(")
+		} else {
+			strings.write_string(&sb, "{ctx = ctx, wrapper = ")
+			strings.write_string(&sb, w_var)
+			strings.write_string(&sb, ", child = nil}\n\t\t_ = hg.create_effect(")
+		}
 		strings.write_string(&sb, s_var)
 		strings.write_string(&sb, ", ")
 		strings.write_string(&sb, fmt.tprintf("_each_%d_run", i))

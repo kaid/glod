@@ -26,6 +26,8 @@ foreign env {
 	dom_create_element :: proc(tag_ptr: [^]u8, tag_len: i32) -> u32 ---
 	dom_create_text    :: proc(ptr: [^]u8, len: i32) -> u32 ---
 	dom_append_child   :: proc(parent: u32, child: u32) -> i32 ---
+	dom_remove_child   :: proc(parent: u32, child: u32) -> i32 ---
+	dom_reorder_children :: proc(parent: u32, ids: [^]u32, len: i32) ---
 	dom_clear_children :: proc(parent: u32) ---
 	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32) ---
 }
@@ -53,6 +55,18 @@ append_child :: proc(parent, child: DOM_Node) -> bool {
 
 clear_children :: proc(parent: DOM_Node) {
 	dom_clear_children(u32(parent))
+}
+
+remove_child :: proc(parent, child: DOM_Node) -> bool {
+	return dom_remove_child(u32(parent), u32(child)) != 0
+}
+
+reorder_children :: proc(parent: DOM_Node, ids: []u32) {
+	if len(ids) == 0 {
+		dom_reorder_children(u32(parent), nil, 0)
+		return
+	}
+	dom_reorder_children(u32(parent), raw_data(ids), i32(len(ids)))
 }
 
 set_display :: proc(node: DOM_Node, visible: bool) {

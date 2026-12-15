@@ -224,6 +224,32 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_keyed_each_codegen :: proc(t: ^testing.T) {
+	src := `<script lang="odin">Item :: struct { id: i64, label: string }\nState :: struct { items: ^hg.Signal([]Item) }</script>
+<template><ul>{#each hg.get(ctx.items) as item (item.id)}<li>{item.label}</li>{/each}</ul></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(hydrate, "import \"core:strings\""))
+	expect_true(t, strings.contains(hydrate, "_Each_0_Entry :: struct"))
+	expect_true(t, strings.contains(hydrate, "entries: [dynamic]_Each_0_Entry"))
+	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", item.id)`))
+	expect_true(t, strings.contains(hydrate, "strings.clone(_key, hg.allocator(_sc))"))
+	expect_true(t, strings.contains(hydrate, "_each_0_cleanup"))
+	expect_true(t, strings.contains(hydrate, "hg.destroy_scope(_old.child)"))
+	expect_true(t, strings.contains(hydrate, "dom.reorder_children(b.wrapper, _ids[:])"))
+
+	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item ()}<li>a</li>{/each}</ul></template>`
+	bad_files, bad_err := sfc.compile(bad, SFC_OPTS)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "empty {#each} key expression"))
+}
+
+@(test)
 test_sfc_server_action_codegen :: proc(t: ^testing.T) {
 	src := `<script lang="odin">
 State :: struct { count: ^hg.Signal(int) }

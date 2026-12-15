@@ -1,0 +1,73 @@
+<script lang="odin">
+Item :: struct {
+	id:    i64,
+	label: string,
+}
+
+State :: struct {
+	items:   ^hg.Signal([]Item),
+	next_id: ^hg.Signal(i64),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	alloc := hg.allocator(hg.get_env().current_scope)
+	items := make([]Item, 3, alloc)
+	items[0] = Item{id = 1, label = "one"}
+	items[1] = Item{id = 2, label = "two"}
+	items[2] = Item{id = 3, label = "three"}
+	ctx.items = hg.create_signal(items)
+	ctx.next_id = hg.create_signal(i64(4))
+}
+
+add_item :: proc(ctx: ^State) {
+	id := hg.get(ctx.next_id)
+	hg.set(ctx.next_id, id + 1)
+	list := hg.get(ctx.items)
+	alloc := hg.allocator(hg.get_env().current_scope)
+	next := make([]Item, len(list) + 1, alloc)
+	for it, i in list do next[i] = it
+	next[len(list)] = Item{id = id, label = "new"}
+	hg.set(ctx.items, next)
+}
+
+reverse_items :: proc(ctx: ^State) {
+	list := hg.get(ctx.items)
+	alloc := hg.allocator(hg.get_env().current_scope)
+	next := make([]Item, len(list), alloc)
+	for it, i in list do next[i] = list[len(list) - 1 - i]
+	hg.set(ctx.items, next)
+}
+
+remove_first :: proc(ctx: ^State) {
+	list := hg.get(ctx.items)
+	if len(list) <= 1 do return
+	alloc := hg.allocator(hg.get_env().current_scope)
+	next := make([]Item, len(list) - 1, alloc)
+	for it, i in list[1:] do next[i] = it
+	hg.set(ctx.items, next)
+}
+</script>
+<template>
+	<div class="list">
+		<h1>Keyed List</h1>
+		<ul class="rows">
+			{#each hg.get(ctx.items) as item (item.id)}
+				<li class="row">
+					<input class="row_input" value={item.label} />
+					<span class="row_label">{item.label}</span>
+					<span class="row_id">{item.id}</span>
+				</li>
+			{/each}
+		</ul>
+		<button class="add" @click={add_item}>add</button>
+		<button class="reverse" @click={reverse_items}>reverse</button>
+		<button class="remove" @click={remove_first}>remove</button>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.list { padding: 1rem; }
+</style>

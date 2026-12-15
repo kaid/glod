@@ -196,6 +196,46 @@
 					}
 					return 1;
 				},
+				dom_remove_child(parent, child) {
+					const p = handles[parent];
+					const c = handles[child];
+					if (!p || !c) return 0;
+					if (typeof p.removeChild === "function") {
+						if (c.parentNode === p || (p.childNodes && Array.prototype.indexOf.call(p.childNodes, c) >= 0)) {
+							p.removeChild(c);
+						}
+					} else if (Array.isArray(p.childNodes)) {
+						const idx = p.childNodes.indexOf(c);
+						if (idx >= 0) p.childNodes.splice(idx, 1);
+						if (c.parent === p) c.parent = null;
+					}
+					releaseNode(c);
+					return 1;
+				},
+				dom_reorder_children(parent, idsPtr, len) {
+					const p = handles[parent];
+					if (!p || !idsPtr || len <= 0) return;
+					const mem = memoryBytes();
+					const nodes = [];
+					for (let i = 0; i < len; i++) {
+						const off = idsPtr + i * 4;
+						const id = (mem[off] | (mem[off + 1] << 8) | (mem[off + 2] << 16) | (mem[off + 3] << 24)) >>> 0;
+						nodes.push(handles[id]);
+					}
+					if (typeof p.insertBefore === "function" && p.childNodes) {
+						for (let i = 0; i < nodes.length; i++) {
+							const desired = nodes[i];
+							if (!desired) continue;
+							const current = p.childNodes[i] || null;
+							if (current !== desired) {
+								p.insertBefore(desired, current);
+							}
+						}
+					} else if (Array.isArray(p.childNodes)) {
+						p.childNodes = nodes.filter(Boolean);
+						for (const c of p.childNodes) c.parent = p;
+					}
+				},
 				dom_clear_children(parent) {
 					const p = handles[parent];
 					if (!p) return;
