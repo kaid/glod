@@ -126,6 +126,24 @@
 						el.setAttribute("value", value);
 					}
 				},
+				dom_set_bool_attr(node, namePtr, nameLen, on) {
+					const el = handles[node];
+					if (!el) return;
+					const name = readString(namePtr, nameLen);
+					const flag = !!on;
+					if (flag && typeof el.setAttribute === "function") el.setAttribute(name, "");
+					if (!flag && typeof el.removeAttribute === "function") el.removeAttribute(name);
+					const key = name === "readonly" ? "readOnly" : name;
+					if (key in el || /^(checked|disabled|hidden|selected|required|multiple|open)$/.test(name)) {
+						el[key] = flag;
+					} else if (!flag && el.attrs) {
+						delete el.attrs[name];
+					}
+				},
+				dom_get_checked(node) {
+					const el = handles[node];
+					return (el && el.checked) ? 1 : 0;
+				},
 				dom_get_value(node, outPtr, outCap) {
 					const el = handles[node];
 					const raw = (el && el.value != null) ? String(el.value) : "";

@@ -97,6 +97,7 @@ request_double :: proc(ctx: ^State) {
 		</ul>
 		<input class="name" value={hg.get(ctx.name)} @input={hg.set(ctx.name, input_value)} />
 		<span class="name_out">{hg.get(ctx.name)}</span>
+		<input class="check" type="checkbox" checked={hg.get(ctx.show)} @change={hg.set(ctx.show, input_checked)} />
 	</div>
 </template>
 <style>

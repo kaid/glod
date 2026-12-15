@@ -92,6 +92,10 @@ function buildIsland(propsBase64) {
 	nameOut.attrs.class = "name_out";
 	const nameText = new FakeNode(3, "#text", "odin");
 	nameOut.append(nameText);
+	const checkbox = new FakeNode(1, "input");
+	checkbox.attrs.class = "check";
+	checkbox.attrs.type = "checkbox";
+	checkbox.checked = false;
 	const eachWrapper = new FakeNode(1, "huginn-each");
 	const li1 = new FakeNode(1, "li");
 	li1.append(new FakeNode(3, "#text", "alpha"));
@@ -112,8 +116,9 @@ function buildIsland(propsBase64) {
 	div.append(list);
 	div.append(input);
 	div.append(nameOut);
+	div.append(checkbox);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox };
 }
 
 (async () => {
@@ -147,7 +152,7 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut } =
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox } =
 		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
@@ -205,6 +210,17 @@ function buildIsland(propsBase64) {
 	input.value = "ada";
 	for (const fn of input.listeners["input"] || []) fn({});
 	assert.strictEqual(visibleText(nameOut), "ada");
+
+	// boolean attr (checked) binding + input_checked event variable
+	assert.strictEqual(checkbox.checked, true);
+	checkbox.checked = false;
+	for (const fn of checkbox.listeners["change"] || []) fn({});
+	assert.strictEqual(thenNode.style.display, "none");
+	assert.strictEqual(elseNode.style.display, "contents");
+	toggleBtn.click();
+	assert.strictEqual(checkbox.checked, true);
+	assert.strictEqual(thenNode.style.display, "contents");
+	assert.strictEqual(elseNode.style.display, "none");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

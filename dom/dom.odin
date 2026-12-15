@@ -20,6 +20,8 @@ foreign env {
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
 	dom_set_value    :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_get_value    :: proc(node: u32, out_ptr: [^]u8, out_cap: i32) -> i32 ---
+	dom_set_bool_attr :: proc(node: u32, name_ptr: [^]u8, name_len: i32, on: i32) ---
+	dom_get_checked   :: proc(node: u32) -> i32 ---
 	dom_set_display  :: proc(node: u32, visible: i32) ---
 	dom_create_element :: proc(tag_ptr: [^]u8, tag_len: i32) -> u32 ---
 	dom_create_text    :: proc(ptr: [^]u8, len: i32) -> u32 ---
@@ -63,6 +65,14 @@ set_value :: proc(node: DOM_Node, value: string) {
 	} else {
 		dom_set_value(u32(node), raw_data(value), i32(len(value)))
 	}
+}
+
+set_bool_attr :: proc(node: DOM_Node, name: string, on: bool) {
+	dom_set_bool_attr(u32(node), raw_data(name), i32(len(name)), on ? 1 : 0)
+}
+
+is_checked :: proc(node: DOM_Node) -> bool {
+	return dom_get_checked(u32(node)) != 0
 }
 
 get_value :: proc(node: DOM_Node, buf: []u8) -> string {

@@ -208,7 +208,7 @@ rewrite_item_expr :: proc(expr, item_name: string) -> string {
 tree_needs_fmt :: proc(node: ^T_Node) -> bool {
 	if node.kind == .Expr do return true
 	for a in node.attrs {
-		if !a.event && a.is_dynamic do return true
+		if !a.event && a.is_dynamic && !is_bool_attr(a.name) do return true
 	}
 	for c in node.children {
 		if tree_needs_fmt(c) do return true
@@ -290,13 +290,39 @@ handler_param_count :: proc(script, name: string) -> int {
 
 tree_event_uses_input_value :: proc(node: ^T_Node) -> bool {
 	for a in node.attrs {
-		if a.event && uses_ident(a.value, "input_value") do return true
+		if a.event && uses_input_value(a.value) do return true
 	}
 	for c in node.children {
 		if tree_event_uses_input_value(c) do return true
 	}
 	for c in node.else_children {
 		if tree_event_uses_input_value(c) do return true
+	}
+	return false
+}
+
+tree_event_needs_node :: proc(node: ^T_Node) -> bool {
+	for a in node.attrs {
+		if a.event && event_uses_input_state(a.value) do return true
+	}
+	for c in node.children {
+		if tree_event_needs_node(c) do return true
+	}
+	for c in node.else_children {
+		if tree_event_needs_node(c) do return true
+	}
+	return false
+}
+
+tree_has_bool_attr :: proc(node: ^T_Node) -> bool {
+	for a in node.attrs {
+		if !a.event && a.is_dynamic && is_bool_attr(a.name) do return true
+	}
+	for c in node.children {
+		if tree_has_bool_attr(c) do return true
+	}
+	for c in node.else_children {
+		if tree_has_bool_attr(c) do return true
 	}
 	return false
 }
@@ -1097,14 +1123,22 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string) {
 			if a.event do continue
 			if a.is_dynamic {
 				flush_chunk(sb, &chunk)
-				part := strings.concatenate([]string{" ", a.name, "=\""}, context.temp_allocator)
-				strings.write_string(sb, "\tstrings.write_string(sb, ")
-				write_odin_string(sb, part)
-				strings.write_string(sb, ")\n")
-				strings.write_string(sb, "\t_write_attr_val(sb, ")
-				strings.write_string(sb, a.value)
-				strings.write_string(sb, ")\n")
-				strings.write_string(sb, "\tstrings.write_string(sb, \"\\\"\")\n")
+				if is_bool_attr(a.name) {
+					strings.write_string(sb, "\t_write_bool_attr(sb, ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, ")\n")
+				} else {
+					part := strings.concatenate([]string{" ", a.name, "=\""}, context.temp_allocator)
+					strings.write_string(sb, "\tstrings.write_string(sb, ")
+					write_odin_string(sb, part)
+					strings.write_string(sb, ")\n")
+					strings.write_string(sb, "\t_write_attr_val(sb, ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, ")\n")
+					strings.write_string(sb, "\tstrings.write_string(sb, \"\\\"\")\n")
+				}
 			} else {
 				strings.write_byte(&chunk, ' ')
 				strings.write_string(&chunk, a.name)
@@ -1281,6 +1315,7 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 	need_fmt := tree_needs_fmt(root)
 	need_hg := tree_uses_hg(root)
 	has_if := tree_has_if(root)
+	has_bool_attr := tree_has_bool_attr(root)
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
 	strings.builder_destroy(&exprs)
 	strings.write_byte(&sb, '\n')
@@ -1331,6 +1366,17 @@ _write_attr_val :: proc(sb: ^strings.Builder, v: any) {
 		strings.write_string(&sb, `@(private="file")
 _display_write :: proc(sb: ^strings.Builder, visible: bool) {
 	strings.write_string(sb, visible ? "contents" : "none")
+}
+
+`)
+	}
+	if has_bool_attr {
+		strings.write_string(&sb, `@(private="file")
+_write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
+	if on {
+		strings.write_byte(sb, ' ')
+		strings.write_string(sb, name)
+	}
 }
 
 `)
@@ -1390,7 +1436,28 @@ uses_ident :: proc(expr, ident: string) -> bool {
 
 rewrite_event_expr :: proc(expr: string, items: []Item_Binding, target: string) -> string {
 	s := rewrite_items_expr(expr, items, target)
-	return replace_ident(s, "input_value", "_val")
+	s = replace_ident(s, "input_value", "_val")
+	return replace_ident(s, "input_checked", "_checked")
+}
+
+uses_input_value :: proc(expr: string) -> bool {
+	return uses_ident(expr, "input_value")
+}
+
+uses_input_checked :: proc(expr: string) -> bool {
+	return uses_ident(expr, "input_checked")
+}
+
+event_uses_input_state :: proc(expr: string) -> bool {
+	return uses_input_value(expr) || uses_input_checked(expr)
+}
+
+is_bool_attr :: proc(name: string) -> bool {
+	switch name {
+	case "checked", "disabled", "hidden", "selected", "readonly", "required", "multiple", "open", "autofocus":
+		return true
+	}
+	return false
 }
 
 is_void_tag :: proc(tag: string) -> bool {
@@ -1541,8 +1608,11 @@ emit_build_node :: proc(
 						strings.write_string(sb, fmt.tprintf("%d", len(items) - 1))
 						strings.write_string(sb, ")")
 					} else {
-						if uses_ident(a.value, "input_value") {
+						if uses_input_value(a.value) {
 							strings.write_string(sb, "_buf: [512]u8; _raw := dom.get_value(d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+						}
+						if uses_input_checked(a.value) {
+							strings.write_string(sb, "_checked := dom.is_checked(d.node); ")
 						}
 						strings.write_string(sb, rewrite_event_expr(a.value, items, "d"))
 					}
@@ -1591,15 +1661,23 @@ emit_build_node :: proc(
 				strings.write_string(sb, " :: proc(b: ")
 				strings.write_string(sb, aname)
 				strings.write_string(sb, ") { ")
-				if a.name == "value" {
+				if is_bool_attr(a.name) {
+					strings.write_string(sb, "dom.set_bool_attr(b.node, ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", ")
+					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
+					strings.write_string(sb, ") }\n")
+				} else if a.name == "value" {
 					strings.write_string(sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
+					strings.write_string(sb, ")) }\n")
 				} else {
 					strings.write_string(sb, "dom.set_attr(b.node, ")
 					write_odin_string(sb, a.name)
 					strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
+					strings.write_string(sb, ")) }\n")
 				}
-				strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
-				strings.write_string(sb, ")) }\n")
 				strings.write_string(sb, "\t_ = hg.create_effect(")
 				strings.write_string(sb, aname)
 				strings.write_string(sb, "{")
@@ -1888,7 +1966,7 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	}
 	event_needs_node := false
 	for e in events {
-		if !is_ident(e.handler) && uses_ident(e.handler, "input_value") do event_needs_node = true
+		if !is_ident(e.handler) && event_uses_input_state(e.handler) do event_needs_node = true
 	}
 	need_fmt := tree_needs_fmt(root)
 	need_strings := tree_event_uses_input_value(root)
@@ -1929,15 +2007,23 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, " :: proc(b: ")
 		strings.write_string(&sb, name)
 		strings.write_string(&sb, ") {\n\t")
-		if a.name == "value" {
+		if is_bool_attr(a.name) {
+			strings.write_string(&sb, "dom.set_bool_attr(b.node, ")
+			write_odin_string(&sb, a.name)
+			strings.write_string(&sb, ", ")
+			strings.write_string(&sb, replace_ctx(a.expr))
+			strings.write_string(&sb, ")\n}\n\n")
+		} else if a.name == "value" {
 			strings.write_string(&sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, replace_ctx(a.expr))
+			strings.write_string(&sb, "))\n}\n\n")
 		} else {
 			strings.write_string(&sb, "dom.set_attr(b.node, ")
 			write_odin_string(&sb, a.name)
 			strings.write_string(&sb, ", fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, replace_ctx(a.expr))
+			strings.write_string(&sb, "))\n}\n\n")
 		}
-		strings.write_string(&sb, replace_ctx(a.expr))
-		strings.write_string(&sb, "))\n}\n\n")
 	}
 
 	for t, i in texts {
@@ -2035,7 +2121,7 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
 		emit_path_walk(&sb, node_var, "root", e.path)
-		needs_node := !is_ident(e.handler) && uses_ident(e.handler, "input_value")
+		needs_node := !is_ident(e.handler) && event_uses_input_state(e.handler)
 		if needs_node {
 			ty := fmt.tprintf("_EvNode_%d", i)
 			dv := fmt.tprintf("_evd_%d", i)
@@ -2059,7 +2145,13 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 			write_odin_string(&sb, e.event)
 			strings.write_string(&sb, ", proc(data: rawptr) { _d := cast(^")
 			strings.write_string(&sb, ty)
-			strings.write_string(&sb, ")data; _buf: [512]u8; _raw := dom.get_value(_d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+			strings.write_string(&sb, ")data; ")
+			if uses_input_value(e.handler) {
+				strings.write_string(&sb, "_buf: [512]u8; _raw := dom.get_value(_d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+			}
+			if uses_input_checked(e.handler) {
+				strings.write_string(&sb, "_checked := dom.is_checked(_d.node); ")
+			}
 			strings.write_string(&sb, rewrite_event_expr(e.handler, nil, "_d"))
 			strings.write_string(&sb, " }, rawptr(")
 			strings.write_string(&sb, dv)
