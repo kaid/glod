@@ -2,6 +2,7 @@
 State :: struct {
 	count: ^hg.Signal(int),
 	show:  ^hg.Signal(bool),
+	items: ^hg.Signal([]string),
 	cls:   string,
 }
 
@@ -13,6 +14,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.cls = "counter"
 	ctx.count = hg.create_signal(int(props.initial))
 	ctx.show = hg.create_signal(true)
+	items := make([]string, 2)
+	items[0] = "alpha"
+	items[1] = "beta"
+	ctx.items = hg.create_signal(items)
 }
 
 increment :: proc(ctx: ^State) {
@@ -21,6 +26,14 @@ increment :: proc(ctx: ^State) {
 
 toggle :: proc(ctx: ^State) {
 	hg.set(ctx.show, !hg.get(ctx.show))
+}
+
+add_item :: proc(ctx: ^State) {
+	old := hg.get(ctx.items)
+	next := make([]string, len(old) + 1)
+	copy(next, old)
+	next[len(old)] = "new"
+	hg.set(ctx.items, next)
 }
 </script>
 <template>
@@ -33,6 +46,12 @@ toggle :: proc(ctx: ^State) {
 		{:else}
 			<span class="else">hidden</span>
 		{/if}
+		<button class="add" @click={add_item}>add</button>
+		<ul class="list">
+			{#each hg.get(ctx.items) as item}
+				<li class="item">{item}</li>
+			{/each}
+		</ul>
 	</div>
 </template>
 <style>

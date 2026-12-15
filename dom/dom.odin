@@ -18,6 +18,10 @@ foreign env {
 	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
 	dom_set_display  :: proc(node: u32, visible: i32) ---
+	dom_create_element :: proc(tag_ptr: [^]u8, tag_len: i32) -> u32 ---
+	dom_create_text    :: proc(ptr: [^]u8, len: i32) -> u32 ---
+	dom_append_child   :: proc(parent: u32, child: u32) -> i32 ---
+	dom_clear_children :: proc(parent: u32) ---
 	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32) ---
 }
 
@@ -27,6 +31,23 @@ first_child :: proc(node: DOM_Node) -> DOM_Node {
 
 next_sibling :: proc(node: DOM_Node) -> DOM_Node {
 	return DOM_Node(dom_next_sibling(u32(node)))
+}
+
+create_element :: proc(tag: string) -> DOM_Node {
+	return DOM_Node(dom_create_element(raw_data(tag), i32(len(tag))))
+}
+
+create_text :: proc(text: string) -> DOM_Node {
+	if len(text) == 0 do return DOM_Node(dom_create_text(nil, 0))
+	return DOM_Node(dom_create_text(raw_data(text), i32(len(text))))
+}
+
+append_child :: proc(parent, child: DOM_Node) -> bool {
+	return dom_append_child(u32(parent), u32(child)) != 0
+}
+
+clear_children :: proc(parent: DOM_Node) {
+	dom_clear_children(u32(parent))
 }
 
 set_display :: proc(node: DOM_Node, visible: bool) {

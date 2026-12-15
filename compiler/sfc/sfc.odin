@@ -34,7 +34,7 @@ Generated_File :: struct {
 	content: string,
 }
 
-Node_Kind :: enum { Element, Text, Expr, If }
+Node_Kind :: enum { Element, Text, Expr, If, Each }
 
 Attr :: struct {
 	name:    string,
@@ -48,6 +48,7 @@ T_Node :: struct {
 	tag:           string,
 	text:          string,
 	cond:          string,
+	item_name:     string,
 	attrs:         [dynamic]Attr,
 	children:      [dynamic]^T_Node,
 	else_children: [dynamic]^T_Node,
@@ -83,7 +84,14 @@ If_Binding :: struct {
 	cond:      string,
 }
 
-Stop_Kind :: enum { None, Close_Tag, Else, End_If }
+Each_Binding :: struct {
+	path:      Binding_Path,
+	list_expr: string,
+	item_name: string,
+	item_root: ^T_Node,
+}
+
+Stop_Kind :: enum { None, Close_Tag, Else, End_Block }
 Stop_Result :: struct {
 	kind: Stop_Kind,
 	name: string,
@@ -153,6 +161,90 @@ replace_ctx :: proc(expr: string) -> string {
 	return out
 }
 
+is_ident_char :: proc(c: u8) -> bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+replace_ident :: proc(expr, ident, repl: string) -> string {
+	b := strings.builder_make(context.temp_allocator)
+	i := 0
+	for i < len(expr) {
+		if expr[i] == ident[0] && i + len(ident) <= len(expr) && expr[i:i + len(ident)] == ident {
+			left_ok := i == 0 || !is_ident_char(expr[i - 1])
+			right_ok := i + len(ident) == len(expr) || !is_ident_char(expr[i + len(ident)])
+			if left_ok && right_ok {
+				strings.write_string(&b, repl)
+				i += len(ident)
+				continue
+			}
+		}
+		strings.write_byte(&b, expr[i])
+		i += 1
+	}
+	return strings.to_string(b)
+}
+
+rewrite_item_expr :: proc(expr, item_name: string) -> string {
+	s := replace_ident(expr, item_name, strings.concatenate([]string{"b.", item_name}, context.temp_allocator))
+	s, _ = strings.replace_all(s, "ctx.", "b.ctx.", context.temp_allocator)
+	return s
+}
+
+tree_needs_fmt :: proc(node: ^T_Node) -> bool {
+	if node.kind == .Expr do return true
+	for a in node.attrs {
+		if !a.event && a.is_dynamic do return true
+	}
+	for c in node.children {
+		if tree_needs_fmt(c) do return true
+	}
+	for c in node.else_children {
+		if tree_needs_fmt(c) do return true
+	}
+	return false
+}
+
+tree_uses_hg :: proc(node: ^T_Node) -> bool {
+	if contains(node.cond, "hg.") || contains(node.text, "hg.") do return true
+	for a in node.attrs {
+		if contains(a.value, "hg.") do return true
+	}
+	for c in node.children {
+		if tree_uses_hg(c) do return true
+	}
+	for c in node.else_children {
+		if tree_uses_hg(c) do return true
+	}
+	return false
+}
+
+validate_tree :: proc(node: ^T_Node) -> string {
+	if node.kind == .Each {
+		if len(node.children) != 1 || node.children[0].kind != .Element {
+			return "{#each} body must have exactly one root element"
+		}
+		if node_has_control(node.children[0]) {
+			return "nested {#if}/{#each} inside {#each} is not supported yet"
+		}
+		return ""
+	}
+	for c in node.children {
+		if e := validate_tree(c); len(e) > 0 do return e
+	}
+	for c in node.else_children {
+		if e := validate_tree(c); len(e) > 0 do return e
+	}
+	return ""
+}
+
+node_has_control :: proc(node: ^T_Node) -> bool {
+	if node.kind == .If || node.kind == .Each do return true
+	for c in node.children {
+		if node_has_control(c) do return true
+	}
+	return false
+}
+
 // --------------------------------------------------------------- parsing -
 
 find_section :: proc(src: string, tag: string) -> (body: string, ok: bool) {
@@ -205,7 +297,7 @@ new_node :: proc(kind: Node_Kind, tag: string = "", text: string = "") -> ^T_Nod
 	return n
 }
 
-parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_if: bool) -> Stop_Result {
+parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_block: string) -> Stop_Result {
 	for p.pos < len(p.src) && len(p.err) == 0 {
 		c := p.src[p.pos]
 
@@ -233,38 +325,62 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						node.cond = cond
 						append(out, node)
 
-						stop := parse_nodes(p, &node.children, "", true)
+						stop := parse_nodes(p, &node.children, "", "if")
 						if len(p.err) > 0 do return {}
 						if stop.kind == .Else {
-							stop2 := parse_nodes(p, &node.else_children, "", true)
+							stop2 := parse_nodes(p, &node.else_children, "", "if")
 							if len(p.err) > 0 do return {}
-							if stop2.kind != .End_If {
+							if stop2.kind != .End_Block || stop2.name != "if" {
 								fail(p, "expected {/if} after {:else}")
 								return {}
 							}
-						} else if stop.kind != .End_If {
+						} else if stop.kind != .End_Block || stop.name != "if" {
 							fail(p, "expected {/if}")
 							return {}
 						}
 						continue
 					}
-					fail(p, "unsupported template block (only {#if} is supported)")
+					if len(content) > 4 && content[:4] == "each" && (content[4] == ' ' || content[4] == '\t') {
+						rest := trim_space(content[4:])
+						as_idx := strings.index(rest, " as ")
+						if as_idx < 0 {
+							fail(p, "{#each} must use `{#each list as item}`")
+							return {}
+						}
+						list_expr := trim_space(rest[:as_idx])
+						item_name := trim_space(rest[as_idx + 4:])
+						if len(list_expr) == 0 || !is_ident(item_name) {
+							fail(p, "invalid {#each} expression or item name")
+							return {}
+						}
+						node := new_node(.Each)
+						node.cond = list_expr
+						node.item_name = item_name
+						append(out, node)
+
+						stop := parse_nodes(p, &node.children, "", "each")
+						if len(p.err) > 0 do return {}
+						if stop.kind != .End_Block || stop.name != "each" {
+							fail(p, "expected {/each}")
+							return {}
+						}
+						continue
+					}
+					fail(p, "unsupported template block (supported: {#if}, {#each})")
 					return {}
 				}
 				if d == ':' {
-					if stop_if && content == "else" {
+					if stop_block == "if" && content == "else" {
 						return Stop_Result{kind = .Else}
 					}
 					fail(p, "unexpected {:else}")
 					return {}
 				}
 				// d == '/'
-				if content == "if" {
-					if stop_if do return Stop_Result{kind = .End_If}
-					fail(p, "unexpected {/if}")
-					return {}
+				if len(stop_block) > 0 && content == stop_block {
+					return Stop_Result{kind = .End_Block, name = stop_block}
 				}
-				fail(p, "unsupported closing block tag")
+				fail(p, "unexpected block closing tag")
 				return {}
 			}
 		}
@@ -410,7 +526,7 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 			}
 
 			if !self_closing {
-				res := parse_nodes(p, &elem.children, tag, false)
+				res := parse_nodes(p, &elem.children, tag, "")
 				if len(p.err) > 0 do return {}
 				if res.kind != .Close_Tag || res.name != tag {
 					fail(p, "unclosed element")
@@ -462,7 +578,7 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 
 	if len(p.err) == 0 {
 		if len(stop_tag) > 0 do fail(p, "unclosed element")
-		else if stop_if do fail(p, "unclosed {#if} block")
+		else if len(stop_block) > 0 do fail(p, "unclosed template block")
 	}
 	return {}
 }
@@ -470,7 +586,7 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 parse_template :: proc(template: string) -> (root: ^T_Node, err: string) {
 	p := TParser{src = template}
 	synth := new_node(.Element, "")
-	parse_nodes(&p, &synth.children, "", false)
+	parse_nodes(&p, &synth.children, "", "")
 	if len(p.err) > 0 {
 		destroy_tree(synth)
 		return nil, p.err
@@ -524,6 +640,7 @@ collect_bindings :: proc(
 	events: ^[dynamic]Event_Binding,
 	attrs: ^[dynamic]Attr_Binding,
 	ifs: ^[dynamic]If_Binding,
+	eachs: ^[dynamic]Each_Binding,
 ) {
 	if node.kind == .Expr {
 		append(texts, Text_Binding{path = copy_path_with(path), expr = node.text})
@@ -540,7 +657,7 @@ collect_bindings :: proc(
 		offset := 0
 		for child in node.children {
 			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs)
+			collect_bindings(child, path, texts, events, attrs, ifs, eachs)
 			pop(path)
 			offset += dom_node_count(child)
 		}
@@ -556,7 +673,7 @@ collect_bindings :: proc(
 		offset := 0
 		for child in node.children {
 			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs)
+			collect_bindings(child, path, texts, events, attrs, ifs, eachs)
 			pop(path)
 			offset += dom_node_count(child)
 		}
@@ -566,11 +683,22 @@ collect_bindings :: proc(
 		offset = 0
 		for child in node.else_children {
 			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs)
+			collect_bindings(child, path, texts, events, attrs, ifs, eachs)
 			pop(path)
 			offset += dom_node_count(child)
 		}
 		path^[last] -= 1
+		return
+	}
+	if node.kind == .Each {
+		if len(node.children) == 1 {
+			append(eachs, Each_Binding{
+				path      = copy_path_with(path),
+				list_expr = node.cond,
+				item_name = node.item_name,
+				item_root = node.children[0],
+			})
+		}
 	}
 }
 
@@ -617,6 +745,17 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node) {
 		strings.write_string(sb, "\t_write_val(sb, ")
 		strings.write_string(sb, node.text)
 		strings.write_string(sb, ")\n")
+
+	case .Each:
+		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
+		strings.write_string(sb, "\tfor ")
+		strings.write_string(sb, node.item_name)
+		strings.write_string(sb, " in ")
+		strings.write_string(sb, node.cond)
+		strings.write_string(sb, " {\n")
+		for c in node.children do emit_ssr_node(sb, c)
+		strings.write_string(sb, "\t}\n")
+		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
 	case .If:
 		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
@@ -722,8 +861,8 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 		strings.write_string(&exprs, f.cond)
 		strings.write_byte(&exprs, '\n')
 	}
-	need_fmt := len(texts) > 0 || len(attrs) > 0
-	need_hg := contains(strings.to_string(exprs), "hg.")
+	need_fmt := tree_needs_fmt(root)
+	need_hg := tree_uses_hg(root)
 	has_if := tree_has_if(root)
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
 	strings.builder_destroy(&exprs)
@@ -806,7 +945,167 @@ emit_path_walk :: proc(sb: ^strings.Builder, var_name: string, root_name: string
 	}
 }
 
-gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, opts: Compile_Options) -> string {
+emit_build_node :: proc(sb: ^strings.Builder, node: ^T_Node, parent_var: string, result_var: string, item_name: string, counter: ^int) {
+	switch node.kind {
+	case .Text:
+		if len(parent_var) == 0 { _ = result_var }
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, result_var)
+		strings.write_string(sb, " := dom.create_text(")
+		write_odin_string(sb, node.text)
+		strings.write_string(sb, ")\n")
+		if len(parent_var) > 0 {
+			strings.write_string(sb, "\tdom.append_child(")
+			strings.write_string(sb, parent_var)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, result_var)
+			strings.write_string(sb, ")\n")
+		}
+
+	case .Expr:
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, result_var)
+		strings.write_string(sb, " := dom.create_text(\"\")\n")
+		if len(parent_var) > 0 {
+			strings.write_string(sb, "\tdom.append_child(")
+			strings.write_string(sb, parent_var)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, result_var)
+			strings.write_string(sb, ")\n")
+		}
+		id := counter^
+		counter^ += 1
+		bname := fmt.tprintf("_BItem_%d", id)
+		rname := fmt.tprintf("_bitem_%d_run", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, " :: struct { ctx: ^State, ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, ": T_Item, node: dom.DOM_Node }\n")
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, rname)
+		strings.write_string(sb, " :: proc(b: ")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, ") { dom.set_text(b.node, fmt.tprintf(\"%v\", ")
+		strings.write_string(sb, rewrite_item_expr(node.text, item_name))
+		strings.write_string(sb, ")) }\n")
+		strings.write_string(sb, "\t_ = hg.create_effect(")
+		strings.write_string(sb, bname)
+		strings.write_string(sb, "{ctx = ctx, ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, " = ")
+		strings.write_string(sb, item_name)
+		strings.write_string(sb, ", node = ")
+		strings.write_string(sb, result_var)
+		strings.write_string(sb, "}, ")
+		strings.write_string(sb, rname)
+		strings.write_string(sb, ")\n")
+
+	case .Element:
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, result_var)
+		strings.write_string(sb, " := dom.create_element(")
+		write_odin_string(sb, node.tag)
+		strings.write_string(sb, ")\n")
+		if len(parent_var) > 0 {
+			strings.write_string(sb, "\tdom.append_child(")
+			strings.write_string(sb, parent_var)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, result_var)
+			strings.write_string(sb, ")\n")
+		}
+		for a in node.attrs {
+			if a.event {
+				strings.write_string(sb, "\tdom.on_event(")
+				strings.write_string(sb, result_var)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, a.name)
+				strings.write_string(sb, ", proc(data: rawptr) { ")
+				strings.write_string(sb, a.value)
+				strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx))\n")
+			} else if a.is_dynamic {
+				id := counter^
+				counter^ += 1
+				aname := fmt.tprintf("_AItem_%d", id)
+				rname := fmt.tprintf("_aitem_%d_run", id)
+				strings.write_string(sb, "\t")
+				strings.write_string(sb, aname)
+				strings.write_string(sb, " :: struct { ctx: ^State, ")
+				strings.write_string(sb, item_name)
+				strings.write_string(sb, ": T_Item, node: dom.DOM_Node }\n")
+				strings.write_string(sb, "\t")
+				strings.write_string(sb, rname)
+				strings.write_string(sb, " :: proc(b: ")
+				strings.write_string(sb, aname)
+				strings.write_string(sb, ") { dom.set_attr(b.node, ")
+				write_odin_string(sb, a.name)
+				strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
+				strings.write_string(sb, rewrite_item_expr(a.value, item_name))
+				strings.write_string(sb, ")) }\n")
+				strings.write_string(sb, "\t_ = hg.create_effect(")
+				strings.write_string(sb, aname)
+				strings.write_string(sb, "{ctx = ctx, ")
+				strings.write_string(sb, item_name)
+				strings.write_string(sb, " = ")
+				strings.write_string(sb, item_name)
+				strings.write_string(sb, ", node = ")
+				strings.write_string(sb, result_var)
+				strings.write_string(sb, "}, ")
+				strings.write_string(sb, rname)
+				strings.write_string(sb, ")\n")
+			} else {
+				strings.write_string(sb, "\tdom.set_attr(")
+				strings.write_string(sb, result_var)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, a.name)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, a.value)
+				strings.write_string(sb, ")\n")
+			}
+		}
+		for c in node.children {
+			child_var := fmt.tprintf("_n%d", counter^)
+			counter^ += 1
+			emit_build_node(sb, c, result_var, child_var, item_name, counter)
+		}
+	case .If, .Each:
+		// validated as unsupported inside {#each}
+	}
+}
+
+emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int) {
+	name := fmt.tprintf("_Each_%d", idx)
+	run := fmt.tprintf("_each_%d_run", idx)
+	build := fmt.tprintf("_each_%d_build", idx)
+
+	strings.write_string(sb, "@(private=\"file\")\n")
+	strings.write_string(sb, name)
+	strings.write_string(sb, " :: struct { ctx: ^State, wrapper: dom.DOM_Node }\n\n")
+	strings.write_string(sb, "@(private=\"file\")\n")
+	strings.write_string(sb, run)
+	strings.write_string(sb, " :: proc(b: ")
+	strings.write_string(sb, name)
+	strings.write_string(sb, ") {\n\tdom.clear_children(b.wrapper)\n\tfor ")
+	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, " in ")
+	strings.write_string(sb, replace_ctx(each.list_expr))
+	strings.write_string(sb, " {\n\t\t_node := ")
+	strings.write_string(sb, build)
+	strings.write_string(sb, "(b.ctx, ")
+	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n}\n\n")
+
+	strings.write_string(sb, "@(private=\"file\")\n")
+	strings.write_string(sb, build)
+	strings.write_string(sb, " :: proc(ctx: ^State, ")
+	strings.write_string(sb, each.item_name)
+	strings.write_string(sb, ": $T_Item) -> dom.DOM_Node {\n")
+	counter := 0
+	emit_build_node(sb, each.item_root, "", "_root", each.item_name, &counter)
+	strings.write_string(sb, "\treturn _root\n}\n\n")
+}
+
+gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, root: ^T_Node, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
 	strings.write_string(&sb, "package ")
@@ -826,11 +1125,15 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&all_exprs, f.cond)
 		strings.write_byte(&all_exprs, '\n')
 	}
-	need_fmt := len(texts) > 0 || len(attrs) > 0
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || contains(strings.to_string(all_exprs), "hg.")
+	need_fmt := tree_needs_fmt(root)
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || contains(strings.to_string(all_exprs), "hg.")
 	write_imports(&sb, need_strings = false, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
+
+	for e, i in eachs {
+		emit_each_codegen(&sb, e, i)
+	}
 
 	for f, i in ifs {
 		name := fmt.tprintf("_If_%d", i)
@@ -931,6 +1234,19 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		strings.write_string(&sb, ")\n\t}\n")
 	}
 
+	for e, i in eachs {
+		w_var := fmt.tprintf("_each_w%d", i)
+		strings.write_string(&sb, "\t{\n")
+		emit_path_walk(&sb, w_var, "root", e.path)
+		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, fmt.tprintf("_Each_%d", i))
+		strings.write_string(&sb, "{ctx = ctx, wrapper = ")
+		strings.write_string(&sb, w_var)
+		strings.write_string(&sb, "}, ")
+		strings.write_string(&sb, fmt.tprintf("_each_%d_run", i))
+		strings.write_string(&sb, ")\n\t}\n")
+	}
+
 	for e, i in events {
 		node_var := fmt.tprintf("_e%d", i)
 		strings.write_byte(&sb, '\t')
@@ -966,13 +1282,16 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	if len(terr) > 0 do return nil, terr
 	defer destroy_tree(root)
 
+	if verr := validate_tree(root); len(verr) > 0 do return nil, verr
+
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
 	attrs := make([dynamic]Attr_Binding)
 	ifs := make([dynamic]If_Binding)
+	eachs := make([dynamic]Each_Binding)
 	path := make([dynamic]int)
 	append(&path, 0) // the template root is the first child of <huginn-island>
-	collect_bindings(root, &path, &texts, &events, &attrs, &ifs)
+	collect_bindings(root, &path, &texts, &events, &attrs, &ifs, &eachs)
 	delete(path)
 
 	out := make([]Generated_File, 3)
@@ -986,7 +1305,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	}
 	out[2] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_hydrate.gen.odin"}),
-		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], opts),
+		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], eachs[:], root, opts),
 	}
 
 	for t in texts do delete(t.path)
@@ -996,9 +1315,11 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 		delete(f.then_path)
 		delete(f.else_path)
 	}
+	for e in eachs do delete(e.path)
 	delete(texts)
 	delete(events)
 	delete(attrs)
 	delete(ifs)
+	delete(eachs)
 	return out, ""
 }

@@ -33,6 +33,7 @@ class FakeNode {
 	addEventListener(name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); }
 	getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; }
 	setAttribute(name, value) { this.attrs[name] = String(value); }
+	appendChild(child) { child.parent = this; this.childNodes.push(child); return child; }
 	click() { for (const fn of this.listeners["click"] || []) fn({}); }
 }
 
@@ -61,21 +62,45 @@ function buildIsland(propsBase64) {
 	const elseNode = new FakeNode(1, "huginn-if");
 	elseNode.append(new FakeNode(1, "span"));
 
+	const addBtn = new FakeNode(1, "button");
+	addBtn.attrs.class = "add";
+	addBtn.append(new FakeNode(3, "#text", "add"));
+
+	const list = new FakeNode(1, "ul");
+	list.attrs.class = "list";
+	const eachWrapper = new FakeNode(1, "huginn-each");
+	const li1 = new FakeNode(1, "li");
+	li1.append(new FakeNode(3, "#text", "alpha"));
+	const li2 = new FakeNode(1, "li");
+	li2.append(new FakeNode(3, "#text", "beta"));
+	eachWrapper.append(li1);
+	eachWrapper.append(li2);
+	list.append(eachWrapper);
+
 	div.append(span);
 	div.append(btn);
 	div.append(toggleBtn);
 	div.append(thenNode);
 	div.append(elseNode);
+	div.append(addBtn);
+	div.append(list);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode };
+	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, eachWrapper };
 }
 
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_sfc_counter.wasm";
-	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
+	const fakeDocument = {
+		createElement(tag) { return new FakeNode(1, tag); },
+		createTextNode(text) { return new FakeNode(3, "#text", text); },
+	};
+	const loader = await Huginn.load(fs.readFileSync(wasmPath), {
+		auto: false,
+		document: fakeDocument,
+	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode } =
+	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, eachWrapper } =
 		buildIsland(props10.toString("base64"));
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
@@ -94,6 +119,14 @@ function buildIsland(propsBase64) {
 	toggleBtn.click();
 	assert.strictEqual(thenNode.style.display, "contents");
 	assert.strictEqual(elseNode.style.display, "none");
+
+	// {#each} rendered two items (rebuild replaced SSR children with fresh nodes)
+	assert.strictEqual(eachWrapper.childNodes.length, 2);
+	assert.strictEqual(eachWrapper.childNodes[0].childNodes[0].nodeValue, "alpha");
+	assert.strictEqual(eachWrapper.childNodes[1].childNodes[0].nodeValue, "beta");
+	addBtn.click();
+	assert.strictEqual(eachWrapper.childNodes.length, 3);
+	assert.strictEqual(eachWrapper.childNodes[2].childNodes[0].nodeValue, "new");
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

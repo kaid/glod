@@ -27,6 +27,7 @@
 
 	async function load(wasm, options) {
 		const opts = options || {};
+		const documentRef = opts.document || (typeof document !== "undefined" ? document : null);
 		const handles = [null];
 		let exports = null;
 
@@ -96,6 +97,40 @@
 					if (!el) return;
 					if (!el.style) el.style = {};
 					el.style.display = visible ? "contents" : "none";
+				},
+				dom_create_element(tagPtr, tagLen) {
+					if (!documentRef || typeof documentRef.createElement !== "function") return 0;
+					const tag = readString(tagPtr, tagLen);
+					return register(documentRef.createElement(tag));
+				},
+				dom_create_text(ptr, len) {
+					if (!documentRef || typeof documentRef.createTextNode !== "function") return 0;
+					const text = readString(ptr, len);
+					return register(documentRef.createTextNode(text));
+				},
+				dom_append_child(parent, child) {
+					const p = handles[parent];
+					const c = handles[child];
+					if (!p || !c) return 0;
+					if (typeof p.appendChild === "function") {
+						p.appendChild(c);
+					} else if (Array.isArray(p.childNodes)) {
+						c.parent = p;
+						p.childNodes.push(c);
+					} else {
+						return 0;
+					}
+					return 1;
+				},
+				dom_clear_children(parent) {
+					const p = handles[parent];
+					if (!p) return;
+					if (typeof p.replaceChildren === "function") {
+						p.replaceChildren();
+					} else if (Array.isArray(p.childNodes)) {
+						for (const c of p.childNodes) c.parent = null;
+						p.childNodes.length = 0;
+					}
 				},
 				dom_add_event(node, evPtr, evLen, callbackId) {
 					const el = handles[node];
@@ -180,8 +215,8 @@
 		}
 
 		function hydrateAll() {
-			if (typeof document === "undefined") return;
-			const islands = document.querySelectorAll(ISLAND_TAG);
+			if (!documentRef) return;
+			const islands = documentRef.querySelectorAll(ISLAND_TAG);
 			for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
 		}
 
@@ -189,9 +224,9 @@
 			exports._start();
 		}
 
-		if (opts.auto !== false && typeof document !== "undefined") {
-			if (document.readyState === "loading") {
-				document.addEventListener("DOMContentLoaded", hydrateAll);
+		if (opts.auto !== false && documentRef) {
+			if (documentRef.readyState === "loading") {
+				documentRef.addEventListener("DOMContentLoaded", hydrateAll);
 			} else {
 				hydrateAll();
 			}

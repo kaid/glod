@@ -155,3 +155,39 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, len(bad_files) == 0)
 	expect_true(t, strings.contains(bad_err, "unclosed") || strings.contains(bad_err, "expected"))
 }
+
+@(test)
+test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { items: ^hg.Signal([]string) }</script>
+<template><ul>{#each hg.get(ctx.items) as item}<li class="item">{item}</li>{/each}</ul></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<huginn-each>")`))
+	expect_true(t, strings.contains(ssr, "for item in hg.get(ctx.items) {"))
+	expect_true(t, strings.contains(ssr, "_write_val(sb, item)"))
+
+	expect_true(t, strings.contains(hydrate, "_Each_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, "_each_0_build :: proc(ctx: ^State, item: $T_Item) -> dom.DOM_Node"))
+	expect_true(t, strings.contains(hydrate, "dom.clear_children(b.wrapper)"))
+	expect_true(t, strings.contains(hydrate, `dom.create_element("li")`))
+	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", b.item)`))
+
+	// each body must have a single root element
+	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>a</li><li>b</li>{/each}</ul></template>`
+	bad_files, bad_err := sfc.compile(bad, SFC_OPTS)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "exactly one root element"))
+
+	// nested control flow inside {#each} is rejected for now
+	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#if ctx.x}a{/if}</li>{/each}</ul></template>`
+	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
+	expect_true(t, len(nested_files) == 0)
+	expect_true(t, strings.contains(nested_err, "nested"))
+}
