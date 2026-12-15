@@ -1,0 +1,126 @@
+package tests
+
+import "core:os"
+import "core:strings"
+import "core:testing"
+import sfc "../compiler/sfc"
+
+SFC_SOURCE :: `// leading comment
+<script lang="odin">
+State :: struct {
+	count: ^hg.Signal(int),
+}
+
+setup :: proc(ctx: ^State) {
+	ctx.count = hg.create_signal(0)
+}
+
+increment :: proc(ctx: ^State) {
+	hg.set(ctx.count, hg.get(ctx.count) + 1)
+}
+</script>
+<template>
+	<div class="counter">
+		<span class="value">{hg.get(ctx.count)}</span>
+		<button class="inc" @click={increment}>+1</button>
+	</div>
+</template>
+<style>
+.counter { color: red; }
+</style>
+`
+
+SFC_OPTS :: sfc.Compile_Options{
+	component_name = "Counter",
+	file_stem      = "counter",
+	package_name   = "components",
+	core_import    = "../../../core",
+	dom_import     = "../../../dom",
+}
+
+free_files :: proc(files: []sfc.Generated_File) {
+	for f in files {
+		delete(f.name)
+		delete(f.content)
+	}
+	delete(files)
+}
+
+@(test)
+test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
+	files, err := sfc.compile(SFC_SOURCE, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	testing.expect_value(t, len(files), 3)
+
+	script := ""
+	ssr := ""
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+
+	// script: package + injected hg import + user declarations
+	expect_true(t, strings.has_prefix(script, "package components\n\nimport hg \"../../../core\"\n"))
+	expect_true(t, strings.contains(script, "count: ^hg.Signal(int)"))
+	expect_true(t, strings.contains(script, "increment :: proc(ctx: ^State)"))
+
+	// SSR: build-header, escaped static attrs/markup, dynamic value call
+	expect_true(t, strings.has_prefix(ssr, "#+build !js\npackage components\n"))
+	expect_true(t, strings.contains(ssr, "import hg \"../../../core\""))
+	expect_true(t, strings.contains(ssr, "ssr_Counter :: proc(sb: ^strings.Builder, ctx: ^State)"))
+	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<div class=\"counter\">")`))
+	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get(ctx.count))"))
+	expect_true(t, strings.contains(ssr, "strings.write_string(sb, \"+1\")"))
+	expect_true(t, !strings.contains(ssr, "@click"))
+
+	// hydrate: walker paths [0,0,0] for span text and [0,1] for button event
+	expect_true(t, strings.has_prefix(hydrate, "#+build js\npackage components\n"))
+	expect_true(t, strings.contains(hydrate, "hydrate_Counter :: proc(root: dom.DOM_Node, ctx: ^State)"))
+	expect_true(t, strings.contains(hydrate, "_Bind_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, fmt.tprintf(\"%v\", hg.get(b.ctx.count)))"))
+	expect_true(t, strings.contains(hydrate, "dom.child_at(_n0, 0)"))
+	expect_true(t, strings.contains(hydrate, "dom.child_at(_e0, 1)"))
+	expect_true(t, strings.contains(hydrate, `dom.on_event(_e0, "click", proc(data: rawptr) { increment(cast(^State)data) }, rawptr(ctx))`))
+}
+
+@(test)
+test_sfc_compiler_rejects_unsupported_template_shapes :: proc(t: ^testing.T) {
+	// Missing template.
+	files, err := sfc.compile(`<script lang="odin">State :: struct{}</script>`, SFC_OPTS)
+	expect_true(t, len(files) == 0)
+	expect_true(t, strings.contains(err, "missing <template>"))
+
+	// Mixed text + interpolation.
+	mixed := `<script lang="odin">State :: struct{}</script><template><div>Hello {ctx.x}</div></template>`
+	files, err = sfc.compile(mixed, SFC_OPTS)
+	expect_true(t, len(files) == 0)
+	expect_true(t, strings.contains(err, "mixed text"))
+
+	// Dynamic non-event attribute.
+	dyn_attr := `<script lang="odin">State :: struct{}</script><template><div class={ctx.x}></div></template>`
+	files, err = sfc.compile(dyn_attr, SFC_OPTS)
+	expect_true(t, len(files) == 0)
+	expect_true(t, strings.contains(err, "dynamic non-event attributes"))
+
+	// Event handler must be an identifier.
+	bad_event := `<script lang="odin">State :: struct{}</script><template><button @click={ctx.x()}></button></template>`
+	files, err = sfc.compile(bad_event, SFC_OPTS)
+	expect_true(t, len(files) == 0)
+	expect_true(t, strings.contains(err, "event handler must be an identifier"))
+}
+
+@(test)
+test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
+	src, rerr := os.read_entire_file("examples/sfc_counter/counter.hg", context.allocator)
+	expect_true(t, rerr == nil)
+	defer delete(src)
+
+	files, err := sfc.compile(string(src), SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	testing.expect_value(t, len(files), 3)
+
+}

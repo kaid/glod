@@ -80,3 +80,14 @@ huginn_event :: proc(id: u32) {
 		e.cb(e.user)
 	}
 }
+
+// Walk to the Nth child (0-based) using first-child/next-sibling only.
+child_at :: proc(parent: DOM_Node, index: int) -> DOM_Node {
+	node := first_child(parent)
+	i := 0
+	for i < index && node != 0 {
+		node = next_sibling(node)
+		i += 1
+	}
+	return node
+}
