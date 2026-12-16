@@ -124,7 +124,14 @@
 						return null;
 					};
 					const found = walk(root);
-					return found ? register(found) : 0;
+					if (!found) return 0;
+					const kids = found.childNodes || [];
+					for (const k of kids) {
+						if (k.nodeType === 1 && String(k.tagName || "").toLowerCase() === "huginn-slot-content") {
+							return register(k);
+						}
+					}
+					return register(found);
 				},
 				dom_set_text(node, ptr, len) {
 					const el = handles[node];

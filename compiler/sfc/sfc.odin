@@ -286,6 +286,9 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 	if node.kind == .Slot {
 		if in_each do return "<slot /> inside {#each} is not supported yet"
 		if in_slot do return "<slot /> inside child component content is not supported yet"
+		for c in node.children {
+			if e := validate_tree(c, ancestors, in_each, true, false); len(e) > 0 do return e
+		}
 		return ""
 	}
 	if node.is_child {
@@ -346,6 +349,13 @@ count_slots :: proc(node: ^T_Node) -> int {
 	for c in node.children do n += count_slots(c)
 	for c in node.else_children do n += count_slots(c)
 	return n
+}
+
+slot_has_fallback :: proc(node: ^T_Node) -> bool {
+	if node.kind == .Slot && len(node.children) > 0 do return true
+	for c in node.children do if slot_has_fallback(c) do return true
+	for c in node.else_children do if slot_has_fallback(c) do return true
+	return false
 }
 
 collect_slot_groups :: proc(node: ^T_Node, out: ^[dynamic]^Slot_Group, next_id: ^int) {
@@ -918,15 +928,17 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 				skip_ws(p)
 				slot_name := ""
 				closed := false
+				self_closed := false
 				for p.pos < len(p.src) {
 					if p.src[p.pos] == '/' && p.pos + 1 < len(p.src) && p.src[p.pos + 1] == '>' {
 						p.pos += 2
-						closed = true
+						self_closed = true
 						break
 					}
 					if p.src[p.pos] == '>' {
-						fail(p, "<slot> must be self-closing: <slot />")
-						return {}
+						p.pos += 1
+						closed = true
+						break
 					}
 					name_start := p.pos
 					for p.pos < len(p.src) {
@@ -971,13 +983,21 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 					slot_name = val
 					skip_ws(p)
 				}
-				if !closed {
-					fail(p, "<slot> must be self-closing: <slot />")
+				if !closed && !self_closed {
+					fail(p, "unterminated <slot> tag")
 					return {}
 				}
 				node := new_node(.Slot)
 				node.slot_name = slot_name
 				append(out, node)
+				if !self_closed {
+					stop := parse_nodes(p, &node.children, "slot", "")
+					if len(p.err) > 0 do return {}
+					if stop.kind != .Close_Tag || stop.name != "slot" {
+						fail(p, "expected </slot>")
+						return {}
+					}
+				}
 				continue
 			}
 
@@ -1287,6 +1307,20 @@ collect_bindings :: proc(
 		}
 		return
 	}
+	if node.kind == .Slot {
+		if len(node.children) > 0 {
+			append(path, 1) // fallback wrapper is second child of <huginn-slot>
+			offset := 0
+			for child in node.children {
+				append(path, offset)
+				collect_bindings(child, path, texts, events, attrs, ifs, eachs, slot_names)
+				pop(path)
+				offset += dom_node_count(child)
+			}
+			pop(path)
+		}
+		return
+	}
 	if node.kind == .Element {
 		for a in node.attrs {
 			if a.event {
@@ -1524,17 +1558,30 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 
 	case .Slot:
 		if wrap_slot {
-			if len(node.slot_name) == 0 {
-				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot>\")\n")
+			open := len(node.slot_name) == 0 ? "<huginn-slot>" : strings.concatenate([]string{"<huginn-slot data-slot=\"", node.slot_name, "\">"}, context.temp_allocator)
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, open)
+			strings.write_string(sb, ")\n")
+			if len(node.children) == 0 {
+				strings.write_string(sb, "\tstrings.write_string(sb, hg.slot_get(slots, ")
+				write_odin_string(sb, node.slot_name)
+				strings.write_string(sb, "))\n")
 			} else {
-				open := strings.concatenate([]string{"<huginn-slot data-slot=\"", node.slot_name, "\">"}, context.temp_allocator)
-				strings.write_string(sb, "\tstrings.write_string(sb, ")
-				write_odin_string(sb, open)
-				strings.write_string(sb, ")\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot-content>\")\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, hg.slot_get(slots, ")
+				write_odin_string(sb, node.slot_name)
+				strings.write_string(sb, "))\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot-content>\")\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot-fallback\")\n")
+				strings.write_string(sb, "\tif len(hg.slot_get(slots, ")
+				write_odin_string(sb, node.slot_name)
+				strings.write_string(sb, ")) > 0 do strings.write_string(sb, \" style=\\\"display:none\\\"\")\n")
+				strings.write_string(sb, "\tstrings.write_string(sb, \">\")\n")
+				for c in node.children {
+					emit_ssr_node(sb, c, scope_attr, child_counter, false)
+				}
+				strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot-fallback>\")\n")
 			}
-			strings.write_string(sb, "\tstrings.write_string(sb, hg.slot_get(slots, ")
-			write_odin_string(sb, node.slot_name)
-			strings.write_string(sb, "))\n")
 			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot>\")\n")
 		} else {
 			strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
@@ -2910,6 +2957,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	if opts.is_layout {
 		if len(declared_slots) > 1 do return nil, "layout supports a single <slot />"
 		if len(declared_slots) == 1 && len(declared_slots[0]) > 0 do return nil, "layout does not support named slots yet"
+		if slot_has_fallback(root) do return nil, "layout slot fallback is not supported yet"
 	}
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))

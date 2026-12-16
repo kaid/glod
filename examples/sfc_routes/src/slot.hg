@@ -28,6 +28,9 @@ bump :: proc(ctx: ^State) {
 			<Counter initial={3} />
 			<span slot="footer" class="slot_foot">{hg.get(ctx.count)}</span>
 		</Card>
+		<Card title="Fallback Card">
+			<p class="fallback_body">body only</p>
+		</Card>
 		<a href="/">Home</a>
 	</div>
 </template>

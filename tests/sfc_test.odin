@@ -436,6 +436,36 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(card_ssr, `hg.slot_get(slots, "header")`))
 	expect_true(t, strings.contains(card_ssr, "ssr_Card :: proc(sb: ^strings.Builder, ctx: ^State, slots: []hg.Slot_Content)"))
 
+	// Slot fallback content is emitted inside <huginn-slot-fallback> and hydrated by the owner component.
+	fb_opts := SFC_OPTS
+	fb_opts.component_name = "Card"
+	fb_opts.file_stem = "card"
+	fb_opts.package_name = "card"
+	fb_src := `<script lang="odin">State :: struct { title: ^hg.Signal(string) }</script><template><div><slot name="footer"><span>{hg.get(ctx.title)}</span></slot></div></template>`
+	fb_files, fb_err := sfc.compile(fb_src, fb_opts)
+	testing.expect_value(t, fb_err, "")
+	defer free_files(fb_files)
+	fb_ssr, fb_hy := "", ""
+	for f in fb_files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do fb_ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do fb_hy = f.content
+	}
+	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-content>")`))
+	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-fallback")`))
+	expect_true(t, strings.contains(fb_ssr, `style=\"display:none\"`))
+	expect_true(t, strings.contains(fb_hy, "dom.child_at(_n0, 1)"))
+	expect_true(t, strings.contains(fb_hy, "hg.get(b.ctx.title)"))
+
+	// Layouts do not support slot fallback yet.
+	layout_fb_opts := SFC_OPTS
+	layout_fb_opts.is_layout = true
+	layout_fb_opts.component_name = "Layout"
+	layout_fb_opts.file_stem = "layout"
+	layout_fb_opts.package_name = "layout"
+	layout_fb_files, layout_fb_err := sfc.compile(`<script lang="odin">State :: struct{}</script><template><div><slot>fallback</slot></div></template>`, layout_fb_opts)
+	expect_true(t, len(layout_fb_files) == 0)
+	expect_true(t, strings.contains(layout_fb_err, "layout slot fallback"))
+
 	// Children on a child component without <slot /> are rejected.
 	bad_opts := opts
 	no_slot := [1]sfc.Child_Descriptor{{tag = "Card", alias = "card", import_path = "../card"}}

@@ -1,6 +1,7 @@
 <script lang="odin">
 State :: struct {
-	title: string,
+	title:  string,
+	clicks: ^hg.Signal(int),
 }
 
 Props :: struct {
@@ -9,6 +10,11 @@ Props :: struct {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.title = props.title
+	ctx.clicks = hg.create_signal(0)
+}
+
+fallback_click :: proc(ctx: ^State) {
+	hg.set(ctx.clicks, hg.get(ctx.clicks) + 1)
 }
 </script>
 <template>
@@ -16,7 +22,13 @@ setup :: proc(ctx: ^State, props: Props) {
 		<header class="card_header"><slot name="header" /></header>
 		<h2 class="card_title">{ctx.title}</h2>
 		<div class="card_body"><slot /></div>
-		<footer class="card_footer"><slot name="footer" /></footer>
+		<footer class="card_footer">
+			<slot name="footer">
+				<span class="card_fallback_footer">{ctx.title}</span>
+				<button class="fallback_btn" @click={fallback_click}>fallback</button>
+				<span class="fallback_clicks">{hg.get(ctx.clicks)}</span>
+			</slot>
+		</footer>
 	</div>
 </template>
 <style>
