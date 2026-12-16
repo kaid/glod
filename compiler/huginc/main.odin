@@ -609,14 +609,14 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		if c.has_page_head {
 			write_meta_ssr(&ssr)
 		}
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
-		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -738,14 +738,14 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		if ec.has_page_head {
 			write_meta_ssr(&ssr)
 		}
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
-		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = status\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -791,6 +791,10 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	}
 	if HUGINN_DEV && req.path == "/__huginn_reload" {
 		server.respond_text(res, 200, DEV_RELOAD_TOKEN)
+		return
+	}
+	if HUGINN_DEV && req.path == "/__huginn_styles" {
+		server.respond_text(res, 200, _all_styles(), "text/css; charset=utf-8")
 		return
 	}
 `)
@@ -1318,17 +1322,25 @@ source_fingerprint_dir :: proc(dir: string, fp: ^Fingerprint, in_public := false
 			}
 		} else {
 			if strings.has_prefix(e.name, ".") do continue
-			is_css := in_public && strings.has_suffix(e.name, ".css")
-			is_code := false
-			if in_public {
-				is_code = !is_css
-			} else {
-				is_code = strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin")
-			}
-			if !is_code && !is_css do continue
+			is_hg := strings.has_suffix(e.name, ".hg") && !in_public
+			is_css_file := in_public && strings.has_suffix(e.name, ".css")
+			is_code_file := (in_public && !is_css_file) || (!in_public && strings.has_suffix(e.name, ".server.odin"))
+			if !is_hg && !is_css_file && !is_code_file do continue
 			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
 			if rerr != nil do continue
-			if is_css {
+			if is_hg {
+				comp, serr := sfc.split_component(string(data))
+				if len(serr) == 0 {
+					fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
+					fp.code = fnv_mix(fp.code, transmute([]u8)comp.script)
+					fp.code = fnv_mix(fp.code, transmute([]u8)comp.template)
+					fp.css = fnv_mix(fp.css, transmute([]u8)e.name)
+					fp.css = fnv_mix(fp.css, transmute([]u8)comp.style)
+				} else {
+					fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
+					fp.code = fnv_mix(fp.code, data)
+				}
+			} else if is_css_file {
 				fp.css = fnv_mix(fp.css, transmute([]u8)e.name)
 				fp.css = fnv_mix(fp.css, data)
 			} else {
