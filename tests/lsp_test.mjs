@@ -1,0 +1,215 @@
+// CLI/LSP smoke test: init project skeleton, fallback .hg diagnostics, OLS proxy virtual docs.
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert';
+
+const huginc = process.argv[2] || '/tmp/huginc_lsp_test';
+const sdk = process.argv[3] || process.cwd();
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'huginn-lsp-test-'));
+const app = path.join(tmp, 'app');
+
+class LspClient {
+	constructor(args, env = {}) {
+		this.child = spawn(huginc, ['lsp', app, ...args], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+		this.buf = Buffer.alloc(0);
+		this.nextId = 1;
+		this.pending = new Map();
+		this.notes = [];
+		this.stderr = '';
+		this.child.stdout.on('data', (d) => {
+			this.buf = Buffer.concat([this.buf, d]);
+			while (true) {
+				const idx = this.buf.indexOf('\r\n\r\n');
+				if (idx < 0) break;
+				const m = /Content-Length: (\d+)/i.exec(this.buf.slice(0, idx).toString());
+				if (!m) throw new Error('bad LSP header');
+				const len = +m[1];
+				if (this.buf.length < idx + 4 + len) break;
+				const msg = JSON.parse(this.buf.slice(idx + 4, idx + 4 + len).toString());
+				this.buf = this.buf.slice(idx + 4 + len);
+				const p = this.pending.get(msg.id);
+				if (msg.id !== undefined && p) { this.pending.delete(msg.id); p.resolve(msg); } else this.notes.push(msg);
+			}
+		});
+		this.child.stderr.on('data', (d) => this.stderr += d);
+		this.exited = new Promise((resolve) => this.child.on('exit', (code) => resolve(code)));
+	}
+	send(obj) {
+		const s = Buffer.from(JSON.stringify(obj));
+		this.child.stdin.write(`Content-Length: ${s.length}\r\n\r\n`);
+		this.child.stdin.write(s);
+	}
+	request(method, params) {
+		const id = this.nextId++;
+		return new Promise((resolve, reject) => {
+			this.pending.set(id, { resolve });
+			this.send({ jsonrpc: '2.0', id, method, params });
+			setTimeout(() => reject(new Error(`timeout ${method}: ${this.stderr}`)), 10000).unref();
+		});
+	}
+	notify(method, params) { this.send({ jsonrpc: '2.0', method, params }); }
+	async waitFor(fn, label) {
+		const start = Date.now();
+		while (Date.now() - start < 8000) {
+			const v = fn();
+			if (v) return v;
+			await new Promise((r) => setTimeout(r, 40));
+		}
+		throw new Error(`timeout waiting ${label}: notes=${JSON.stringify(this.notes)} stderr=${this.stderr}`);
+	}
+	async close() {
+		await this.request('shutdown', {});
+		this.notify('exit', {});
+		const code = await Promise.race([
+			this.exited,
+			new Promise((_, reject) => setTimeout(() => reject(new Error('lsp exit timeout: ' + this.stderr)), 4000)),
+		]);
+		assert.equal(code, 0);
+	}
+}
+
+const fakeOls = `#!/usr/bin/env node
+const fs = require('fs');
+const logPath = process.env.FAKE_OLS_LOG;
+function log(o) { if (logPath) fs.appendFileSync(logPath, JSON.stringify(o) + '\\n'); }
+function send(o) { const b = Buffer.from(JSON.stringify(o)); process.stdout.write('Content-Length: ' + b.length + '\\r\\n\\r\\n'); process.stdout.write(b); }
+function lineOf(text, needle) { const ls = text.split('\\n'); for (let i = 0; i < ls.length; i++) if (ls[i].includes(needle)) return i; return 0; }
+let buf = Buffer.alloc(0);
+const texts = new Map();
+process.stdin.on('data', (d) => {
+	buf = Buffer.concat([buf, d]);
+	while (true) {
+		const idx = buf.indexOf('\\r\\n\\r\\n'); if (idx < 0) break;
+		const m = /Content-Length: (\\d+)/i.exec(buf.slice(0, idx).toString()); if (!m) break;
+		const len = +m[1]; if (buf.length < idx + 4 + len) break;
+		const msg = JSON.parse(buf.slice(idx + 4, idx + 4 + len).toString()); buf = buf.slice(idx + 4 + len);
+		log(msg);
+		const method = msg.method, id = msg.id;
+		if (method === 'initialize') {
+			send({ jsonrpc: '2.0', id, result: { capabilities: { textDocumentSync: 2, completionProvider: { triggerCharacters: ['.'] } } } });
+		} else if (method === 'textDocument/didOpen') {
+			const td = msg.params.textDocument; texts.set(td.uri, td.text);
+			const line = lineOf(td.text, 'State :: struct');
+			send({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: { uri: td.uri, diagnostics: [{ range: { start: { line, character: 1 }, end: { line, character: 2 } }, severity: 1, source: 'fake-ols', message: 'fake open diagnostic' }] } });
+		} else if (method === 'textDocument/didChange') {
+			const td = msg.params.textDocument; const text = msg.params.contentChanges[0].text; texts.set(td.uri, text);
+			const line = lineOf(text, 'Props :: struct');
+			send({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: { uri: td.uri, diagnostics: [{ range: { start: { line, character: 0 }, end: { line, character: 1 } }, severity: 2, source: 'fake-ols', message: 'fake change diagnostic' }] } });
+		} else if (method === 'textDocument/completion') {
+			const uri = msg.params.textDocument.uri; const text = texts.get(uri) || '';
+			const line = lineOf(text, 'State :: struct');
+			send({ jsonrpc: '2.0', id, result: { isIncomplete: false, items: [{ label: 'hg.get', textEdit: { range: { start: { line, character: 2 }, end: { line, character: 5 } }, newText: 'hg.get' } }] } });
+		} else if (method === 'shutdown') {
+			send({ jsonrpc: '2.0', id, result: null });
+		} else if (method === 'exit') {
+			process.exit(0);
+		} else if (id !== undefined) {
+			send({ jsonrpc: '2.0', id, result: null });
+		}
+	}
+});
+`;
+
+try {
+	const init = spawnSync(huginc, ['init', app, '--sdk', sdk], { encoding: 'utf8' });
+	assert.equal(init.status, 0, init.stderr);
+	const olsConfig = JSON.parse(fs.readFileSync(path.join(app, '.ols.json'), 'utf8'));
+	assert.equal(olsConfig.collections[0].name, 'huginn');
+	assert.equal(olsConfig.collections[0].path, sdk);
+
+	// ---- Fallback mode: .hg template parse + odin check diagnostics mapped back ----
+	{
+		const client = new LspClient(['--no-ols']);
+		const initResp = await client.request('initialize', { processId: process.pid, rootUri: 'file://' + app, capabilities: {} });
+		assert.equal(initResp.result.capabilities.textDocumentSync, 1);
+		client.notify('initialized', {});
+		const uri = 'file://' + path.join(app, 'src', 'index.hg');
+		const source = `<script lang="odin">
+State :: struct {}
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) {
+	_ = ctx
+	_ = props
+	bad_symbol()
+}
+</script>
+<template><div>ok</div></template>
+`;
+		client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'html', version: 1, text: source } });
+		const msg = await client.waitFor(() => client.notes.find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri && n.params.diagnostics.length > 0), 'fallback diagnostics');
+		const d = msg.params.diagnostics[0];
+		assert.equal(d.source, 'odin');
+		assert.match(d.message, /bad_symbol/);
+		assert.equal(d.range.start.line, 6, 'fallback diagnostic line mapped to .hg');
+		await client.close();
+	}
+
+	// ---- OLS proxy mode: virtual .odin doc, full sync, rewritten diagnostics/completions ----
+	{
+		const fakePath = path.join(tmp, 'fake_ols.cjs');
+		const logPath = path.join(tmp, 'fake_ols.jsonl');
+		fs.writeFileSync(fakePath, fakeOls);
+		fs.chmodSync(fakePath, 0o755);
+		const client = new LspClient(['--ols', fakePath], { FAKE_OLS_LOG: logPath });
+		const initResp = await client.request('initialize', { processId: process.pid, rootUri: 'file://' + app, capabilities: {} });
+		assert.equal(initResp.result.capabilities.textDocumentSync, 1, 'sync forced to full for virtual docs');
+		client.notify('initialized', {});
+		const uri = 'file://' + path.join(app, 'src', 'tricky.hg');
+		const source = `<script lang="odin">
+State :: struct {
+	count: ^hg.Signal(int),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.count = hg.create_signal(1)
+}
+
+@(form_action)
+save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = req
+	_ = res
+	return server.Form_Result{redirect = "/"}
+}
+</script>
+<template><div>{hg.get(ctx.count)}</div></template>
+`;
+		client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'html', version: 1, text: source } });
+		const diagMsg = await client.waitFor(() => client.notes.find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri && n.params.diagnostics.length > 0), 'mapped open diagnostics');
+		assert.equal(diagMsg.params.diagnostics[0].source, 'fake-ols');
+		assert.equal(diagMsg.params.diagnostics[0].range.start.line, 1, 'virtual diagnostic line mapped back');
+
+		const log = () => fs.readFileSync(logPath, 'utf8').trim().split('\n').map(JSON.parse);
+		let entries = log();
+		const opened = entries.find((m) => m.method === 'textDocument/didOpen');
+		assert(opened, 'OLS received didOpen');
+		assert(opened.params.textDocument.uri.endsWith('script.odin'));
+		assert.match(opened.params.textDocument.text, /^package huginn_virtual/);
+		assert.match(opened.params.textDocument.text, /import hg "huginn:core"/);
+		assert.match(opened.params.textDocument.text, /import server "huginn:server"/);
+		assert(!opened.params.textDocument.text.includes('@(form_action)'), 'form_action annotation stripped');
+		assert(!entries.some((m) => m.method === 'textDocument/didOpen' && m.params.textDocument.uri === uri), 'raw .hg never sent to OLS');
+
+		const completion = await client.request('textDocument/completion', { textDocument: { uri }, position: { line: 8, character: 0 } });
+		const item = completion.result.items[0];
+		assert.equal(item.textEdit.range.start.line, 1, 'completion range mapped back');
+		assert.equal(item.textEdit.range.start.character, 2);
+
+		const source2 = source.replace('Props :: struct {}', 'Props :: struct { name: string }');
+		client.notify('textDocument/didChange', { textDocument: { uri, version: 2 }, contentChanges: [{ text: source2 }] });
+		const changeMsg = await client.waitFor(() => client.notes.find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri && n.params.diagnostics[0]?.severity === 2), 'mapped change diagnostics');
+		assert.equal(changeMsg.params.diagnostics[0].range.start.line, 5, 'change diagnostic line mapped');
+		entries = log();
+		const changed = entries.filter((m) => m.method === 'textDocument/didChange').at(-1);
+		assert(changed && changed.params.textDocument.uri.endsWith('script.odin'));
+		assert(changed.params.contentChanges[0].text.includes('name: string'));
+		await client.close();
+	}
+	console.log('lsp test: OK');
+} finally {
+	fs.rmSync(tmp, { recursive: true, force: true });
+}

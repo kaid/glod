@@ -3,6 +3,8 @@
 //   huginc init <project_dir> [--name <name>] [--sdk <sdk_dir>] [--vendor]
 //   huginc build [project_dir] [--sdk <sdk_dir>]
 //   huginc dev [project_dir] [--port <port>] [--sdk <sdk_dir>]
+//   huginc lsp [project_dir] [--sdk <sdk_dir>] [--ols <path>] [--no-ols]
+//               [--print-virtual <file.hg>]
 //
 // Legacy explicit-path forms:
 //   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]
@@ -1784,6 +1786,12 @@ run_init :: proc(args: []string) -> bool {
 	if !write_project_file(join_path(abs_dir, "src/api/hello.server.odin"), STARTER_API_SERVER_ODIN) do return false
 	if !write_project_file(join_path(abs_dir, "src/public/app.css"), STARTER_CSS) do return false
 	if !write_project_file(join_path(abs_dir, ".gitignore"), "/gen/\n/build/\n/app.wasm\n") do return false
+	if len(config_sdk) > 0 {
+		sdk_abs := config_sdk
+		if !filepath.is_abs(sdk_abs) do sdk_abs = path_under(abs_dir, config_sdk)
+		init_cfg := Project_Config{dir = abs_dir, src = "src", gen = "gen", collection = "huginn", sdk = config_sdk}
+		_ = ensure_ols_config(init_cfg, sdk_abs)
+	}
 
 	fmt.printfln("initialized Huginn project in %s", abs_dir)
 	if len(config_sdk) == 0 {
@@ -1791,6 +1799,7 @@ run_init :: proc(args: []string) -> bool {
 	}
 	fmt.println("  build: huginc build <project_dir> [--sdk <sdk_dir>]")
 	fmt.println("  dev:   huginc dev <project_dir> [--port <port>] [--sdk <sdk_dir>]")
+	fmt.println("  lsp:   huginc lsp <project_dir> [--ols <path>] [--no-ols]")
 	return true
 }
 
@@ -2106,6 +2115,7 @@ run_build :: proc(args: []string) {
 		if !cok do os.exit(1)
 		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
 		if !sok do os.exit(1)
+		_ = ensure_ols_config(cfg, sdk)
 		if !config_build_project(cfg, sdk, false) do os.exit(1)
 		out_bin := path_under(cfg.dir, cfg.bin)
 		wasm_path := join_path(path_under(cfg.dir, cfg.gen), "app.wasm")
@@ -2273,6 +2283,7 @@ run_dev :: proc(args: []string) {
 		if !cok do os.exit(1)
 		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
 		if !sok do os.exit(1)
+		_ = ensure_ols_config(cfg, sdk)
 		port := cfg.port
 		if opts.port > 0 do port = opts.port
 		src_dir := path_under(cfg.dir, cfg.src)
@@ -2303,6 +2314,10 @@ run_dev :: proc(args: []string) {
 main :: proc() {
 	if len(os.args) >= 2 && os.args[1] == "init" {
 		if !run_init(os.args) do os.exit(1)
+		return
+	}
+	if len(os.args) >= 2 && os.args[1] == "lsp" {
+		if !run_lsp(os.args) do os.exit(1)
 		return
 	}
 	if len(os.args) >= 2 && os.args[1] == "project" {
