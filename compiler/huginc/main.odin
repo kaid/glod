@@ -2257,7 +2257,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name: string,
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir: string,
 ) {
 	seq := 1
 	token := fmt.tprintf("dev-%d", seq)
@@ -2268,7 +2268,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -2286,7 +2286,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -2318,7 +2318,12 @@ run_dev :: proc(args: []string) {
 		core_import := strings.concatenate([]string{cfg.collection, ":core"}, context.allocator)
 		dom_import := strings.concatenate([]string{cfg.collection, ":dom"}, context.allocator)
 		driver_js_import := strings.concatenate([]string{cfg.collection, ":drivers/js"}, context.allocator)
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection)
+		app_dir := ""
+		if len(cfg.app_collection) > 0 {
+			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
+			app_dir = path_under(cfg.dir, app_path)
+		}
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir)
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {
@@ -2334,7 +2339,7 @@ run_dev :: proc(args: []string) {
 	dom_import := args[7]
 	driver_js_import := ""
 	if len(args) >= 9 do driver_js_import = args[8]
-	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "")
+	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "", "", "")
 }
 
 main :: proc() {
