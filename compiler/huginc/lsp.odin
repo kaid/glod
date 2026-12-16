@@ -44,7 +44,16 @@ ensure_ols_config :: proc(cfg: Project_Config, sdk: string) -> bool {
 	json_write_string(&b, cfg.collection)
 	strings.write_string(&b, ", \"path\": ")
 	json_write_string(&b, collection_path)
-	strings.write_string(&b, " }\n  ],\n")
+	strings.write_string(&b, " }")
+	if len(cfg.app_collection) > 0 {
+		strings.write_string(&b, ",\n    { \"name\": ")
+		json_write_string(&b, cfg.app_collection)
+		strings.write_string(&b, ", \"path\": ")
+		app_dir := len(cfg.app_path) > 0 ? path_under(cfg.dir, cfg.app_path) : cfg.dir
+		json_write_string(&b, app_dir)
+		strings.write_string(&b, " }")
+	}
+	strings.write_string(&b, "\n  ],\n")
 	strings.write_string(&b, "  \"enable_semantic_tokens\": false,\n")
 	strings.write_string(&b, "  \"enable_document_symbols\": true,\n")
 	strings.write_string(&b, "  \"enable_hover\": true,\n")

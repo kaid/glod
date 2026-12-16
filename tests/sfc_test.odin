@@ -666,3 +666,50 @@ setup :: proc(ctx: ^State, props: Props) { _ = props; ctx.site = "site" }
 	expect_true(t, len(outside_files) > 0)
 	free_files(outside_files)
 }
+
+@(test)
+test_sfc_raw_html_and_user_script_imports :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	opts.component_name = "Story"
+	opts.file_stem = "story"
+	opts.package_name = "story"
+	src := `<script lang="odin">
+import app "probe:lib"
+
+State :: struct {
+	html: string,
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.html = app.sample_html()
+}
+
+@(form_action)
+save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = req
+	_ = res
+	return server.Form_Result{}
+}
+</script>
+<template><div class="story-body">{@html ctx.html}</div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr, hydrate, script, form := "", "", "", ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
+		if strings.has_suffix(f.name, "_form.gen.odin") do form = f.content
+	}
+	testing.expect_value(t, len(ssr) > 0, true)
+	expect_true(t, strings.contains(ssr, "huginn-raw style="))
+	expect_true(t, strings.contains(ssr, "ctx.html"))
+	expect_true(t, !strings.contains(ssr, "_esc_write(sb, ctx.html"))
+	expect_true(t, strings.contains(hydrate, "dom.set_html(b.node, fmt.tprintf(\"%v\", b.ctx.html))"))
+	expect_true(t, strings.contains(script, `import app "probe:lib"`))
+	expect_true(t, strings.contains(form, `import app "probe:lib"`))
+}

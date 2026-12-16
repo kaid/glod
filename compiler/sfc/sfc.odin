@@ -37,6 +37,7 @@ Compile_Options :: struct {
 	driver_js_import: string,
 	children:         []Child_Descriptor,
 	is_layout:        bool,
+	user_imports:     string,
 }
 
 Generated_File :: struct {
@@ -1372,6 +1373,18 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 			fail(p, "empty template expression")
 			return {}
 		}
+		if strings.has_prefix(expr, "@html ") {
+			raw := strings.trim_space(expr[len("@html "):])
+			if len(raw) == 0 {
+				fail(p, "empty @html expression")
+				return {}
+			}
+			raw_node := new_node(.Element, "huginn-raw")
+			append(&raw_node.attrs, Attr{name = "style", value = "display:contents"})
+			append(&raw_node.attrs, Attr{name = "innerHTML", value = raw, is_dynamic = true})
+			append(out, raw_node)
+			continue
+		}
 		append(out, new_node(.Expr, "", expr))
 	}
 
@@ -1792,6 +1805,18 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
 
 	case .Element:
+		if node.tag == "huginn-raw" {
+			raw_expr := ""
+			for a in node.attrs {
+				if a.name == "innerHTML" do raw_expr = a.value
+			}
+			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-raw style=\\\"display:contents\\\">\")\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, fmt.tprintf(\"%v\", ")
+			strings.write_string(sb, raw_expr)
+			strings.write_string(sb, "))\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-raw>\")\n")
+			return
+		}
 		chunk := strings.builder_make()
 		strings.write_byte(&chunk, '<')
 		strings.write_string(&chunk, node.tag)
@@ -1841,6 +1866,22 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_byte(&chunk, '>')
 		flush_chunk(sb, &chunk)
 		strings.builder_destroy(&chunk)
+
+		if node.tag == "textarea" {
+			for a in node.attrs {
+				if a.name != "value" || a.event do continue
+				if a.is_dynamic {
+					strings.write_string(sb, "\t_esc_write(sb, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, "))\n")
+				} else {
+					strings.write_string(sb, "\t_esc_write(sb, ")
+					write_odin_string(sb, a.value)
+					strings.write_string(sb, ")\n")
+				}
+				break
+			}
+		}
 
 		for c in node.children {
 			emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
@@ -1944,7 +1985,11 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 	strings.write_string(&sb, "import \"core:mem\"\n")
 	strings.write_string(&sb, "import hg ")
 	write_odin_string(&sb, opts.core_import)
-	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, "\n")
+	if len(opts.user_imports) > 0 {
+		strings.write_string(&sb, opts.user_imports)
+	}
+	strings.write_string(&sb, "\n")
 	for a in actions {
 		strings.write_string(&sb, a.decl_text)
 		strings.write_string(&sb, "\n\n")
@@ -2014,7 +2059,11 @@ gen_form_file :: proc(form: Form_Action_Decl, opts: Compile_Options) -> string {
 	}
 	strings.write_string(&sb, "import server ")
 	write_odin_string(&sb, server_import_from_core(opts.core_import))
-	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, "\n")
+	if len(opts.user_imports) > 0 {
+		strings.write_string(&sb, opts.user_imports)
+	}
+	strings.write_string(&sb, "\n")
 	strings.write_string(&sb, form.decl_text)
 	strings.write_string(&sb, "\n\n")
 	if form.is_result {
@@ -2657,6 +2706,10 @@ emit_build_node :: proc(
 					strings.write_string(sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
 					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 					strings.write_string(sb, ")) }\n")
+				} else if a.name == "innerHTML" {
+					strings.write_string(sb, "dom.set_html(b.node, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
+					strings.write_string(sb, ")) }\n")
 				} else {
 					strings.write_string(sb, "dom.set_attr(b.node, ")
 					write_odin_string(sb, a.name)
@@ -3151,6 +3204,10 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 			strings.write_string(&sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, "))\n}\n\n")
+		} else if a.name == "innerHTML" {
+			strings.write_string(&sb, "dom.set_html(b.node, fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, replace_ctx(a.expr))
+			strings.write_string(&sb, "))\n}\n\n")
 		} else {
 			strings.write_string(&sb, "dom.set_attr(b.node, ")
 			write_odin_string(&sb, a.name)
@@ -3349,6 +3406,39 @@ gen_style_file :: proc(comp: Component, scope_attr: string, opts: Compile_Option
 }
 
 // Compile one SFC source string into generated files. Caller owns `files[i].content`.
+extract_script_imports :: proc(script: string) -> string {
+	b := strings.builder_make()
+	started := false
+	in_block := false
+	i := 0
+	for i < len(script) {
+		line_start := i
+		j := i
+		for j < len(script) && script[j] != '\n' do j += 1
+		line := script[line_start:j]
+		trimmed := strings.trim_space(line)
+		if in_block {
+			strings.write_string(&b, trimmed)
+			strings.write_byte(&b, '\n')
+			if strings.contains(trimmed, ")") do in_block = false
+		} else if strings.has_prefix(trimmed, "import ") || strings.has_prefix(trimmed, "import(") || strings.has_prefix(trimmed, "import (") {
+			started = true
+			strings.write_string(&b, trimmed)
+			strings.write_byte(&b, '\n')
+			if strings.contains(trimmed, "(") && !strings.contains(trimmed, ")") do in_block = true
+		} else if len(trimmed) == 0 || strings.has_prefix(trimmed, "//") || strings.has_prefix(trimmed, "/*") || strings.has_prefix(trimmed, "*") {
+			// skip comments/blanks while looking for imports
+		} else if started {
+			break
+		} else {
+			// no leading imports; later imports would still be copied because we only
+			// prepend discovered leading import lines
+		}
+		i = j < len(script) ? j + 1 : j
+	}
+	return strings.to_string(b)
+}
+
 compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_File, err: string) {
 	if !is_ident(opts.component_name) do return nil, "invalid component name"
 	if !is_ident(opts.file_stem) do return nil, "invalid file stem"
@@ -3359,6 +3449,8 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	comp, serr := split_component(source)
 	if len(serr) > 0 do return nil, serr
+	opts := opts
+	opts.user_imports = extract_script_imports(comp.script)
 
 	remaining, actions, aerr := extract_actions(comp.script)
 	if len(aerr) > 0 do return nil, aerr

@@ -18,6 +18,7 @@ foreign env {
 	dom_next_sibling :: proc(node: u32) -> u32 ---
 	dom_find_slot    :: proc(node: u32, name_ptr: [^]u8, name_len: i32) -> u32 ---
 	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
+	dom_set_html     :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
 	dom_set_value    :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_get_value    :: proc(node: u32, out_ptr: [^]u8, out_cap: i32) -> i32 ---
@@ -80,6 +81,14 @@ reorder_children :: proc(parent: DOM_Node, ids: []u32) {
 
 set_display :: proc(node: DOM_Node, visible: bool) {
 	dom_set_display(u32(node), visible ? 1 : 0)
+}
+
+set_html :: proc(node: DOM_Node, html: string) {
+	if len(html) == 0 {
+		dom_set_html(u32(node), nil, 0)
+	} else {
+		dom_set_html(u32(node), raw_data(html), i32(len(html)))
+	}
 }
 
 set_value :: proc(node: DOM_Node, value: string) {

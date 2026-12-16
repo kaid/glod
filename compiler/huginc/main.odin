@@ -1334,9 +1334,11 @@ Project_Config :: struct {
 	src:        string,
 	gen:        string,
 	bin:        string,
-	collection: string,
-	sdk:        string,
-	port:       int,
+	collection:     string,
+	app_collection: string,
+	app_path:       string,
+	sdk:            string,
+	port:           int,
 }
 
 absolute_path :: proc(p: string) -> string {
@@ -1395,8 +1397,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		src        = "src",
 		gen        = "gen",
 		bin        = "build/app",
-		collection = "huginn",
-		port       = 8085,
+		collection     = "huginn",
+		app_collection = "",
+		app_path       = ".",
+		port           = 8085,
 	}
 	if len(cfg.name) == 0 || cfg.name == "." || cfg.name == ".." do cfg.name = "huginn-app"
 	path := join_path(project_dir, "huginn.toml")
@@ -1439,6 +1443,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			cfg.port = port
 		case "collection":
 			cfg.collection = strings.clone(val, context.allocator)
+		case "app_collection":
+			cfg.app_collection = strings.clone(val, context.allocator)
+		case "app_path":
+			cfg.app_path = strings.clone(val, context.allocator)
 		case "sdk":
 			cfg.sdk = strings.clone(val, context.allocator)
 		}
@@ -1450,6 +1458,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 	}
 	if !valid_collection_name(cfg.collection) {
 		fmt.eprintfln("huginc: %s: invalid collection name %q", path, cfg.collection)
+		return cfg, false
+	}
+	if len(cfg.app_collection) > 0 && !valid_collection_name(cfg.app_collection) {
+		fmt.eprintfln("huginc: %s: invalid app collection name %q", path, cfg.app_collection)
 		return cfg, false
 	}
 	return cfg, true
@@ -1482,7 +1494,12 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 	core_import := strings.concatenate([]string{cfg.collection, ":core"}, context.allocator)
 	dom_import := strings.concatenate([]string{cfg.collection, ":dom"}, context.allocator)
 	driver_js_import := strings.concatenate([]string{cfg.collection, ":drivers/js"}, context.allocator)
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection)
+	app_dir := ""
+	if len(cfg.app_collection) > 0 {
+		app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
+		app_dir = path_under(cfg.dir, app_path)
+	}
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir)
 }
 
 Project_CLI :: struct {
@@ -2052,6 +2069,8 @@ build_project :: proc(
 	dev: bool,
 	sdk_dir := "",
 	collection_name := "",
+	app_collection := "",
+	app_dir := "",
 ) -> bool {
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
@@ -2079,6 +2098,13 @@ build_project :: proc(
 			return false
 		}
 		append(&extra_flags, strings.concatenate([]string{"-collection:", collection, "=", sdk}, context.allocator))
+	}
+	if len(app_collection) > 0 {
+		if len(app_dir) == 0 || !os.exists(app_dir) {
+			fmt.eprintfln("huginc: app collection %q path %q does not exist", app_collection, app_dir)
+			return false
+		}
+		append(&extra_flags, strings.concatenate([]string{"-collection:", app_collection, "=", app_dir}, context.allocator))
 	}
 
 	bin_parent := parent_dir_path(out_bin)

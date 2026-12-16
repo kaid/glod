@@ -200,6 +200,13 @@
 						el.textContent = text;
 					}
 				},
+				dom_set_html(node, ptr, len) {
+					const el = handles[node];
+					if (!el) return;
+					const html = readString(ptr, len);
+					if (typeof el.innerHTML === "string") el.innerHTML = html;
+					else if (el.attrs) el.attrs.innerHTML = html;
+				},
 				dom_set_value(node, ptr, len) {
 					const el = handles[node];
 					if (!el) return;
