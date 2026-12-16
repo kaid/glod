@@ -4,6 +4,7 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 import server "../server"
+import hg "../core"
 
 Test_Server_State :: struct {
 	calls: int,
@@ -475,4 +476,24 @@ test_server_cookie_clear_and_logout_redirect :: proc(t: ^testing.T) {
 		if h.name == "Set-Cookie" do cookie = h.value
 	}
 	testing.expect_value(t, cookie, "subscribed_email=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax")
+}
+
+@(test)
+test_server_request_locals_and_rewrite :: proc(t: ^testing.T) {
+	req := server.Request{path = "/old", query = "a=1"}
+	server.set_local(&req, "slug", "hello-world")
+	testing.expect_value(t, server.get_local(&req, "slug"), "hello-world")
+	testing.expect_value(t, server.get_local(&req, "missing"), "")
+
+	server.rewrite_path(&req, "/new?b=2")
+	testing.expect_value(t, req.path, "/new")
+	testing.expect_value(t, req.query, "b=2")
+	server.rewrite_path(&req, "/plain")
+	testing.expect_value(t, req.path, "/plain")
+	testing.expect_value(t, req.query, "b=2")
+
+	lreq := hg.Load_Request{path = "/new", query = req.query, locals = req.locals}
+	testing.expect_value(t, hg.load_local(&lreq, "slug"), "hello-world")
+	testing.expect_value(t, hg.load_local(&lreq, "missing"), "")
+	delete(req.locals)
 }

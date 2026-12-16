@@ -37,6 +37,8 @@ Request :: struct {
 	headers:       []Header,
 	body:          []byte,
 	keep_alive:    bool,
+	// Request-scoped locals set by middleware and readable by routes/endpoints.
+	locals:        map[string]string,
 }
 
 Response :: struct {

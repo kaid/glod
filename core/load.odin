@@ -10,6 +10,7 @@ Load_Request :: struct {
 	path:   string,
 	params: []Param,
 	query:  string,
+	locals: map[string]string,
 }
 
 load_param :: proc(req: ^Load_Request, name: string) -> string {
@@ -18,6 +19,13 @@ load_param :: proc(req: ^Load_Request, name: string) -> string {
 		if p.name == name do return p.value
 	}
 	return ""
+}
+
+load_local :: proc(req: ^Load_Request, name: string) -> string {
+	if req == nil do return ""
+	v, ok := req.locals[name]
+	if !ok do return ""
+	return v
 }
 
 load_query :: proc(req: ^Load_Request, name: string) -> string {

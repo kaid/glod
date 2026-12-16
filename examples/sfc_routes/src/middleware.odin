@@ -6,6 +6,18 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		server.respond_redirect(res, "/")
 		return true
 	}
+	// Custom slug/alias rewriting: map external URL to an internal route and
+	// pass the original slug through request locals.
+	if req.path == "/hello-world" {
+		server.set_local(req, "slug", "hello-world")
+		server.rewrite_path(req, "/post/42")
+		return false
+	}
+	if req.path == "/api/alias" {
+		server.set_local(req, "slug", "aliased-slug")
+		server.rewrite_path(req, "/api/local")
+		return false
+	}
 	return false
 }
 

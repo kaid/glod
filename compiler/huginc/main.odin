@@ -530,7 +530,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, " :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {\n")
 		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
 		if c.has_load {
-			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query}\n\tprops, lerr := c_")
+			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 {\n")
 			if route_has_error {
@@ -582,7 +582,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 				strings.write_string(&ssr, fmt.tprintf("%d", li))
 				strings.write_string(&ssr, " := c_")
 				strings.write_string(&ssr, l.stem)
-				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query})\n")
+				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals})\n")
 				strings.write_string(&ssr, "\tif len(layout_err_")
 				strings.write_string(&ssr, fmt.tprintf("%d", li))
 				strings.write_string(&ssr, ") > 0 {\n")
@@ -720,7 +720,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 				strings.write_string(&ssr, fmt.tprintf("%d", li))
 				strings.write_string(&ssr, " := c_")
 				strings.write_string(&ssr, l.stem)
-				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query})\n\tif len(layout_err_")
+				strings.write_string(&ssr, ".load(&hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals})\n\tif len(layout_err_")
 				strings.write_string(&ssr, fmt.tprintf("%d", li))
 				strings.write_string(&ssr, ") > 0 do ")
 				strings.write_string(&ssr, pn)
