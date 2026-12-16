@@ -1,0 +1,21 @@
+#+build js
+package app
+
+// Client-side stubs: Wasm component script packages compile load() and other
+// server-only procs even though hydration never calls them. Server-only DB and
+// password code lives in server.odin behind #+build !js.
+
+find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) { _ = id; return {}, false }
+find_user_by_username :: proc(username: string) -> (u: User, ok: bool) { _ = username; return {}, false }
+valid_username :: proc(name: string) -> bool { _ = name; return false }
+create_user :: proc(username, display_name, password: string) -> (id: i64, err: string) { _ = username; _ = display_name; _ = password; return 0, "unavailable in wasm" }
+authenticate :: proc(username, password: string) -> (u: User, ok: bool) { _ = username; _ = password; return {}, false }
+story_from_row :: proc(stmt: ^rawptr) -> Story { _ = stmt; return {} }
+get_story :: proc(id: i64) -> (story: Story, ok: bool) { _ = id; return {}, false }
+list_published :: proc(limit := 30) -> []Story { _ = limit; return nil }
+list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
+list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
+create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) { _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
+update_story_content :: proc(id, author_id: i64, title, body: string) -> string { _ = id; _ = author_id; _ = title; _ = body; return "unavailable in wasm" }
+publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) { _ = id; _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
+unpublish_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }

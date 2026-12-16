@@ -1,0 +1,57 @@
+<script lang="odin">
+State :: struct {
+	logged_in:    bool,
+	display_name: string,
+}
+
+Props :: struct {
+	logged_in:    bool,
+	display_name: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid, ok := hg.load_local_ok(req, "uid")
+	logged := ok && len(uid) > 0
+	return Props{
+		logged_in    = logged,
+		display_name = logged ? hg.load_local(req, "display_name") : "",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.logged_in = props.logged_in
+	ctx.display_name = props.display_name
+}
+</script>
+<template>
+	<div class="site">
+		<header class="site-header">
+			<div class="header-inner">
+				<a class="logo" href="/">Muninn</a>
+				<nav class="nav">
+					{#if ctx.logged_in}
+						<a class="nav-link" href="/write">Write</a>
+						<a class="nav-link" href="/me">Your stories</a>
+						<span class="nav-user">{ctx.display_name}</span>
+						<form method="POST" action="/api/logout" class="inline-form" data-huginn-native="1">
+							<button class="nav-btn" type="submit">Sign out</button>
+						</form>
+					{:else}
+						<a class="nav-link" href="/login">Sign in</a>
+						<a class="btn-primary btn-small" href="/register">Get started</a>
+					{/if}
+				</nav>
+			</div>
+		</header>
+		<main class="site-main"><slot /></main>
+		<footer class="site-footer">
+			<span>Muninn — stories worth reading.</span>
+			<span>Built with Huginn</span>
+		</footer>
+		<script src="/editor.js"></script>
+	</div>
+</template>
+<style>
+.site { min-height: 100vh; display: flex; flex-direction: column; }
+.site-main { flex: 1; }
+</style>

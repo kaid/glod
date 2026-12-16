@@ -1,0 +1,128 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	found:           bool,
+	title:           string,
+	html_body:       string,
+	author_name:     string,
+	author_href:     string,
+	date:            string,
+	read_time:       string,
+	draft:           bool,
+	is_author:       bool,
+	edit_href:       string,
+}
+
+Props :: struct {
+	found:           bool,
+	title:           string,
+	html_body:       string,
+	author_name:     string,
+	author_href:     string,
+	date:            string,
+	read_time:       string,
+	draft:           bool,
+	is_author:       bool,
+	edit_href:       string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	id_raw := hg.load_param(req, "id")
+	id, ok := app.parse_i64(id_raw)
+	if !ok do return Props{}, ""
+	st, found := app.get_story(id)
+	if !found do return Props{}, ""
+	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
+	is_author := uid > 0 && uid == st.author_id
+	if st.status != "published" && !is_author do return Props{}, ""
+	title := st.title
+	if len(title) == 0 do title = "Untitled"
+	return Props{
+		found       = true,
+		title       = title,
+		html_body   = app.markdown_to_html(st.body),
+		author_name = st.author_name,
+		author_href = fmt.tprintf("/u/%s", st.author_username),
+		date        = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
+		read_time   = fmt.tprintf("%d min read", app.reading_time(st.body)),
+		draft       = st.status != "published",
+		is_author   = is_author,
+		edit_href   = app.write_path(st.id),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.found = props.found
+	ctx.title = props.title
+	ctx.html_body = props.html_body
+	ctx.author_name = props.author_name
+	ctx.author_href = props.author_href
+	ctx.date = props.date
+	ctx.read_time = props.read_time
+	ctx.draft = props.draft
+	ctx.is_author = props.is_author
+	ctx.edit_href = props.edit_href
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	if !ctx.found do return hg.Head{title = "Story not found — Muninn"}
+	return hg.Head{title = fmt.tprintf("%s — Muninn", ctx.title), description = "A story on Muninn."}
+}
+</script>
+<template>
+	<div class="story-page">
+		{#if !ctx.found}
+			<div class="not-found">
+				<span class="eyebrow">404</span>
+				<h1>Story not found</h1>
+				<p>This story may be a private draft or no longer available.</p>
+				<a class="btn-primary" href="/">Back to home</a>
+			</div>
+		{/if}
+		{#if ctx.found}
+			{#if ctx.draft}
+				<div class="draft-banner">
+					<span>Draft preview — only you can see this.</span>
+					<a href={ctx.edit_href}>Edit draft →</a>
+				</div>
+			{/if}
+			<article class="story-article">
+				<header class="story-header">
+					<h1 class="story-h1">{ctx.title}</h1>
+					<div class="story-byline">
+						<a class="byline-author" href={ctx.author_href}>{ctx.author_name}</a>
+						<span class="meta-dot">·</span>
+						<span class="meta-text">{ctx.date}</span>
+						<span class="meta-dot">·</span>
+						<span class="meta-text">{ctx.read_time}</span>
+						{#if ctx.is_author}
+							<a class="byline-edit" href={ctx.edit_href}>Edit</a>
+						{/if}
+					</div>
+				</header>
+				<div class="story-body">{@html ctx.html_body}</div>
+				<footer class="story-end">
+					<div class="end-line"></div>
+					<a class="btn btn-ghost" href="/">More stories on Muninn</a>
+				</footer>
+			</article>
+		{/if}
+	</div>
+</template>
+<style>
+.story-page { max-width: 760px; margin: 0 auto; padding: 40px 24px 80px; }
+.draft-banner { display: flex; justify-content: space-between; gap: 16px; align-items: center; background: #fff6db; border: 1px solid #f0d58a; color: #6b4b00; border-radius: 10px; padding: 12px 16px; margin-bottom: 24px; font-size: 14px; }
+.draft-banner a { color: #6b4b00; font-weight: 700; text-decoration: none; }
+.story-header { margin-bottom: 30px; }
+.story-h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 18px; }
+.story-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.byline-author { color: var(--ink); font-weight: 600; text-decoration: none; }
+.byline-edit { margin-left: 8px; color: var(--accent-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
+.story-body { font-family: var(--serif); font-size: 20px; line-height: 1.75; color: #242424; }
+.story-end { margin-top: 56px; }
+.end-line { width: 48px; height: 3px; background: var(--ink); margin-bottom: 22px; }
+.not-found { text-align: center; padding: 80px 0; }
+.not-found h1 { font-family: var(--serif); font-size: 38px; margin: 8px 0; }
+.not-found p { color: var(--muted); margin: 0 0 22px; }
+</style>

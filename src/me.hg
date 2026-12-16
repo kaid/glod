@@ -1,0 +1,119 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Story_Item :: struct {
+	id:        i64,
+	title:     string,
+	excerpt:   string,
+	status:    string,
+	edit_href: string,
+	view_href: string,
+	date:      string,
+}
+
+State :: struct {
+	items:        []Story_Item,
+	empty:        bool,
+	display_name: string,
+	title:        string,
+}
+
+Props :: struct {
+	items:        []Story_Item,
+	display_name: string,
+	title:        string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	user, found := app.find_user_by_id(uid)
+	if !found do return {}, "Account not found."
+	stories := app.list_stories_by_author(uid)
+	items := make([]Story_Item, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled story"
+		label := "Draft"
+		if s.status == "published" do label = "Published"
+		items[i] = Story_Item{
+			id        = s.id,
+			title     = title,
+			excerpt   = app.excerpt(s.body, 140),
+			status    = label,
+			edit_href = app.write_path(s.id),
+			view_href = app.story_path(s.id),
+			date      = app.format_date(s.updated_at),
+		}
+	}
+	return Props{items = items, display_name = user.display_name, title = fmt.tprintf("Stories by %s", user.display_name)}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.display_name = props.display_name
+	ctx.title = props.title
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Your stories — Muninn"}
+}
+</script>
+<template>
+	<div class="me-wrap">
+		<div class="me-head">
+			<div>
+				<span class="eyebrow">Your library</span>
+				<h1 class="me-title">{ctx.title}</h1>
+			</div>
+			<a class="btn-primary" href="/write">New story</a>
+		</div>
+		{#if ctx.empty}
+			<div class="empty-state">
+				<h2 class="empty-title">No stories yet.</h2>
+				<p class="empty-text">Your drafts and published stories will show up here.</p>
+				<a class="btn-primary" href="/write">Start writing</a>
+			</div>
+		{/if}
+		<div class="story-list">
+			{#each ctx.items as item (item.id)}
+				<article class="my-story">
+					<div class="my-main">
+						<div class="my-meta">
+							<span class="status-badge">{item.status}</span>
+							<span class="meta-text">{item.date}</span>
+						</div>
+						<a class="my-title-link" href={item.edit_href}>
+							<h2 class="my-title">{item.title}</h2>
+						</a>
+						<p class="my-excerpt">{item.excerpt}</p>
+					</div>
+					<div class="my-actions">
+						<a class="btn btn-ghost" href={item.edit_href}>Edit</a>
+						<a class="btn btn-ghost" href={item.view_href}>Preview</a>
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.me-wrap { max-width: 920px; margin: 0 auto; padding: 42px 24px 72px; }
+.me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 10px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
+.my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
+.my-main { flex: 1; min-width: 0; }
+.my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.status-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-dark); background: var(--accent-soft); border-radius: 999px; padding: 4px 9px; }
+.my-title-link { text-decoration: none; color: inherit; }
+.my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+.my-title-link:hover .my-title { color: var(--accent-dark); }
+.my-excerpt { color: var(--muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+.my-actions { display: flex; gap: 8px; flex-shrink: 0; }
+@media (max-width: 640px) { .my-story { flex-direction: column; align-items: flex-start; } .me-head { flex-direction: column; align-items: flex-start; } }
+</style>

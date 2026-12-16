@@ -1,0 +1,6 @@
+/gen/
+/build/
+/.ols.json
+/muninn.db
+/muninn.db-*
+/.DS_Store

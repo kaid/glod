@@ -1,0 +1,410 @@
+#+build !js
+package app
+
+import "core:c"
+import "core:crypto"
+import "core:crypto/pbkdf2"
+import "core:crypto/hash"
+import "core:os"
+import "core:strings"
+import "core:time"
+
+SQLite3 :: struct {}
+SQLite3_Stmt :: struct {}
+SQLITE_OK :: c.int(0)
+SQLITE_ROW :: c.int(100)
+SQLITE_DONE :: c.int(101)
+SQLITE_OPEN_READWRITE :: c.int(0x00000002)
+SQLITE_OPEN_CREATE :: c.int(0x00000004)
+SQLITE_OPEN_FULLMUTEX :: c.int(0x00010000)
+
+foreign import sqlite "system:sqlite3"
+
+@(default_calling_convention = "c")
+foreign sqlite {
+	sqlite3_open_v2 :: proc(filename: cstring, ppDb: ^^SQLite3, flags: c.int, zVfs: cstring) -> c.int ---
+	sqlite3_close :: proc(db: ^SQLite3) -> c.int ---
+	sqlite3_exec :: proc(db: ^SQLite3, sql: cstring, callback: rawptr, arg: rawptr, errmsg: ^cstring) -> c.int ---
+	sqlite3_free :: proc(ptr: rawptr) ---
+	sqlite3_prepare_v2 :: proc(db: ^SQLite3, sql: cstring, nByte: c.int, ppStmt: ^^SQLite3_Stmt, pzTail: ^cstring) -> c.int ---
+	sqlite3_finalize :: proc(stmt: ^SQLite3_Stmt) -> c.int ---
+	sqlite3_step :: proc(stmt: ^SQLite3_Stmt) -> c.int ---
+	sqlite3_bind_text :: proc(stmt: ^SQLite3_Stmt, idx: c.int, val: cstring, n: c.int, destructor: rawptr) -> c.int ---
+	sqlite3_bind_int64 :: proc(stmt: ^SQLite3_Stmt, idx: c.int, val: i64) -> c.int ---
+	sqlite3_column_text :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> cstring ---
+	sqlite3_column_bytes :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> c.int ---
+	sqlite3_column_int64 :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> i64 ---
+	sqlite3_last_insert_rowid :: proc(db: ^SQLite3) -> i64 ---
+	sqlite3_errmsg :: proc(db: ^SQLite3) -> cstring ---
+	sqlite3_busy_timeout :: proc(db: ^SQLite3, ms: c.int) -> c.int ---
+}
+
+g_db: ^SQLite3
+g_db_ready: bool
+
+db_last_error :: proc() -> string {
+	if g_db == nil do return "database unavailable"
+	return string(sqlite3_errmsg(g_db))
+}
+
+db_ensure :: proc() -> bool {
+	if g_db_ready do return g_db != nil
+	g_db_ready = true
+	path := os.get_env("MUNINN_DB", context.allocator)
+	if len(path) == 0 do path = "muninn.db"
+	cpath, _ := strings.clone_to_cstring(path, context.allocator)
+	rc := sqlite3_open_v2(cpath, &g_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil)
+	if rc != SQLITE_OK || g_db == nil {
+		g_db = nil
+		return false
+	}
+	_ = sqlite3_busy_timeout(g_db, 5000)
+	schema := `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT NOT NULL,
+  bio TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  author_id INTEGER NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  published_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
+`
+	csql, _ := strings.clone_to_cstring(schema, context.allocator)
+	errmsg: cstring
+	if sqlite3_exec(g_db, csql, nil, nil, &errmsg) != SQLITE_OK {
+		if errmsg != nil do sqlite3_free(rawptr(errmsg))
+		_ = sqlite3_close(g_db)
+		g_db = nil
+		return false
+	}
+	return true
+}
+
+db_prepare :: proc(sql: string) -> ^SQLite3_Stmt {
+	if !db_ensure() do return nil
+	csql, _ := strings.clone_to_cstring(sql, context.allocator)
+	stmt: ^SQLite3_Stmt
+	if sqlite3_prepare_v2(g_db, csql, -1, &stmt, nil) != SQLITE_OK do return nil
+	return stmt
+}
+
+stmt_bind_text :: proc(stmt: ^SQLite3_Stmt, idx: c.int, value: string) {
+	if len(value) == 0 {
+		_ = sqlite3_bind_text(stmt, idx, "", 0, nil)
+		return
+	}
+	_ = sqlite3_bind_text(stmt, idx, cstring(raw_data(value)), c.int(len(value)), nil)
+}
+
+stmt_col_text :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> string {
+	ptr := sqlite3_column_text(stmt, col)
+	if ptr == nil do return ""
+	n := int(sqlite3_column_bytes(stmt, col))
+	if n <= 0 do return ""
+	raw := ([^]u8)(ptr)[:n]
+	return strings.clone(string(raw), context.allocator)
+}
+
+now_unix :: proc() -> i64 {
+	return time.time_to_unix(time.now())
+}
+
+// ---------------------------------------------------------------------------
+// Password hashing (PBKDF2-HMAC-SHA256)
+// ---------------------------------------------------------------------------
+
+hex_encode :: proc(data: []u8) -> string {
+	consts := "0123456789abcdef"
+	out := make([]u8, len(data) * 2)
+	for b, i in data {
+		out[i * 2] = consts[b >> 4]
+		out[i * 2 + 1] = consts[b & 0x0f]
+	}
+	return string(out)
+}
+
+hex_decode :: proc(text: string) -> ([]u8, bool) {
+	if len(text) % 2 != 0 do return nil, false
+	out := make([]u8, len(text) / 2)
+	for i in 0..<len(out) {
+		hi := hex_nibble(text[i * 2])
+		lo := hex_nibble(text[i * 2 + 1])
+		if hi < 0 || lo < 0 do return nil, false
+		out[i] = u8(hi * 16 + lo)
+	}
+	return out, true
+}
+
+hex_nibble :: proc(ch: u8) -> int {
+	if ch >= '0' && ch <= '9' do return int(ch - '0')
+	if ch >= 'a' && ch <= 'f' do return int(ch - 'a') + 10
+	if ch >= 'A' && ch <= 'F' do return int(ch - 'A') + 10
+	return -1
+}
+
+hash_password :: proc(password: string, salt: []u8) -> string {
+	key: [32]u8
+	pbkdf2.derive(.SHA256, transmute([]u8)password, salt, 60_000, key[:])
+	return hex_encode(key[:])
+}
+
+make_password_record :: proc(password: string) -> string {
+	salt: [16]u8
+	crypto.rand_bytes(salt[:])
+	digest := hash_password(password, salt[:])
+	return strings.concatenate([]string{hex_encode(salt[:]), ":", digest}, context.allocator)
+}
+
+verify_password :: proc(password, record: string) -> bool {
+	colon := strings.index_byte(record, ':')
+	if colon <= 0 do return false
+	salt, sok := hex_decode(record[:colon])
+	if !sok do return false
+	expected := record[colon + 1:]
+	actual := hash_password(password, salt)
+	return strings.equal_fold(actual, expected)
+}
+
+// ---------------------------------------------------------------------------
+// Domain types + queries
+// ---------------------------------------------------------------------------
+
+find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
+	if id <= 0 do return {}, false
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at FROM users WHERE id = ?1")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return User{
+		id = sqlite3_column_int64(stmt, 0),
+		username = stmt_col_text(stmt, 1),
+		display_name = stmt_col_text(stmt, 2),
+		bio = stmt_col_text(stmt, 3),
+		created_at = sqlite3_column_int64(stmt, 4),
+	}, true
+}
+
+find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
+	if len(username) == 0 do return {}, false
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at FROM users WHERE username = ?1 COLLATE NOCASE")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, username)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return User{
+		id = sqlite3_column_int64(stmt, 0),
+		username = stmt_col_text(stmt, 1),
+		display_name = stmt_col_text(stmt, 2),
+		bio = stmt_col_text(stmt, 3),
+		created_at = sqlite3_column_int64(stmt, 4),
+	}, true
+}
+
+valid_username :: proc(name: string) -> bool {
+	if len(name) < 3 || len(name) > 24 do return false
+	for i in 0..<len(name) {
+		ch := name[i]
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'
+		if !ok do return false
+	}
+	return true
+}
+
+create_user :: proc(username, display_name, password: string) -> (id: i64, err: string) {
+	uname := strings.to_lower(strings.trim_space(username), context.allocator)
+	if !valid_username(uname) do return 0, "Username must be 3-24 letters, numbers, or underscores."
+	if len(password) < 6 do return 0, "Password must be at least 6 characters."
+	if _, exists := find_user_by_username(uname); exists do return 0, "That username is already taken."
+	display := strings.trim_space(display_name)
+	if len(display) == 0 do display = uname
+	if len(display) > 60 do display = display[:60]
+	record := make_password_record(password)
+	stmt := db_prepare("INSERT INTO users (username, display_name, bio, password_hash, created_at) VALUES (?1, ?2, '', ?3, ?4)")
+	if stmt == nil do return 0, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, uname)
+	stmt_bind_text(stmt, 2, display)
+	stmt_bind_text(stmt, 3, record)
+	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not create account."
+	return sqlite3_last_insert_rowid(g_db), ""
+}
+
+authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
+	uname := strings.trim_space(username)
+	if len(uname) == 0 || len(password) == 0 do return {}, false
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, password_hash FROM users WHERE username = ?1 COLLATE NOCASE")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, uname)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	record := stmt_col_text(stmt, 5)
+	if !verify_password(password, record) do return {}, false
+	return User{
+		id = sqlite3_column_int64(stmt, 0),
+		username = stmt_col_text(stmt, 1),
+		display_name = stmt_col_text(stmt, 2),
+		bio = stmt_col_text(stmt, 3),
+		created_at = sqlite3_column_int64(stmt, 4),
+	}, true
+}
+
+story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
+	return Story{
+		id = sqlite3_column_int64(stmt, 0),
+		author_id = sqlite3_column_int64(stmt, 1),
+		title = stmt_col_text(stmt, 2),
+		body = stmt_col_text(stmt, 3),
+		status = stmt_col_text(stmt, 4),
+		created_at = sqlite3_column_int64(stmt, 5),
+		updated_at = sqlite3_column_int64(stmt, 6),
+		published_at = sqlite3_column_int64(stmt, 7),
+		author_username = stmt_col_text(stmt, 8),
+		author_name = stmt_col_text(stmt, 9),
+	}
+}
+
+get_story :: proc(id: i64) -> (story: Story, ok: bool) {
+	if id <= 0 do return {}, false
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.id = ?1`)
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return story_from_row(stmt), true
+}
+
+list_published :: proc(limit := 30) -> []Story {
+	out := make([dynamic]Story, 0, 8)
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' ORDER BY s.published_at DESC, s.id DESC LIMIT ?1`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, i64(limit))
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, story_from_row(stmt))
+	}
+	return out[:]
+}
+
+list_published_by_author :: proc(author_id: i64) -> []Story {
+	out := make([dynamic]Story, 0, 4)
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, author_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, story_from_row(stmt))
+	}
+	return out[:]
+}
+
+list_stories_by_author :: proc(author_id: i64) -> []Story {
+	out := make([dynamic]Story, 0, 8)
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.author_id = ?1 ORDER BY s.updated_at DESC, s.id DESC`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, author_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, story_from_row(stmt))
+	}
+	return out[:]
+}
+
+create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
+	if author_id <= 0 do return 0, "Not signed in."
+	now := now_unix()
+	stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'draft', ?4, ?4, 0)")
+	if stmt == nil do return 0, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, author_id)
+	stmt_bind_text(stmt, 2, strings.trim_space(title))
+	stmt_bind_text(stmt, 3, body)
+	_ = sqlite3_bind_int64(stmt, 4, now)
+	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not save draft."
+	return sqlite3_last_insert_rowid(g_db), ""
+}
+
+update_story_content :: proc(id, author_id: i64, title, body: string) -> string {
+	if author_id <= 0 do return "Not signed in."
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if existing.author_id != author_id do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4 AND author_id = ?5")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, strings.trim_space(title))
+	stmt_bind_text(stmt, 2, body)
+	_ = sqlite3_bind_int64(stmt, 3, now_unix())
+	_ = sqlite3_bind_int64(stmt, 4, id)
+	_ = sqlite3_bind_int64(stmt, 5, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save story."
+	return ""
+}
+
+publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) {
+	if author_id <= 0 do return 0, "Not signed in."
+	now := now_unix()
+	if id <= 0 {
+		if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
+		if len(strings.trim_space(body)) == 0 do return 0, "Write something before publishing."
+		stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'published', ?4, ?4, ?4)")
+		if stmt == nil do return 0, "Database error."
+		defer _ = sqlite3_finalize(stmt)
+		_ = sqlite3_bind_int64(stmt, 1, author_id)
+		stmt_bind_text(stmt, 2, strings.trim_space(title))
+		stmt_bind_text(stmt, 3, body)
+		_ = sqlite3_bind_int64(stmt, 4, now)
+		if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
+		return sqlite3_last_insert_rowid(g_db), ""
+	}
+	existing, ok := get_story(id)
+	if !ok do return 0, "Story not found."
+	if existing.author_id != author_id do return 0, "You can only publish your own stories."
+	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
+	if len(strings.trim_space(body)) == 0 do return 0, "Write something before publishing."
+	published_at := existing.published_at
+	if published_at == 0 do published_at = now
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5 AND author_id = ?6")
+	if stmt == nil do return 0, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, strings.trim_space(title))
+	stmt_bind_text(stmt, 2, body)
+	_ = sqlite3_bind_int64(stmt, 3, now)
+	_ = sqlite3_bind_int64(stmt, 4, published_at)
+	_ = sqlite3_bind_int64(stmt, 5, id)
+	_ = sqlite3_bind_int64(stmt, 6, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
+	return id, ""
+}
+
+unpublish_story :: proc(id, author_id: i64) -> string {
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if existing.author_id != author_id do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2 AND author_id = ?3")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, now_unix())
+	_ = sqlite3_bind_int64(stmt, 2, id)
+	_ = sqlite3_bind_int64(stmt, 3, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update story."
+	return ""
+}
+

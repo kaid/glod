@@ -1,0 +1,143 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Story_Card :: struct {
+	id:              i64,
+	title:           string,
+	excerpt:         string,
+	author_name:     string,
+	author_href:     string,
+	href:            string,
+	date:            string,
+	read_time:       string,
+}
+
+State :: struct {
+	cards: []Story_Card,
+	empty: bool,
+}
+
+Props :: struct {
+	cards: []Story_Card,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	_ = req
+	stories := app.list_published(30)
+	cards := make([]Story_Card, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled"
+		cards[i] = Story_Card{
+			id          = s.id,
+			title       = title,
+			excerpt     = app.excerpt(s.body, 170),
+			author_name = s.author_name,
+			author_href = fmt.tprintf("/u/%s", s.author_username),
+			href        = fmt.tprintf("/story/%d", s.id),
+			date        = app.format_date(s.published_at),
+			read_time   = fmt.tprintf("%d min read", app.reading_time(s.body)),
+		}
+	}
+	return Props{cards = cards}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.cards = props.cards
+	ctx.empty = len(props.cards) == 0
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{
+		title       = "Muninn — Ideas worth reading",
+		description = "A quiet place for thoughtful stories, written by people like you.",
+		canonical   = "/",
+	}
+}
+</script>
+<template>
+	<div class="feed-wrap">
+		<section class="hero">
+			<h1 class="hero-title">Where good ideas find you.</h1>
+			<p class="hero-sub">Read stories from independent writers, and share what you know.</p>
+			<a class="btn-primary" href="/write">Start writing</a>
+		</section>
+		<div class="feed-layout">
+			<section class="feed">
+				<div class="section-head">
+					<span class="section-label">Latest stories</span>
+				</div>
+				{#if ctx.empty}
+					<div class="empty-state">
+						<h2 class="empty-title">Nothing published yet.</h2>
+						<p class="empty-text">Be the first to put something thoughtful into the world.</p>
+						<a class="btn-primary" href="/write">Write the first story</a>
+					</div>
+				{/if}
+				{#each ctx.cards as story (story.id)}
+					<article class="story-card">
+						<div class="story-meta">
+							<a class="author-chip" href={story.author_href}>
+								<span class="avatar">{story.author_name}</span>
+							</a>
+							<span class="meta-text">{story.author_name}</span>
+							<span class="meta-dot">·</span>
+							<span class="meta-text">{story.date}</span>
+						</div>
+						<a class="story-link" href={story.href}>
+							<h2 class="story-title">{story.title}</h2>
+							<p class="story-excerpt">{story.excerpt}</p>
+						</a>
+						<div class="story-foot">
+							<span class="read-time">{story.read_time}</span>
+							<a class="read-link" href={story.href}>Read →</a>
+						</div>
+					</article>
+				{/each}
+			</section>
+			<aside class="feed-side">
+				<div class="side-card">
+					<h3 class="side-title">Welcome to Muninn</h3>
+					<p class="side-text">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
+					<a class="side-link" href="/register">Create an account →</a>
+				</div>
+				<div class="side-card side-quiet">
+					<h3 class="side-title">Writing tip</h3>
+					<p class="side-text">Use Markdown in the editor: <em># heading</em>, <em>**bold**</em>, <em>- list</em>, and <em>> quote</em>.</p>
+				</div>
+			</aside>
+		</div>
+	</div>
+</template>
+<style>
+.feed-wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 64px; }
+.hero { border-bottom: 1px solid var(--line); padding: 56px 0 44px; }
+.hero-title { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 5vw, 56px); letter-spacing: -0.03em; margin: 0 0 14px; color: var(--ink); }
+.hero-sub { font-size: 19px; color: var(--muted); margin: 0 0 26px; max-width: 620px; }
+.feed-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 56px; padding-top: 34px; }
+.section-label { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.story-card { border-bottom: 1px solid var(--line); padding: 26px 0; }
+.story-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.author-chip { text-decoration: none; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); font-size: 11px; font-weight: 700; max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.meta-text { font-size: 13px; color: var(--ink-soft); }
+.meta-dot { color: var(--muted); }
+.story-link { text-decoration: none; color: inherit; display: block; }
+.story-title { font-family: var(--serif); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--ink); }
+.story-link:hover .story-title { color: var(--accent-dark); }
+.story-excerpt { font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--muted); margin: 0 0 12px; }
+.story-foot { display: flex; justify-content: space-between; align-items: center; }
+.read-time { font-size: 13px; color: var(--muted); }
+.read-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.feed-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 86px; align-self: start; }
+.side-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.side-quiet { background: transparent; }
+.side-title { margin: 0 0 8px; font-size: 16px; }
+.side-text { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.side-link { font-size: 14px; font-weight: 600; color: var(--accent-dark); text-decoration: none; }
+.empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 48px 28px; text-align: center; margin-top: 22px; }
+.empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
+.empty-text { color: var(--muted); margin: 0 0 20px; }
+@media (max-width: 900px) { .feed-layout { grid-template-columns: 1fr; gap: 28px; } .feed-side { position: static; } }
+</style>

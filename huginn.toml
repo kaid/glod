@@ -1,0 +1,13 @@
+# Muninn — a small Medium-style multi-user blog built with Huginn
+[project]
+name = "muninn"
+src = "src"
+gen = "gen"
+bin = "build/app"
+port = 8090
+
+[huginn]
+collection = "huginn"
+sdk = "../huginn"
+app_collection = "muninn"
+app_path = "."
