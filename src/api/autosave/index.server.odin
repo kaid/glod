@@ -21,6 +21,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	id_raw := hg.form_get(&fd, "id")
 	title := hg.form_get(&fd, "title")
 	body := app.editor_html(hg.form_get(&fd, "body"))
+	cover_image := hg.form_get(&fd, "cover_image")
 	id, _ := app.parse_i64(id_raw)
 
 	story_id := id
@@ -34,6 +35,9 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		msg := app.json_escape(err)
 		server.respond_json(res, 400, strings.concatenate([]string{`{"ok":false,"error":"`, msg, `"}`}, context.allocator))
 		return
+	}
+	if story_id > 0 {
+		_ = app.update_story_cover(story_id, uid, cover_image)
 	}
 	server.respond_json(res, 200, strings.concatenate([]string{`{"ok":true,"id":`, app.i64_string(story_id), `}`}, context.allocator))
 }

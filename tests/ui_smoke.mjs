@@ -1,0 +1,146 @@
+// Headless Helium + CDP smoke test: WYSIWYG selection toolbar, link popover,
+// inline code, image upload, cover upload, publish/render and screenshots.
+// Usage: node tests/ui_smoke.mjs [server_bin] [screenshot_dir]
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert';
+
+const serverBin = path.resolve(process.argv[2] || './build/app');
+const shotDir = process.argv[3] ? path.resolve(process.argv[3]) : '';
+const helium = process.env.HELIUM_BIN || '/Applications/Helium.app/Contents/MacOS/Helium';
+const serverPort = 18210 + Math.floor(Math.random() * 40);
+const cdpPort = 9355 + Math.floor(Math.random() * 25);
+const base = `http://127.0.0.1:${serverPort}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'muninn-ui-smoke-'));
+const tiny = path.join(tmp, 'tiny.png');
+fs.writeFileSync(tiny, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
+if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
+const server = spawn(serverBin, [String(serverPort)], {
+	env: { ...process.env, MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads') },
+	stdio: 'ignore',
+});
+const browser = spawn(helium, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${cdpPort}`,
+	`--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let ws, seq = 0;
+const pending = new Map(), errors = [];
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+	const id = ++seq; pending.set(id, { resolve, reject });
+	ws.send(JSON.stringify({ id, method, params }));
+});
+const ev = async expression => {
+	const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+	if (r.exceptionDetails) throw new Error('eval: ' + JSON.stringify(r.exceptionDetails));
+	return r.result.value;
+};
+const wait = async (expr, timeout = 9000) => {
+	const t = Date.now();
+	while (Date.now() - t < timeout) {
+		try { if (await ev(expr)) return; } catch {}
+		await sleep(100);
+	}
+	throw new Error('timeout: ' + expr);
+};
+const click = async sel => { await ev(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(140); };
+const select = async word => {
+	await ev(`(() => {
+		const root = document.querySelector('[data-editor-content]');
+		const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		let n;
+		while ((n = w.nextNode())) {
+			const i = n.nodeValue.indexOf(${JSON.stringify(word)});
+			if (i >= 0) {
+				const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + ${JSON.stringify(word)}.length);
+				const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+				document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+				return true;
+			}
+		}
+		return false;
+	})()`);
+	await sleep(220);
+};
+const shot = async name => {
+	if (!shotDir) return;
+	const r = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: true });
+	fs.writeFileSync(path.join(shotDir, name + '.png'), Buffer.from(r.data, 'base64'));
+};
+try {
+	for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/')).ok) break; } catch {} await sleep(100); }
+	let target;
+	for (let i = 0; i < 60 && !target; i++) {
+		try { target = (await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json()).find(t => t.type === 'page'); } catch {}
+		if (!target) await sleep(100);
+	}
+	if (!target) throw new Error('no CDP target');
+	ws = new WebSocket(target.webSocketDebuggerUrl);
+	await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+	ws.onmessage = e => {
+		const m = JSON.parse(e.data);
+		if (m.id && pending.has(m.id)) {
+			const p = pending.get(m.id); pending.delete(m.id);
+			m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
+		} else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
+	};
+	await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
+	await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+	await send('Page.navigate', { url: base + '/register' });
+	await wait(`!!document.querySelector('#reg-username')`); await sleep(1500);
+	await ev(`(() => {
+		const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+		set('#reg-display', 'Ada Lovelace'); set('#reg-username', 'ada'); set('#reg-password', 'secret12');
+		document.querySelector('.auth-form button[type=submit]').click();
+	})()`);
+	await wait(`location.pathname === '/write' && !!document.querySelector('[data-editor-content][data-editor-ready="1"]')`);
+	await sleep(400);
+	await ev(`(() => {
+		const t = document.querySelector('input[name="title"]');
+		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
+		const c = document.querySelector('[data-editor-content]'); c.focus();
+		document.execCommand('insertText', false, 'Hello world sample');
+	})()`);
+	await sleep(150);
+	await select('world');
+	assert(await ev(`!document.querySelector('[data-selection-toolbar]').classList.contains('is-hidden')`), 'selection toolbar not visible');
+	await click('[data-sel="bold"]');
+	await select('sample');
+	await click('[data-sel="link"]');
+	assert(await ev(`!document.querySelector('[data-link-popover]').classList.contains('is-hidden')`), 'link popover not visible');
+	await ev(`(() => { document.querySelector('[data-link-url]').value = 'https://example.com'; document.querySelector('[data-link-apply]').click(); })()`);
+	await sleep(180);
+	assert(await ev(`!!document.querySelector('[data-editor-content] a[href="https://example.com"]')`), 'link not created');
+	await select('Hello');
+	await click('[data-sel="code"]');
+	assert(await ev(`!!document.querySelector('[data-editor-content] code')`), 'inline code not created');
+	const doc = await send('DOM.getDocument');
+	const imgNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-image-input]' });
+	await send('DOM.setFileInputFiles', { nodeId: imgNode.nodeId, files: [tiny] });
+	await wait(`!!document.querySelector('[data-editor-content] figure img')`);
+	const coverNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-cover-input]' });
+	await send('DOM.setFileInputFiles', { nodeId: coverNode.nodeId, files: [tiny] });
+	await wait(`!!document.querySelector('[data-cover-preview] img')`);
+	await wait(`document.querySelector('[data-save-status]').textContent.startsWith('Saved')`);
+	await shot('editor');
+	await click('button[value="publish"]');
+	await wait(`location.pathname === '/story/1' && !!document.querySelector('.story-cover img') && !!document.querySelector('.story-body figure img')`);
+	await sleep(400);
+	const r = JSON.parse(await ev(`JSON.stringify({
+		cover: !!document.querySelector('.story-cover img'),
+		figure: !!document.querySelector('.story-body figure img'),
+		code: !!document.querySelector('.story-body code'),
+		link: document.querySelector('.story-body a')?.getAttribute('href'),
+		strong: document.querySelector('.story-body strong')?.textContent
+	})`));
+	assert.equal(r.cover, true); assert.equal(r.figure, true); assert.equal(r.code, true);
+	assert.equal(r.link, 'https://example.com'); assert.equal(r.strong, 'world');
+	assert.deepEqual(errors, []);
+	await shot('story');
+	console.log('ui smoke: OK');
+} finally {
+	try { ws && ws.close(); } catch {}
+	browser.kill('SIGKILL'); server.kill('SIGKILL');
+	await sleep(120);
+	fs.rmSync(tmp, { recursive: true, force: true });
+}

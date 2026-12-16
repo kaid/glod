@@ -14,14 +14,16 @@ State :: struct {
 	btn_primary: string,
 	btn_danger:  string,
 	error_class: string,
+	cover_image: string,
 }
 
 Props :: struct {
 	story_id: string,
 	title:    string,
 	body:     string,
-	status:   string,
-	error:    string,
+	status:      string,
+	error:       string,
+	cover_image: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -33,6 +35,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	title := ""
 	body := ""
 	status := "draft"
+	cover_image := ""
 	if len(story_id) > 0 {
 		sid, sok := app.parse_i64(story_id)
 		if !sok do return {}, "Story not found."
@@ -41,15 +44,18 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		title = st.title
 		body = app.editor_html(st.body)
 		status = st.status
+		cover_image = st.cover_image
 	}
 	if v, has := hg.load_form_value(req, "title"); has do title = v
 	if v, has := hg.load_form_value(req, "body"); has do body = app.editor_html(v)
+	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
 	return Props{
 		story_id = story_id,
 		title    = title,
 		body     = body,
-		status   = status,
-		error    = hg.load_form_error(req),
+		status      = status,
+		error       = hg.load_form_error(req),
+		cover_image = cover_image,
 	}, ""
 }
 
@@ -66,6 +72,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.btn_primary = app.button_classes_by_name("default", "sm", "")
 	ctx.btn_danger = app.button_classes_by_name("destructive", "sm", "")
 	ctx.error_class = app.error_class("font-sans")
+	ctx.cover_image = props.cover_image
 }
 
 @(form_action)
@@ -79,14 +86,16 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	id_raw := hg.form_get(&fd, "id")
 	title := hg.form_get(&fd, "title")
 	body := app.editor_html(hg.form_get(&fd, "body"))
+	cover_image := hg.form_get(&fd, "cover_image")
 	sid, _ := app.parse_i64(id_raw)
 	if intent == "unpublish" {
 		if sid > 0 {
 			err := app.unpublish_story(sid, uid)
 			if len(err) > 0 {
-				values := make([]server.Form_Value, 2)
+				values := make([]server.Form_Value, 3)
 				values[0] = server.Form_Value{name = "title", value = title}
 				values[1] = server.Form_Value{name = "body", value = body}
+				values[2] = server.Form_Value{name = "cover_image", value = cover_image}
 				return server.Form_Result{status = 400, message = err, values = values}
 			}
 			return server.Form_Result{redirect = app.write_path(sid)}
@@ -96,30 +105,35 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	if intent == "publish" {
 		story_id, err := app.publish_story(sid, uid, title, body)
 		if len(err) > 0 {
-			values := make([]server.Form_Value, 2)
+			values := make([]server.Form_Value, 3)
 			values[0] = server.Form_Value{name = "title", value = title}
 			values[1] = server.Form_Value{name = "body", value = body}
+			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
 			return server.Form_Result{status = 400, message = err, values = values}
 		}
+		_ = app.update_story_cover(story_id, uid, cover_image)
 		return server.Form_Result{redirect = app.story_path(story_id)}
 	}
 	if sid <= 0 {
 		new_id, err := app.create_draft(uid, title, body)
 		if len(err) > 0 {
-			values := make([]server.Form_Value, 2)
+			values := make([]server.Form_Value, 3)
 			values[0] = server.Form_Value{name = "title", value = title}
 			values[1] = server.Form_Value{name = "body", value = body}
+			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
 			return server.Form_Result{status = 400, message = err, values = values}
 		}
+		_ = app.update_story_cover(new_id, uid, cover_image)
 		return server.Form_Result{redirect = app.write_path(new_id)}
 	}
 	err := app.update_story_content(sid, uid, title, body)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 2)
+		values := make([]server.Form_Value, 3)
 		values[0] = server.Form_Value{name = "title", value = title}
 		values[1] = server.Form_Value{name = "body", value = body}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
+	_ = app.update_story_cover(sid, uid, cover_image)
 	return server.Form_Result{redirect = app.write_path(sid)}
 }
 
@@ -138,6 +152,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
+					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1">Cover</button>
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
 					<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
 				</div>
@@ -146,6 +161,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<input class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
+			<input type="hidden" name="cover_image" value={ctx.cover_image} data-cover-value="1" />
+			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
+			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
+			<div class="editor-cover is-hidden" data-cover-preview="1"></div>
 			<div class="editor-toolbar" data-toolbar="1">
 				<button class="tool" type="button" data-md="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
 				<button class="tool" type="button" data-md="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
@@ -153,6 +172,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="tool" type="button" data-md="quote" title="Quote">❝</button>
 				<button class="tool" type="button" data-md="code" title="Code block">‹›</button>
 				<button class="tool" type="button" data-md="link" title="Link">↗</button>
+				<button class="tool" type="button" data-md="image" title="Image">▧</button>
 				<button class="tool" type="button" data-md="ul" title="Bullet list">•</button>
 				<button class="tool" type="button" data-md="ol" title="Numbered list">1.</button>
 				<button class="tool" type="button" data-md="hr" title="Divider">—</button>
@@ -167,6 +187,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="slash-item" type="button" data-slash="ul"><strong>•</strong> Bullet list</button>
 				<button class="slash-item" type="button" data-slash="ol"><strong>1.</strong> Numbered list</button>
 				<button class="slash-item" type="button" data-slash="hr"><strong>—</strong> Divider</button>
+				<button class="slash-item" type="button" data-slash="image"><strong>▧</strong> Image</button>
+			</div>
+			<div class="selection-toolbar is-hidden" data-selection-toolbar="1">
+				<button type="button" data-sel="bold" title="Bold"><strong>B</strong></button>
+				<button type="button" data-sel="italic" title="Italic"><em>I</em></button>
+				<button type="button" data-sel="code" title="Inline code">‹›</button>
+				<button type="button" data-sel="link" title="Link">↗</button>
+			</div>
+			<div class="link-popover is-hidden" data-link-popover="1">
+				<input class="link-input" data-link-url="1" placeholder="https://…" />
+				<button type="button" data-link-apply="1">Apply</button>
+				<button type="button" data-link-remove="1">Remove</button>
 			</div>
 			<div class="editor-footer">
 				{#if ctx.published}
@@ -205,10 +237,25 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-wysiwyg li { margin-bottom: 6px; }
 .editor-wysiwyg a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
 .editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
+.editor-wysiwyg figure { margin: 24px 0; }
+.editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
+.editor-wysiwyg figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
+.editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
+.editor-cover { position: relative; margin: 0 0 24px; border: 1px solid var(--line); overflow: hidden; border-radius: 12px; background: var(--hover); }
+.editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
+.editor-cover-remove { position: absolute; top: 10px; right: 10px; border: 0; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; padding: 6px 10px; font: 12px var(--sans); cursor: pointer; }
 .slash-menu { position: fixed; z-index: 50; width: 220px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .slash-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 14px var(--sans); color: var(--ink); }
 .slash-item strong { width: 22px; text-align: center; color: var(--muted); }
 .slash-item:hover { background: var(--hover); }
+.selection-toolbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
+.selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
+.selection-toolbar button:hover { background: rgba(255,255,255,.14); }
+.link-popover { position: fixed; z-index: 61; display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 10px; background: #111827; color: #fff; box-shadow: 0 12px 34px rgba(0,0,0,.24); }
+.link-input { width: 230px; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; background: rgba(255,255,255,.08); color: #fff; font: 13px var(--sans); padding: 7px 8px; outline: none; }
+.link-input::placeholder { color: rgba(255,255,255,.55); }
+.link-popover button { border: 0; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font: 600 12px var(--sans); padding: 7px 9px; cursor: pointer; }
+.link-popover button:hover { background: rgba(255,255,255,.24); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } .tool-hint { display: none; } }

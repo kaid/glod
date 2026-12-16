@@ -47,6 +47,7 @@ Story :: struct {
 	created_at:       i64,
 	updated_at:       i64,
 	published_at:     i64,
+	cover_image:      string,
 }
 
 parse_i64 :: proc(s: string) -> (i64, bool) {
@@ -408,7 +409,7 @@ write_text_safe :: proc(b: ^strings.Builder, s: string) {
 
 is_allowed_html_tag :: proc(tag: string) -> bool {
 	switch tag {
-	case "p", "br", "h2", "h3", "blockquote", "pre", "code", "ul", "ol", "li", "strong", "b", "em", "i", "a", "hr":
+	case "p", "br", "h2", "h3", "blockquote", "pre", "code", "ul", "ol", "li", "strong", "b", "em", "i", "a", "hr", "figure", "figcaption", "img":
 		return true
 	}
 	return false
@@ -455,6 +456,34 @@ html_find_href :: proc(raw: string) -> (string, bool) {
 	start := p
 	for p < len(raw) && raw[p] != ' ' && raw[p] != '\t' && raw[p] != '\n' && raw[p] != '\r' do p += 1
 	return raw[start:p], true
+}
+
+html_find_attr :: proc(raw, attr_name: string) -> (string, bool) {
+	lower := strings.to_lower(raw, context.temp_allocator)
+	idx := strings.index(lower, strings.to_lower(attr_name, context.temp_allocator))
+	if idx < 0 do return "", false
+	p := idx + len(attr_name)
+	for p < len(raw) && (raw[p] == ' ' || raw[p] == '\t' || raw[p] == '\n' || raw[p] == '\r') do p += 1
+	if p >= len(raw) || raw[p] != '=' do return "", false
+	p += 1
+	for p < len(raw) && (raw[p] == ' ' || raw[p] == '\t' || raw[p] == '\n' || raw[p] == '\r') do p += 1
+	if p >= len(raw) do return "", false
+	if raw[p] == '"' || raw[p] == '\'' {
+		q := raw[p]
+		p += 1
+		start := p
+		for p < len(raw) && raw[p] != q do p += 1
+		return raw[start:p], true
+	}
+	start := p
+	for p < len(raw) && raw[p] != ' ' && raw[p] != '\t' && raw[p] != '\n' && raw[p] != '\r' do p += 1
+	return raw[start:p], true
+}
+
+html_safe_image_url :: proc(url: string) -> bool {
+	u := strings.trim_space(url)
+	if len(u) == 0 do return false
+	return strings.has_prefix(u, "http://") || strings.has_prefix(u, "https://") || strings.has_prefix(u, "/uploads/") || strings.has_prefix(u, "/")
 }
 
 html_safe_url :: proc(url: string) -> bool {
@@ -521,9 +550,21 @@ sanitize_html :: proc(input: string) -> string {
 				strings.write_string(&out, "<hr>")
 				continue
 			}
+			if name == "img" {
+				if src, sok := html_find_attr(raw, "src"); sok && html_safe_image_url(src) {
+					alt := ""
+					if av, aok := html_find_attr(raw, "alt"); aok do alt = av
+					strings.write_string(&out, "<img src=\"")
+					html_escape_attr(&out, strings.trim_space(src))
+					strings.write_string(&out, "\" alt=\"")
+					html_escape_attr(&out, alt)
+					strings.write_string(&out, "\">")
+				}
+				continue
+			}
 			// Auto-close paragraph before block elements (browser contenteditable
 			// sometimes nests them inside <p>).
-			block_tag := name == "p" || name == "h2" || name == "h3" || name == "blockquote" || name == "pre" || name == "ul" || name == "ol"
+			block_tag := name == "p" || name == "h2" || name == "h3" || name == "blockquote" || name == "pre" || name == "ul" || name == "ol" || name == "figure"
 			if block_tag && len(stack) > 0 && stack[len(stack) - 1] == "p" {
 				pop(&stack)
 				strings.write_string(&out, "</p>")

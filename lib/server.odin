@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS stories (
   status TEXT NOT NULL DEFAULT 'draft',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  published_at INTEGER NOT NULL DEFAULT 0
+  published_at INTEGER NOT NULL DEFAULT 0,
+  cover_image TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
@@ -89,6 +90,10 @@ CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at D
 		g_db = nil
 		return false
 	}
+	// Lightweight migration for databases created before cover_image existed.
+	alter := "ALTER TABLE stories ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''"
+	csql_alter, _ := strings.clone_to_cstring(alter, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter, nil, nil, nil)
 	return true
 }
 
@@ -272,14 +277,15 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		created_at = sqlite3_column_int64(stmt, 5),
 		updated_at = sqlite3_column_int64(stmt, 6),
 		published_at = sqlite3_column_int64(stmt, 7),
-		author_username = stmt_col_text(stmt, 8),
-		author_name = stmt_col_text(stmt, 9),
+		cover_image = stmt_col_text(stmt, 8),
+		author_username = stmt_col_text(stmt, 9),
+		author_name = stmt_col_text(stmt, 10),
 	}
 }
 
 get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 	if id <= 0 do return {}, false
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
 		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.id = ?1`)
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
@@ -290,7 +296,7 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 
 list_published :: proc(limit := 30) -> []Story {
 	out := make([dynamic]Story, 0, 8)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
 		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' ORDER BY s.published_at DESC, s.id DESC LIMIT ?1`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -303,7 +309,7 @@ list_published :: proc(limit := 30) -> []Story {
 
 list_published_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 4)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
 		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -316,7 +322,7 @@ list_published_by_author :: proc(author_id: i64) -> []Story {
 
 list_stories_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 8)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, u.username, u.display_name
+	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
 		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.author_id = ?1 ORDER BY s.updated_at DESC, s.id DESC`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -408,3 +414,115 @@ unpublish_story :: proc(id, author_id: i64) -> string {
 	return ""
 }
 
+
+
+update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
+	if author_id <= 0 do return "Not signed in."
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if existing.author_id != author_id do return "You can only edit your own stories."
+	c := strings.trim_space(cover)
+	if len(c) > 0 {
+		if !(strings.has_prefix(c, "/uploads/") || strings.has_prefix(c, "http://") || strings.has_prefix(c, "https://")) {
+			return "Invalid cover image URL."
+		}
+	}
+	stmt := db_prepare("UPDATE stories SET cover_image = ?1, updated_at = ?2 WHERE id = ?3 AND author_id = ?4")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, c)
+	_ = sqlite3_bind_int64(stmt, 2, now_unix())
+	_ = sqlite3_bind_int64(stmt, 3, id)
+	_ = sqlite3_bind_int64(stmt, 4, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update cover image."
+	return ""
+}
+
+// ---------------------------------------------------------------------------
+// Image uploads (raw binary POST /api/uploads, served from /uploads/<name>)
+// ---------------------------------------------------------------------------
+
+uploads_dir :: proc() -> string {
+	dir := os.get_env("MUNINN_UPLOADS", context.allocator)
+	if len(dir) == 0 do dir = "uploads"
+	return dir
+}
+
+upload_join :: proc(dir, name: string) -> string {
+	if len(dir) > 0 && dir[len(dir) - 1] == '/' do return strings.concatenate([]string{dir, name}, context.allocator)
+	return strings.concatenate([]string{dir, "/", name}, context.allocator)
+}
+
+uint32_le :: proc(data: []u8, off: int) -> u32 {
+	if off + 4 > len(data) do return 0
+	return u32(data[off]) | (u32(data[off + 1]) << 8) | (u32(data[off + 2]) << 16) | (u32(data[off + 3]) << 24)
+}
+
+detect_image :: proc(data: []u8) -> (ext, mime: string, ok: bool) {
+	if len(data) >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 &&
+	   data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A {
+		return "png", "image/png", true
+	}
+	if len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
+		return "jpg", "image/jpeg", true
+	}
+	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return "webp", "image/webp", true
+	}
+	if len(data) >= 6 && (string(data[0:6]) == "GIF87a" || string(data[0:6]) == "GIF89a") {
+		return "gif", "image/gif", true
+	}
+	return "", "", false
+}
+
+save_upload :: proc(data: []u8, ext: string) -> (url, err: string) {
+	if len(data) == 0 do return "", "empty image"
+	dir := uploads_dir()
+	if !os.exists(dir) {
+		if mk := os.make_directory_all(dir); mk != nil do return "", "cannot create uploads directory"
+	}
+	rnd: [16]u8
+	crypto.rand_bytes(rnd[:])
+	name := strings.concatenate([]string{hex_encode(rnd[:]), ".", ext}, context.allocator)
+	path := upload_join(dir, name)
+	if werr := os.write_entire_file(path, data); werr != nil do return "", "cannot save uploaded image"
+	return strings.concatenate([]string{"/uploads/", name}, context.allocator), ""
+}
+
+upload_ext :: proc(name: string) -> string {
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' do return strings.to_lower(name[i + 1:], context.allocator)
+	}
+	return ""
+}
+
+upload_content_type_for_name :: proc(name: string) -> string {
+	switch upload_ext(name) {
+	case "png": return "image/png"
+	case "jpg", "jpeg": return "image/jpeg"
+	case "webp": return "image/webp"
+	case "gif": return "image/gif"
+	}
+	return "application/octet-stream"
+}
+
+valid_upload_name :: proc(name: string) -> bool {
+	if len(name) == 0 || len(name) > 96 do return false
+	if name == "." || name == ".." do return false
+	for i in 0..<len(name) {
+		ch := name[i]
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-'
+		if !ok do return false
+	}
+	return true
+}
+
+read_upload :: proc(name: string) -> (data: []u8, content_type: string, ok: bool) {
+	if !valid_upload_name(name) do return nil, "", false
+	ext := upload_ext(name)
+	if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do return nil, "", false
+	path := upload_join(uploads_dir(), name)
+	bytes, rerr := os.read_entire_file(path, context.allocator)
+	if rerr != nil do return nil, "", false
+	return bytes, upload_content_type_for_name(name), true
+}
