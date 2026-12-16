@@ -296,3 +296,65 @@ test_server_redirect_and_cookies :: proc(t: ^testing.T) {
 	testing.expect_value(t, res3.headers[0].value, "application/json")
 	testing.expect_value(t, old_headers[0].value, "text/plain")
 }
+
+@(test)
+test_server_signed_cookie :: proc(t: ^testing.T) {
+	res: server.Response
+	server.cookie_set_signed(&res, "session", "user=ada@huginn.dev", "s3cret", server.Cookie_Options{
+		path      = "/",
+		max_age   = 3600,
+		http_only = true,
+		same_site = "Lax",
+	})
+	defer {
+		for h in res.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(res.headers)
+	}
+	cookie_value := ""
+	found := false
+	for h in res.headers {
+		if h.name == "Set-Cookie" {
+			prefix := "session="
+			if strings.has_prefix(h.value, prefix) {
+				rest := h.value[len(prefix):]
+				semi := strings.index_byte(rest, ';')
+				cookie_value = semi >= 0 ? rest[:semi] : rest
+				found = true
+				break
+			}
+		}
+	}
+	expect_true(t, found)
+	expect_true(t, strings.contains(cookie_value, "."))
+	expect_true(t, !strings.contains(cookie_value, "ada@huginn.dev"))
+
+	req := server.Request{headers = []server.Header{{name = "Cookie", value = strings.concatenate([]string{"session=", cookie_value})}}}
+	val, ok := server.cookie_get_signed(&req, "session", "s3cret")
+	expect_true(t, ok)
+	testing.expect_value(t, val, "user=ada@huginn.dev")
+	delete(val)
+
+	bad, bad_ok := server.cookie_get_signed(&req, "session", "wrong-secret")
+	expect_true(t, !bad_ok)
+	testing.expect_value(t, bad, "")
+	delete(bad)
+
+	// Tamper with one hex character in the signature.
+	last := cookie_value[len(cookie_value) - 1]
+	replacement := last == '0' ? "1" : "0"
+	tampered := strings.concatenate([]string{cookie_value[:len(cookie_value) - 1], replacement})
+	req2 := server.Request{headers = []server.Header{{name = "Cookie", value = strings.concatenate([]string{"session=", tampered})}}}
+	tv, tok := server.cookie_get_signed(&req2, "session", "s3cret")
+	expect_true(t, !tok)
+	testing.expect_value(t, tv, "")
+	delete(tv)
+
+	// Missing cookie.
+	req3 := server.Request{}
+	mv, mok := server.cookie_get_signed(&req3, "session", "s3cret")
+	expect_true(t, !mok)
+	testing.expect_value(t, mv, "")
+	delete(mv)
+}
