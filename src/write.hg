@@ -169,6 +169,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="tool" type="button" data-md="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
 				<button class="tool" type="button" data-md="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
 				<button class="tool" type="button" data-md="h2" title="Heading">H</button>
+				<button class="tool" type="button" data-md="h3" title="Subheading">H3</button>
 				<button class="tool" type="button" data-md="quote" title="Quote">❝</button>
 				<button class="tool" type="button" data-md="code" title="Code block">‹›</button>
 				<button class="tool" type="button" data-md="link" title="Link">↗</button>
@@ -182,6 +183,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
 			<div class="slash-menu is-hidden" data-slash-menu="1">
 				<button class="slash-item" type="button" data-slash="h2"><strong>H</strong> Heading</button>
+				<button class="slash-item" type="button" data-slash="h3"><strong>H3</strong> Subheading</button>
 				<button class="slash-item" type="button" data-slash="quote"><strong>❝</strong> Quote</button>
 				<button class="slash-item" type="button" data-slash="code"><strong>‹›</strong> Code block</button>
 				<button class="slash-item" type="button" data-slash="ul"><strong>•</strong> Bullet list</button>
@@ -199,6 +201,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input class="link-input" data-link-url="1" placeholder="https://…" />
 				<button type="button" data-link-apply="1">Apply</button>
 				<button type="button" data-link-remove="1">Remove</button>
+			</div>
+			<div class="image-toolbar is-hidden" data-image-toolbar="1">
+				<button type="button" data-img-action="alt">Alt</button>
+				<button type="button" data-img-action="replace">Replace</button>
+				<button type="button" data-img-action="remove">Remove</button>
 			</div>
 			<div class="editor-footer">
 				{#if ctx.published}
@@ -221,7 +228,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-title::placeholder { color: #c6c8ca; }
 .editor-toolbar { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 7px 0; margin-bottom: 22px; position: sticky; top: 62px; background: var(--paper); z-index: 5; }
 .tool { width: 34px; height: 32px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: var(--ink-soft); font-size: 15px; }
-.tool:hover { background: var(--hover); color: var(--ink); }
+.tool:hover, .tool.is-active { background: var(--hover); color: var(--ink); }
 .tool-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
 .editor-source { display: none; }
 .editor-wysiwyg { width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
@@ -243,11 +250,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
 .editor-cover { position: relative; margin: 0 0 24px; border: 1px solid var(--line); overflow: hidden; border-radius: 12px; background: var(--hover); }
 .editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
-.editor-cover-remove { position: absolute; top: 10px; right: 10px; border: 0; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; padding: 6px 10px; font: 12px var(--sans); cursor: pointer; }
+.editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
 .slash-menu { position: fixed; z-index: 50; width: 220px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .slash-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 14px var(--sans); color: var(--ink); }
 .slash-item strong { width: 22px; text-align: center; color: var(--muted); }
-.slash-item:hover { background: var(--hover); }
+.slash-item:hover, .slash-item.is-active { background: var(--hover); }
 .selection-toolbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
 .selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
 .selection-toolbar button:hover { background: rgba(255,255,255,.14); }
@@ -256,6 +263,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .link-input::placeholder { color: rgba(255,255,255,.55); }
 .link-popover button { border: 0; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font: 600 12px var(--sans); padding: 7px 9px; cursor: pointer; }
 .link-popover button:hover { background: rgba(255,255,255,.24); }
+.image-toolbar { position: fixed; z-index: 62; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.24); }
+.image-toolbar button { border: 0; border-radius: 6px; background: transparent; color: #fff; font: 600 12px var(--sans); padding: 6px 9px; cursor: pointer; }
+.image-toolbar button:hover { background: rgba(255,255,255,.16); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } .tool-hint { display: none; } }

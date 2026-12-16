@@ -76,5 +76,8 @@ h1, h2, h3 { color: var(--ink); }
 .editor-wysiwyg figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
 .editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
 .editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
-.editor-cover-remove { position: absolute; top: 10px; right: 10px; border: 0; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; padding: 6px 10px; font: 12px var(--sans); cursor: pointer; }
+.editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
 .story-body figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; }
+
+.editor-wysiwyg figure { position: relative; }
+.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--accent); outline-offset: 3px; }

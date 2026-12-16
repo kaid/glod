@@ -114,10 +114,58 @@ try {
 	await select('Hello');
 	await click('[data-sel="code"]');
 	assert(await ev(`!!document.querySelector('[data-editor-content] code')`), 'inline code not created');
+
+	// Markdown input shortcuts + slash-menu filtering/keyboard selection.
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = document.createElement('p'); p.innerHTML = '<br>'; c.appendChild(p); c.focus();
+		const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+	})()`);
+	await send('Input.insertText', { text: '# ' }); await sleep(120);
+	await send('Input.insertText', { text: 'Shortcut Heading' }); await sleep(150);
+	assert(await ev(`!!Array.from(document.querySelectorAll('[data-editor-content] h2')).find(h => h.textContent === 'Shortcut Heading')`), 'markdown heading shortcut failed');
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = document.createElement('p'); p.innerHTML = '<br>'; c.appendChild(p); c.focus();
+		const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+	})()`);
+	await send('Input.insertText', { text: '/sub' }); await sleep(250);
+	const slash = await ev(`(() => {
+		const m = document.querySelector('[data-slash-menu]');
+		const items = Array.from(m.querySelectorAll('.slash-item')).filter(e => e.style.display !== 'none');
+		return { open: !m.classList.contains('is-hidden'), labels: items.map(e => e.textContent.trim()) };
+	})()`);
+	assert.equal(slash.open, true); assert.equal(slash.labels.length, 1); assert.match(slash.labels[0], /Subheading/);
+	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+	await sleep(200);
+	await send('Input.insertText', { text: 'Subheading via slash' }); await sleep(150);
+	assert(await ev(`!!Array.from(document.querySelectorAll('[data-editor-content] h3')).find(h => h.textContent === 'Subheading via slash')`), 'slash menu keyboard selection failed');
+
 	const doc = await send('DOM.getDocument');
 	const imgNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-image-input]' });
 	await send('DOM.setFileInputFiles', { nodeId: imgNode.nodeId, files: [tiny] });
 	await wait(`!!document.querySelector('[data-editor-content] figure img')`);
+	// Image selection toolbar: alt text edit.
+	await ev(`document.querySelector('[data-editor-content] figure img').click()`); await sleep(160);
+	assert(await ev(`!document.querySelector('[data-image-toolbar]').classList.contains('is-hidden')`), 'image toolbar not visible');
+	await ev(`window.prompt = () => 'Tiny alt'; document.querySelector('[data-img-action="alt"]').click();`); await sleep(160);
+	assert.equal(await ev(`document.querySelector('[data-editor-content] figure img').getAttribute('alt')`), 'Tiny alt');
+
+	// Drag/drop image upload via DataTransfer.
+	const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+	await ev(`(async () => {
+		const bytes = Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0));
+		const file = new File([bytes], 'drop.png', { type: 'image/png' });
+		const dt = new DataTransfer(); dt.items.add(file);
+		const c = document.querySelector('[data-editor-content]');
+		const r = c.getBoundingClientRect();
+		c.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 40, clientY: r.top + 40 }));
+	})()`);
+	await wait(`!!document.querySelector('[data-editor-content] figure img[alt="drop"]')`, 9000);
+
 	const coverNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-cover-input]' });
 	await send('DOM.setFileInputFiles', { nodeId: coverNode.nodeId, files: [tiny] });
 	await wait(`!!document.querySelector('[data-cover-preview] img')`);
