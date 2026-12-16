@@ -575,6 +575,21 @@
 			}
 		}
 
+		function islandScopeKind(el) {
+			const attr = (node, name) => node && typeof node.hasAttribute === "function" && node.hasAttribute(name);
+			if (attr(el, "data-huginn-layout")) return 1;
+			if (attr(el, "data-huginn-route")) return 0;
+			let p = el ? (el.parentNode || el.parent || null) : null;
+			while (p) {
+				if (p.nodeType === 1 && p.tagName && String(p.tagName).toLowerCase() === ISLAND_TAG) {
+					if (attr(p, "data-huginn-route")) return 0;
+					if (attr(p, "data-huginn-layout")) return 1;
+				}
+				p = p.parentNode || p.parent || null;
+			}
+			return 0;
+		}
+
 		function hydrateElement(el) {
 			const name = el.getAttribute("name") || el.getAttribute("data-name") || "";
 			const props = b64ToBytes(el.getAttribute("data-props") || "");
@@ -582,9 +597,10 @@
 			const namePtr = alloc(nameBytes);
 			const propsPtr = alloc(props);
 			const root = register(el);
+			const scopeKind = islandScopeKind(el);
 			let ok = 0;
 			if (typeof exports.huginn_hydrate === "function") {
-				ok = exports.huginn_hydrate(root, namePtr, nameBytes.length, propsPtr, props.length);
+				ok = exports.huginn_hydrate(root, namePtr, nameBytes.length, propsPtr, props.length, scopeKind);
 			}
 			free(namePtr, nameBytes.length);
 			free(propsPtr, props.length);
@@ -595,6 +611,17 @@
 			if (!documentRef) return;
 			const islands = documentRef.querySelectorAll(ISLAND_TAG);
 			for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
+		}
+
+		function hydrateSubtree(rootEl) {
+			if (!rootEl || rootEl.nodeType !== 1) return;
+			if (String(rootEl.tagName || "").toLowerCase() === ISLAND_TAG) {
+				hydrateElement(rootEl);
+			}
+			if (typeof rootEl.querySelectorAll === "function") {
+				const islands = rootEl.querySelectorAll(ISLAND_TAG);
+				for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
+			}
 		}
 
 		if (exports._start) {
@@ -706,6 +733,42 @@
 			}
 		}
 
+		function findRouteIsland(root) {
+			if (!root || typeof root.querySelector !== "function") return null;
+			return root.querySelector("huginn-island[data-huginn-route]");
+		}
+
+		function collectLayoutIslands(root) {
+			if (!root || typeof root.querySelectorAll !== "function") return [];
+			return Array.from(root.querySelectorAll("huginn-island[data-huginn-layout]"));
+		}
+
+		function tryPreserveLayouts(newDoc) {
+			if (!documentRef || !documentRef.body) return null;
+			const oldRoute = findRouteIsland(documentRef.body);
+			const newRoute = findRouteIsland(newDoc.body);
+			if (!oldRoute || !newRoute) return null;
+			const oldLayouts = collectLayoutIslands(documentRef.body);
+			const newLayouts = collectLayoutIslands(newDoc.body);
+			if (oldLayouts.length !== newLayouts.length) return null;
+			for (let i = 0; i < oldLayouts.length; i++) {
+				const a = oldLayouts[i];
+				const b = newLayouts[i];
+				if ((a.getAttribute("name") || "") !== (b.getAttribute("name") || "")) return null;
+				if ((a.getAttribute("data-props") || "") !== (b.getAttribute("data-props") || "")) return null;
+			}
+			return { oldRoute, newRoute };
+		}
+
+		function stripScripts(root) {
+			if (!root || typeof root.querySelectorAll !== "function") return;
+			const scripts = root.querySelectorAll("script");
+			for (const s of Array.from(scripts)) {
+				if (typeof s.remove === "function") s.remove();
+				else if (s.parentNode) s.parentNode.removeChild(s);
+			}
+		}
+
 		async function navigate(href, push = true) {
 			if (!documentRef) return false;
 			const seq = ++navSeq;
@@ -727,20 +790,37 @@
 					newDoc = new DOMParser().parseFromString(text, "text/html");
 				}
 				if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
-				if (exports && typeof exports.huginn_reset_page === "function") {
-					exports.huginn_reset_page();
-				}
-				if (documentRef.body) releaseNode(documentRef.body);
-				if (newDoc.body.querySelectorAll) {
-					const scripts = newDoc.body.querySelectorAll("script");
-					for (const s of Array.from(scripts)) {
-						if (s.remove) s.remove();
+				const preserved = tryPreserveLayouts(newDoc);
+				if (preserved) {
+					if (exports && typeof exports.huginn_reset_route === "function") {
+						exports.huginn_reset_route();
 					}
+					let imported = null;
+					if (typeof documentRef.importNode === "function") {
+						imported = documentRef.importNode(preserved.newRoute, true);
+					} else if (typeof preserved.newRoute.cloneNode === "function") {
+						imported = preserved.newRoute.cloneNode(true);
+					}
+					if (!imported) throw new Error("cannot import route island");
+					stripScripts(imported);
+					const oldParent = preserved.oldRoute.parentNode;
+					if (!oldParent) throw new Error("old route island has no parent");
+					releaseNode(preserved.oldRoute);
+					oldParent.replaceChild(imported, preserved.oldRoute);
+					if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+					syncManagedHead(newDoc);
+					hydrateSubtree(imported);
+				} else {
+					if (exports && typeof exports.huginn_reset_page === "function") {
+						exports.huginn_reset_page();
+					}
+					if (documentRef.body) releaseNode(documentRef.body);
+					stripScripts(newDoc.body);
+					if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
+					if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+					syncManagedHead(newDoc);
+					hydrateAll();
 				}
-				if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
-				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
-				syncManagedHead(newDoc);
-				hydrateAll();
 				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
 					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
 				}

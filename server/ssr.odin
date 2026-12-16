@@ -22,9 +22,8 @@ write_attr_escaped :: proc(sb: ^strings.Builder, s: string) {
 	}
 }
 
-// Render one island wrapper. `inner_html` is trusted server-rendered markup;
-// `props` are opaque bytes encoded as base64 in `data-props`.
-render_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string) {
+@(private = "file")
+_render_island_marker :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string, marker: string) {
 	strings.write_string(sb, `<huginn-island name="`)
 	write_attr_escaped(sb, name)
 	strings.write_string(sb, `"`)
@@ -38,8 +37,28 @@ render_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_htm
 			strings.write_string(sb, `"`)
 		}
 	}
+	if len(marker) > 0 {
+		strings.write_string(sb, " ")
+		strings.write_string(sb, marker)
+	}
 
 	strings.write_string(sb, ">")
 	strings.write_string(sb, inner_html)
 	strings.write_string(sb, "</huginn-island>")
+}
+
+// Render one island wrapper. `inner_html` is trusted server-rendered markup;
+// `props` are opaque bytes encoded as base64 in `data-props`.
+render_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string) {
+	_render_island_marker(sb, name, props, inner_html, "")
+}
+
+// Layout islands are marked so client navigation can preserve their DOM/scope.
+render_layout_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string) {
+	_render_island_marker(sb, name, props, inner_html, `data-huginn-layout="1"`)
+}
+
+// Route/error islands are the replaceable content inside preserved layouts.
+render_route_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string) {
+	_render_island_marker(sb, name, props, inner_html, `data-huginn-route="1"`)
 }

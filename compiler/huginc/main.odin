@@ -619,7 +619,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n")
-		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_island(&island_0, ")
+		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, c.name)
 		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
 		route_layouts := make([dynamic]Project_Comp, context.allocator)
@@ -694,7 +694,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, fmt.tprintf("%d", prev))
 			strings.write_string(&ssr, "))\n\t")
 			strings.write_string(&ssr, island)
-			strings.write_string(&ssr, " := strings.builder_make()\n\tserver.render_island(&")
+			strings.write_string(&ssr, " := strings.builder_make()\n\tserver.render_layout_island(&")
 			strings.write_string(&ssr, island)
 			strings.write_string(&ssr, ", ")
 			write_odin_string(&ssr, l.name)
@@ -756,7 +756,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, ec.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n")
-		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_island(&island_0, ")
+		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, ec.name)
 		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
 		err_layouts := make([dynamic]Project_Comp, context.allocator)
@@ -823,7 +823,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, fmt.tprintf("%d", prev))
 			strings.write_string(&ssr, "))\n\t")
 			strings.write_string(&ssr, island)
-			strings.write_string(&ssr, " := strings.builder_make()\n\tserver.render_island(&")
+			strings.write_string(&ssr, " := strings.builder_make()\n\tserver.render_layout_island(&")
 			strings.write_string(&ssr, island)
 			strings.write_string(&ssr, ", ")
 			write_odin_string(&ssr, l.name)
@@ -1115,10 +1115,11 @@ main :: proc() {
 		strings.write_string(&wasm, "\n")
 	}
 	strings.write_string(&wasm, `
-g_env:        hg.Runtime_Env
-g_page_scope: ^hg.Scope
-g_net:        hg.Net_Capability
-g_ready:      bool
+g_env:          hg.Runtime_Env
+g_layout_scope: ^hg.Scope
+g_route_scope:  ^hg.Scope
+g_net:          hg.Net_Capability
+g_ready:        bool
 
 runtime_init :: proc() {
 	if g_ready do return
@@ -1129,15 +1130,23 @@ runtime_init :: proc() {
 	g_ready = true
 }
 
-reset_page_scope :: proc() {
-	if g_page_scope != nil do hg.destroy_scope(g_page_scope)
-	g_page_scope = hg.create_scope(nil, context.allocator)
-	g_env.current_scope = g_page_scope
+reset_all_scopes :: proc() {
+	if g_layout_scope != nil do hg.destroy_scope(g_layout_scope)
+	if g_route_scope != nil do hg.destroy_scope(g_route_scope)
+	g_layout_scope = hg.create_scope(nil, context.allocator)
+	g_route_scope = hg.create_scope(nil, context.allocator)
+	g_env.current_scope = g_route_scope
+}
+
+reset_route_scope :: proc() {
+	if g_route_scope != nil do hg.destroy_scope(g_route_scope)
+	g_route_scope = hg.create_scope(nil, context.allocator)
+	g_env.current_scope = g_route_scope
 }
 
 ensure_runtime :: proc() {
 	if !g_ready do runtime_init()
-	if g_page_scope == nil do reset_page_scope()
+	if g_layout_scope == nil || g_route_scope == nil do reset_all_scopes()
 }
 
 @(export)
@@ -1145,7 +1154,15 @@ huginn_reset_page :: proc() {
 	context = runtime.default_context()
 	context.user_ptr = rawptr(&g_env)
 	ensure_runtime()
-	reset_page_scope()
+	reset_all_scopes()
+}
+
+@(export)
+huginn_reset_route :: proc() {
+	context = runtime.default_context()
+	context.user_ptr = rawptr(&g_env)
+	ensure_runtime()
+	reset_route_scope()
 }
 
 @(export)
@@ -1164,10 +1181,15 @@ huginn_free :: proc(ptr: u32, size: u32) {
 }
 
 @(export)
-huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, props_len: u32) -> u32 {
+huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, props_len: u32, layout_flag: u32) -> u32 {
 	context = runtime.default_context()
 	context.user_ptr = rawptr(&g_env)
 	ensure_runtime()
+	if layout_flag != 0 {
+		g_env.current_scope = g_layout_scope
+	} else {
+		g_env.current_scope = g_route_scope
+	}
 	name := ""
 	if name_ptr != 0 && name_len > 0 {
 		name = string(([^]u8)(uintptr(name_ptr))[:int(name_len)])
