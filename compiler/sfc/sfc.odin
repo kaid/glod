@@ -1984,6 +1984,11 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 }
 
 server_import_from_core :: proc(core_import: string) -> string {
+	for i in 0..<len(core_import) {
+		if core_import[i] == ':' && i > 0 && i + 1 < len(core_import) {
+			return strings.concatenate([]string{core_import[:i + 1], "server"}, context.temp_allocator)
+		}
+	}
 	last_slash := -1
 	for i := len(core_import) - 1; i >= 0; i -= 1 {
 		if core_import[i] == '/' {

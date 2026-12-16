@@ -1,5 +1,10 @@
 // huginc — Huginn SFC compiler CLI (MVP)
 //
+//   huginc init <project_dir> [--name <name>] [--sdk <sdk_dir>] [--vendor]
+//   huginc build [project_dir] [--sdk <sdk_dir>]
+//   huginc dev [project_dir] [--port <port>] [--sdk <sdk_dir>]
+//
+// Legacy explicit-path forms:
 //   huginc <input.hg> <out_dir> <package_name> <core_import> <dom_import> [driver_js_import]
 //   huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]
 //   huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]
@@ -14,6 +19,7 @@ package main
 
 import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import "core:slice"
 import "core:strings"
 import "core:time"
@@ -367,10 +373,22 @@ strip_leading_underscore :: proc(s: string) -> string {
 	return s[i:]
 }
 
-server_package_from_core :: proc(core_import: string) -> string {
-	parent := parent_dir_path(core_import)
-	if len(parent) > 0 do return strings.concatenate([]string{parent, "/server"}, context.allocator)
-	return "server"
+import_collection_index :: proc(path: string) -> int {
+	for i in 0..<len(path) {
+		if path[i] == ':' do return i
+	}
+	return -1
+}
+
+is_collection_import :: proc(path: string) -> bool {
+	idx := import_collection_index(path)
+	return idx > 0 && idx + 1 < len(path)
+}
+
+import_collection_name :: proc(path: string) -> string {
+	idx := import_collection_index(path)
+	if idx > 0 do return path[:idx]
+	return ""
 }
 
 parent_dir_path :: proc(path: string) -> string {
@@ -380,8 +398,34 @@ parent_dir_path :: proc(path: string) -> string {
 	return ""
 }
 
+// Sibling packages of the core import live next to core in the same root:
+// relative "../../../core" -> "../../../server"; collection "huginn:core" ->
+// "huginn:server".
+sibling_package_from :: proc(core_import, rel: string) -> string {
+	if is_collection_import(core_import) {
+		idx := import_collection_index(core_import)
+		return strings.concatenate([]string{core_import[:idx + 1], rel}, context.allocator)
+	}
+	parent := parent_dir_path(core_import)
+	if len(parent) > 0 do return strings.concatenate([]string{parent, "/", rel}, context.allocator)
+	return rel
+}
+
+server_package_from_core :: proc(core_import: string) -> string {
+	return sibling_package_from(core_import, "server")
+}
+
+// Imports written by generated packages live one directory below the gen root
+// (e.g. gen/contact/*.gen.odin), so relative imports need one extra "../".
+// Collection imports resolve from the collection root and are used verbatim.
 prefix_import :: proc(p: string) -> string {
+	if is_collection_import(p) do return p
 	return strings.concatenate([]string{"../", p}, context.allocator)
+}
+
+embed_import_path :: proc(p, rel: string) -> string {
+	if is_collection_import(p) do return strings.concatenate([]string{p, "/", rel}, context.allocator)
+	return strings.concatenate([]string{"../", p, "/", rel}, context.allocator)
 }
 
 write_meta_ssr :: proc(sb: ^strings.Builder) {
@@ -390,6 +434,26 @@ write_meta_ssr :: proc(sb: ^strings.Builder) {
 	strings.write_string(sb, "\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:title\\\" property=\\\"og:title\\\" content=\\\"\")\n\t_write_html_escaped(&html, title)\n\tstrings.write_string(&html, \"\\\">\")\n")
 	strings.write_string(sb, "\tif len(page_meta.description) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:description\\\" property=\\\"og:description\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.description)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t}\n")
 	strings.write_string(sb, "\tif len(page_meta.image) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:image\\\" property=\\\"og:image\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.image)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"twitter:card\\\" name=\\\"twitter:card\\\" content=\\\"summary_large_image\\\">\")\n\t}\n")
+}
+
+split_package_decl :: proc(src: string) -> (before_package, after_package: string, has_package: bool) {
+	i := 0
+	for i < len(src) {
+		start := i
+		j := i
+		for j < len(src) && src[j] != '\n' do j += 1
+		trimmed := strings.trim_space(src[start:j])
+		if len(trimmed) == 0 || strings.has_prefix(trimmed, "//") || strings.has_prefix(trimmed, "/*") || strings.has_prefix(trimmed, "#") {
+			i = j < len(src) ? j + 1 : j
+			continue
+		}
+		if trimmed == "package" || strings.has_prefix(trimmed, "package ") {
+			after := j < len(src) ? j + 1 : j
+			return src[:start], src[after:], true
+		}
+		break
+	}
+	return "", src, false
 }
 
 write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
@@ -408,20 +472,27 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 	has_after := strings.contains(snippet, "after_response :: proc")
 	uses_hg := strings.contains(snippet, "hg.")
 	server_base := server_package_from_core(core_import)
+	before_package, after_package, explicit_package := split_package_decl(snippet)
 
 	b := strings.builder_make()
 	strings.write_string(&b, "#+build !js\npackage main\n\n")
-	if uses_hg {
-		strings.write_string(&b, "import hg ")
-		write_odin_string(&b, prefix_import(core_import))
-		strings.write_string(&b, "\n")
-	}
-	strings.write_string(&b, "import server ")
-	write_odin_string(&b, prefix_import(server_base))
-	strings.write_string(&b, "\n\n")
-	if len(snippet) > 0 {
-		strings.write_string(&b, snippet)
+	if explicit_package {
+		strings.write_string(&b, before_package)
+		strings.write_string(&b, after_package)
 		strings.write_string(&b, "\n\n")
+	} else {
+		if uses_hg {
+			strings.write_string(&b, "import hg ")
+			write_odin_string(&b, prefix_import(core_import))
+			strings.write_string(&b, "\n")
+		}
+		strings.write_string(&b, "import server ")
+		write_odin_string(&b, prefix_import(server_base))
+		strings.write_string(&b, "\n\n")
+		if len(snippet) > 0 {
+			strings.write_string(&b, snippet)
+			strings.write_string(&b, "\n\n")
+		}
 	}
 	strings.write_string(&b, "_mw_before :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n")
 	if has_before {
@@ -446,11 +517,10 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 }
 
 gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string) {
-	parent := parent_dir_path(core_import)
 	server_base := server_package_from_core(core_import)
-	server_native_base := strings.concatenate([]string{server_base, "/native"})
-	driver_native_base := len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/native"}) : "drivers/native"
-	djs := len(driver_js_import) > 0 ? driver_js_import : (len(parent) > 0 ? strings.concatenate([]string{parent, "/drivers/js"}) : "drivers/js")
+	server_native_base := sibling_package_from(core_import, "server/native")
+	driver_native_base := sibling_package_from(core_import, "drivers/native")
+	djs := len(driver_js_import) > 0 ? driver_js_import : sibling_package_from(core_import, "drivers/js")
 
 	app_dir := join_path(out_dir, "app")
 	if !os.exists(app_dir) {
@@ -488,7 +558,7 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 		strings.write_string(&ssr, "\n")
 	}
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
-	js_load_path := strings.concatenate([]string{"../", dom_import, "/huginn.js"}, context.allocator)
+	js_load_path := embed_import_path(dom_import, "huginn.js")
 	write_odin_string(&ssr, js_load_path)
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
 	write_odin_string(&ssr, "../app.wasm")
@@ -1256,6 +1326,474 @@ write_odin_string :: proc(sb: ^strings.Builder, s: string) {
 }
 
 
+Project_Config :: struct {
+	dir:        string,
+	name:       string,
+	src:        string,
+	gen:        string,
+	bin:        string,
+	collection: string,
+	sdk:        string,
+	port:       int,
+}
+
+absolute_path :: proc(p: string) -> string {
+	if filepath.is_abs(p) do return p
+	abs, err := filepath.abs(p)
+	if err != nil do return p
+	return abs
+}
+
+path_under :: proc(dir, p: string) -> string {
+	if filepath.is_abs(p) do return p
+	return absolute_path(join_path(dir, p))
+}
+
+parse_unsigned_int :: proc(s: string) -> int {
+	v := 0
+	if len(s) == 0 do return 0
+	for i in 0..<len(s) {
+		c := s[i]
+		if c < '0' || c > '9' do return 0
+		v = v * 10 + int(c - '0')
+	}
+	return v
+}
+
+valid_collection_name :: proc(name: string) -> bool {
+	if len(name) == 0 do return false
+	for i in 0..<len(name) {
+		c := name[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+		if !ok do return false
+	}
+	return true
+}
+
+config_unquote :: proc(raw: string) -> string {
+	v := strings.trim_space(raw)
+	if len(v) == 0 do return v
+	if v[0] == '"' || v[0] == '\'' {
+		quote := v[0]
+		for i in 1..<len(v) {
+			if v[i] == quote do return v[1:i]
+		}
+		return v[1:]
+	}
+	for i in 0..<len(v) {
+		if v[i] == '#' do return strings.trim_space(v[:i])
+	}
+	return v
+}
+
+load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bool) {
+	cfg = Project_Config{
+		dir        = absolute_path(project_dir),
+		name       = base_name(absolute_path(project_dir)),
+		src        = "src",
+		gen        = "gen",
+		bin        = "build/app",
+		collection = "huginn",
+		port       = 8085,
+	}
+	if len(cfg.name) == 0 || cfg.name == "." || cfg.name == ".." do cfg.name = "huginn-app"
+	path := join_path(project_dir, "huginn.toml")
+	data, rerr := os.read_entire_file(path, context.allocator)
+	if rerr != nil {
+		fmt.eprintfln("huginc: cannot read %s: %v", path, rerr)
+		return cfg, false
+	}
+	defer delete(data)
+	lines, _ := strings.split_lines(string(data))
+	defer delete(lines)
+	section := ""
+	for line in lines {
+		s := strings.trim_space(line)
+		if len(s) == 0 || s[0] == '#' do continue
+		if s[0] == '[' {
+			close := strings.index_byte(s, ']')
+			if close > 0 do section = strings.trim_space(s[1:close])
+			continue
+		}
+		eq := strings.index_byte(s, '=')
+		if eq < 0 do continue
+		key := strings.trim_space(s[:eq])
+		val := config_unquote(s[eq + 1:])
+		switch key {
+		case "name":
+			if len(val) > 0 do cfg.name = strings.clone(val, context.allocator)
+		case "src":
+			cfg.src = strings.clone(val, context.allocator)
+		case "gen":
+			cfg.gen = strings.clone(val, context.allocator)
+		case "bin":
+			cfg.bin = strings.clone(val, context.allocator)
+		case "port":
+			port := parse_unsigned_int(val)
+			if port <= 0 || port > 65535 {
+				fmt.eprintfln("huginc: %s: invalid port %q", path, val)
+				return cfg, false
+			}
+			cfg.port = port
+		case "collection":
+			cfg.collection = strings.clone(val, context.allocator)
+		case "sdk":
+			cfg.sdk = strings.clone(val, context.allocator)
+		}
+	}
+	_ = section
+	if len(cfg.src) == 0 || len(cfg.gen) == 0 || len(cfg.bin) == 0 {
+		fmt.eprintfln("huginc: %s: src/gen/bin must not be empty", path)
+		return cfg, false
+	}
+	if !valid_collection_name(cfg.collection) {
+		fmt.eprintfln("huginc: %s: invalid collection name %q", path, cfg.collection)
+		return cfg, false
+	}
+	return cfg, true
+}
+
+resolve_sdk_path :: proc(cfg: Project_Config, cli_sdk: string) -> (string, bool) {
+	sdk := ""
+	if len(cli_sdk) > 0 {
+		sdk = absolute_path(cli_sdk)
+	} else if env_sdk := os.get_env("HUGINN_HOME", context.allocator); len(env_sdk) > 0 {
+		sdk = absolute_path(env_sdk)
+	} else if len(cfg.sdk) > 0 {
+		sdk = path_under(cfg.dir, cfg.sdk)
+	}
+	if len(sdk) == 0 {
+		fmt.eprintln("huginc: Huginn SDK not found: pass --sdk <sdk_dir>, set HUGINN_HOME, or set sdk in huginn.toml")
+		return "", false
+	}
+	if !os.exists(join_path(sdk, "core")) || !os.exists(join_path(sdk, "dom")) {
+		fmt.eprintfln("huginc: %s does not look like a Huginn SDK (missing core/ or dom/)", sdk)
+		return "", false
+	}
+	return sdk, true
+}
+
+config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> bool {
+	src_dir := path_under(cfg.dir, cfg.src)
+	out_dir := path_under(cfg.dir, cfg.gen)
+	out_bin := path_under(cfg.dir, cfg.bin)
+	core_import := strings.concatenate([]string{cfg.collection, ":core"}, context.allocator)
+	dom_import := strings.concatenate([]string{cfg.collection, ":dom"}, context.allocator)
+	driver_js_import := strings.concatenate([]string{cfg.collection, ":drivers/js"}, context.allocator)
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection)
+}
+
+Project_CLI :: struct {
+	dir:  string,
+	sdk:  string,
+	port: int,
+}
+
+parse_project_cli :: proc(args: []string, allow_port: bool) -> (opts: Project_CLI, ok: bool) {
+	opts.dir = "."
+	have_dir := false
+	for i := 2; i < len(args); i += 1 {
+		a := args[i]
+		if a == "--sdk" {
+			if i + 1 >= len(args) {
+				fmt.eprintln("huginc: --sdk requires a directory")
+				return opts, false
+			}
+			opts.sdk = args[i + 1]
+			i += 1
+		} else if strings.has_prefix(a, "--sdk=") {
+			opts.sdk = a[6:]
+		} else if a == "--project" {
+			if i + 1 >= len(args) {
+				fmt.eprintln("huginc: --project requires a directory")
+				return opts, false
+			}
+			opts.dir = args[i + 1]
+			have_dir = true
+			i += 1
+		} else if strings.has_prefix(a, "--project=") {
+			opts.dir = a[10:]
+			have_dir = true
+		} else if allow_port && a == "--port" {
+			if i + 1 >= len(args) {
+				fmt.eprintln("huginc: --port requires a number")
+				return opts, false
+			}
+			p := parse_unsigned_int(args[i + 1])
+			if p <= 0 || p > 65535 {
+				fmt.eprintfln("huginc: invalid port %q", args[i + 1])
+				return opts, false
+			}
+			opts.port = p
+			i += 1
+		} else if allow_port && strings.has_prefix(a, "--port=") {
+			p := parse_unsigned_int(a[7:])
+			if p <= 0 || p > 65535 {
+				fmt.eprintfln("huginc: invalid port %q", a[7:])
+				return opts, false
+			}
+			opts.port = p
+		} else if !strings.has_prefix(a, "-") && !have_dir {
+			opts.dir = a
+			have_dir = true
+		} else {
+			fmt.eprintfln("huginc: unknown argument %q", a)
+			return opts, false
+		}
+	}
+	return opts, true
+}
+
+write_project_file :: proc(path, content: string) -> bool {
+	if werr := os.write_entire_file(path, content); werr != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
+		return false
+	}
+	return true
+}
+
+config_write_string :: proc(sb: ^strings.Builder, value: string) {
+	strings.write_byte(sb, '"')
+	for i in 0..<len(value) {
+		c := value[i]
+		if c == '\\' || c == '"' do strings.write_byte(sb, '\\')
+		strings.write_byte(sb, c)
+	}
+	strings.write_byte(sb, '"')
+}
+
+STARTER_LAYOUT_HG :: `<script lang="odin">
+State :: struct {
+	visits: ^hg.Signal(int),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.visits = hg.create_signal(0)
+}
+
+visit :: proc(ctx: ^State) {
+	hg.set(ctx.visits, hg.get(ctx.visits) + 1)
+}
+</script>
+<template>
+	<div class="shell">
+		<link rel="stylesheet" href="/app.css" />
+		<header class="top">
+			<a class="brand" href="/">Huginn</a>
+			<span class="visit"><button class="visit_btn" @click={visit}>visit</button> <span class="visits">{hg.get(ctx.visits)}</span></span>
+		</header>
+		<main><slot /></main>
+	</div>
+</template>
+<style>
+.shell { min-height: 100vh; }
+</style>
+`
+
+STARTER_INDEX_HG :: `<script lang="odin">
+State :: struct {}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = ctx
+	_ = props
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Huginn App", description = "A full-stack Huginn app"}
+}
+</script>
+<template>
+	<section class="hero">
+		<h1>Huginn</h1>
+		<p>Signals, islands, routes and forms in one binary.</p>
+	</section>
+</template>
+<style>
+.hero { padding: 2rem; }
+</style>
+`
+
+STARTER_ERROR_HG :: `<script lang="odin">
+State :: struct {
+	status:  int,
+	message: string,
+}
+
+Props :: struct {
+	status:  int,
+	message: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.status = props.status
+	ctx.message = props.message
+}
+</script>
+<template>
+	<div class="error_page">
+		<h1>{ctx.status}</h1>
+		<p>{ctx.message}</p>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.error_page { padding: 2rem; }
+</style>
+`
+
+STARTER_API_SERVER_ODIN :: `package api
+
+import hg "huginn:core"
+import server "huginn:server"
+
+handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {
+	_ = req
+	_ = params
+	server.respond_json(res, 200, "{\"message\":\"hello from Huginn\"}")
+}
+`
+
+STARTER_CSS :: `body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; color: #1f2933; background: #fbfbf8; }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem; border-bottom: 1px solid #e4e7eb; }
+.brand { color: inherit; text-decoration: none; font-weight: 700; letter-spacing: 0.04em; }
+.visit { display: inline-flex; gap: 0.5rem; align-items: center; }
+.visit_btn { padding: 0.4rem 0.8rem; border: 1px solid #cbd2d9; border-radius: 6px; background: #fff; cursor: pointer; }
+.visits { font-variant-numeric: tabular-nums; }
+main { padding: 2rem; }
+h1 { margin-top: 0; }
+`
+
+copy_sdk_collection :: proc(sdk, dst_root: string) -> bool {
+	runtime := []string{"core", "server", "dom", "drivers", "runtime"}
+	for name in runtime {
+		src := join_path(sdk, name)
+		dst := join_path(dst_root, name)
+		if !os.exists(src) {
+			fmt.eprintfln("huginc: SDK %s is missing %s/", sdk, name)
+			return false
+		}
+		if err := os.copy_directory_all(dst, src); err != nil {
+			fmt.eprintfln("huginc: cannot copy %s -> %s: %v", src, dst, err)
+			return false
+		}
+	}
+	return true
+}
+
+run_init :: proc(args: []string) -> bool {
+	if len(args) < 3 {
+		fmt.eprintln("usage: huginc init <project_dir> [--name <name>] [--sdk <sdk_dir>] [--vendor]")
+		return false
+	}
+	project_dir := args[2]
+	name := ""
+	sdk_arg := ""
+	vendor := false
+	for i := 3; i < len(args); i += 1 {
+		a := args[i]
+		if a == "--vendor" {
+			vendor = true
+		} else if a == "--name" {
+			if i + 1 >= len(args) {
+				fmt.eprintln("huginc: --name requires a value")
+				return false
+			}
+			name = args[i + 1]
+			i += 1
+		} else if strings.has_prefix(a, "--name=") {
+			name = a[7:]
+		} else if a == "--sdk" {
+			if i + 1 >= len(args) {
+				fmt.eprintln("huginc: --sdk requires a directory")
+				return false
+			}
+			sdk_arg = args[i + 1]
+			i += 1
+		} else if strings.has_prefix(a, "--sdk=") {
+			sdk_arg = a[6:]
+		} else {
+			fmt.eprintfln("huginc: unknown argument %q", a)
+			return false
+		}
+	}
+	if os.exists(join_path(project_dir, "huginn.toml")) {
+		fmt.eprintfln("huginc: %s already contains a huginn.toml", project_dir)
+		return false
+	}
+	abs_dir := absolute_path(project_dir)
+	if len(name) == 0 {
+		name = base_name(abs_dir)
+		if len(name) == 0 || name == "." || name == ".." do name = "huginn-app"
+	}
+
+	config_sdk := ""
+	sdk_for_copy := ""
+	if vendor {
+		if len(sdk_arg) > 0 {
+			sdk_for_copy = absolute_path(sdk_arg)
+		} else if env_sdk := os.get_env("HUGINN_HOME", context.allocator); len(env_sdk) > 0 {
+			sdk_for_copy = absolute_path(env_sdk)
+		}
+		if len(sdk_for_copy) == 0 {
+			fmt.eprintln("huginc: --vendor requires --sdk <sdk_dir> or HUGINN_HOME")
+			return false
+		}
+		config_sdk = "vendor/huginn"
+	} else if len(sdk_arg) > 0 {
+		config_sdk = absolute_path(sdk_arg)
+	}
+
+	if err := os.make_directory_all(join_path(abs_dir, "src")); err != nil {
+		fmt.eprintfln("huginc: cannot create %s: %v", join_path(abs_dir, "src"), err)
+		return false
+	}
+	if err := os.make_directory_all(join_path(abs_dir, "src/public")); err != nil {
+		fmt.eprintfln("huginc: cannot create %s: %v", join_path(abs_dir, "src/public"), err)
+		return false
+	}
+	if err := os.make_directory_all(join_path(abs_dir, "src/api")); err != nil {
+		fmt.eprintfln("huginc: cannot create %s: %v", join_path(abs_dir, "src/api"), err)
+		return false
+	}
+	if vendor {
+		vendor_root := join_path(abs_dir, "vendor/huginn")
+		if err := os.make_directory_all(vendor_root); err != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", vendor_root, err)
+			return false
+		}
+		if !copy_sdk_collection(sdk_for_copy, vendor_root) do return false
+	}
+
+	cfg := strings.builder_make()
+	strings.write_string(&cfg, "# Huginn project configuration\n\n[project]\nname = ")
+	config_write_string(&cfg, name)
+	strings.write_string(&cfg, "\nsrc = \"src\"\ngen = \"gen\"\nbin = \"build/app\"\nport = 8085\n\n[huginn]\ncollection = \"huginn\"\nsdk = ")
+	config_write_string(&cfg, config_sdk)
+	strings.write_string(&cfg, "\n")
+	if !write_project_file(join_path(abs_dir, "huginn.toml"), strings.to_string(cfg)) do return false
+	strings.builder_destroy(&cfg)
+	if !write_project_file(join_path(abs_dir, "src/layout.hg"), STARTER_LAYOUT_HG) do return false
+	if !write_project_file(join_path(abs_dir, "src/index.hg"), STARTER_INDEX_HG) do return false
+	if !write_project_file(join_path(abs_dir, "src/error.hg"), STARTER_ERROR_HG) do return false
+	if !write_project_file(join_path(abs_dir, "src/api/hello.server.odin"), STARTER_API_SERVER_ODIN) do return false
+	if !write_project_file(join_path(abs_dir, "src/public/app.css"), STARTER_CSS) do return false
+	if !write_project_file(join_path(abs_dir, ".gitignore"), "/gen/\n/build/\n/app.wasm\n") do return false
+
+	fmt.printfln("initialized Huginn project in %s", abs_dir)
+	if len(config_sdk) == 0 {
+		fmt.println("  SDK: set sdk in huginn.toml, pass --sdk <sdk_dir>, or set HUGINN_HOME")
+	}
+	fmt.println("  build: huginc build <project_dir> [--sdk <sdk_dir>]")
+	fmt.println("  dev:   huginc dev <project_dir> [--port <port>] [--sdk <sdk_dir>]")
+	return true
+}
+
 run_project :: proc(args: []string) -> bool {
 	if len(args) < 6 || len(args) > 7 {
 		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]")
@@ -1388,9 +1926,9 @@ run_project :: proc(args: []string) -> bool {
 			component_name  = c.name,
 			file_stem       = c.stem,
 			package_name    = c.stem,
-			core_import     = strings.concatenate([]string{"../", core_import}, context.allocator),
-			dom_import      = strings.concatenate([]string{"../", dom_import}, context.allocator),
-			driver_js_import = len(driver_js_import) > 0 ? strings.concatenate([]string{"../", driver_js_import}, context.allocator) : "",
+			core_import     = prefix_import(core_import),
+			dom_import      = prefix_import(dom_import),
+			driver_js_import = len(driver_js_import) > 0 ? prefix_import(driver_js_import) : "",
 			children        = children[:],
 			is_layout       = c.is_layout,
 		})
@@ -1436,15 +1974,23 @@ run_project :: proc(args: []string) -> bool {
 			fmt.eprintfln("huginc: cannot read %s: %v", ep.file, rerr)
 			return false
 		}
+		before_package, after_package, explicit_package := split_package_decl(string(snippet))
 		src := strings.builder_make()
 		strings.write_string(&src, "package ")
 		strings.write_string(&src, ep.pkg)
-		strings.write_string(&src, "\nimport hg ")
-		write_odin_string(&src, prefix_import(core_import))
-		strings.write_string(&src, "\nimport server ")
-		write_odin_string(&src, prefix_import(server_base))
-		strings.write_string(&src, "\n\n")
-		strings.write_string(&src, string(snippet))
+		strings.write_string(&src, "\n")
+		if explicit_package {
+			strings.write_string(&src, before_package)
+			strings.write_string(&src, after_package)
+			strings.write_string(&src, "\n")
+		} else {
+			strings.write_string(&src, "import hg ")
+			write_odin_string(&src, prefix_import(core_import))
+			strings.write_string(&src, "\nimport server ")
+			write_odin_string(&src, prefix_import(server_base))
+			strings.write_string(&src, "\n\n")
+			strings.write_string(&src, string(snippet))
+		}
 		delete(snippet)
 		path := join_path(ep_dir, "handler.gen.odin")
 		if werr := os.write_entire_file(path, strings.to_string(src)); werr != nil {
@@ -1495,6 +2041,8 @@ run_cmd :: proc(cmd: []string) -> bool {
 build_project :: proc(
 	src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import: string,
 	dev: bool,
+	sdk_dir := "",
+	collection_name := "",
 ) -> bool {
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
@@ -1503,22 +2051,70 @@ build_project :: proc(
 	delete(p_args)
 	if !ok do return false
 
+	collection := collection_name
+	if len(collection) == 0 do collection = import_collection_name(core_import)
+	extra_flags := make([dynamic]string, context.allocator)
+	defer delete(extra_flags)
+	if len(collection) > 0 {
+		sdk := sdk_dir
+		if len(sdk) == 0 {
+			env_sdk := os.get_env("HUGINN_HOME", context.allocator)
+			if len(env_sdk) > 0 do sdk = absolute_path(env_sdk)
+		}
+		if len(sdk) == 0 {
+			fmt.eprintln("huginc: collection imports require an SDK: pass --sdk <sdk_dir>, set HUGINN_HOME, or set sdk in huginn.toml")
+			return false
+		}
+		if !os.exists(join_path(sdk, "core")) {
+			fmt.eprintfln("huginc: %s does not look like a Huginn SDK (missing core/)", sdk)
+			return false
+		}
+		append(&extra_flags, strings.concatenate([]string{"-collection:", collection, "=", sdk}, context.allocator))
+	}
+
+	bin_parent := parent_dir_path(out_bin)
+	if len(bin_parent) > 0 && !os.exists(bin_parent) {
+		if mkerr := os.make_directory_all(bin_parent); mkerr != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", bin_parent, mkerr)
+			return false
+		}
+	}
+
 	app_dir := join_path(out_dir, "app")
 	wasm_path := join_path(out_dir, "app.wasm")
-	cmd_wasm := []string{"odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path})}
-	if !run_cmd(cmd_wasm) do return false
+	cmd_wasm := make([dynamic]string, context.allocator)
+	defer delete(cmd_wasm)
+	append(&cmd_wasm, "odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path}, context.allocator))
+	for f in extra_flags do append(&cmd_wasm, f)
+	if !run_cmd(cmd_wasm[:]) do return false
 
 	cmd_native := make([dynamic]string, context.allocator)
 	defer delete(cmd_native)
-	append(&cmd_native, "odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin}))
+	append(&cmd_native, "odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin}, context.allocator))
 	if dev do append(&cmd_native, "-define:HUGINN_DEV=true")
+	for f in extra_flags do append(&cmd_native, f)
 	if !run_cmd(cmd_native[:]) do return false
 	return true
 }
 
 run_build :: proc(args: []string) {
+	legacy := len(args) >= 7 && len(args) <= 8 && !strings.has_prefix(args[2], "-")
+	if !legacy {
+		opts, ok := parse_project_cli(args, false)
+		if !ok do os.exit(1)
+		cfg, cok := load_project_config(opts.dir)
+		if !cok do os.exit(1)
+		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
+		if !sok do os.exit(1)
+		if !config_build_project(cfg, sdk, false) do os.exit(1)
+		out_bin := path_under(cfg.dir, cfg.bin)
+		wasm_path := join_path(path_under(cfg.dir, cfg.gen), "app.wasm")
+		fmt.printfln("built single binary %s (embedded %s)", out_bin, wasm_path)
+		return
+	}
 	if len(args) < 7 || len(args) > 8 {
 		fmt.eprintln("usage: huginc build <src_dir> <out_dir> <out_bin> <core_import> <dom_import> [driver_js_import]")
+		fmt.eprintln("   or: huginc build [project_dir] [--sdk <sdk_dir>]")
 		os.exit(1)
 	}
 	src_dir := args[2]
@@ -1624,20 +2220,9 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 	return child, true
 }
 
-run_dev :: proc(args: []string) {
-	if len(args) < 8 || len(args) > 9 {
-		fmt.eprintln("usage: huginc dev <src_dir> <out_dir> <out_bin> <port> <core_import> <dom_import> [driver_js_import]")
-		os.exit(1)
-	}
-	src_dir := args[2]
-	out_dir := args[3]
-	out_bin := args[4]
-	port := args[5]
-	core_import := args[6]
-	dom_import := args[7]
-	driver_js_import := ""
-	if len(args) >= 9 do driver_js_import = args[8]
-
+run_dev_loop :: proc(
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name: string,
+) {
 	seq := 1
 	token := fmt.tprintf("dev-%d", seq)
 	_ = os.set_env("HUGINN_BUILD_ID", token)
@@ -1647,7 +2232,7 @@ run_dev :: proc(args: []string) {
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -1665,7 +2250,7 @@ run_dev :: proc(args: []string) {
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -1679,7 +2264,47 @@ run_dev :: proc(args: []string) {
 	}
 }
 
+run_dev :: proc(args: []string) {
+	legacy := len(args) >= 8 && len(args) <= 9 && !strings.has_prefix(args[2], "-")
+	if !legacy {
+		opts, ok := parse_project_cli(args, true)
+		if !ok do os.exit(1)
+		cfg, cok := load_project_config(opts.dir)
+		if !cok do os.exit(1)
+		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
+		if !sok do os.exit(1)
+		port := cfg.port
+		if opts.port > 0 do port = opts.port
+		src_dir := path_under(cfg.dir, cfg.src)
+		out_dir := path_under(cfg.dir, cfg.gen)
+		out_bin := path_under(cfg.dir, cfg.bin)
+		core_import := strings.concatenate([]string{cfg.collection, ":core"}, context.allocator)
+		dom_import := strings.concatenate([]string{cfg.collection, ":dom"}, context.allocator)
+		driver_js_import := strings.concatenate([]string{cfg.collection, ":drivers/js"}, context.allocator)
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection)
+		return
+	}
+	if len(args) < 8 || len(args) > 9 {
+		fmt.eprintln("usage: huginc dev <src_dir> <out_dir> <out_bin> <port> <core_import> <dom_import> [driver_js_import]")
+		fmt.eprintln("   or: huginc dev [project_dir] [--port <port>] [--sdk <sdk_dir>]")
+		os.exit(1)
+	}
+	src_dir := args[2]
+	out_dir := args[3]
+	out_bin := args[4]
+	port := args[5]
+	core_import := args[6]
+	dom_import := args[7]
+	driver_js_import := ""
+	if len(args) >= 9 do driver_js_import = args[8]
+	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "")
+}
+
 main :: proc() {
+	if len(os.args) >= 2 && os.args[1] == "init" {
+		if !run_init(os.args) do os.exit(1)
+		return
+	}
 	if len(os.args) >= 2 && os.args[1] == "project" {
 		if !run_project(os.args) do os.exit(1)
 		return
