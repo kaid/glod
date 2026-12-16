@@ -12,6 +12,12 @@ THEME_DEFAULT :: `@layer rune.theme {
 	:root {
 		--spacing: 0.25rem;
 		--radius: 0.5rem;
+		--radius-sm: 0.125rem;
+		--radius-md: 0.375rem;
+		--radius-lg: 0.5rem;
+		--radius-xl: 0.75rem;
+		--radius-2xl: 1rem;
+		--radius-3xl: 1.5rem;
 		--background: #ffffff;
 		--foreground: #0f172a;
 		--card: #ffffff;

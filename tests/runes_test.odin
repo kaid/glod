@@ -66,7 +66,7 @@ test_css_generation_shadcn_subset :: proc(t: ^testing.T) {
 	testing.expect(t, res.rules >= 20)
 	testing.expect(t, has(css, "@layer rune.theme, rune.base, rune.utilities;"))
 	testing.expect(t, has(css, ".rounded-md {"))
-	testing.expect(t, has(css, "border-radius: 0.375rem"))
+	testing.expect(t, has(css, "border-radius: var(--radius-md, 0.375rem)"))
 	testing.expect(t, has(css, ".hover\\:bg-primary\\/90:hover {"))
 	testing.expect(t, has(css, "color-mix(in srgb, var(--primary) 90%, transparent)"))
 	testing.expect(t, has(css, ".focus-visible\\:ring-2:focus-visible {"))

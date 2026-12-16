@@ -235,13 +235,13 @@ font_size_css :: proc(name: string) -> (size, line_height: string, ok: bool) {
 radius_css :: proc(value: string) -> (string, bool) {
 	switch value {
 	case "none": return "0px", true
-	case "sm": return "0.125rem", true
-	case "": return "0.25rem", true
-	case "md": return "0.375rem", true
-	case "lg": return "0.5rem", true
-	case "xl": return "0.75rem", true
-	case "2xl": return "1rem", true
-	case "3xl": return "1.5rem", true
+	case "sm": return "var(--radius-sm, 0.125rem)", true
+	case "": return "var(--radius, 0.25rem)", true
+	case "md": return "var(--radius-md, 0.375rem)", true
+	case "lg": return "var(--radius-lg, 0.5rem)", true
+	case "xl": return "var(--radius-xl, 0.75rem)", true
+	case "2xl": return "var(--radius-2xl, 1rem)", true
+	case "3xl": return "var(--radius-3xl, 1.5rem)", true
 	case "full": return "9999px", true
 	}
 	if inner, ok := arbitrary_inner(value); ok do return inner, true
@@ -250,14 +250,14 @@ radius_css :: proc(value: string) -> (string, bool) {
 
 shadow_css :: proc(value: string) -> (string, bool) {
 	switch value {
-	case "": return "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)", true
+	case "": return "var(--shadow, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1))", true
 	case "none": return "none", true
-	case "sm": return "0 1px 2px 0 rgb(0 0 0 / 0.05)", true
-	case "md": return "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", true
-	case "lg": return "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", true
-	case "xl": return "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)", true
-	case "2xl": return "0 25px 50px -12px rgb(0 0 0 / 0.25)", true
-	case "inner": return "inset 0 2px 4px 0 rgb(0 0 0 / 0.05)", true
+	case "sm": return "var(--shadow-sm, 0 1px 2px 0 rgb(0 0 0 / 0.05))", true
+	case "md": return "var(--shadow-md, 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1))", true
+	case "lg": return "var(--shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1))", true
+	case "xl": return "var(--shadow-xl, 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1))", true
+	case "2xl": return "var(--shadow-2xl, 0 25px 50px -12px rgb(0 0 0 / 0.25))", true
+	case "inner": return "var(--shadow-inner, inset 0 2px 4px 0 rgb(0 0 0 / 0.05))", true
 	}
 	if inner, ok := arbitrary_inner(value); ok do return inner, true
 	return "", false
@@ -473,9 +473,9 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 		case "cursor-pointer": emit_decl(&bldr, "cursor", "pointer", important)
 		case "cursor-default": emit_decl(&bldr, "cursor", "default", important)
 		case "cursor-not-allowed": emit_decl(&bldr, "cursor", "not-allowed", important)
-		case "font-sans": emit_decl(&bldr, "font-family", "ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\"", important)
-		case "font-serif": emit_decl(&bldr, "font-family", "ui-serif, Georgia, Cambria, \"Times New Roman\", Times, serif", important)
-		case "font-mono": emit_decl(&bldr, "font-family", "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace", important)
+		case "font-sans": emit_decl(&bldr, "font-family", "var(--font-sans, ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\")", important)
+		case "font-serif": emit_decl(&bldr, "font-family", "var(--font-serif, ui-serif, Georgia, Cambria, \"Times New Roman\", Times, serif)", important)
+		case "font-mono": emit_decl(&bldr, "font-family", "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace)", important)
 		case "text-left": emit_decl(&bldr, "text-align", "left", important)
 		case "text-center": emit_decl(&bldr, "text-align", "center", important)
 		case "text-right": emit_decl(&bldr, "text-align", "right", important)
