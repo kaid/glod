@@ -232,10 +232,21 @@ collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, all
 	}
 }
 
-catchall_is_last :: proc(path: string) -> bool {
+route_syntax_ok :: proc(path: string) -> bool {
 	star := strings.index(path, "*")
-	if star < 0 do return true
-	return strings.index(path[star:], "/") < 0
+	q := strings.index(path, "?")
+	if star >= 0 && q >= 0 do return false
+	if star >= 0 && strings.index(path[star:], "/") >= 0 do return false
+	if q >= 0 {
+		if strings.index(path[q + 1:], "?") >= 0 do return false
+		if strings.index(path[q + 1:], "/") >= 0 do return false
+	}
+	return true
+}
+
+optional_prefix_len :: proc(path: string) -> int {
+	q := strings.index(path, "?")
+	return q < 0 ? 0 : q
 }
 
 catchall_prefix_len :: proc(path: string) -> int {
@@ -332,7 +343,10 @@ parse_route_path :: proc(base: string) -> string {
 		}
 		seg := base[start:i]
 		strings.write_byte(&b, '/')
-		if len(seg) >= 6 && seg[:4] == "[..." && seg[len(seg) - 1] == ']' {
+		if len(seg) >= 5 && seg[:2] == "[[" && seg[len(seg) - 2:] == "]]" {
+			strings.write_byte(&b, '?')
+			strings.write_string(&b, seg[2:len(seg) - 2])
+		} else if len(seg) >= 6 && seg[:4] == "[..." && seg[len(seg) - 1] == ']' {
 			strings.write_byte(&b, '*')
 			strings.write_string(&b, seg[4:len(seg) - 1])
 		} else if len(seg) >= 3 && seg[0] == '[' && seg[len(seg) - 1] == ']' {
@@ -861,6 +875,18 @@ _match_route :: proc(pattern: string, path: string, out: []hg.Param) -> (n: int,
 		pseg := pattern[pstart:pi]
 		if pi < len(pattern) && pattern[pi] == '/' do pi += 1
 		if len(pseg) == 0 do return 0, false
+		if pseg[0] == '?' {
+			if si >= len(path) {
+				return n, true
+			}
+			sstart := si
+			for si < len(path) && path[si] != '/' do si += 1
+			if si < len(path) do return 0, false
+			if n >= len(out) do return 0, false
+			out[n] = hg.Param{name = pseg[1:], value = path[sstart:si]}
+			n += 1
+			return n, true
+		}
 		if pseg[0] == '*' {
 			if n >= len(out) do return 0, false
 			out[n] = hg.Param{name = pseg[1:], value = path[si:]}
@@ -929,7 +955,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 `)
 	// Static API endpoints, then dynamic, then catch-all; same for pages.
 	for ep in endpoints {
-		if strings.index(ep.route_path, ":") >= 0 || strings.index(ep.route_path, "*") >= 0 do continue
+		if strings.index(ep.route_path, ":") >= 0 || strings.index(ep.route_path, "*") >= 0 || strings.index(ep.route_path, "?") >= 0 do continue
 		strings.write_string(&ssr, "\tif req.path == ")
 		write_odin_string(&ssr, ep.route_path)
 		strings.write_string(&ssr, " {\n\t\t")
@@ -937,13 +963,28 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, ".handle(req, res, nil)\n\t\treturn\n\t}\n")
 	}
 	for ep in endpoints {
-		if strings.index(ep.route_path, "*") >= 0 || strings.index(ep.route_path, ":") < 0 do continue
+		if strings.index(ep.route_path, "*") >= 0 || strings.index(ep.route_path, "?") >= 0 || strings.index(ep.route_path, ":") < 0 do continue
 		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
 		write_odin_string(&ssr, ep.route_path)
 		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\t")
 		strings.write_string(&ssr, ep.pkg)
 		strings.write_string(&ssr, ".handle(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
+	opt_eps := make([dynamic]Project_Endpoint, context.allocator)
+	for ep in endpoints {
+		if strings.index(ep.route_path, "?") >= 0 do append(&opt_eps, ep)
+	}
+	slice.sort_by(opt_eps[:], proc(a, b: Project_Endpoint) -> bool {
+		return optional_prefix_len(a.route_path) > optional_prefix_len(b.route_path)
+	})
+	for ep in opt_eps {
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, ep.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\t")
+		strings.write_string(&ssr, ep.pkg)
+		strings.write_string(&ssr, ".handle(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+	}
+	delete(opt_eps)
 	catch_eps := make([dynamic]Project_Endpoint, context.allocator)
 	for ep in endpoints {
 		if strings.index(ep.route_path, "*") >= 0 do append(&catch_eps, ep)
@@ -961,7 +1002,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	delete(catch_eps)
 	for c in comps {
 		if !c.is_route do continue
-		if strings.index(c.route_path, ":") >= 0 || strings.index(c.route_path, "*") >= 0 do continue
+		if strings.index(c.route_path, ":") >= 0 || strings.index(c.route_path, "*") >= 0 || strings.index(c.route_path, "?") >= 0 do continue
 		strings.write_string(&ssr, "\tif req.path == ")
 		write_odin_string(&ssr, c.route_path)
 		strings.write_string(&ssr, " {\n\t\trender_")
@@ -970,13 +1011,28 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	}
 	for c in comps {
 		if !c.is_route do continue
-		if strings.index(c.route_path, "*") >= 0 || strings.index(c.route_path, ":") < 0 do continue
+		if strings.index(c.route_path, "*") >= 0 || strings.index(c.route_path, "?") >= 0 || strings.index(c.route_path, ":") < 0 do continue
 		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
 		write_odin_string(&ssr, c.route_path)
 		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
+	opt_routes := make([dynamic]Project_Comp, context.allocator)
+	for c in comps {
+		if c.is_route && strings.index(c.route_path, "?") >= 0 do append(&opt_routes, c)
+	}
+	slice.sort_by(opt_routes[:], proc(a, b: Project_Comp) -> bool {
+		return optional_prefix_len(a.route_path) > optional_prefix_len(b.route_path)
+	})
+	for c in opt_routes {
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, c.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+	}
+	delete(opt_routes)
 	catch_routes := make([dynamic]Project_Comp, context.allocator)
 	for c in comps {
 		if c.is_route && strings.index(c.route_path, "*") >= 0 do append(&catch_routes, c)
@@ -1212,8 +1268,8 @@ run_project :: proc(args: []string) -> bool {
 			} else {
 				route_path = strings.concatenate([]string{"/", url_dir, base_part}, context.allocator)
 			}
-			if !catchall_is_last(route_path) {
-				fmt.eprintfln("huginc: %s: catch-all route must be the last segment", src.file)
+			if !route_syntax_ok(route_path) {
+				fmt.eprintfln("huginc: %s: invalid route pattern (optional/catch-all must be last)", src.file)
 				return false
 			}
 			append(&endpoints, Project_Endpoint{
@@ -1246,8 +1302,8 @@ run_project :: proc(args: []string) -> bool {
 				route_path = strings.concatenate([]string{"/", url_dir, base_part}, context.allocator)
 			}
 		}
-		if is_route && !catchall_is_last(route_path) {
-			fmt.eprintfln("huginc: %s: catch-all route must be the last segment", src.file)
+		if is_route && !route_syntax_ok(route_path) {
+			fmt.eprintfln("huginc: %s: invalid route pattern (optional/catch-all must be last)", src.file)
 			return false
 		}
 		append(&comps, Project_Comp{
