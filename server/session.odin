@@ -116,6 +116,10 @@ session_get_any :: proc(
 	return string(raw_value), true
 }
 
+session_clear :: proc(res: ^Response, name: string, options := Cookie_Options{}) {
+	cookie_clear(res, name, options)
+}
+
 session_get :: proc(
 	req: ^Request,
 	name: string,

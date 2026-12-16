@@ -32,6 +32,7 @@ on_submit :: proc(ctx: ^State, form: hg.Form_Data, email_value: string, agreed: 
 		<span class="subscribe_result">{hg.get(ctx.result)}</span>
 		<span class="subscribe_name">{hg.get(ctx.name)}</span>
 		<span class="subscribe_terms">{hg.get(ctx.agreed)}</span>
+		<form method="POST" action="/api/logout"><button class="logout" type="submit">Logout</button></form>
 		<a href="/">Home</a>
 	</div>
 </template>

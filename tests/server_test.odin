@@ -450,3 +450,29 @@ test_server_session_expiry_and_key_rotation :: proc(t: ^testing.T) {
 	testing.expect_value(t, tr_val, "")
 	delete(tr_val)
 }
+
+@(test)
+test_server_cookie_clear_and_logout_redirect :: proc(t: ^testing.T) {
+	res: server.Response
+	server.respond_redirect(&res, "/", 303)
+	server.cookie_clear(&res, "subscribed_email", server.Cookie_Options{
+		path      = "/",
+		http_only = true,
+		same_site = "Lax",
+	})
+	defer {
+		for h in res.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(res.headers)
+	}
+	testing.expect_value(t, res.status, 303)
+	loc, loc_ok := server.header_get(res.headers, "Location")
+	expect_true(t, loc_ok)
+	testing.expect_value(t, loc, "/")
+	cookie := ""
+	for h in res.headers {
+		if h.name == "Set-Cookie" do cookie = h.value
+	}
+	testing.expect_value(t, cookie, "subscribed_email=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax")
+}

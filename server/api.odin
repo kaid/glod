@@ -79,6 +79,24 @@ set_cookie :: proc(res: ^Response, name, value: string, options := Cookie_Option
 	add_header(res, "Set-Cookie", strings.to_string(b))
 }
 
+// Emit an expired Set-Cookie to remove the cookie from the browser.
+cookie_clear :: proc(res: ^Response, name: string, options := Cookie_Options{}) {
+	b := strings.builder_make()
+	strings.write_string(&b, name)
+	strings.write_byte(&b, '=')
+	path := len(options.path) > 0 ? options.path : "/"
+	strings.write_string(&b, "; Path=")
+	strings.write_string(&b, path)
+	strings.write_string(&b, "; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+	if options.http_only do strings.write_string(&b, "; HttpOnly")
+	if options.secure do strings.write_string(&b, "; Secure")
+	if len(options.same_site) > 0 {
+		strings.write_string(&b, "; SameSite=")
+		strings.write_string(&b, options.same_site)
+	}
+	add_header(res, "Set-Cookie", strings.to_string(b))
+}
+
 cookie_trim :: proc(s: string) -> string {
 	lo, hi := 0, len(s)
 	for lo < hi && (s[lo] == ' ' || s[lo] == '\t') do lo += 1
