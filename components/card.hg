@@ -1,5 +1,5 @@
 <script lang="odin">
-import ui "ui:ui"
+import andvari "andvari:andvari"
 
 State :: struct {
 	class: string,
@@ -10,7 +10,7 @@ Props :: struct {
 }
 
 setup :: proc(ctx: ^State, props: Props) {
-	ctx.class = ui.card_class(props.extra_class)
+	ctx.class = andvari.card_class(props.extra_class)
 }
 </script>
 <template>

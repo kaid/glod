@@ -1,0 +1,213 @@
+/*
+ * Andvari / Runes theme preset: MARATHON ACID BRUTALISM.
+ * Scoped under .theme-marathon so an application can keep its admin/backend
+ * on the default shadcn-style theme while public/front-facing pages opt into
+ * this acid neo-brutalist palette. Override the semantic tokens below to make
+ * your own theme — all Runes utilities consume these CSS variables.
+ */
+.theme-marathon {
+	/* Semantic Runes tokens */
+	--background: #f3f0e6;
+	--foreground: #090909;
+	--card: #fbf9f2;
+	--card-foreground: #090909;
+	--popover: #fbf9f2;
+	--popover-foreground: #090909;
+	--primary: #d7ff00;
+	--primary-foreground: #090909;
+	--secondary: #00e5ff;
+	--secondary-foreground: #090909;
+	--muted: #e3ded0;
+	--muted-foreground: #2a2a2a;
+	--accent: #ff4fd8;
+	--accent-foreground: #090909;
+	--destructive: #ff3b30;
+	--destructive-foreground: #090909;
+	--border: #090909;
+	--input: #090909;
+	--ring: #ff4fd8;
+	--radius: 0px;
+	--radius-sm: 0px;
+	--radius-md: 0px;
+	--radius-lg: 0px;
+	--radius-xl: 0px;
+	--radius-2xl: 0px;
+	--radius-3xl: 0px;
+	--shadow: 4px 4px 0 #090909;
+	--shadow-sm: 4px 4px 0 #090909;
+	--shadow-md: 6px 6px 0 #090909;
+	--shadow-lg: 8px 8px 0 #090909;
+	--shadow-xl: 12px 12px 0 #090909;
+	--shadow-2xl: 16px 16px 0 #090909;
+	--shadow-inner: inset 3px 3px 0 #090909;
+	--font-sans: "Arial Black", "Helvetica Neue", Arial, sans-serif;
+	--font-serif: "Helvetica Neue", Arial, sans-serif;
+	--font-mono: "Courier New", Courier, monospace;
+
+	/* Application-level legacy tokens used by scoped styles */
+	--ink: #090909;
+	--ink-soft: #141414;
+	--muted: #2a2a2a;
+	--paper: #fbf9f2;
+	--page: #f3f0e6;
+	--line: #090909;
+	--line-strong: #090909;
+	--hover: #d7ff00;
+	--accent: #d7ff00;
+	--accent-dark: #090909;
+	--accent-soft: #d7ff00;
+	--danger: #ff3b30;
+	--sans: "Arial Black", "Helvetica Neue", Arial, sans-serif;
+	--serif: "Helvetica Neue", Arial, sans-serif;
+	background: var(--page);
+	color: var(--ink);
+}
+
+.theme-marathon .site { background: var(--page); color: var(--ink); }
+.theme-marathon .site-header {
+	background: var(--primary);
+	border-bottom: 3px solid var(--ink);
+	backdrop-filter: none;
+}
+.theme-marathon .logo {
+	font-family: var(--font-sans);
+	font-weight: 900;
+	text-transform: uppercase;
+	letter-spacing: -0.06em;
+	font-size: 30px;
+}
+.theme-marathon .nav-link,
+.theme-marathon .nav-btn {
+	text-transform: uppercase;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	font-size: 12px;
+	color: var(--ink);
+}
+.theme-marathon .site-footer {
+	border-top: 3px solid var(--ink);
+	text-transform: uppercase;
+	font-weight: 800;
+	font-size: 12px;
+	letter-spacing: 0.05em;
+	color: var(--ink);
+	font-family: var(--font-mono);
+}
+.theme-marathon .border { border-width: 2px; }
+.theme-marathon .rounded-md,
+.theme-marathon .rounded-lg,
+.theme-marathon .rounded-xl { border-radius: 0 !important; }
+.theme-marathon .bg-primary {
+	border: 2px solid var(--ink);
+	box-shadow: 4px 4px 0 var(--ink);
+	text-transform: uppercase;
+	font-weight: 900;
+	letter-spacing: 0.04em;
+	transition: transform .12s ease, box-shadow .12s ease;
+}
+.theme-marathon .bg-primary:hover {
+	transform: translate(-2px, -2px);
+	box-shadow: 6px 6px 0 var(--ink);
+	background-color: var(--primary);
+}
+.theme-marathon .hero {
+	border-bottom: 3px solid var(--ink);
+	padding-top: 64px;
+}
+.theme-marathon .hero-title {
+	text-transform: uppercase;
+	font-weight: 900;
+	line-height: 0.95;
+	letter-spacing: -0.05em;
+}
+.theme-marathon .hero-sub {
+	color: var(--ink);
+	font-weight: 600;
+	font-size: 18px;
+}
+.theme-marathon .section-label {
+	color: var(--ink);
+	font-family: var(--font-mono);
+}
+.theme-marathon .story-card {
+	border: 2px solid var(--ink);
+	box-shadow: 6px 6px 0 var(--ink);
+	padding: 24px;
+	margin-bottom: 22px;
+	background: var(--paper);
+	transition: transform .15s ease, box-shadow .15s ease;
+}
+.theme-marathon .story-card:hover {
+	transform: translate(-2px, -2px);
+	box-shadow: 8px 8px 0 var(--ink);
+}
+.theme-marathon .story-title {
+	font-family: var(--font-sans);
+	font-weight: 900;
+	text-transform: uppercase;
+	letter-spacing: -0.03em;
+}
+.theme-marathon .story-excerpt {
+	color: var(--ink);
+	font-family: var(--font-sans);
+	font-weight: 500;
+}
+.theme-marathon .avatar {
+	border: 2px solid var(--ink);
+	background: var(--accent);
+	color: var(--ink);
+	border-radius: 0;
+	font-family: var(--font-sans);
+	font-weight: 900;
+	text-transform: uppercase;
+}
+.theme-marathon .text-emerald-700 {
+	color: var(--ink);
+	text-transform: uppercase;
+	font-family: var(--font-mono);
+}
+.theme-marathon .profile-head { border-bottom: 3px solid var(--ink); }
+.theme-marathon .avatar-xl {
+	border: 3px solid var(--ink);
+	background: var(--primary);
+	color: var(--ink);
+	border-radius: 0;
+	font-family: var(--font-sans);
+	font-weight: 900;
+	text-transform: uppercase;
+}
+.theme-marathon .profile-story { border-bottom: 2px solid var(--ink); }
+.theme-marathon .story-body {
+	color: var(--ink);
+	font-family: var(--font-sans);
+	font-size: 19px;
+	line-height: 1.7;
+}
+.theme-marathon .story-body h2,
+.theme-marathon .story-body h3 {
+	font-family: var(--font-sans);
+	text-transform: uppercase;
+	font-weight: 900;
+	letter-spacing: -0.03em;
+}
+.theme-marathon .story-body blockquote {
+	border-left: 6px solid var(--accent);
+	background: var(--primary);
+	padding: 14px 18px;
+	color: var(--ink);
+	font-style: normal;
+	font-weight: 700;
+}
+.theme-marathon .story-body a {
+	color: var(--ink);
+	background: var(--primary);
+	text-decoration: underline;
+	font-weight: 700;
+}
+.theme-marathon .story-body pre {
+	border: 2px solid var(--ink);
+	border-radius: 0;
+}
+.theme-marathon .story-end .end-line { background: var(--ink); height: 4px; width: 64px; }
+.theme-marathon .side-title,
+.theme-marathon .side-text { color: var(--ink); }
