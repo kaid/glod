@@ -1511,6 +1511,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			cfg.app_path = strings.clone(val, context.allocator)
 		case "runes_bin":
 			cfg.runes_bin = strings.clone(val, context.allocator)
+		case "content":
+			if section == "runes" {
+				cfg.runes_content = strings.clone(val, context.allocator)
+			}
 		case "runes_content":
 			cfg.runes_content = strings.clone(val, context.allocator)
 		case "sdk":
@@ -1590,6 +1594,7 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content: string) -> b
 		}
 	}
 	append(&cmd, "--out", join_path(out_dir, "runes.css"))
+	append(&cmd, "--unlayered-utilities")
 	return run_cmd(cmd[:])
 }
 
