@@ -11,7 +11,9 @@ collection = "huginn"
 sdk = "../huginn"
 app_collection = "muninn"
 app_path = "."
+component_paths = "../ui/components"
+collections = "ui=../ui"
 
 [runes]
 bin = "../runes/bin/rune"
-content = "../ui/ui,lib"
+content = "../ui/ui,../ui/components,lib"
