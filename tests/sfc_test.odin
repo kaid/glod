@@ -414,8 +414,8 @@ bump :: proc(ctx: ^State) { _ = ctx }
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
 	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr :: proc(sb: ^strings.Builder, ctx: ^State)"))
-	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr(&_child_slot_0, ctx)"))
-	expect_true(t, strings.contains(ssr, "card.ssr_Card(&_child_html_0, _child_ctx_0, strings.to_string(_child_slot_0))"))
+	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr(&_child_slot_0_0, ctx)"))
+	expect_true(t, strings.contains(ssr, "card.ssr_Card(&_child_html_0, _child_ctx_0, _child_slots_0[:])"))
 	expect_true(t, strings.contains(hydrate, "dom.find_slot("))
 
 	// A non-layout component with <slot /> wraps it in <huginn-slot>.
@@ -423,7 +423,7 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	card_opts.component_name = "Card"
 	card_opts.file_stem = "card"
 	card_opts.package_name = "card"
-	card_src := `<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`
+	card_src := `<script lang="odin">State :: struct{}</script><template><div><slot /><slot name="header" /></div></template>`
 	card_files, card_err := sfc.compile(card_src, card_opts)
 	testing.expect_value(t, card_err, "")
 	defer free_files(card_files)
@@ -432,7 +432,9 @@ bump :: proc(ctx: ^State) { _ = ctx }
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do card_ssr = f.content
 	}
 	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, "<huginn-slot>")`))
-	expect_true(t, strings.contains(card_ssr, "ssr_Card :: proc(sb: ^strings.Builder, ctx: ^State, slot_html: string)"))
+	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, "<huginn-slot data-slot=\"header\">")`))
+	expect_true(t, strings.contains(card_ssr, `hg.slot_get(slots, "header")`))
+	expect_true(t, strings.contains(card_ssr, "ssr_Card :: proc(sb: ^strings.Builder, ctx: ^State, slots: []hg.Slot_Content)"))
 
 	// Children on a child component without <slot /> are rejected.
 	bad_opts := opts
@@ -442,11 +444,11 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, len(bad_files) == 0)
 	expect_true(t, strings.contains(bad_err, "no <slot />"))
 
-	// Multiple slot blocks are rejected for non-layout components.
-	multi_src := `<script lang="odin">State :: struct{}</script><template><div><slot /><slot /></div></template>`
+	// Duplicate slot names are rejected.
+	multi_src := `<script lang="odin">State :: struct{}</script><template><div><slot name="a" /><slot name="a" /></div></template>`
 	multi_files, multi_err := sfc.compile(multi_src, card_opts)
 	expect_true(t, len(multi_files) == 0)
-	expect_true(t, strings.contains(multi_err, "multiple <slot />"))
+	expect_true(t, strings.contains(multi_err, "duplicate <slot /> name"))
 }
 
 @(test)

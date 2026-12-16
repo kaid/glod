@@ -107,13 +107,17 @@
 					const sib = el ? el.nextSibling : null;
 					return sib ? register(sib) : 0;
 				},
-				dom_find_slot(node) {
+				dom_find_slot(node, namePtr, nameLen) {
 					const root = handles[node];
 					if (!root) return 0;
+					const want = readString(namePtr, nameLen);
 					const walk = (el) => {
 						const kids = el.childNodes || [];
 						for (const c of kids) {
-							if (c.nodeType === 1 && String(c.tagName || "").toLowerCase() === "huginn-slot") return c;
+							if (c.nodeType === 1 && String(c.tagName || "").toLowerCase() === "huginn-slot") {
+								const got = typeof c.getAttribute === "function" ? (c.getAttribute("data-slot") || "") : "";
+								if (got === want) return c;
+							}
 							const found = walk(c);
 							if (found) return found;
 						}

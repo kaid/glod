@@ -20,11 +20,13 @@ bump :: proc(ctx: ^State) {
 	<div class="slot_page">
 		<h1>Slots</h1>
 		<Card title="Dynamic Card">
+			<span slot="header" class="slot_head">{hg.get(ctx.msg)}</span>
 			<p class="slot_msg">{hg.get(ctx.msg)}</p>
 			<input class="slot_input" bind:value={ctx.msg} />
 			<button class="slot_btn" @click={bump}>bump</button>
 			<span class="slot_count">{hg.get(ctx.count)}</span>
 			<Counter initial={3} />
+			<span slot="footer" class="slot_foot">{hg.get(ctx.count)}</span>
 		</Card>
 		<a href="/">Home</a>
 	</div>

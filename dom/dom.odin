@@ -16,7 +16,7 @@ foreign import env "env"
 foreign env {
 	dom_first_child  :: proc(node: u32) -> u32 ---
 	dom_next_sibling :: proc(node: u32) -> u32 ---
-	dom_find_slot    :: proc(node: u32) -> u32 ---
+	dom_find_slot    :: proc(node: u32, name_ptr: [^]u8, name_len: i32) -> u32 ---
 	dom_set_text     :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
 	dom_set_value    :: proc(node: u32, ptr: [^]u8, len: i32) ---
@@ -41,8 +41,9 @@ next_sibling :: proc(node: DOM_Node) -> DOM_Node {
 	return DOM_Node(dom_next_sibling(u32(node)))
 }
 
-find_slot :: proc(node: DOM_Node) -> DOM_Node {
-	return DOM_Node(dom_find_slot(u32(node)))
+find_slot :: proc(node: DOM_Node, name: string = "") -> DOM_Node {
+	if len(name) == 0 do return DOM_Node(dom_find_slot(u32(node), nil, 0))
+	return DOM_Node(dom_find_slot(u32(node), raw_data(name), i32(len(name))))
 }
 
 create_element :: proc(tag: string) -> DOM_Node {

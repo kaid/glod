@@ -13,8 +13,10 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="card">
+		<header class="card_header"><slot name="header" /></header>
 		<h2 class="card_title">{ctx.title}</h2>
 		<div class="card_body"><slot /></div>
+		<footer class="card_footer"><slot name="footer" /></footer>
 	</div>
 </template>
 <style>
