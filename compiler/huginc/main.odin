@@ -834,13 +834,12 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		if c.has_page_head {
 			write_meta_ssr(&ssr)
 		}
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\">\")\n")
+		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		if has_runes {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style><link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\"></head><body>\")\n")
-		} else {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
-		}
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
@@ -968,13 +967,12 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		if ec.has_page_head {
 			write_meta_ssr(&ssr)
 		}
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\">\")\n")
+		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		if has_runes {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style><link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\"></head><body>\")\n")
-		} else {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
-		}
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
