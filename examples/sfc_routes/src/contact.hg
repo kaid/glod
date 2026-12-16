@@ -1,23 +1,26 @@
 <script lang="odin">
 State :: struct {
-	sent:  bool,
-	email: string,
-	error: string,
+	sent:        bool,
+	email:       string,
+	error:       string,
+	email_error: string,
 }
 
 Props :: struct {
-	sent:  bool,
-	email: string,
-	error: string,
+	sent:        bool,
+	email:       string,
+	error:       string,
+	email_error: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
-	email, has_email := hg.load_local_ok(req, "email")
+	email, has_email := hg.load_form_value(req, "email")
 	if !has_email do email = "ada@huginn.dev"
 	return Props{
-		sent  = len(hg.load_query(req, "sent")) > 0,
-		email = email,
-		error = hg.load_form_error(req),
+		sent        = len(hg.load_query(req, "sent")) > 0,
+		email       = email,
+		error       = hg.load_form_error(req),
+		email_error = hg.load_field_error(req, "email"),
 	}, ""
 }
 
@@ -25,19 +28,27 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.sent = props.sent
 	ctx.email = props.email
 	ctx.error = props.error
+	ctx.email_error = props.email_error
 }
 
 @(form_action)
-submit_contact :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+submit_contact :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
 	fd := hg.parse_form(req.body)
 	email := hg.form_get(&fd, "email")
-	server.set_local(req, "email", email)
 	if len(email) == 0 {
-		server.form_fail(req, res, 400, "missing email")
-		return false
+		errors := make([]server.Form_Field_Error, 1)
+		errors[0] = server.Form_Field_Error{field = "email", message = "missing email"}
+		values := make([]server.Form_Value, 1)
+		values[0] = server.Form_Value{name = "email", value = ""}
+		return server.Form_Result{
+			status  = 400,
+			message = "please fix the form",
+			errors  = errors,
+			values  = values,
+		}
 	}
-	server.respond_redirect(res, "/contact?sent=1")
-	return true
+	return server.Form_Result{redirect = "/contact?sent=1"}
 }
 </script>
 <template>
@@ -46,8 +57,11 @@ submit_contact :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		<form method="POST" action="/contact">
 			<input class="email" name="email" value={ctx.email} />
 			<button class="send" type="submit">Send</button>
+			{#if len(ctx.email_error) > 0}
+				<p class="field_error">{ctx.email_error}</p>
+			{/if}
 			{#if len(ctx.error) > 0}
-				<p class="field_error">{ctx.error}</p>
+				<p class="form_error">{ctx.error}</p>
 			{/if}
 		</form>
 		{#if ctx.sent}

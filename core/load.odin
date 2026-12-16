@@ -1,6 +1,8 @@
 // Server-side route load request (SvelteKit/SolidStart style `load`).
 package core
 
+import "core:strings"
+
 Param :: struct {
 	name:  string,
 	value: string,
@@ -36,6 +38,16 @@ load_local_ok :: proc(req: ^Load_Request, name: string) -> (value: string, ok: b
 
 load_form_error :: proc(req: ^Load_Request) -> string {
 	return load_local(req, "form_error")
+}
+
+load_field_error :: proc(req: ^Load_Request, field: string) -> string {
+	key := strings.concatenate([]string{"form_error:", field}, context.temp_allocator)
+	return load_local(req, key)
+}
+
+load_form_value :: proc(req: ^Load_Request, field: string) -> (value: string, ok: bool) {
+	key := strings.concatenate([]string{"form_value:", field}, context.temp_allocator)
+	return load_local_ok(req, key)
 }
 
 load_query :: proc(req: ^Load_Request, name: string) -> string {

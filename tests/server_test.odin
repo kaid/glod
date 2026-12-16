@@ -731,3 +731,47 @@ test_server_form_fail_and_locals :: proc(t: ^testing.T) {
 	testing.expect_value(t, v2, "")
 	delete(req.locals)
 }
+
+@(test)
+test_server_apply_form_result :: proc(t: ^testing.T) {
+	req := server.Request{}
+	res := server.Response{status = 200}
+	result := server.Form_Result{
+		status  = 422,
+		message = "please fix the form",
+		errors  = []server.Form_Field_Error{{field = "email", message = "missing email"}},
+		values  = []server.Form_Value{{name = "email", value = ""}},
+	}
+	handled := server.apply_form_result(&req, &res, result)
+	expect_true(t, !handled)
+	testing.expect_value(t, res.status, 422)
+	testing.expect_value(t, server.get_local(&req, "form_error"), "please fix the form")
+	testing.expect_value(t, server.get_local(&req, "form_error:email"), "missing email")
+	testing.expect_value(t, server.get_local(&req, "form_value:email"), "")
+
+	lreq := hg.Load_Request{locals = req.locals}
+	testing.expect_value(t, hg.load_form_error(&lreq), "please fix the form")
+	testing.expect_value(t, hg.load_field_error(&lreq, "email"), "missing email")
+	ev, eok := hg.load_form_value(&lreq, "email")
+	expect_true(t, eok)
+	testing.expect_value(t, ev, "")
+	mv, mok := hg.load_form_value(&lreq, "missing")
+	expect_true(t, !mok)
+	testing.expect_value(t, mv, "")
+
+	// Redirect result takes precedence and returns handled=true.
+	res2 := server.Response{status = 200}
+	redir := server.apply_form_result(&req, &res2, server.Form_Result{redirect = "/next"})
+	expect_true(t, redir)
+	testing.expect_value(t, res2.status, 303)
+	loc, lok := server.header_get(res2.headers, "Location")
+	expect_true(t, lok)
+	testing.expect_value(t, loc, "/next")
+	delete(res2.headers)
+
+	// Clean heap-prefixed keys allocated during this unit test.
+	for k in req.locals {
+		if strings.has_prefix(k, "form_error:") || strings.has_prefix(k, "form_value:") do delete(k)
+	}
+	delete(req.locals)
+}

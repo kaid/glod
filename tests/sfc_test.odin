@@ -318,6 +318,33 @@ b :: proc(req: ^server.Request, res: ^server.Response) -> bool { return false }
 	dup_files, dup_err := sfc.compile(dup, SFC_OPTS)
 	expect_true(t, len(dup_files) == 0)
 	expect_true(t, strings.contains(dup_err, "at most one @(form_action)"))
+
+	// Structured server.Form_Result return type.
+	res_src := `<script lang="odin">
+@(form_action)
+submit :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = req
+	_ = res
+	return server.Form_Result{status = 400}
+}
+</script><template><form method="POST"><button>Send</button></form></template>`
+	res_files, res_err := sfc.compile(res_src, SFC_OPTS)
+	testing.expect_value(t, res_err, "")
+	defer free_files(res_files)
+	res_form := ""
+	for f in res_files {
+		if strings.has_suffix(f.name, "_form.gen.odin") do res_form = f.content
+	}
+	expect_true(t, strings.contains(res_form, `_result := submit(req, res)`))
+	expect_true(t, strings.contains(res_form, `return server.apply_form_result(req, res, _result)`))
+
+	bad_ret := `<script lang="odin">
+@(form_action)
+submit :: proc(req: ^server.Request, res: ^server.Response) -> i32 { _ = req; _ = res; return 0 }
+</script><template><form method="POST"><button>Send</button></form></template>`
+	br_files, br_err := sfc.compile(bad_ret, SFC_OPTS)
+	expect_true(t, len(br_files) == 0)
+	expect_true(t, strings.contains(br_err, "form_action must return bool or server.Form_Result"))
 }
 
 @(test)

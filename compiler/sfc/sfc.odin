@@ -101,6 +101,7 @@ Action_Decl :: struct {
 Form_Action_Decl :: struct {
 	name:      string,
 	decl_text: string,
+	is_result: bool,
 }
 
 Binding_Path :: []int
@@ -691,13 +692,23 @@ extract_form_action :: proc(script: string) -> (remaining: string, form: Form_Ac
 	brace_end := find_matching_brace(script, brace_pos)
 	if brace_end < 0 do return "", {}, false, "unterminated form_action body"
 	decl_text := script[decl_start:brace_end + 1]
+	header := script[proc_pos:brace_pos]
+	arrow := -1
+	for i in 0..<len(header) {
+		if i + 1 < len(header) && header[i] == '-' && header[i + 1] == '>' do arrow = i
+	}
+	ret_type := arrow >= 0 ? trim_space(header[arrow + 2:]) : ""
+	is_result := ret_type == "server.Form_Result"
+	if !is_result && ret_type != "bool" {
+		return "", {}, false, "form_action must return bool or server.Form_Result"
+	}
 	rest := script[brace_end + 1:]
 	if strings.contains(rest, "@(form_action)") {
 		return "", {}, false, "at most one @(form_action) is allowed per component"
 	}
 	strings.write_byte(&out, '\n')
 	strings.write_string(&out, rest)
-	return strings.to_string(out), Form_Action_Decl{name = name, decl_text = decl_text}, true, ""
+	return strings.to_string(out), Form_Action_Decl{name = name, decl_text = decl_text, is_result = is_result}, true, ""
 }
 
 // --------------------------------------------------------------- parsing -
@@ -2001,9 +2012,15 @@ gen_form_file :: proc(form: Form_Action_Decl, opts: Compile_Options) -> string {
 	strings.write_string(&sb, "\n\n")
 	strings.write_string(&sb, form.decl_text)
 	strings.write_string(&sb, "\n\n")
-	strings.write_string(&sb, "huginn_form_action :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n\treturn ")
-	strings.write_string(&sb, form.name)
-	strings.write_string(&sb, "(req, res)\n}\n")
+	if form.is_result {
+		strings.write_string(&sb, "huginn_form_action :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n\t_result := ")
+		strings.write_string(&sb, form.name)
+		strings.write_string(&sb, "(req, res)\n\treturn server.apply_form_result(req, res, _result)\n}\n")
+	} else {
+		strings.write_string(&sb, "huginn_form_action :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n\treturn ")
+		strings.write_string(&sb, form.name)
+		strings.write_string(&sb, "(req, res)\n}\n")
+	}
 	return strings.to_string(sb)
 }
 
@@ -3341,7 +3358,10 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	remaining, actions, aerr := extract_actions(comp.script)
 	if len(aerr) > 0 do return nil, aerr
 	form_remaining, form_action, has_form_action, ferr := extract_form_action(remaining)
-	if len(ferr) > 0 do return nil, ferr
+	if len(ferr) > 0 {
+		delete(remaining)
+		return nil, ferr
+	}
 	comp.script = form_remaining
 	defer {
 		delete(remaining)
