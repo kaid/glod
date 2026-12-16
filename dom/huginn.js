@@ -769,6 +769,149 @@
 			}
 		}
 
+		function parseHTMLDoc(text) {
+			if (opts.parseHTML) return opts.parseHTML(text);
+			if (typeof DOMParser !== "undefined") return new DOMParser().parseFromString(text, "text/html");
+			return null;
+		}
+
+		function applyDocument(newDoc) {
+			if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
+			const preserved = tryPreserveLayouts(newDoc);
+			if (preserved) {
+				if (exports && typeof exports.huginn_reset_route === "function") {
+					exports.huginn_reset_route();
+				}
+				let imported = null;
+				if (typeof documentRef.importNode === "function") {
+					imported = documentRef.importNode(preserved.newRoute, true);
+				} else if (typeof preserved.newRoute.cloneNode === "function") {
+					imported = preserved.newRoute.cloneNode(true);
+				}
+				if (!imported) throw new Error("cannot import route island");
+				stripScripts(imported);
+				const oldParent = preserved.oldRoute.parentNode;
+				if (!oldParent) throw new Error("old route island has no parent");
+				releaseNode(preserved.oldRoute);
+				oldParent.replaceChild(imported, preserved.oldRoute);
+				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+				syncManagedHead(newDoc);
+				hydrateSubtree(imported);
+			} else {
+				if (exports && typeof exports.huginn_reset_page === "function") {
+					exports.huginn_reset_page();
+				}
+				if (documentRef.body) releaseNode(documentRef.body);
+				stripScripts(newDoc.body);
+				if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
+				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+				syncManagedHead(newDoc);
+				hydrateAll();
+			}
+		}
+
+		function showFormError(form, message) {
+			if (!form || !documentRef || typeof documentRef.createElement !== "function") return;
+			let box = typeof form.querySelector === "function" ? form.querySelector(".huginn-form-error") : null;
+			if (!box) {
+				box = documentRef.createElement("div");
+				box.className = "huginn-form-error";
+				if (typeof box.setAttribute === "function") box.setAttribute("role", "alert");
+				if (form.parentNode) form.parentNode.insertBefore(box, form);
+			}
+			box.textContent = message || "form submission failed";
+		}
+
+		function clearFormError(form) {
+			if (!form || typeof form.querySelector !== "function") return;
+			const box = form.querySelector(".huginn-form-error");
+			if (box && box.parentNode) box.parentNode.removeChild(box);
+		}
+
+		function installFormEnhancement() {
+			if (opts.forms === false || !documentRef || typeof documentRef.addEventListener !== "function") return;
+			documentRef.addEventListener("submit", (ev) => {
+				if (!ev || ev.defaultPrevented) return;
+				const form = ev.target;
+				if (!form || !form.tagName || String(form.tagName).toLowerCase() !== "form") return;
+				if (typeof form.getAttribute !== "function") return;
+				if (form.hasAttribute && (form.hasAttribute("data-huginn-no-enhance") || form.hasAttribute("data-huginn-native"))) return;
+				const method = String(form.getAttribute("method") || "GET").toUpperCase();
+				if (method !== "POST") return;
+				if (form.target && form.target !== "_self") return;
+				const action = form.getAttribute("action") || ((windowRef && windowRef.location) ? (windowRef.location.pathname + windowRef.location.search) : "/");
+				let url;
+				try { url = new URL(action, pageBase()); } catch (err) { return; }
+				const origin = new URL(pageBase()).origin;
+				if (url.origin !== origin) return;
+				if (typeof FormData === "undefined") return;
+				if (typeof form.querySelector === "function" && form.querySelector('input[type="file"]')) return;
+				let formData;
+				try {
+					formData = ev.submitter ? new FormData(form, ev.submitter) : new FormData(form);
+				} catch (err) {
+					try { formData = new FormData(form); } catch (err2) { return; }
+				}
+				if (typeof ev.preventDefault === "function") ev.preventDefault();
+				const seq = ++navSeq;
+				const fromKey = currentKey;
+				if (fromKey && windowRef && typeof windowRef.pageYOffset === "number") {
+					scrollPositions.set(fromKey, { x: windowRef.pageXOffset || 0, y: windowRef.pageYOffset || 0 });
+				}
+				setNavigating(true);
+				(async () => {
+					try {
+						const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+						if (!fetchImpl) throw new Error("no fetch for form submission");
+						const body = new URLSearchParams();
+						for (const [k, v] of formData.entries()) {
+							if (typeof v === "string") body.append(k, v);
+						}
+						const resp = await fetchImpl(url.pathname + url.search, {
+							method: "POST",
+							body,
+							headers: { "X-Huginn-Form": "1" },
+						});
+						if (seq !== navSeq) return;
+						const ctype = resp.headers && typeof resp.headers.get === "function"
+							? (resp.headers.get("content-type") || "").toLowerCase()
+							: "";
+						let finalUrl = url;
+						if (resp.url) {
+							try { finalUrl = new URL(resp.url, pageBase()); } catch (err) {}
+						}
+						if (ctype.includes("text/html")) {
+							const html = await resp.text();
+							if (seq !== navSeq) return;
+							const newDoc = parseHTMLDoc(html);
+							if (!newDoc || !newDoc.body) throw new Error("no HTML parser for form response");
+							clearFormError(form);
+							pageCache.clear();
+							applyDocument(newDoc);
+							const finalKey = finalUrl.pathname + finalUrl.search;
+							if (windowRef && windowRef.history) {
+								if (finalKey === currentKey && typeof windowRef.history.replaceState === "function") {
+									windowRef.history.replaceState({}, "", finalKey + finalUrl.hash);
+								} else if (typeof windowRef.history.pushState === "function") {
+									windowRef.history.pushState({}, "", finalKey + finalUrl.hash);
+								}
+							}
+							currentKey = finalKey;
+							if (windowRef && typeof windowRef.scrollTo === "function") windowRef.scrollTo(0, 0);
+						} else {
+							const text = await resp.text();
+							if (seq !== navSeq) return;
+							showFormError(form, text || ("HTTP " + (resp.status || "error")));
+						}
+					} catch (err) {
+						if (seq === navSeq) showFormError(form, (err && err.message) || "form submission failed");
+					} finally {
+						if (seq === navSeq) setNavigating(false);
+					}
+				})();
+			});
+		}
+
 		async function navigate(href, push = true) {
 			if (!documentRef) return false;
 			const seq = ++navSeq;
@@ -783,44 +926,9 @@
 				setNavigating(true);
 				const text = await fetchPage(targetKey);
 				if (seq !== navSeq) return false;
-				let newDoc = null;
-				if (opts.parseHTML) {
-					newDoc = opts.parseHTML(text);
-				} else if (typeof DOMParser !== "undefined") {
-					newDoc = new DOMParser().parseFromString(text, "text/html");
-				}
+				const newDoc = parseHTMLDoc(text);
 				if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
-				const preserved = tryPreserveLayouts(newDoc);
-				if (preserved) {
-					if (exports && typeof exports.huginn_reset_route === "function") {
-						exports.huginn_reset_route();
-					}
-					let imported = null;
-					if (typeof documentRef.importNode === "function") {
-						imported = documentRef.importNode(preserved.newRoute, true);
-					} else if (typeof preserved.newRoute.cloneNode === "function") {
-						imported = preserved.newRoute.cloneNode(true);
-					}
-					if (!imported) throw new Error("cannot import route island");
-					stripScripts(imported);
-					const oldParent = preserved.oldRoute.parentNode;
-					if (!oldParent) throw new Error("old route island has no parent");
-					releaseNode(preserved.oldRoute);
-					oldParent.replaceChild(imported, preserved.oldRoute);
-					if (newDoc.title && documentRef) documentRef.title = newDoc.title;
-					syncManagedHead(newDoc);
-					hydrateSubtree(imported);
-				} else {
-					if (exports && typeof exports.huginn_reset_page === "function") {
-						exports.huginn_reset_page();
-					}
-					if (documentRef.body) releaseNode(documentRef.body);
-					stripScripts(newDoc.body);
-					if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
-					if (newDoc.title && documentRef) documentRef.title = newDoc.title;
-					syncManagedHead(newDoc);
-					hydrateAll();
-				}
+				applyDocument(newDoc);
 				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
 					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
 				}
@@ -887,6 +995,7 @@
 			}
 		}
 		installRouter();
+		installFormEnhancement();
 
 		return {
 			exports,
