@@ -436,6 +436,45 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 }
 
 @(test)
+test_sfc_await_block_codegen_and_errors :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script>
+<template><div>{#await ctx.res}<span>loading</span>{:then value}<span>{value}</span>{:catch err}<span>{err}</span>{/await}</div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr, hydrate := "", ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, "hg.get((ctx.res).loading)"))
+	expect_true(t, strings.contains(ssr, "len(hg.get((ctx.res).error)) > 0"))
+	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get((ctx.res).error))"))
+	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get((ctx.res).data))"))
+	expect_true(t, strings.contains(hydrate, "hg.get((b.ctx.res).error)"))
+	expect_true(t, strings.contains(hydrate, "hg.get((b.ctx.res).data)"))
+	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
+	expect_true(t, strings.contains(hydrate, "_If_1 :: struct"))
+
+	// {:then} without catch is allowed.
+	no_catch := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script><template><div>{#await ctx.res}{:then v}<span>{v}</span>{/await}</div></template>`
+	nc_files, nc_err := sfc.compile(no_catch, SFC_OPTS)
+	testing.expect_value(t, nc_err, "")
+	expect_true(t, len(nc_files) > 0)
+	free_files(nc_files)
+
+	unclosed := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script><template><div>{#await ctx.res}<span>x</span></template>`
+	bad_files, bad_err := sfc.compile(unclosed, SFC_OPTS)
+	expect_true(t, len(bad_files) == 0)
+	expect_true(t, strings.contains(bad_err, "unclosed template block"))
+
+	invalid_name := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script><template><div>{#await ctx.res}{:then 123}<span>x</span>{/await}</div></template>`
+	inv_files, inv_err := sfc.compile(invalid_name, SFC_OPTS)
+	expect_true(t, len(inv_files) == 0)
+	expect_true(t, strings.contains(inv_err, "invalid {:then} binding name"))
+}
+
+@(test)
 test_sfc_child_slot_children_codegen :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	opts.component_name = "Page"

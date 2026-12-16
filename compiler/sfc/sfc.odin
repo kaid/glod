@@ -133,7 +133,7 @@ Each_Binding :: struct {
 	item_root: ^T_Node,
 }
 
-Stop_Kind :: enum { None, Close_Tag, Else, Else_If, End_Block }
+Stop_Kind :: enum { None, Close_Tag, Else, Else_If, End_Block, Await_Then, Await_Catch }
 Stop_Result :: struct {
 	kind: Stop_Kind,
 	name: string,
@@ -225,6 +225,59 @@ replace_ident :: proc(expr, ident, repl: string) -> string {
 		i += 1
 	}
 	return strings.to_string(b)
+}
+
+replace_binding_ident :: proc(expr, ident, repl: string) -> string {
+	if len(ident) == 0 do return expr
+	b := strings.builder_make(context.temp_allocator)
+	in_str := u8(0)
+	i := 0
+	for i < len(expr) {
+		c := expr[i]
+		if in_str != 0 {
+			strings.write_byte(&b, c)
+			if c == in_str do in_str = 0
+			i += 1
+			continue
+		}
+		if c == '"' || c == '\'' {
+			in_str = c
+			strings.write_byte(&b, c)
+			i += 1
+			continue
+		}
+		if c == ident[0] && i + len(ident) <= len(expr) && expr[i:i + len(ident)] == ident {
+			prev_ok := i == 0 || (!is_ident_char(expr[i - 1]) && expr[i - 1] != '.')
+			next_ok := i + len(ident) == len(expr) || !is_ident_char(expr[i + len(ident)])
+			if prev_ok && next_ok {
+				strings.write_string(&b, repl)
+				i += len(ident)
+				continue
+			}
+		}
+		strings.write_byte(&b, c)
+		i += 1
+	}
+	return strings.to_string(b)
+}
+
+rewrite_await_tree :: proc(node: ^T_Node, ident, repl: string) {
+	if node == nil do return
+	switch node.kind {
+	case .Expr:
+		node.text = replace_binding_ident(node.text, ident, repl)
+	case .If, .Each:
+		node.cond = replace_binding_ident(node.cond, ident, repl)
+	case .Element, .Text, .Slot:
+	}
+	if len(node.key_expr) > 0 do node.key_expr = replace_binding_ident(node.key_expr, ident, repl)
+	for &a in node.attrs {
+		if a.event || a.is_dynamic {
+			a.value = replace_binding_ident(a.value, ident, repl)
+		}
+	}
+	for c in node.children do rewrite_await_tree(c, ident, repl)
+	for c in node.else_children do rewrite_await_tree(c, ident, repl)
 }
 
 rewrite_item_expr :: proc(expr, item_name: string) -> string {
@@ -857,7 +910,61 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						}
 						continue
 					}
-					fail(p, "unsupported template block (supported: {#if}, {#each})")
+					if len(content) > 6 && content[:6] == "await " {
+						res_expr := trim_space(content[6:])
+						if len(res_expr) == 0 {
+							fail(p, "empty {#await} expression")
+							return {}
+						}
+						pending_nodes := make([dynamic]^T_Node)
+						then_nodes := make([dynamic]^T_Node)
+						catch_nodes := make([dynamic]^T_Node)
+						then_name := "value"
+						catch_name := "err"
+						seen_then := false
+						seen_catch := false
+						stop := parse_nodes(p, &pending_nodes, "", "await")
+						if len(p.err) > 0 do return {}
+						for stop.kind == .Await_Then || stop.kind == .Await_Catch {
+							if stop.kind == .Await_Then {
+								if seen_then {
+									fail(p, "duplicate {:then} block")
+									return {}
+								}
+								seen_then = true
+								if len(stop.name) > 0 do then_name = stop.name
+								stop = parse_nodes(p, &then_nodes, "", "await")
+							} else {
+								if seen_catch {
+									fail(p, "duplicate {:catch} block")
+									return {}
+								}
+								seen_catch = true
+								if len(stop.name) > 0 do catch_name = stop.name
+								stop = parse_nodes(p, &catch_nodes, "", "await")
+							}
+							if len(p.err) > 0 do return {}
+						}
+						if stop.kind != .End_Block || stop.name != "await" {
+							fail(p, "expected {/await}")
+							return {}
+						}
+						data_expr := strings.concatenate([]string{"hg.get((", res_expr, ").data)"}, context.temp_allocator)
+						err_expr := strings.concatenate([]string{"hg.get((", res_expr, ").error)"}, context.temp_allocator)
+						for c in then_nodes do rewrite_await_tree(c, then_name, data_expr)
+						for c in catch_nodes do rewrite_await_tree(c, catch_name, err_expr)
+						inner := new_node(.If)
+						inner.cond = strings.concatenate([]string{"len(", err_expr, ") > 0"}, context.temp_allocator)
+						inner.children = catch_nodes
+						inner.else_children = then_nodes
+						outer := new_node(.If)
+						outer.cond = strings.concatenate([]string{"hg.get((", res_expr, ").loading)"}, context.temp_allocator)
+						outer.children = pending_nodes
+						append(&outer.else_children, inner)
+						append(out, outer)
+						continue
+					}
+					fail(p, "unsupported template block (supported: {#if}, {#each}, {#await})")
 					return {}
 				}
 				if d == ':' {
@@ -874,6 +981,32 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 							}
 							return Stop_Result{kind = .Else_If, cond = cond2}
 						}
+					}
+					if stop_block == "await" {
+						if content == "then" {
+							return Stop_Result{kind = .Await_Then}
+						}
+						if len(content) > 5 && content[:5] == "then " {
+							name := trim_space(content[5:])
+							if !is_ident(name) {
+								fail(p, "invalid {:then} binding name")
+								return {}
+							}
+							return Stop_Result{kind = .Await_Then, name = name}
+						}
+						if content == "catch" {
+							return Stop_Result{kind = .Await_Catch}
+						}
+						if len(content) > 6 && content[:6] == "catch " {
+							name := trim_space(content[6:])
+							if !is_ident(name) {
+								fail(p, "invalid {:catch} binding name")
+								return {}
+							}
+							return Stop_Result{kind = .Await_Catch, name = name}
+						}
+						fail(p, "expected {:then} or {:catch} in {#await}")
+						return {}
 					}
 					fail(p, "unexpected {:else}")
 					return {}

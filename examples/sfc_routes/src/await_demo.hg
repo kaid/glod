@@ -1,0 +1,41 @@
+<script lang="odin">
+State :: struct {
+	res: ^hg.Resource(int),
+}
+
+Props :: struct {}
+
+build_count :: proc(src: bool) -> hg.Fetch_Options {
+	_ = src
+	return hg.Fetch_Options{url = "/api/count", method = hg.Http_Method.GET}
+}
+
+parse_count :: proc(body: []byte) -> (int, string) {
+	if len(body) != 1 do return 0, "bad count body"
+	c := body[0]
+	if c < '0' || c > '9' do return 0, "bad count body"
+	return int(c - '0'), ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	source := hg.create_signal(true)
+	ctx.res = hg.create_resource(source, build_count, parse_count)
+}
+</script>
+<template>
+	<div class="await_demo">
+		<h1>Await Block</h1>
+		{#await ctx.res}
+			<span class="await_loading">loading</span>
+		{:then value}
+			<span class="await_then">{value}</span>
+		{:catch err}
+			<span class="await_catch">{err}</span>
+		{/await}
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.await_demo { padding: 1rem; }
+</style>
