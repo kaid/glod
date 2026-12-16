@@ -95,8 +95,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<p>{ctx.not_found_msg}</p>
 				<a class="btn-primary" href="/">Back to home</a>
 			</div>
-		{/if}
-		{#if ctx.found}
+		{:else}
 			<header class="profile-head">
 				<div class="avatar-xl">{ctx.display_name}</div>
 				<div>
