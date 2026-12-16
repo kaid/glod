@@ -76,8 +76,9 @@ Project_Comp :: struct {
 	route_path: string,
 	has_load:  bool,
 	has_actions: bool,
-	has_slot:  bool,
-	has_title: bool,
+	has_slot:      bool,
+	has_title:     bool,
+	has_page_head: bool,
 }
 
 Project_Source :: struct {
@@ -309,6 +310,14 @@ parent_dir_path :: proc(path: string) -> string {
 
 prefix_import :: proc(p: string) -> string {
 	return strings.concatenate([]string{"../", p}, context.allocator)
+}
+
+write_meta_ssr :: proc(sb: ^strings.Builder) {
+	strings.write_string(sb, "\tif len(page_meta.description) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"description\\\" name=\\\"description\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.description)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t}\n")
+	strings.write_string(sb, "\tif len(page_meta.canonical) > 0 {\n\t\tstrings.write_string(&html, \"<link data-huginn-head=\\\"canonical\\\" rel=\\\"canonical\\\" href=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.canonical)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t}\n")
+	strings.write_string(sb, "\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:title\\\" property=\\\"og:title\\\" content=\\\"\")\n\t_write_html_escaped(&html, title)\n\tstrings.write_string(&html, \"\\\">\")\n")
+	strings.write_string(sb, "\tif len(page_meta.description) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:description\\\" property=\\\"og:description\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.description)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t}\n")
+	strings.write_string(sb, "\tif len(page_meta.image) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:image\\\" property=\\\"og:image\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.image)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"twitter:card\\\" name=\\\"twitter:card\\\" content=\\\"summary_large_image\\\">\")\n\t}\n")
 }
 
 gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string) {
@@ -563,7 +572,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		}
 		outer_idx := len(route_layouts)
 		delete(route_layouts)
-		if c.has_title {
+		if c.has_page_head {
+			strings.write_string(&ssr, "\tpage_meta := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
+		} else if c.has_title {
 			strings.write_string(&ssr, "\ttitle := c_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".head_title(ctx)\n")
@@ -573,7 +586,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title>\")\n")
+		if c.has_page_head {
+			write_meta_ssr(&ssr)
+		}
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
@@ -684,7 +701,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			outer_idx = idx
 		}
 		delete(err_layouts)
-		if ec.has_title {
+		if ec.has_page_head {
+			strings.write_string(&ssr, "\tpage_meta := c_")
+			strings.write_string(&ssr, ec.stem)
+			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
+		} else if ec.has_title {
 			strings.write_string(&ssr, "\ttitle := c_")
 			strings.write_string(&ssr, ec.stem)
 			strings.write_string(&ssr, ".head_title(ctx)\n")
@@ -694,7 +715,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title>\")\n")
+		if ec.has_page_head {
+			write_meta_ssr(&ssr)
+		}
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
@@ -1075,6 +1100,7 @@ run_project :: proc(args: []string) -> bool {
 				mc.has_load = strings.contains(string(src), "load :: proc")
 				mc.has_actions = strings.contains(string(src), "@(server_action)")
 				mc.has_title = strings.contains(string(src), "head_title :: proc")
+				mc.has_page_head = strings.contains(string(src), "page_head :: proc")
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{

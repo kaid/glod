@@ -10,9 +10,14 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.msg = "home"
 }
 
-head_title :: proc(ctx: ^State) -> string {
+page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return "Home - Huginn"
+	return hg.Head{
+		title       = "Home - Huginn",
+		description = "Huginn fullstack demo home",
+		canonical   = "/",
+		image       = "/og.svg",
+	}
 }
 </script>
 <template>

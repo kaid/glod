@@ -681,6 +681,21 @@
 			prefetchHref(href);
 		}
 
+		function syncManagedHead(newDoc) {
+			if (!documentRef || !documentRef.head || typeof documentRef.head.querySelectorAll !== "function") return;
+			const oldTags = documentRef.head.querySelectorAll("[data-huginn-head]");
+			for (const el of Array.from(oldTags)) {
+				if (el && typeof el.remove === "function") el.remove();
+				else if (el && el.parentNode) el.parentNode.removeChild(el);
+			}
+			if (!newDoc || !newDoc.head || typeof newDoc.head.querySelectorAll !== "function") return;
+			const nextTags = newDoc.head.querySelectorAll("[data-huginn-head]");
+			for (const el of Array.from(nextTags)) {
+				const node = typeof documentRef.importNode === "function" ? documentRef.importNode(el, true) : el;
+				documentRef.head.appendChild(node);
+			}
+		}
+
 		function scrollToSaved(key) {
 			if (!windowRef || typeof windowRef.scrollTo !== "function") return;
 			const pos = scrollPositions.get(key);
@@ -724,6 +739,7 @@
 				}
 				if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
 				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
+				syncManagedHead(newDoc);
 				hydrateAll();
 				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
 					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
