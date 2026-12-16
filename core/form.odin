@@ -80,12 +80,21 @@ parse_form :: proc(body: []u8, allocator := context.allocator) -> Form_Data {
 	return fd
 }
 
-form_get :: proc(fd: ^Form_Data, name: string) -> string {
-	if fd == nil do return ""
+form_get_value :: proc(fd: Form_Data, name: string) -> string {
 	for f in fd.fields {
 		if f.name == name do return f.value
 	}
 	return ""
+}
+
+form_get_pointer :: proc(fd: ^Form_Data, name: string) -> string {
+	if fd == nil do return ""
+	return form_get_value(fd^, name)
+}
+
+form_get :: proc{
+	form_get_pointer,
+	form_get_value,
 }
 
 form_destroy :: proc(fd: ^Form_Data) {

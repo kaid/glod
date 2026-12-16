@@ -300,6 +300,27 @@ on_submit :: proc(ctx: ^State, email: string) { _ = ctx; _ = email }
 }
 
 @(test)
+test_sfc_form_data_and_checked_helpers :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct {}
+on_submit :: proc(ctx: ^State, form: hg.Form_Data, email: string, agreed: bool) { _ = ctx; _ = form; _ = email; _ = agreed }
+</script>
+<template><form @submit.prevent={on_submit(ctx, form_data, form_value("email"), form_checked("terms"))}><input name="email" /></form></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(hydrate, `_huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data`))
+	expect_true(t, strings.contains(hydrate, `dom.get_form_serialized(node, _buf[:])`))
+	expect_true(t, strings.contains(hydrate, `_huginn_form_checked :: proc(node: dom.DOM_Node, name: string) -> bool`))
+	expect_true(t, strings.contains(hydrate, `dom.get_form_checked(node, name)`))
+	expect_true(t, strings.contains(hydrate, `on_submit(_d.ctx, _huginn_form_data(_d.node), _huginn_form_value(_d.node, "email"), _huginn_form_checked(_d.node, "terms"))`))
+}
+
+@(test)
 test_sfc_server_action_codegen :: proc(t: ^testing.T) {
 	src := `<script lang="odin">
 State :: struct { count: ^hg.Signal(int) }

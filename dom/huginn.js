@@ -95,6 +95,62 @@
 			}
 		}
 
+		function findClosestForm(el) {
+			let p = el;
+			while (p) {
+				if (p.nodeType === 1 && String(p.tagName || "").toLowerCase() === "form") return p;
+				p = p.parentNode || p.parent || null;
+			}
+			return null;
+		}
+
+		function findFormField(el, name) {
+			const form = findClosestForm(el);
+			if (!form) return null;
+			let field = null;
+			if (form.elements && typeof form.elements.namedItem === "function") {
+				field = form.elements.namedItem(name);
+				if (field && field.value === undefined && field.length) field = field[0];
+			}
+			if (!field && typeof form.querySelectorAll === "function") {
+				for (const f of form.querySelectorAll("[name]")) {
+					if (f.getAttribute("name") === name) {
+						field = f;
+						break;
+					}
+				}
+			}
+			if (!field && Array.isArray(form.childNodes)) {
+				const walk = (n) => {
+					if (n.nodeType === 1 && typeof n.getAttribute === "function" && n.getAttribute("name") === name) return n;
+					for (const c of n.childNodes || []) {
+						const f = walk(c);
+						if (f) return f;
+					}
+					return null;
+				};
+				field = walk(form);
+			}
+			return field;
+		}
+
+		function formFieldValue(field) {
+			if (!field) return "";
+			const kind = String(field.type || "").toLowerCase();
+			if (kind === "checkbox" || kind === "radio") {
+				return field.checked ? String(field.value != null ? field.value : "on") : "";
+			}
+			return field.value != null ? String(field.value) : "";
+		}
+
+		function writeOut(outPtr, outCap, raw) {
+			const bytes = encoder.encode(raw);
+			const cap = outCap | 0;
+			const n = Math.min(bytes.length, cap > 0 ? cap : 0);
+			if (n > 0) writeBytes(outPtr, bytes.subarray(0, n));
+			return n;
+		}
+
 		const imports = {
 			env: {
 				dom_first_child(node) {
@@ -181,56 +237,56 @@
 					return n;
 				},
 				dom_form_get(node, namePtr, nameLen, outPtr, outCap) {
-					let el = handles[node];
+					const el = handles[node];
 					if (!el) return 0;
 					const name = readString(namePtr, nameLen);
-					let form = null;
-					let p = el;
-					while (p) {
-						if (p.nodeType === 1 && String(p.tagName || "").toLowerCase() === "form") {
-							form = p;
-							break;
-						}
-						p = p.parentNode || p.parent || null;
-					}
-					let field = null;
-					if (form && form.elements && typeof form.elements.namedItem === "function") {
-						field = form.elements.namedItem(name);
-						if (field && field.value === undefined && field.length) field = field[0];
-					}
-					if (!field && form && typeof form.querySelectorAll === "function") {
-						for (const f of form.querySelectorAll("[name]")) {
-							if (f.getAttribute("name") === name) {
-								field = f;
-								break;
-							}
-						}
-					}
-					if (!field && form && Array.isArray(form.childNodes)) {
+					const field = findFormField(el, name);
+					return writeOut(outPtr, outCap, formFieldValue(field));
+				},
+				dom_form_checked(node, namePtr, nameLen) {
+					const el = handles[node];
+					if (!el) return 0;
+					const name = readString(namePtr, nameLen);
+					const field = findFormField(el, name);
+					return field && field.checked ? 1 : 0;
+				},
+				dom_form_serialize(node, outPtr, outCap) {
+					const el = handles[node];
+					if (!el) return 0;
+					const form = findClosestForm(el);
+					if (!form) return 0;
+					const parts = [];
+					const add = (name, value) => {
+						parts.push(
+							encodeURIComponent(name).replace(/%20/g, "+") +
+							"=" +
+							encodeURIComponent(value).replace(/%20/g, "+")
+						);
+					};
+					const controls = [];
+					if (form.elements && form.elements.length !== undefined) {
+						for (let i = 0; i < form.elements.length; i++) controls.push(form.elements[i]);
+					} else if (typeof form.querySelectorAll === "function") {
+						for (const f of form.querySelectorAll("input,textarea,select,button")) controls.push(f);
+					} else if (Array.isArray(form.childNodes)) {
 						const walk = (n) => {
-							if (n.nodeType === 1 && typeof n.getAttribute === "function" && n.getAttribute("name") === name) return n;
-							for (const c of n.childNodes || []) {
-								const f = walk(c);
-								if (f) return f;
-							}
-							return null;
+							if (n.nodeType === 1 && ["input", "textarea", "select", "button"].includes(String(n.tagName || "").toLowerCase())) controls.push(n);
+							for (const c of n.childNodes || []) walk(c);
 						};
-						field = walk(form);
+						walk(form);
 					}
-					let raw = "";
-					if (field) {
-						const kind = String(field.type || "").toLowerCase();
-						if (kind === "checkbox" || kind === "radio") {
-							raw = field.checked ? String(field.value != null ? field.value : "on") : "";
-						} else {
-							raw = field.value != null ? String(field.value) : "";
-						}
+					for (const c of controls) {
+						const name = typeof c.getAttribute === "function" ? c.getAttribute("name") : c.name;
+						if (!name || c.disabled) continue;
+						const tag = String(c.tagName || "").toLowerCase();
+						if (tag === "button") continue;
+						const kind = String(c.type || "").toLowerCase();
+						if ((kind === "checkbox" || kind === "radio") && !c.checked) continue;
+						if (kind === "submit" || kind === "image" || kind === "reset") continue;
+						const value = c.value != null ? String(c.value) : "";
+						add(name, value);
 					}
-					const bytes = encoder.encode(raw);
-					const cap = outCap | 0;
-					const n = Math.min(bytes.length, cap > 0 ? cap : 0);
-					if (n > 0) writeBytes(outPtr, bytes.subarray(0, n));
-					return n;
+					return writeOut(outPtr, outCap, parts.join("&"));
 				},
 				dom_set_attr(node, namePtr, nameLen, valPtr, valLen) {
 					const el = handles[node];

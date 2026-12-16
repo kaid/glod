@@ -2066,12 +2066,71 @@ rewrite_form_value_call :: proc(expr, node_expr: string) -> (out: string, change
 	return strings.to_string(b), changed
 }
 
+rewrite_form_checked_call :: proc(expr, node_expr: string) -> (out: string, changed: bool) {
+	needle := "form_checked("
+	if !strings.contains(expr, needle) do return expr, false
+	b := strings.builder_make(context.temp_allocator)
+	i := 0
+	for i < len(expr) {
+		idx := strings.index(expr[i:], needle)
+		if idx < 0 {
+			strings.write_string(&b, expr[i:])
+			break
+		}
+		abs := i + idx
+		if abs > 0 && is_ident_char(expr[abs - 1]) {
+			strings.write_string(&b, expr[i:abs + len(needle)])
+			i = abs + len(needle)
+			continue
+		}
+		strings.write_string(&b, expr[i:abs])
+		j := abs + len(needle)
+		for j < len(expr) && (expr[j] == ' ' || expr[j] == '\t') do j += 1
+		ok := false
+		if j < len(expr) && (expr[j] == '"' || expr[j] == '\'') {
+			quote := expr[j]
+			j += 1
+			start := j
+			for j < len(expr) && expr[j] != quote do j += 1
+			if j < len(expr) {
+				field := expr[start:j]
+				j += 1
+				for j < len(expr) && (expr[j] == ' ' || expr[j] == '\t') do j += 1
+				if j < len(expr) && expr[j] == ')' {
+					strings.write_string(&b, "_huginn_form_checked(")
+					strings.write_string(&b, node_expr)
+					strings.write_string(&b, ", ")
+					write_odin_string(&b, field)
+					strings.write_string(&b, ")")
+					i = j + 1
+					changed = true
+					ok = true
+				}
+			}
+		}
+		if !ok {
+			strings.write_string(&b, needle)
+			i = abs + len(needle)
+		}
+	}
+	return strings.to_string(b), changed
+}
+
 rewrite_event_expr :: proc(expr: string, items: []Item_Binding, target: string) -> string {
 	s := rewrite_items_expr(expr, items, target)
 	s = replace_ident(s, "input_value", "_val")
 	s = replace_ident(s, "input_checked", "_checked")
+	if uses_form_data(s) {
+		repl := strings.concatenate([]string{"_huginn_form_data(", target, ".node)"}, context.temp_allocator)
+		s = replace_ident(s, "form_data", repl)
+	}
 	if strings.contains(s, "form_value(") {
 		if out, changed := rewrite_form_value_call(s, strings.concatenate([]string{target, ".node"}, context.temp_allocator)); changed {
+			s = out
+		}
+	}
+	if strings.contains(s, "form_checked(") {
+		if out, changed := rewrite_form_checked_call(s, strings.concatenate([]string{target, ".node"}, context.temp_allocator)); changed {
 			s = out
 		}
 	}
@@ -2080,6 +2139,14 @@ rewrite_event_expr :: proc(expr: string, items: []Item_Binding, target: string) 
 
 uses_form_value :: proc(expr: string) -> bool {
 	return strings.contains(expr, "form_value(")
+}
+
+uses_form_checked :: proc(expr: string) -> bool {
+	return strings.contains(expr, "form_checked(")
+}
+
+uses_form_data :: proc(expr: string) -> bool {
+	return uses_ident(expr, "form_data")
 }
 
 tree_uses_form_value :: proc(node: ^T_Node) -> bool {
@@ -2095,6 +2162,32 @@ tree_uses_form_value :: proc(node: ^T_Node) -> bool {
 	return false
 }
 
+tree_uses_form_checked :: proc(node: ^T_Node) -> bool {
+	for a in node.attrs {
+		if a.event && uses_form_checked(a.value) do return true
+	}
+	for c in node.children {
+		if tree_uses_form_checked(c) do return true
+	}
+	for c in node.else_children {
+		if tree_uses_form_checked(c) do return true
+	}
+	return false
+}
+
+tree_uses_form_data :: proc(node: ^T_Node) -> bool {
+	for a in node.attrs {
+		if a.event && uses_form_data(a.value) do return true
+	}
+	for c in node.children {
+		if tree_uses_form_data(c) do return true
+	}
+	for c in node.else_children {
+		if tree_uses_form_data(c) do return true
+	}
+	return false
+}
+
 uses_input_value :: proc(expr: string) -> bool {
 	return uses_ident(expr, "input_value")
 }
@@ -2104,7 +2197,7 @@ uses_input_checked :: proc(expr: string) -> bool {
 }
 
 event_uses_input_state :: proc(expr: string) -> bool {
-	return uses_input_value(expr) || uses_input_checked(expr) || uses_form_value(expr)
+	return uses_input_value(expr) || uses_input_checked(expr) || uses_form_value(expr) || uses_form_checked(expr) || uses_form_data(expr)
 }
 
 is_bool_attr :: proc(name: string) -> bool {
@@ -2756,9 +2849,11 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 		if !is_ident(e.handler) && event_uses_input_state(e.handler) do event_needs_node = true
 	}
 	need_form_value := tree_uses_form_value(root)
+	need_form_checked := tree_uses_form_checked(root)
+	need_form_data := tree_uses_form_data(root)
 	need_fmt := tree_needs_fmt(root) || tree_has_keyed_each(root)
 	need_strings := tree_event_uses_input_value(root) || tree_has_keyed_each(root) || need_form_value
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || contains(strings.to_string(all_exprs), "hg.")
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || need_form_data || contains(strings.to_string(all_exprs), "hg.")
 	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
@@ -2770,6 +2865,24 @@ _huginn_form_value :: proc(node: dom.DOM_Node, name: string) -> string {
 	_buf: [512]u8
 	_raw := dom.get_form_value(node, name, _buf[:])
 	return strings.clone(_raw, hg.allocator(hg.get_env().current_scope))
+}
+
+`)
+	}
+	if need_form_checked {
+		strings.write_string(&sb, `@(private="file")
+_huginn_form_checked :: proc(node: dom.DOM_Node, name: string) -> bool {
+	return dom.get_form_checked(node, name)
+}
+
+`)
+	}
+	if need_form_data {
+		strings.write_string(&sb, `@(private="file")
+_huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
+	_buf: [8192]u8
+	_raw := dom.get_form_serialized(node, _buf[:])
+	return hg.parse_form(transmute([]u8)_raw, hg.allocator(hg.get_env().current_scope))
 }
 
 `)

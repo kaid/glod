@@ -1,27 +1,37 @@
 <script lang="odin">
 State :: struct {
+	name:   ^hg.Signal(string),
 	result: ^hg.Signal(string),
+	agreed: ^hg.Signal(bool),
 }
 
 Props :: struct {}
 
 setup :: proc(ctx: ^State, props: Props) {
 	_ = props
+	ctx.name = hg.create_signal("")
 	ctx.result = hg.create_signal("")
+	ctx.agreed = hg.create_signal(false)
 }
 
-on_submit :: proc(ctx: ^State, email: string) {
-	hg.set(ctx.result, email)
+on_submit :: proc(ctx: ^State, form: hg.Form_Data, email_value: string, agreed: bool) {
+	hg.set(ctx.name, hg.form_get(form, "name"))
+	hg.set(ctx.result, email_value)
+	hg.set(ctx.agreed, agreed)
 }
 </script>
 <template>
 	<div class="subscribe">
 		<h1>Subscribe</h1>
-		<form method="POST" action="/api/subscribe" @submit.prevent={on_submit(ctx, form_value("email"))}>
+		<form method="POST" action="/api/subscribe" @submit.prevent={on_submit(ctx, form_data, form_value("email"), form_checked("terms"))}>
+			<input class="name" name="name" value="Ada" />
 			<input class="email" name="email" type="email" value="ada@huginn.dev" />
+			<input class="terms" name="terms" type="checkbox" />
 			<button class="submit" type="submit">Subscribe</button>
 		</form>
 		<span class="subscribe_result">{hg.get(ctx.result)}</span>
+		<span class="subscribe_name">{hg.get(ctx.name)}</span>
+		<span class="subscribe_terms">{hg.get(ctx.agreed)}</span>
 		<a href="/">Home</a>
 	</div>
 </template>
