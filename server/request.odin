@@ -17,6 +17,13 @@ get_local :: proc(req: ^Request, key: string) -> string {
 	return v
 }
 
+// Mark a form action as failed: record status + message, then the action
+// should return false so the route re-renders with locals still available.
+form_fail :: proc(req: ^Request, res: ^Response, status: int, message: string) {
+	if res != nil do res.status = status
+	set_local(req, "form_error", message)
+}
+
 // Rewrite the routing path before route dispatch. An optional "?query" in
 // new_path replaces req.query; otherwise the existing query is preserved.
 rewrite_path :: proc(req: ^Request, new_path: string) {

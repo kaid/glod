@@ -28,6 +28,16 @@ load_local :: proc(req: ^Load_Request, name: string) -> string {
 	return v
 }
 
+load_local_ok :: proc(req: ^Load_Request, name: string) -> (value: string, ok: bool) {
+	if req == nil do return "", false
+	v, found := req.locals[name]
+	return v, found
+}
+
+load_form_error :: proc(req: ^Load_Request) -> string {
+	return load_local(req, "form_error")
+}
+
 load_query :: proc(req: ^Load_Request, name: string) -> string {
 	if req == nil || len(req.query) == 0 do return ""
 	q := req.query

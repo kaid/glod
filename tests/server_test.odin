@@ -711,3 +711,23 @@ test_server_session_store_persist_and_periodic_prune :: proc(t: ^testing.T) {
 	delete(missing)
 	testing.expect_value(t, len(store.entries), 0)
 }
+
+@(test)
+test_server_form_fail_and_locals :: proc(t: ^testing.T) {
+	req := server.Request{}
+	res := server.Response{status = 200}
+	server.form_fail(&req, &res, 422, "email is required")
+	testing.expect_value(t, res.status, 422)
+	testing.expect_value(t, server.get_local(&req, "form_error"), "email is required")
+
+	lreq := hg.Load_Request{locals = req.locals}
+	testing.expect_value(t, hg.load_form_error(&lreq), "email is required")
+	v, ok := hg.load_local_ok(&lreq, "email")
+	expect_true(t, !ok)
+	testing.expect_value(t, v, "")
+	server.set_local(&req, "email", "")
+	v2, ok2 := hg.load_local_ok(&lreq, "email")
+	expect_true(t, ok2)
+	testing.expect_value(t, v2, "")
+	delete(req.locals)
+}

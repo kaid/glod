@@ -597,6 +597,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".huginn_form_action(req, res) do return\n\t}\n")
 		}
+		strings.write_string(&ssr, "\t_response_status := res.status\n")
 		if c.has_load {
 			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
@@ -739,7 +740,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
 		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
-		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
+		strings.write_string(&ssr, "\tres.status = _response_status\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
 
 	for ec in comps {
