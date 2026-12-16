@@ -180,6 +180,58 @@
 					if (n > 0) writeBytes(outPtr, bytes.subarray(0, n));
 					return n;
 				},
+				dom_form_get(node, namePtr, nameLen, outPtr, outCap) {
+					let el = handles[node];
+					if (!el) return 0;
+					const name = readString(namePtr, nameLen);
+					let form = null;
+					let p = el;
+					while (p) {
+						if (p.nodeType === 1 && String(p.tagName || "").toLowerCase() === "form") {
+							form = p;
+							break;
+						}
+						p = p.parentNode || p.parent || null;
+					}
+					let field = null;
+					if (form && form.elements && typeof form.elements.namedItem === "function") {
+						field = form.elements.namedItem(name);
+						if (field && field.value === undefined && field.length) field = field[0];
+					}
+					if (!field && form && typeof form.querySelectorAll === "function") {
+						for (const f of form.querySelectorAll("[name]")) {
+							if (f.getAttribute("name") === name) {
+								field = f;
+								break;
+							}
+						}
+					}
+					if (!field && form && Array.isArray(form.childNodes)) {
+						const walk = (n) => {
+							if (n.nodeType === 1 && typeof n.getAttribute === "function" && n.getAttribute("name") === name) return n;
+							for (const c of n.childNodes || []) {
+								const f = walk(c);
+								if (f) return f;
+							}
+							return null;
+						};
+						field = walk(form);
+					}
+					let raw = "";
+					if (field) {
+						const kind = String(field.type || "").toLowerCase();
+						if (kind === "checkbox" || kind === "radio") {
+							raw = field.checked ? String(field.value != null ? field.value : "on") : "";
+						} else {
+							raw = field.value != null ? String(field.value) : "";
+						}
+					}
+					const bytes = encoder.encode(raw);
+					const cap = outCap | 0;
+					const n = Math.min(bytes.length, cap > 0 ? cap : 0);
+					if (n > 0) writeBytes(outPtr, bytes.subarray(0, n));
+					return n;
+				},
 				dom_set_attr(node, namePtr, nameLen, valPtr, valLen) {
 					const el = handles[node];
 					if (!el) return;

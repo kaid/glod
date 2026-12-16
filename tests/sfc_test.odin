@@ -278,6 +278,28 @@ test_sfc_bind_directives_and_event_modifiers :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_form_value_event_helper :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { result: ^hg.Signal(string) }
+on_submit :: proc(ctx: ^State, email: string) { _ = ctx; _ = email }
+</script>
+<template><form @submit.prevent={on_submit(ctx, form_value("email"))}><input name="email" /></form></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(hydrate, `import "core:strings"`))
+	expect_true(t, strings.contains(hydrate, `_huginn_form_value :: proc(node: dom.DOM_Node, name: string) -> string`))
+	expect_true(t, strings.contains(hydrate, `dom.get_form_value(node, name, _buf[:])`))
+	expect_true(t, strings.contains(hydrate, `_EvNode_0 :: struct { ctx: ^State, node: dom.DOM_Node }`))
+	expect_true(t, strings.contains(hydrate, `on_submit(_d.ctx, _huginn_form_value(_d.node, "email"))`))
+	expect_true(t, strings.contains(hydrate, `rawptr(_evd_0), true, false`))
+}
+
+@(test)
 test_sfc_server_action_codegen :: proc(t: ^testing.T) {
 	src := `<script lang="odin">
 State :: struct { count: ^hg.Signal(int) }

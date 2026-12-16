@@ -1,0 +1,30 @@
+<script lang="odin">
+State :: struct {
+	result: ^hg.Signal(string),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.result = hg.create_signal("")
+}
+
+on_submit :: proc(ctx: ^State, email: string) {
+	hg.set(ctx.result, email)
+}
+</script>
+<template>
+	<div class="subscribe">
+		<h1>Subscribe</h1>
+		<form method="POST" action="/api/subscribe" @submit.prevent={on_submit(ctx, form_value("email"))}>
+			<input class="email" name="email" type="email" value="ada@huginn.dev" />
+			<button class="submit" type="submit">Subscribe</button>
+		</form>
+		<span class="subscribe_result">{hg.get(ctx.result)}</span>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.subscribe { padding: 1rem; }
+</style>

@@ -21,6 +21,7 @@ foreign env {
 	dom_set_attr     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) ---
 	dom_set_value    :: proc(node: u32, ptr: [^]u8, len: i32) ---
 	dom_get_value    :: proc(node: u32, out_ptr: [^]u8, out_cap: i32) -> i32 ---
+	dom_form_get     :: proc(node: u32, name_ptr: [^]u8, name_len: i32, out_ptr: [^]u8, out_cap: i32) -> i32 ---
 	dom_set_bool_attr :: proc(node: u32, name_ptr: [^]u8, name_len: i32, on: i32) ---
 	dom_get_checked   :: proc(node: u32) -> i32 ---
 	dom_set_display  :: proc(node: u32, visible: i32) ---
@@ -98,6 +99,14 @@ is_checked :: proc(node: DOM_Node) -> bool {
 get_value :: proc(node: DOM_Node, buf: []u8) -> string {
 	if len(buf) == 0 do return ""
 	n := dom_get_value(u32(node), raw_data(buf), i32(len(buf)))
+	if n <= 0 do return ""
+	if int(n) > len(buf) do n = i32(len(buf))
+	return string(buf[:int(n)])
+}
+
+get_form_value :: proc(node: DOM_Node, name: string, buf: []u8) -> string {
+	if len(buf) == 0 || len(name) == 0 do return ""
+	n := dom_form_get(u32(node), raw_data(name), i32(len(name)), raw_data(buf), i32(len(buf)))
 	if n <= 0 do return ""
 	if int(n) > len(buf) do n = i32(len(buf))
 	return string(buf[:int(n)])
