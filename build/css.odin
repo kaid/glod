@@ -215,6 +215,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		strings.write_string(&selector, strings.to_string(suffix_b))
 		rule_b := strings.builder_make()
 		strings.write_string(&rule_b, strings.to_string(selector))
+		strings.write_string(&rule_b, decl.selector_suffix)
 		strings.write_string(&rule_b, " { ")
 		strings.write_string(&rule_b, decl.decls)
 		strings.write_string(&rule_b, "}\n")
