@@ -545,15 +545,41 @@
 			exports._start();
 		}
 
-		async function navigate(href, push = true) {
-			if (!documentRef) return false;
-			try {
-				const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
-				if (!fetchImpl) throw new Error("no fetch for navigation");
-				const base = (windowRef && windowRef.location && windowRef.location.href) ||
-					(documentRef.baseURI || "http://localhost/");
-				const url = new URL(href, base);
-				const resp = await fetchImpl(url.pathname + url.search, {
+		const pageCache = new Map();
+		const inflightPages = new Map();
+		const scrollPositions = new Map();
+		const PAGE_CACHE_TTL = 5000;
+		const PAGE_CACHE_LIMIT = 32;
+		let currentKey = "";
+		if (windowRef && windowRef.location) {
+			currentKey = windowRef.location.pathname + windowRef.location.search;
+		}
+
+		function setNavigating(on) {
+			if (!documentRef || !documentRef.documentElement) return;
+			const de = documentRef.documentElement;
+			if (on) {
+				if (typeof de.setAttribute === "function") de.setAttribute("data-huginn-navigating", "1");
+			} else if (typeof de.removeAttribute === "function") {
+				de.removeAttribute("data-huginn-navigating");
+			}
+		}
+
+		function pageBase() {
+			return (windowRef && windowRef.location && windowRef.location.href) ||
+				(documentRef && documentRef.baseURI) || "http://localhost/";
+		}
+
+		function fetchPage(key) {
+			const cached = pageCache.get(key);
+			if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) {
+				return Promise.resolve(cached.html);
+			}
+			if (inflightPages.has(key)) return inflightPages.get(key);
+			const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+			if (!fetchImpl) return Promise.reject(new Error("no fetch for navigation"));
+			const p = (async () => {
+				const resp = await fetchImpl(key, {
 					headers: { "X-Huginn-Navigation": "1" },
 				});
 				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
@@ -561,7 +587,65 @@
 					? (resp.headers.get("content-type") || "").toLowerCase()
 					: "";
 				if (ctype && !ctype.includes("text/html")) throw new Error("not an HTML document");
-				const text = await resp.text();
+				const html = await resp.text();
+				pageCache.set(key, { html, ts: Date.now() });
+				while (pageCache.size > PAGE_CACHE_LIMIT) {
+					const oldest = pageCache.keys().next().value;
+					pageCache.delete(oldest);
+				}
+				return html;
+			})();
+			inflightPages.set(key, p);
+			p.catch(() => {}).then(() => {
+				if (inflightPages.get(key) === p) inflightPages.delete(key);
+			});
+			return p;
+		}
+
+		function prefetchHref(href) {
+			if (opts.prefetch === false || !href || href[0] !== "/" || href.startsWith("//")) return;
+			try {
+				const url = new URL(href, pageBase());
+				const key = url.pathname + url.search;
+				const cached = pageCache.get(key);
+				if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) return;
+				fetchPage(key).catch(() => {});
+			} catch (err) {}
+		}
+
+		function prefetchFromEvent(ev) {
+			if (!ev) return;
+			let el = ev.target;
+			while (el && !(el.tagName && String(el.tagName).toLowerCase() === "a")) el = el.parentNode;
+			if (!el) return;
+			const href = typeof el.getAttribute === "function" ? el.getAttribute("href") : null;
+			if (!href || href[0] !== "/" || href.startsWith("//")) return;
+			if (el.target && el.target !== "_self") return;
+			prefetchHref(href);
+		}
+
+		function scrollToSaved(key) {
+			if (!windowRef || typeof windowRef.scrollTo !== "function") return;
+			const pos = scrollPositions.get(key);
+			if (pos) {
+				windowRef.scrollTo(pos.x || 0, pos.y || 0);
+			} else {
+				windowRef.scrollTo(0, 0);
+			}
+		}
+
+		async function navigate(href, push = true) {
+			if (!documentRef) return false;
+			const fromKey = currentKey;
+			const fromScroll = windowRef && typeof windowRef.pageYOffset === "number"
+				? { x: windowRef.pageXOffset || 0, y: windowRef.pageYOffset || 0 }
+				: null;
+			try {
+				const url = new URL(href, pageBase());
+				const targetKey = url.pathname + url.search;
+				if (fromKey && fromScroll) scrollPositions.set(fromKey, fromScroll);
+				setNavigating(true);
+				const text = await fetchPage(targetKey);
 				let newDoc = null;
 				if (opts.parseHTML) {
 					newDoc = opts.parseHTML(text);
@@ -585,18 +669,36 @@
 				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
 					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
 				}
-				if (windowRef && typeof windowRef.scrollTo === "function") windowRef.scrollTo(0, 0);
+				currentKey = targetKey;
+				if (url.hash && typeof documentRef.getElementById === "function") {
+					const id = decodeURIComponent(url.hash.slice(1));
+					const target = documentRef.getElementById(id);
+					if (target && typeof target.scrollIntoView === "function") {
+						target.scrollIntoView();
+						return true;
+					}
+				}
+				if (!push) {
+					scrollToSaved(targetKey);
+				} else if (windowRef && typeof windowRef.scrollTo === "function") {
+					windowRef.scrollTo(0, 0);
+				}
 				return true;
 			} catch (err) {
 				if (windowRef && windowRef.location) {
 					windowRef.location.href = href;
 				}
 				return false;
+			} finally {
+				setNavigating(false);
 			}
 		}
 
 		function installRouter() {
 			if (opts.router === false || !documentRef || typeof documentRef.addEventListener !== "function") return;
+			if (windowRef && windowRef.history && "scrollRestoration" in windowRef.history) {
+				try { windowRef.history.scrollRestoration = "manual"; } catch (err) {}
+			}
 			documentRef.addEventListener("click", (ev) => {
 				if (!ev || ev.defaultPrevented) return;
 				if (ev.button !== undefined && ev.button !== 0) return;
@@ -610,6 +712,10 @@
 				if (typeof ev.preventDefault === "function") ev.preventDefault();
 				navigate(href);
 			});
+			if (opts.prefetch !== false) {
+				documentRef.addEventListener("mouseover", prefetchFromEvent);
+				documentRef.addEventListener("focusin", prefetchFromEvent);
+			}
 			if (windowRef && typeof windowRef.addEventListener === "function") {
 				windowRef.addEventListener("popstate", () => {
 					if (windowRef.location) {
@@ -618,7 +724,6 @@
 				});
 			}
 		}
-
 		if (opts.auto !== false && documentRef) {
 			if (documentRef.readyState === "loading") {
 				documentRef.addEventListener("DOMContentLoaded", hydrateAll);
