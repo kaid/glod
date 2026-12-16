@@ -5,7 +5,6 @@ import "core:crypto/hash"
 import "core:crypto/hmac"
 import "core:strings"
 
-@(private = "file")
 _hex_digit :: proc(c: u8) -> int {
 	if c >= '0' && c <= '9' do return int(c - '0')
 	if c >= 'a' && c <= 'f' do return int(c - 'a') + 10
@@ -13,7 +12,6 @@ _hex_digit :: proc(c: u8) -> int {
 	return -1
 }
 
-@(private = "file")
 _write_hex_byte :: proc(b: ^strings.Builder, v: u8) {
 	hex := [16]u8{'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'}
 	strings.write_byte(b, hex[v >> 4])

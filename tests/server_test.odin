@@ -358,3 +358,95 @@ test_server_signed_cookie :: proc(t: ^testing.T) {
 	testing.expect_value(t, mv, "")
 	delete(mv)
 }
+
+@(test)
+test_server_session_expiry_and_key_rotation :: proc(t: ^testing.T) {
+	res: server.Response
+	server.session_set(&res, "sid", "user=ada@huginn.dev", "current", 3600, server.Cookie_Options{
+		http_only = true,
+		same_site = "Lax",
+	})
+	defer {
+		for h in res.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(res.headers)
+	}
+	cookie_value := ""
+	found := false
+	for h in res.headers {
+		if h.name == "Set-Cookie" {
+			prefix := "sid="
+			if strings.has_prefix(h.value, prefix) {
+				rest := h.value[len(prefix):]
+				semi := strings.index_byte(rest, ';')
+				cookie_value = semi >= 0 ? rest[:semi] : rest
+				found = true
+			}
+		}
+	}
+	expect_true(t, found)
+	// token = hex(value) "." expiry "." hex(tag)
+	dot1 := strings.index_byte(cookie_value, '.')
+	expect_true(t, dot1 > 0)
+	rest := cookie_value[dot1 + 1:]
+	dot2 := strings.index_byte(rest, '.')
+	expect_true(t, dot2 > 0)
+	expect_true(t, !strings.contains(cookie_value, "ada@huginn.dev"))
+
+	cookie_header := strings.concatenate([]string{"sid=", cookie_value})
+	req := server.Request{headers = []server.Header{{name = "Cookie", value = cookie_header}}}
+	val, ok := server.session_get(&req, "sid", "current")
+	expect_true(t, ok)
+	testing.expect_value(t, val, "user=ada@huginn.dev")
+	delete(val)
+
+	// Wrong secret fails.
+	bad, bad_ok := server.session_get(&req, "sid", "wrong")
+	expect_true(t, !bad_ok)
+	testing.expect_value(t, bad, "")
+	delete(bad)
+
+	// Key rotation: current + previous secrets both verified.
+	secrets := [3]string{"new-current", "current", "old"}
+	rot_val, rot_ok := server.session_get_any(&req, "sid", secrets[:])
+	expect_true(t, rot_ok)
+	testing.expect_value(t, rot_val, "user=ada@huginn.dev")
+	delete(rot_val)
+
+	// Expired token fails even with the right secret.
+	expired_res: server.Response
+	server.session_set(&expired_res, "sid", "user=ada@huginn.dev", "current", -10)
+	defer {
+		for h in expired_res.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(expired_res.headers)
+	}
+	expired_cookie := ""
+	for h in expired_res.headers {
+		if h.name == "Set-Cookie" {
+			rest2 := h.value[len("sid="):]
+			semi2 := strings.index_byte(rest2, ';')
+			expired_cookie = semi2 >= 0 ? rest2[:semi2] : rest2
+		}
+	}
+	exp_req := server.Request{headers = []server.Header{{name = "Cookie", value = strings.concatenate([]string{"sid=", expired_cookie})}}}
+	exp_val, exp_ok := server.session_get(&exp_req, "sid", "current")
+	expect_true(t, !exp_ok)
+	testing.expect_value(t, exp_val, "")
+	delete(exp_val)
+
+	// Tampering with expiry fails signature verification.
+	tampered := cookie_value
+	// flip a character in the expiry digits between the two dots
+	exp_start := dot1 + 1
+	ch := tampered[exp_start]
+	repl := ch == '9' ? "8" : "9"
+	tampered = strings.concatenate([]string{tampered[:exp_start], repl, tampered[exp_start + 1:]})
+	tr_req := server.Request{headers = []server.Header{{name = "Cookie", value = strings.concatenate([]string{"sid=", tampered})}}}
+	tr_val, tr_ok := server.session_get(&tr_req, "sid", "current")
+	expect_true(t, !tr_ok)
+	testing.expect_value(t, tr_val, "")
+	delete(tr_val)
+}
