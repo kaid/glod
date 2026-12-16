@@ -1,0 +1,34 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	label: string,
+	href:  string,
+	class: string,
+}
+
+Props :: struct {
+	label:       string,
+	href:        string,
+	variant:     string,
+	size:        string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.label = props.label
+	ctx.href = props.href
+	ctx.class = app.button_classes_by_name(props.variant, props.size, props.extra_class)
+}
+</script>
+<template>
+	<span class="button-root" style="display:contents">
+		{#if len(ctx.href) > 0}
+			<a class={ctx.class} href={ctx.href}>{ctx.label}</a>
+		{:else}
+			<button class={ctx.class} type="button">{ctx.label}</button>
+		{/if}
+	</span>
+</template>
+<style>
+</style>

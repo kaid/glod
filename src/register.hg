@@ -5,6 +5,8 @@ State :: struct {
 	username:     ^hg.Signal(string),
 	display_name: ^hg.Signal(string),
 	error:        string,
+	input_class:  string,
+	submit_class: string,
 }
 
 Props :: struct {
@@ -23,6 +25,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.username = hg.create_signal(props.username)
 	ctx.display_name = hg.create_signal(props.display_name)
 	ctx.error = props.error
+	ctx.input_class = app.input_class()
+	ctx.submit_class = app.button_classes_by_name("default", "default", "w-full")
 }
 
 @(form_action)
@@ -61,12 +65,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{/if}
 			<form method="POST" action="/register" class="auth-form">
 				<label class="field-label" for="reg-display">Display name</label>
-				<input class="field-input" id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
+				<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
 				<label class="field-label" for="reg-username">Username</label>
-				<input class="field-input" id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
+				<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
 				<label class="field-label" for="reg-password">Password</label>
-				<input class="field-input" id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
-				<button class="btn-primary btn-wide" type="submit">Create account</button>
+				<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+				<button class={ctx.submit_class} type="submit">Create account</button>
 			</form>
 			<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>
 		</div>

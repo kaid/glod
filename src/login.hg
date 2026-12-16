@@ -2,8 +2,10 @@
 import app "muninn:lib"
 
 State :: struct {
-	username: ^hg.Signal(string),
-	error:    string,
+	username:    ^hg.Signal(string),
+	error:       string,
+	input_class: string,
+	submit_class: string,
 }
 
 Props :: struct {
@@ -19,6 +21,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.username = hg.create_signal(props.username)
 	ctx.error = props.error
+	ctx.input_class = app.input_class()
+	ctx.submit_class = app.button_classes_by_name("default", "default", "w-full")
 }
 
 @(form_action)
@@ -55,10 +59,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{/if}
 			<form method="POST" action="/login" class="auth-form">
 				<label class="field-label" for="login-username">Username</label>
-				<input class="field-input" id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
+				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
 				<label class="field-label" for="login-password">Password</label>
-				<input class="field-input" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
-				<button class="btn-primary btn-wide" type="submit">Sign in</button>
+				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
+				<button class={ctx.submit_class} type="submit">Sign in</button>
 			</form>
 			<p class="auth-foot">New to Muninn? <a href="/register">Create an account</a></p>
 		</div>
