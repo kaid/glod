@@ -105,6 +105,7 @@ Project_Asset :: struct {
 	url:          string,
 	content_type: string,
 	load_path:    string,
+	etag:         string,
 }
 
 asset_content_type :: proc(name: string) -> string {
@@ -169,11 +170,6 @@ collect_public_assets :: proc(
 			rel_file := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
 			url := strings.concatenate([]string{"/", rel_file}, allocator)
 			load_path := strings.concatenate([]string{"../assets/", rel_file, ".gen.odin"}, allocator)
-			append(out, Project_Asset{
-				url          = url,
-				content_type = asset_content_type(e.name),
-				load_path    = load_path,
-			})
 			dst := join_path(out_assets_dir, strings.concatenate([]string{rel_file, ".gen.odin"}, allocator))
 			pdir := parent_dir_path(dst)
 			if len(pdir) > 0 && !os.exists(pdir) {
@@ -187,6 +183,19 @@ collect_public_assets :: proc(
 				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
 				os.exit(1)
 			}
+			hash := u64(1469598103934665603)
+			for b in data {
+				hash ~= u64(b)
+				hash *= 1099511628211
+			}
+			etag_raw := fmt.tprintf("\"%08x%08x\"", u32(hash >> 32), u32(hash & 0xffffffff))
+			etag := strings.clone(etag_raw, allocator)
+			append(out, Project_Asset{
+				url          = url,
+				content_type = asset_content_type(e.name),
+				load_path    = load_path,
+				etag         = etag,
+			})
 			if werr := os.write_entire_file(dst, data); werr != nil {
 				fmt.eprintfln("huginc: cannot write %s: %v", dst, werr)
 				os.exit(1)
@@ -374,10 +383,17 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 		strings.write_string(&ssr, " :: #load(")
 		write_odin_string(&ssr, a.load_path)
 		strings.write_string(&ssr, ")\n")
+		strings.write_string(&ssr, "@(private=\"file\")\n_asset_etag_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, " :: ")
+		write_odin_string(&ssr, a.etag)
+		strings.write_string(&ssr, "\n")
 		strings.write_string(&ssr, "@(private=\"file\")\n_asset_headers_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, " := [1]server.Header{{name = \"Content-Type\", value = ")
+		strings.write_string(&ssr, " := [3]server.Header{{name = \"Content-Type\", value = ")
 		write_odin_string(&ssr, a.content_type)
+		strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _asset_etag_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
 		strings.write_string(&ssr, "}}\n")
 	}
 	build_id := os.get_env("HUGINN_BUILD_ID", context.allocator)
@@ -775,10 +791,20 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		return
 	}
 `)
+	if len(assets) > 0 {
+		strings.write_string(&ssr, "\t_asset_path := hg.url_decode(req.path, context.allocator)\n")
+	}
 	for a, i in assets {
-		strings.write_string(&ssr, "\tif req.path == ")
+		strings.write_string(&ssr, "\tif _asset_path == ")
 		write_odin_string(&ssr, a.url)
-		strings.write_string(&ssr, " {\n\t\tres.status = 200\n\t\tres.headers = _asset_headers_")
+		strings.write_string(&ssr, " {\n")
+		strings.write_string(&ssr, "\t\tif (req.method == .GET || req.method == .HEAD) {\n")
+		strings.write_string(&ssr, "\t\t\tif _inm, _iok := server.header_get(req.headers, \"If-None-Match\"); _iok && _inm == _asset_etag_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, " {\n\t\t\t\tres.status = 304\n\t\t\t\tres.headers = _asset_headers_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, "[:]\n\t\t\t\tres.body = nil\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n")
+		strings.write_string(&ssr, "\t\tres.status = 200\n\t\tres.headers = _asset_headers_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
 		strings.write_string(&ssr, "[:]\n\t\tres.body = _asset_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
