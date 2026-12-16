@@ -53,6 +53,21 @@ ensure_ols_config :: proc(cfg: Project_Config, sdk: string) -> bool {
 		json_write_string(&b, app_dir)
 		strings.write_string(&b, " }")
 	}
+	if len(cfg.collections) > 0 {
+		for entry in strings.split(cfg.collections, ",", context.allocator) {
+			e := strings.trim_space(entry)
+			eq := strings.index_byte(e, '=')
+			if eq <= 0 do continue
+			name := strings.trim_space(e[:eq])
+			dir := strings.trim_space(e[eq + 1:])
+			if len(name) == 0 || len(dir) == 0 do continue
+			strings.write_string(&b, ",\n    { \"name\": ")
+			json_write_string(&b, name)
+			strings.write_string(&b, ", \"path\": ")
+			json_write_string(&b, path_under(cfg.dir, dir))
+			strings.write_string(&b, " }")
+		}
+	}
 	strings.write_string(&b, "\n  ],\n")
 	strings.write_string(&b, "  \"enable_semantic_tokens\": false,\n")
 	strings.write_string(&b, "  \"enable_document_symbols\": true,\n")

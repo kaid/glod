@@ -91,10 +91,11 @@ Project_Comp :: struct {
 }
 
 Project_Source :: struct {
-	rel_dir:   string,
-	name:      string,
-	file:      string,
-	is_server: bool,
+	rel_dir:     string,
+	name:        string,
+	file:        string,
+	is_server:   bool,
+	is_external: bool,
 }
 
 Project_Endpoint :: struct {
@@ -214,7 +215,7 @@ collect_public_assets :: proc(
 	}
 }
 
-collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator) {
+collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator, external := false) {
 	entries, derr := os.read_all_directory_by_path(dir, allocator)
 	if derr != nil {
 		fmt.eprintfln("huginc: cannot read %s: %v", dir, derr)
@@ -229,13 +230,14 @@ collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, all
 			defer delete(sub_rel, allocator)
 			child_rel := strings.clone(sub_rel, allocator)
 			// child_rel is owned by the stored sources (short-lived compiler process)
-			collect_sources(join_path(dir, e.name), child_rel, out, allocator)
+			collect_sources(join_path(dir, e.name), child_rel, out, allocator, external)
 		} else if strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
 			append(out, Project_Source{
-				rel_dir   = strings.clone(rel_dir, allocator),
-				name      = strings.clone(e.name, allocator),
-				file      = join_path(dir, e.name),
-				is_server = strings.has_suffix(e.name, ".server.odin"),
+				rel_dir     = strings.clone(rel_dir, allocator),
+				name        = strings.clone(e.name, allocator),
+				file        = join_path(dir, e.name),
+				is_server   = strings.has_suffix(e.name, ".server.odin"),
+				is_external = external,
 			})
 		}
 	}
@@ -1393,6 +1395,8 @@ Project_Config :: struct {
 	app_path:       string,
 	runes_bin:      string,
 	runes_content:  string,
+	component_paths: string,
+	collections:    string,
 	sdk:            string,
 	port:           int,
 }
@@ -1456,8 +1460,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		collection     = "huginn",
 		app_collection = "",
 		app_path       = ".",
-		runes_bin      = "",
-		runes_content  = "",
+		runes_bin       = "",
+		runes_content   = "",
+		component_paths = "",
+		collections     = "",
 		port           = 8085,
 	}
 	if len(cfg.name) == 0 || cfg.name == "." || cfg.name == ".." do cfg.name = "huginn-app"
@@ -1517,6 +1523,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			}
 		case "runes_content":
 			cfg.runes_content = strings.clone(val, context.allocator)
+		case "component_paths":
+			cfg.component_paths = strings.clone(val, context.allocator)
+		case "collections":
+			cfg.collections = strings.clone(val, context.allocator)
 		case "sdk":
 			cfg.sdk = strings.clone(val, context.allocator)
 		}
@@ -1554,6 +1564,45 @@ resolve_sdk_path :: proc(cfg: Project_Config, cli_sdk: string) -> (string, bool)
 		return "", false
 	}
 	return sdk, true
+}
+
+resolve_path_list :: proc(cfg: Project_Config, raw: string) -> string {
+	if len(raw) == 0 do return ""
+	parts := strings.split(raw, ",", context.allocator)
+	defer delete(parts)
+	b := strings.builder_make()
+	for part in parts {
+		dir := strings.trim_space(part)
+		if len(dir) == 0 do continue
+		resolved := path_under(cfg.dir, dir)
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, resolved)
+	}
+	return strings.to_string(b)
+}
+
+// Parse `name=path,name2=path2` collections relative to the project directory
+// into `name=absolute_path,...`.
+resolve_extra_collections :: proc(cfg: Project_Config) -> string {
+	if len(cfg.collections) == 0 do return ""
+	parts := strings.split(cfg.collections, ",", context.allocator)
+	defer delete(parts)
+	b := strings.builder_make()
+	for part in parts {
+		entry := strings.trim_space(part)
+		if len(entry) == 0 do continue
+		eq := strings.index_byte(entry, '=')
+		if eq <= 0 do continue
+		name := strings.trim_space(entry[:eq])
+		dir := strings.trim_space(entry[eq + 1:])
+		if !valid_collection_name(name) || len(dir) == 0 do continue
+		resolved := path_under(cfg.dir, dir)
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, name)
+		strings.write_byte(&b, '=')
+		strings.write_string(&b, resolved)
+	}
+	return strings.to_string(b)
 }
 
 resolve_runes_bin :: proc(cfg: Project_Config) -> string {
@@ -1610,7 +1659,7 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 		app_dir = path_under(cfg.dir, app_path)
 	}
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg))
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg))
 }
 
 Project_CLI :: struct {
@@ -1932,8 +1981,8 @@ run_init :: proc(args: []string) -> bool {
 }
 
 run_project :: proc(args: []string) -> bool {
-	if len(args) < 6 || len(args) > 7 {
-		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import]")
+	if len(args) < 6 {
+		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import] [--components <dir>]...")
 		return false
 	}
 	src_dir := args[2]
@@ -1941,11 +1990,29 @@ run_project :: proc(args: []string) -> bool {
 	core_import := args[4]
 	dom_import := args[5]
 	driver_js_import := ""
-	if len(args) >= 7 do driver_js_import = args[6]
+	extra_start := 6
+	if len(args) >= 7 && !strings.has_prefix(args[6], "--") {
+		driver_js_import = args[6]
+		extra_start = 7
+	}
+	component_dirs := make([dynamic]string, context.allocator)
+	defer delete(component_dirs)
+	ci := extra_start
+	for ci < len(args) {
+		if args[ci] == "--components" && ci + 1 < len(args) {
+			append(&component_dirs, args[ci + 1])
+			ci += 2
+		} else {
+			ci += 1
+		}
+	}
 
 	sources := make([dynamic]Project_Source, context.allocator)
 	defer delete(sources)
 	collect_sources(src_dir, "", &sources, context.allocator)
+	for cdir in component_dirs {
+		collect_sources(cdir, "", &sources, context.allocator, true)
+	}
 	if len(sources) == 0 {
 		fmt.eprintfln("huginc: no .hg files in %s", src_dir)
 		return false
@@ -1957,6 +2024,7 @@ run_project :: proc(args: []string) -> bool {
 	defer delete(endpoints)
 	for src in sources {
 		if src.is_server {
+			if src.is_external do continue
 			base_nm := strip_server_odin(src.name)
 			dir_prefix := sanitize_stem(src.rel_dir)
 			local_stem := strip_leading_underscore(sanitize_stem(base_nm))
@@ -1987,11 +2055,11 @@ run_project :: proc(args: []string) -> bool {
 			continue
 		}
 		base_nm := strip_hg(src.name)
-		is_layout := base_nm == "layout"
-		is_error := base_nm == "error"
-		is_route := !strings.has_prefix(base_nm, "_") && !is_layout && !is_error
+		is_layout := !src.is_external && base_nm == "layout"
+		is_error := !src.is_external && base_nm == "error"
+		is_route := !src.is_external && !strings.has_prefix(base_nm, "_") && !is_layout && !is_error
 		local_stem := is_route ? sanitize_stem(base_nm) : make_stem(strip_leading_underscore(base_nm))
-		dir_prefix := sanitize_stem(src.rel_dir)
+		dir_prefix := src.is_external ? "" : sanitize_stem(src.rel_dir)
 		// sanitize_stem on "blog/admin" gives "blog_admin"
 		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
 		stem = strip_leading_underscore(stem)
@@ -2023,6 +2091,15 @@ run_project :: proc(args: []string) -> bool {
 			route_path = route_path,
 			has_load   = false,
 		})
+	}
+
+	for i in 0..<len(comps) {
+		for j in i + 1..<len(comps) {
+			if comps[i].stem == comps[j].stem {
+				fmt.eprintfln("huginc: duplicate component %q (%s and %s)", comps[i].stem, comps[i].file, comps[j].file)
+				return false
+			}
+		}
 	}
 
 	for c, ci in comps {
@@ -2184,6 +2261,8 @@ build_project :: proc(
 	app_dir := "",
 	runes_bin := "",
 	runes_content := "",
+	component_paths := "",
+	extra_collections := "",
 ) -> bool {
 	if len(runes_bin) > 0 {
 		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content) do return false
@@ -2191,6 +2270,14 @@ build_project :: proc(
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
 	if len(driver_js_import) > 0 do append(&p_args, driver_js_import)
+	if len(component_paths) > 0 {
+		for cdir in strings.split(component_paths, ",", context.allocator) {
+			cdir := strings.trim_space(cdir)
+			if len(cdir) > 0 {
+				append(&p_args, "--components", cdir)
+			}
+		}
+	}
 	ok := run_project(p_args[:])
 	delete(p_args)
 	if !ok do return false
@@ -2221,6 +2308,14 @@ build_project :: proc(
 			return false
 		}
 		append(&extra_flags, strings.concatenate([]string{"-collection:", app_collection, "=", app_dir}, context.allocator))
+	}
+	if len(extra_collections) > 0 {
+		for entry in strings.split(extra_collections, ",", context.allocator) {
+			entry := strings.trim_space(entry)
+			if len(entry) > 0 {
+				append(&extra_flags, strings.concatenate([]string{"-collection:", entry}, context.allocator))
+			}
+		}
 	}
 
 	bin_parent := parent_dir_path(out_bin)
@@ -2373,7 +2468,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content: string,
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections: string,
 ) {
 	seq := 1
 	token := fmt.tprintf("dev-%d", seq)
@@ -2384,7 +2479,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -2402,7 +2497,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -2439,7 +2534,7 @@ run_dev :: proc(args: []string) {
 			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 			app_dir = path_under(cfg.dir, app_path)
 		}
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg))
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg))
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {
@@ -2455,7 +2550,7 @@ run_dev :: proc(args: []string) {
 	dom_import := args[7]
 	driver_js_import := ""
 	if len(args) >= 9 do driver_js_import = args[8]
-	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "", "", "", "", "")
+	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "", "", "", "", "", "", "")
 }
 
 main :: proc() {
