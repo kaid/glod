@@ -19,6 +19,7 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="layout">
+		<link rel="stylesheet" href="/site.css" />
 		<header><span class="brand">{ctx.site}</span></header>
 		<main><slot /></main>
 		<footer>footer</footer>

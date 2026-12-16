@@ -100,6 +100,101 @@ strip_server_odin :: proc(name: string) -> string {
 	return name
 }
 
+Project_Asset :: struct {
+	url:          string,
+	content_type: string,
+	load_path:    string,
+}
+
+asset_content_type :: proc(name: string) -> string {
+	ext := ""
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			ext = name[i + 1:]
+			break
+		}
+	}
+	e := strings.builder_make()
+	for i in 0..<len(ext) {
+		c := ext[i]
+		if c >= 'A' && c <= 'Z' do c = c - 'A' + 'a'
+		strings.write_byte(&e, c)
+	}
+	suffix := strings.to_string(e)
+	switch suffix {
+	case "css": return "text/css; charset=utf-8"
+	case "js", "mjs": return "application/javascript; charset=utf-8"
+	case "json": return "application/json; charset=utf-8"
+	case "html", "htm": return "text/html; charset=utf-8"
+	case "txt": return "text/plain; charset=utf-8"
+	case "svg": return "image/svg+xml"
+	case "png": return "image/png"
+	case "jpg", "jpeg": return "image/jpeg"
+	case "gif": return "image/gif"
+	case "webp": return "image/webp"
+	case "ico": return "image/x-icon"
+	case "wasm": return "application/wasm"
+	case "woff": return "font/woff"
+	case "woff2": return "font/woff2"
+	case "ttf": return "font/ttf"
+	case "otf": return "font/otf"
+	case "xml": return "application/xml"
+	case "pdf": return "application/pdf"
+	}
+	return "application/octet-stream"
+}
+
+collect_public_assets :: proc(
+	src_dir: string,
+	out_assets_dir: string,
+	rel_dir: string,
+	out: ^[dynamic]Project_Asset,
+	allocator := context.allocator,
+) {
+	entries, derr := os.read_all_directory_by_path(src_dir, allocator)
+	if derr != nil {
+		fmt.eprintfln("huginc: cannot read public dir %s: %v", src_dir, derr)
+		os.exit(1)
+	}
+	defer os.file_info_slice_delete(entries, allocator)
+	slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+	for e in entries {
+		if strings.has_prefix(e.name, ".") do continue
+		if e.type == .Directory {
+			sub_rel := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
+			defer delete(sub_rel, allocator)
+			collect_public_assets(e.fullpath, out_assets_dir, sub_rel, out, allocator)
+		} else {
+			rel_file := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
+			url := strings.concatenate([]string{"/", rel_file}, allocator)
+			load_path := strings.concatenate([]string{"../assets/", rel_file, ".gen.odin"}, allocator)
+			append(out, Project_Asset{
+				url          = url,
+				content_type = asset_content_type(e.name),
+				load_path    = load_path,
+			})
+			dst := join_path(out_assets_dir, strings.concatenate([]string{rel_file, ".gen.odin"}, allocator))
+			pdir := parent_dir_path(dst)
+			if len(pdir) > 0 && !os.exists(pdir) {
+				if mkerr := os.make_directory_all(pdir); mkerr != nil {
+					fmt.eprintfln("huginc: cannot create %s: %v", pdir, mkerr)
+					os.exit(1)
+				}
+			}
+			data, rerr := os.read_entire_file(e.fullpath, allocator)
+			if rerr != nil {
+				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
+				os.exit(1)
+			}
+			if werr := os.write_entire_file(dst, data); werr != nil {
+				fmt.eprintfln("huginc: cannot write %s: %v", dst, werr)
+				os.exit(1)
+			}
+			delete(data, allocator)
+		}
+	}
+}
+
 collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator) {
 	entries, derr := os.read_all_directory_by_path(dir, allocator)
 	if derr != nil {
@@ -216,7 +311,7 @@ prefix_import :: proc(p: string) -> string {
 	return strings.concatenate([]string{"../", p}, context.allocator)
 }
 
-gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, core_import: string, dom_import: string, driver_js_import: string) {
+gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string) {
 	parent := parent_dir_path(core_import)
 	server_base := server_package_from_core(core_import)
 	server_native_base := strings.concatenate([]string{server_base, "/native"})
@@ -264,6 +359,18 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
 	write_odin_string(&ssr, "../app.wasm")
 	strings.write_string(&ssr, ")\n")
+	for a, i in assets {
+		strings.write_string(&ssr, "@(private=\"file\")\n_asset_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, " :: #load(")
+		write_odin_string(&ssr, a.load_path)
+		strings.write_string(&ssr, ")\n")
+		strings.write_string(&ssr, "@(private=\"file\")\n_asset_headers_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, " := [1]server.Header{{name = \"Content-Type\", value = ")
+		write_odin_string(&ssr, a.content_type)
+		strings.write_string(&ssr, "}}\n")
+	}
 	build_id := os.get_env("HUGINN_BUILD_ID", context.allocator)
 	if len(build_id) == 0 do build_id = "dev"
 	strings.write_string(&ssr, "HUGINN_DEV :: #config(HUGINN_DEV, false)\nDEV_BUILD_ID :: ")
@@ -642,7 +749,17 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		server.respond_text(res, 200, DEV_BUILD_ID)
 		return
 	}
-	if server.action_table_dispatch(&app.table, req, res) do return
+`)
+	for a, i in assets {
+		strings.write_string(&ssr, "\tif req.path == ")
+		write_odin_string(&ssr, a.url)
+		strings.write_string(&ssr, " {\n\t\tres.status = 200\n\t\tres.headers = _asset_headers_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, "[:]\n\t\tres.body = _asset_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, "\n\t\treturn\n\t}\n")
+	}
+	strings.write_string(&ssr, `	if server.action_table_dispatch(&app.table, req, res) do return
 	hg.get_env().net = &app.net
 `)
 	// Static API endpoints first, then dynamic; static page routes before dynamic.
@@ -1030,7 +1147,20 @@ run_project :: proc(args: []string) -> bool {
 		fmt.println("generated", path)
 		strings.builder_destroy(&src)
 	}
-	gen_project_app(out_dir, comps[:], endpoints[:], core_import, dom_import, driver_js_import)
+	assets := make([dynamic]Project_Asset, context.allocator)
+	defer delete(assets)
+	public_dir := join_path(src_dir, "public")
+	if os.exists(public_dir) {
+		out_assets := join_path(out_dir, "assets")
+		if !os.exists(out_assets) {
+			if mkerr := os.make_directory_all(out_assets); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", out_assets, mkerr)
+				return false
+			}
+		}
+		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
+	}
+	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import)
 	return true
 }
 
@@ -1107,7 +1237,7 @@ fnv_mix :: proc(h: u64, data: []u8) -> u64 {
 	return x
 }
 
-source_fingerprint_dir :: proc(dir: string, h: ^u64) {
+source_fingerprint_dir :: proc(dir: string, h: ^u64, in_public := false) {
 	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
 	if derr != nil do return
 	defer os.file_info_slice_delete(entries, context.allocator)
@@ -1116,8 +1246,9 @@ source_fingerprint_dir :: proc(dir: string, h: ^u64) {
 		if e.type == .Directory {
 			if strings.has_prefix(e.name, ".") || e.name == "gen" do continue
 			h^ = fnv_mix(h^, transmute([]u8)e.name)
-			source_fingerprint_dir(e.fullpath, h)
-		} else if strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
+			source_fingerprint_dir(e.fullpath, h, in_public || e.name == "public")
+		} else if in_public || strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
+			if strings.has_prefix(e.name, ".") do continue
 			h^ = fnv_mix(h^, transmute([]u8)e.name)
 			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
 			if rerr == nil {

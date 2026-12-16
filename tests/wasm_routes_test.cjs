@@ -47,6 +47,8 @@ function wrapLayout(routeIsland) {
 	layoutIsland.attrs.name = "Layout";
 	layoutIsland.attrs["data-props"] = propsString("Huginn Site");
 	const layoutDiv = new FakeNode(1, "div");
+	const styleLink = new FakeNode(1, "link");
+	layoutDiv.append(styleLink);
 	const header = new FakeNode(1, "header");
 	const brand = new FakeNode(1, "span");
 	const brandText = new FakeNode(3, "#text", "?");
