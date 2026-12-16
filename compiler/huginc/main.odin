@@ -644,12 +644,18 @@ _app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: 
 _all_styles :: proc() -> string {
 	b := strings.builder_make()
 `)
+	if has_runes {
+		strings.write_string(&ssr, "\tstrings.write_string(&b, \"@layer huginn.sfc {\")\n")
+	}
 	for c in comps {
 		strings.write_string(&ssr, "\tstrings.write_string(&b, c_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".style_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "())\n")
+	}
+	if has_runes {
+		strings.write_string(&ssr, "\tstrings.write_string(&b, \"}\")\n")
 	}
 	strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
 	strings.write_string(&ssr, `@(private="file")
