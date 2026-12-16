@@ -32,4 +32,6 @@ test_button_and_form_helpers :: proc(t: ^testing.T) {
 	badge := ui.badge_classes()
 	testing.expect(t, strings.contains(badge, "rounded-full"))
 	testing.expect(t, strings.contains(badge, "text-xs"))
+	err_cls := ui.form_error_class()
+	testing.expect(t, strings.contains(err_cls, "border-red-200"))
 }
