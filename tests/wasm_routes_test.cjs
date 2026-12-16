@@ -225,6 +225,40 @@ function wrapLayout(routeIsland) {
 	assert.strictEqual(errorStatusText.nodeValue, "404");
 	assert.strictEqual(errorMessageText.nodeValue, "not found");
 
+	// ---- nested error page: Layout > BlogLayout > BlogError(500, "blog post missing") ----
+	const blogErrorIsland = new FakeNode(1, "huginn-island");
+	blogErrorIsland.attrs.name = "BlogError";
+	blogErrorIsland.attrs["data-props"] = "9AEAAAAAAAARAAAAYmxvZyBwb3N0IG1pc3Npbmc=";
+	const blogErrorDiv = new FakeNode(1, "div");
+	const blogErrorH1 = new FakeNode(1, "h1");
+	const blogErrorStatusText = new FakeNode(3, "#text", "?");
+	blogErrorH1.append(blogErrorStatusText);
+	const blogErrorP = new FakeNode(1, "p");
+	const blogErrorMessageText = new FakeNode(3, "#text", "?");
+	blogErrorP.append(blogErrorMessageText);
+	blogErrorDiv.append(blogErrorH1);
+	blogErrorDiv.append(blogErrorP);
+	blogErrorIsland.append(blogErrorDiv);
+	const nestedBlogLayout = new FakeNode(1, "huginn-island");
+	nestedBlogLayout.attrs.name = "BlogLayout";
+	const nestedSection = new FakeNode(1, "section");
+	const nestedH2 = new FakeNode(1, "h2");
+	const nestedTitle = new FakeNode(3, "#text", "?");
+	nestedH2.append(nestedTitle);
+	const nestedBody = new FakeNode(1, "div");
+	nestedBody.append(blogErrorIsland);
+	nestedSection.append(nestedH2);
+	nestedSection.append(nestedBody);
+	nestedBlogLayout.append(nestedSection);
+	const nestedOuter = wrapLayout(nestedBlogLayout);
+	assert.strictEqual(loader.hydrateElement(nestedOuter.layoutIsland), 1);
+	assert.strictEqual(loader.hydrateElement(nestedBlogLayout), 1);
+	assert.strictEqual(loader.hydrateElement(blogErrorIsland), 1);
+	assert.strictEqual(nestedOuter.brandText.nodeValue, "Huginn Site");
+	assert.strictEqual(nestedTitle.nodeValue, "Blog Section");
+	assert.strictEqual(blogErrorStatusText.nodeValue, "500");
+	assert.strictEqual(blogErrorMessageText.nodeValue, "blog post missing");
+
 	console.log("wasm routes test: OK");
 })().catch((err) => {
 	console.error(err);

@@ -10,6 +10,7 @@ Props :: struct {
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	id := hg.load_param(req, "id")
 	if len(id) == 0 do return {}, "missing post id"
+	if id == "0" do return {}, "blog post missing"
 	return Props{id = id}, ""
 }
 
