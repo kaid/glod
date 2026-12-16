@@ -72,7 +72,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="empty-state">
 						<h2 class="empty-title">Nothing published yet.</h2>
 						<p class="empty-text">Be the first to put something thoughtful into the world.</p>
-						<a class="btn-primary" href="/write">Write the first story</a>
+						<Button label="Write the first story" href="/write" />
 					</div>
 				{/if}
 				{#each ctx.cards as story (story.id)}
@@ -97,15 +97,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/each}
 			</section>
 			<aside class="feed-side">
-				<div class="side-card">
+				<Card extra_class="p-6">
 					<h3 class="side-title">Welcome to Muninn</h3>
 					<p class="side-text">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
 					<a class="side-link" href="/register">Create an account →</a>
-				</div>
-				<div class="side-card side-quiet">
+				</Card>
+				<Card extra_class="p-6 bg-transparent shadow-none">
 					<h3 class="side-title">Writing tip</h3>
 					<p class="side-text">Use Markdown in the editor: <em># heading</em>, <em>**bold**</em>, <em>- list</em>, and <em>> quote</em>.</p>
-				</div>
+				</Card>
 			</aside>
 		</div>
 	</div>
@@ -131,8 +131,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .read-time { font-size: 13px; color: var(--muted); }
 .read-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
 .feed-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 86px; align-self: start; }
-.side-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
-.side-quiet { background: transparent; }
 .side-title { margin: 0 0 8px; font-size: 16px; }
 .side-text { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .side-link { font-size: 14px; font-weight: 600; color: var(--accent-dark); text-decoration: none; }

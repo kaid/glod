@@ -6,9 +6,11 @@ Story_Item :: struct {
 	title:     string,
 	excerpt:   string,
 	status:    string,
-	edit_href: string,
-	view_href: string,
-	date:      string,
+	edit_href:    string,
+	view_href:    string,
+	date:         string,
+	badge_class:  string,
+	action_class: string,
 }
 
 State :: struct {
@@ -43,9 +45,11 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			title     = title,
 			excerpt   = app.excerpt(s.body, 140),
 			status    = label,
-			edit_href = app.write_path(s.id),
-			view_href = app.story_path(s.id),
-			date      = app.format_date(s.updated_at),
+			edit_href    = app.write_path(s.id),
+			view_href    = app.story_path(s.id),
+			date         = app.format_date(s.updated_at),
+			badge_class  = app.badge_classes("bg-accent text-accent-foreground uppercase"),
+			action_class = app.button_classes_by_name("ghost", "sm", ""),
 		}
 	}
 	return Props{items = items, display_name = user.display_name, title = fmt.tprintf("Stories by %s", user.display_name)}, ""
@@ -70,13 +74,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="eyebrow">Your library</span>
 				<h1 class="me-title">{ctx.title}</h1>
 			</div>
-			<a class="btn-primary" href="/write">New story</a>
+			<Button label="New story" href="/write" />
 		</div>
 		{#if ctx.empty}
 			<div class="empty-state">
 				<h2 class="empty-title">No stories yet.</h2>
 				<p class="empty-text">Your drafts and published stories will show up here.</p>
-				<a class="btn-primary" href="/write">Start writing</a>
+				<Button label="Start writing" href="/write" />
 			</div>
 		{/if}
 		<div class="story-list">
@@ -84,7 +88,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<article class="my-story">
 					<div class="my-main">
 						<div class="my-meta">
-							<span class="status-badge">{item.status}</span>
+							<span class={item.badge_class}>{item.status}</span>
 							<span class="meta-text">{item.date}</span>
 						</div>
 						<a class="my-title-link" href={item.edit_href}>
@@ -93,8 +97,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="my-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="my-actions">
-						<a class="btn btn-ghost" href={item.edit_href}>Edit</a>
-						<a class="btn btn-ghost" href={item.view_href}>Preview</a>
+						<a class={item.action_class} href={item.edit_href}>Edit</a>
+						<a class={item.action_class} href={item.view_href}>Preview</a>
 					</div>
 				</article>
 			{/each}
@@ -109,7 +113,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
 .my-main { flex: 1; min-width: 0; }
 .my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.status-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-dark); background: var(--accent-soft); border-radius: 999px; padding: 4px 9px; }
 .my-title-link { text-decoration: none; color: inherit; }
 .my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
 .my-title-link:hover .my-title { color: var(--accent-dark); }

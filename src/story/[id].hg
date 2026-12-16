@@ -77,7 +77,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="eyebrow">404</span>
 				<h1>Story not found</h1>
 				<p>This story may be a private draft or no longer available.</p>
-				<a class="btn-primary" href="/">Back to home</a>
+				<Button label="Back to home" href="/" />
 			</div>
 		{/if}
 		{#if ctx.found}
@@ -104,7 +104,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="story-body">{@html ctx.html_body}</div>
 				<footer class="story-end">
 					<div class="end-line"></div>
-					<a class="btn btn-ghost" href="/">More stories on Muninn</a>
+					<Button label="More stories on Muninn" href="/" variant="ghost" />
 				</footer>
 			</article>
 		{/if}

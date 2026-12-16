@@ -10,6 +10,9 @@ State :: struct {
 	meta:        string,
 	save_note:   string,
 	form_action: string,
+	btn_ghost:   string,
+	btn_primary: string,
+	btn_danger:  string,
 }
 
 Props :: struct {
@@ -58,6 +61,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.meta = fmt.tprintf("%d words · %d min read", app.word_count(props.body), app.reading_time(props.body))
 	ctx.save_note = props.status == "published" ? "Published" : "Draft"
 	ctx.form_action = len(props.story_id) > 0 ? app.write_path(app.parse_i64_or_zero(props.story_id)) : "/write"
+	ctx.btn_ghost = app.button_classes_by_name("ghost", "sm", "")
+	ctx.btn_primary = app.button_classes_by_name("default", "sm", "")
+	ctx.btn_danger = app.button_classes_by_name("destructive", "sm", "")
 }
 
 @(form_action)
@@ -130,9 +136,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
-					<button class="btn btn-ghost" type="button" data-preview-toggle="1">Preview</button>
-					<button class="btn btn-ghost" type="submit" name="intent" value="save">Save draft</button>
-					<button class="btn btn-primary" type="submit" name="intent" value="publish">Publish</button>
+					<button class={ctx.btn_ghost} type="button" data-preview-toggle="1">Preview</button>
+					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
+					<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
 				</div>
 			</div>
 			{#if len(ctx.error) > 0}
@@ -153,7 +159,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<article class="editor-preview is-hidden" data-preview="1"></article>
 			<div class="editor-footer">
 				{#if ctx.published}
-					<button class="btn btn-danger" type="submit" name="intent" value="unpublish">Unpublish</button>
+					<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish">Unpublish</button>
 				{/if}
 				<span class="editor-hint">Autosaves as a draft while you write.</span>
 			</div>

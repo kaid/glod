@@ -1,0 +1,20 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	class: string,
+}
+
+Props :: struct {
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = app.card_class(props.extra_class)
+}
+</script>
+<template>
+	<div class={ctx.class}><slot /></div>
+</template>
+<style>
+</style>

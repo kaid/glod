@@ -1,7 +1,9 @@
 <script lang="odin">
+import app "muninn:lib"
 State :: struct {
-	status:  int,
-	message: string,
+	status:     int,
+	message:    string,
+	home_class: string,
 }
 
 Props :: struct {
@@ -12,6 +14,7 @@ Props :: struct {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.status = props.status
 	ctx.message = props.message
+	ctx.home_class = app.button_classes_by_name("default", "default", "")
 }
 </script>
 <template>
@@ -19,7 +22,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<span class="eyebrow">Something went wrong</span>
 		<h1 class="error-status">{ctx.status}</h1>
 		<p class="error-message">{ctx.message}</p>
-		<a class="btn-primary" href="/">Back to home</a>
+		<a class={ctx.home_class} href="/">Back to home</a>
 	</div>
 </template>
 <style>

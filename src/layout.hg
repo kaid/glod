@@ -1,7 +1,9 @@
 <script lang="odin">
+import app "muninn:lib"
 State :: struct {
-	logged_in:    bool,
-	display_name: string,
+	logged_in:     bool,
+	display_name:  string,
+	signup_class:  string,
 }
 
 Props :: struct {
@@ -21,6 +23,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.logged_in = props.logged_in
 	ctx.display_name = props.display_name
+	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
 }
 </script>
 <template>
@@ -38,7 +41,7 @@ setup :: proc(ctx: ^State, props: Props) {
 						</form>
 					{:else}
 						<a class="nav-link" href="/login">Sign in</a>
-						<a class="btn-primary btn-small" href="/register">Get started</a>
+						<a class={ctx.signup_class} href="/register">Get started</a>
 					{/if}
 				</nav>
 			</div>

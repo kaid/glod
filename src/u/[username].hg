@@ -93,7 +93,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="eyebrow">404</span>
 				<h1>Writer not found</h1>
 				<p>{ctx.not_found_msg}</p>
-				<a class="btn-primary" href="/">Back to home</a>
+				<Button label="Back to home" href="/" />
 			</div>
 		{:else}
 			<header class="profile-head">
