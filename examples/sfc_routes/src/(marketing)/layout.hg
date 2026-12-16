@@ -1,0 +1,21 @@
+<script lang="odin">
+State :: struct {
+	tag: string,
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.tag = "Marketing"
+}
+</script>
+<template>
+	<div class="marketing_layout">
+		<p class="marketing_tag">{ctx.tag}</p>
+		<slot />
+	</div>
+</template>
+<style>
+.marketing_layout { border-top: 2px solid #333; }
+</style>

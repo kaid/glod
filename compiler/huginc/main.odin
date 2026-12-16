@@ -256,6 +256,23 @@ dir_is_ancestor :: proc(anc, dir: string) -> bool {
 	return len(dir) > len(anc) && dir[:len(anc)] == anc && dir[len(anc)] == '/'
 }
 
+// Route group directories like "(marketing)" organize layouts/code without
+// contributing a URL segment.
+url_rel_dir :: proc(rel_dir: string) -> string {
+	if len(rel_dir) == 0 do return ""
+	parts := strings.split(rel_dir, "/", context.temp_allocator)
+	b := strings.builder_make()
+	first := true
+	for part in parts {
+		if len(part) == 0 do continue
+		if len(part) >= 3 && part[0] == '(' && part[len(part) - 1] == ')' do continue
+		if !first do strings.write_byte(&b, '/')
+		strings.write_string(&b, part)
+		first = false
+	}
+	return strings.to_string(b)
+}
+
 select_route_error :: proc(comps: []Project_Comp, route_dir: string) -> (best: Project_Comp, ok: bool) {
 	best_depth := -1
 	for c in comps {
@@ -1183,14 +1200,17 @@ run_project :: proc(args: []string) -> bool {
 			local_stem := strip_leading_underscore(sanitize_stem(base_nm))
 			if len(local_stem) == 0 do local_stem = "index"
 			stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
+			stem = strip_leading_underscore(stem)
+			if len(stem) == 0 do stem = "endpoint"
 			route_path := ""
 			base_part := parse_route_path(base_nm)
-			if len(src.rel_dir) == 0 {
+			url_dir := url_rel_dir(src.rel_dir)
+			if len(url_dir) == 0 {
 				route_path = base_part
 			} else if base_nm == "index" {
-				route_path = strings.concatenate([]string{"/", src.rel_dir}, context.allocator)
+				route_path = strings.concatenate([]string{"/", url_dir}, context.allocator)
 			} else {
-				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
+				route_path = strings.concatenate([]string{"/", url_dir, base_part}, context.allocator)
 			}
 			if !catchall_is_last(route_path) {
 				fmt.eprintfln("huginc: %s: catch-all route must be the last segment", src.file)
@@ -1212,15 +1232,18 @@ run_project :: proc(args: []string) -> bool {
 		dir_prefix := sanitize_stem(src.rel_dir)
 		// sanitize_stem on "blog/admin" gives "blog_admin"
 		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
+		stem = strip_leading_underscore(stem)
+		if len(stem) == 0 do stem = "component"
 		route_path := ""
 		if is_route {
 			base_part := parse_route_path(base_nm)
-			if len(src.rel_dir) == 0 {
+			url_dir := url_rel_dir(src.rel_dir)
+			if len(url_dir) == 0 {
 				route_path = base_part
 			} else if base_nm == "index" {
-				route_path = strings.concatenate([]string{"/", src.rel_dir}, context.allocator)
+				route_path = strings.concatenate([]string{"/", url_dir}, context.allocator)
 			} else {
-				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
+				route_path = strings.concatenate([]string{"/", url_dir, base_part}, context.allocator)
 			}
 		}
 		if is_route && !catchall_is_last(route_path) {
