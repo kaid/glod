@@ -329,6 +329,59 @@ write_meta_ssr :: proc(sb: ^strings.Builder) {
 	strings.write_string(sb, "\tif len(page_meta.image) > 0 {\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"og:image\\\" property=\\\"og:image\\\" content=\\\"\")\n\t\t_write_html_escaped(&html, page_meta.image)\n\t\tstrings.write_string(&html, \"\\\">\")\n\t\tstrings.write_string(&html, \"<meta data-huginn-head=\\\"twitter:card\\\" name=\\\"twitter:card\\\" content=\\\"summary_large_image\\\">\")\n\t}\n")
 }
 
+write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
+	mw_path := join_path(src_dir, "middleware.odin")
+	snippet := ""
+	has_file := os.exists(mw_path)
+	if has_file {
+		data, rerr := os.read_entire_file(mw_path, context.allocator)
+		if rerr != nil {
+			fmt.eprintfln("huginc: cannot read %s: %v", mw_path, rerr)
+			return false
+		}
+		snippet = string(data)
+	}
+	has_before := strings.contains(snippet, "before_request :: proc")
+	has_after := strings.contains(snippet, "after_response :: proc")
+	uses_hg := strings.contains(snippet, "hg.")
+	server_base := server_package_from_core(core_import)
+
+	b := strings.builder_make()
+	strings.write_string(&b, "#+build !js\npackage main\n\n")
+	if uses_hg {
+		strings.write_string(&b, "import hg ")
+		write_odin_string(&b, prefix_import(core_import))
+		strings.write_string(&b, "\n")
+	}
+	strings.write_string(&b, "import server ")
+	write_odin_string(&b, prefix_import(server_base))
+	strings.write_string(&b, "\n\n")
+	if len(snippet) > 0 {
+		strings.write_string(&b, snippet)
+		strings.write_string(&b, "\n\n")
+	}
+	strings.write_string(&b, "_mw_before :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n")
+	if has_before {
+		strings.write_string(&b, "\treturn before_request(req, res)\n")
+	} else {
+		strings.write_string(&b, "\t_ = req\n\t_ = res\n\treturn false\n")
+	}
+	strings.write_string(&b, "}\n\n_mw_after :: proc(req: ^server.Request, res: ^server.Response) {\n")
+	if has_after {
+		strings.write_string(&b, "\tafter_response(req, res)\n")
+	} else {
+		strings.write_string(&b, "\t_ = req\n\t_ = res\n")
+	}
+	strings.write_string(&b, "}\n")
+	app_dir := join_path(out_dir, "app")
+	path := join_path(app_dir, "middleware.gen.odin")
+	if werr := os.write_entire_file(path, strings.to_string(b)); werr != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
+		return false
+	}
+	return true
+}
+
 gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string) {
 	parent := parent_dir_path(core_import)
 	server_base := server_package_from_core(core_import)
@@ -775,7 +828,7 @@ _match_route :: proc(pattern: string, path: string, out: []hg.Param) -> (n: int,
 	return n, true
 }
 
-app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+_app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	app := cast(^App)user
 	if req.path == "/huginn.js" {
 		res.status = 200
@@ -862,7 +915,16 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	} else {
 		strings.write_string(&ssr, "\tres.status = 404\n\tres.body = transmute([]u8)string(\"not found\")\n}\n")
 	}
-	strings.write_string(&ssr, `parse_port :: proc(s: string) -> int {
+	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	if _mw_before(req, res) {
+		_mw_after(req, res)
+		return
+	}
+	_app_route(user, req, res)
+	_mw_after(req, res)
+}
+
+parse_port :: proc(s: string) -> int {
 	v := 0
 	if len(s) == 0 do return 0
 	for i in 0..<len(s) {
@@ -1220,6 +1282,7 @@ run_project :: proc(args: []string) -> bool {
 		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
 	}
 	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import)
+	if !write_middleware_file(out_dir, src_dir, core_import) do return false
 	return true
 }
 
@@ -1323,8 +1386,9 @@ source_fingerprint_dir :: proc(dir: string, fp: ^Fingerprint, in_public := false
 		} else {
 			if strings.has_prefix(e.name, ".") do continue
 			is_hg := strings.has_suffix(e.name, ".hg") && !in_public
+			is_mw := !in_public && e.name == "middleware.odin"
 			is_css_file := in_public && strings.has_suffix(e.name, ".css")
-			is_code_file := (in_public && !is_css_file) || (!in_public && strings.has_suffix(e.name, ".server.odin"))
+			is_code_file := (in_public && !is_css_file) || (!in_public && strings.has_suffix(e.name, ".server.odin")) || is_mw
 			if !is_hg && !is_css_file && !is_code_file do continue
 			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
 			if rerr != nil do continue
