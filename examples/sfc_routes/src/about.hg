@@ -9,6 +9,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	_ = props
 	ctx.name = hg.create_signal("odin")
 }
+
+head_title :: proc(ctx: ^State) -> string {
+	_ = ctx
+	return "About - Huginn"
+}
 </script>
 <template>
 	<div class="about">

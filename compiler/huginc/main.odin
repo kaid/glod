@@ -77,6 +77,7 @@ Project_Comp :: struct {
 	has_load:  bool,
 	has_actions: bool,
 	has_slot:  bool,
+	has_title: bool,
 }
 
 Project_Source :: struct {
@@ -306,6 +307,21 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, "())\n")
 	}
 	strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
+	strings.write_string(&ssr, `@(private="file")
+_write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
+	for i in 0..<len(s) {
+		c := s[i]
+		switch c {
+		case '&': strings.write_string(sb, "&amp;")
+		case '<': strings.write_string(sb, "&lt;")
+		case '>': strings.write_string(sb, "&gt;")
+		case '"': strings.write_string(sb, "&quot;")
+		case:     strings.write_byte(sb, c)
+		}
+	}
+}
+
+`)
 
 	root_error := Project_Comp{}
 	has_root_error := false
@@ -440,8 +456,17 @@ _all_styles :: proc() -> string {
 		}
 		outer_idx := len(route_layouts)
 		delete(route_layouts)
+		if c.has_title {
+			strings.write_string(&ssr, "\ttitle := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".head_title(ctx)\n")
+		} else {
+			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
+		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
+		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title><style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
@@ -552,8 +577,17 @@ _all_styles :: proc() -> string {
 			outer_idx = idx
 		}
 		delete(err_layouts)
+		if ec.has_title {
+			strings.write_string(&ssr, "\ttitle := c_")
+			strings.write_string(&ssr, ec.stem)
+			strings.write_string(&ssr, ".head_title(ctx)\n")
+		} else {
+			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
+		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>Huginn</title><style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
+		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title><style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
@@ -923,6 +957,7 @@ run_project :: proc(args: []string) -> bool {
 			if mc.stem == c.stem {
 				mc.has_load = strings.contains(string(src), "load :: proc")
 				mc.has_actions = strings.contains(string(src), "@(server_action)")
+				mc.has_title = strings.contains(string(src), "head_title :: proc")
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{

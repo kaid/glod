@@ -9,6 +9,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	_ = props
 	ctx.msg = "home"
 }
+
+head_title :: proc(ctx: ^State) -> string {
+	_ = ctx
+	return "Home - Huginn"
+}
 </script>
 <template>
 	<div class="home">

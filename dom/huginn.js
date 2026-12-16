@@ -607,6 +607,7 @@
 		const PAGE_CACHE_TTL = 5000;
 		const PAGE_CACHE_LIMIT = 32;
 		let currentKey = "";
+		let navSeq = 0;
 		if (windowRef && windowRef.location) {
 			currentKey = windowRef.location.pathname + windowRef.location.search;
 		}
@@ -692,6 +693,7 @@
 
 		async function navigate(href, push = true) {
 			if (!documentRef) return false;
+			const seq = ++navSeq;
 			const fromKey = currentKey;
 			const fromScroll = windowRef && typeof windowRef.pageYOffset === "number"
 				? { x: windowRef.pageXOffset || 0, y: windowRef.pageYOffset || 0 }
@@ -702,6 +704,7 @@
 				if (fromKey && fromScroll) scrollPositions.set(fromKey, fromScroll);
 				setNavigating(true);
 				const text = await fetchPage(targetKey);
+				if (seq !== navSeq) return false;
 				let newDoc = null;
 				if (opts.parseHTML) {
 					newDoc = opts.parseHTML(text);
@@ -741,12 +744,12 @@
 				}
 				return true;
 			} catch (err) {
-				if (windowRef && windowRef.location) {
+				if (seq === navSeq && windowRef && windowRef.location) {
 					windowRef.location.href = href;
 				}
 				return false;
 			} finally {
-				setNavigating(false);
+				if (seq === navSeq) setNavigating(false);
 			}
 		}
 

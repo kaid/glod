@@ -16,6 +16,10 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.id = props.id
 }
+
+head_title :: proc(ctx: ^State) -> string {
+	return fmt.tprintf("Post %s - Huginn", ctx.id)
+}
 </script>
 <template>
 	<div class="post">
