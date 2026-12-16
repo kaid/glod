@@ -278,6 +278,49 @@ test_sfc_bind_directives_and_event_modifiers :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_form_action_codegen :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct {}
+@(form_action)
+submit :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+	_ = hg.get_env()
+	_ = req
+	_ = res
+	return true
+}
+</script>
+<template><form method="POST"><button>Send</button></form></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	testing.expect_value(t, len(files), 5)
+	script, form := "", ""
+	for f in files {
+		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
+		if strings.has_suffix(f.name, "_form.gen.odin") do form = f.content
+	}
+	expect_true(t, len(script) > 0 && len(form) > 0)
+	expect_true(t, !strings.contains(script, "@(form_action)"))
+	expect_true(t, !strings.contains(script, "submit :: proc"))
+	expect_true(t, strings.contains(form, "#+build !js"))
+	expect_true(t, strings.contains(form, `import hg "../../../core"`))
+	expect_true(t, strings.contains(form, `import server "../../../server"`))
+	expect_true(t, strings.contains(form, "submit :: proc(req: ^server.Request, res: ^server.Response) -> bool"))
+	expect_true(t, strings.contains(form, "huginn_form_action :: proc(req: ^server.Request, res: ^server.Response) -> bool"))
+	expect_true(t, strings.contains(form, "return submit(req, res)"))
+
+	dup := `<script lang="odin">
+@(form_action)
+a :: proc(req: ^server.Request, res: ^server.Response) -> bool { return false }
+@(form_action)
+b :: proc(req: ^server.Request, res: ^server.Response) -> bool { return false }
+</script><template><div>x</div></template>`
+	dup_files, dup_err := sfc.compile(dup, SFC_OPTS)
+	expect_true(t, len(dup_files) == 0)
+	expect_true(t, strings.contains(dup_err, "at most one @(form_action)"))
+}
+
+@(test)
 test_sfc_form_value_event_helper :: proc(t: ^testing.T) {
 	src := `<script lang="odin">
 State :: struct { result: ^hg.Signal(string) }

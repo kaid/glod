@@ -98,6 +98,11 @@ Action_Decl :: struct {
 	decl_text: string,
 }
 
+Form_Action_Decl :: struct {
+	name:      string,
+	decl_text: string,
+}
+
 Binding_Path :: []int
 
 Text_Binding :: struct {
@@ -665,6 +670,34 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 		i = decl_end
 	}
 	return strings.to_string(out), acts[:], ""
+}
+
+extract_form_action :: proc(script: string) -> (remaining: string, form: Form_Action_Decl, found: bool, err: string) {
+	idx := strings.index(script, "@(form_action)")
+	if idx < 0 do return script, {}, false, ""
+	out := strings.builder_make()
+	strings.write_string(&out, script[:idx])
+	p := idx + len("@(form_action)")
+	for p < len(script) && (script[p] == ' ' || script[p] == '\t' || script[p] == '\r' || script[p] == '\n') do p += 1
+	decl_start := p
+	proc_rel := strings.index(script[p:], ":: proc(")
+	if proc_rel < 0 do return "", {}, false, "form_action must precede a proc declaration"
+	proc_pos := p + proc_rel
+	name := trim_space(script[p:proc_pos])
+	if !is_ident(name) do return "", {}, false, "invalid form_action name"
+	brace_rel := strings.index(script[proc_pos:], "{")
+	if brace_rel < 0 do return "", {}, false, "unterminated form_action declaration"
+	brace_pos := proc_pos + brace_rel
+	brace_end := find_matching_brace(script, brace_pos)
+	if brace_end < 0 do return "", {}, false, "unterminated form_action body"
+	decl_text := script[decl_start:brace_end + 1]
+	rest := script[brace_end + 1:]
+	if strings.contains(rest, "@(form_action)") {
+		return "", {}, false, "at most one @(form_action) is allowed per component"
+	}
+	strings.write_byte(&out, '\n')
+	strings.write_string(&out, rest)
+	return strings.to_string(out), Form_Action_Decl{name = name, decl_text = decl_text}, true, ""
 }
 
 // --------------------------------------------------------------- parsing -
@@ -1936,6 +1969,41 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 		strings.write_string(&sb, "\t\tif !hg.encode_typed(&w, &res) do return nil, false, true\n\t\tout := make([]u8, len(hg.writer_bytes(&w)), allocator)\n\t\tcopy(out, hg.writer_bytes(&w))\n\t\treturn out, true, true\n")
 	}
 	strings.write_string(&sb, "\t}\n\treturn nil, false, false\n}\n")
+	return strings.to_string(sb)
+}
+
+server_import_from_core :: proc(core_import: string) -> string {
+	last_slash := -1
+	for i := len(core_import) - 1; i >= 0; i -= 1 {
+		if core_import[i] == '/' {
+			last_slash = i
+			break
+		}
+	}
+	if last_slash < 0 do return "server"
+	out := strings.concatenate([]string{core_import[:last_slash], "/server"}, context.temp_allocator)
+	return out
+}
+
+gen_form_file :: proc(form: Form_Action_Decl, opts: Compile_Options) -> string {
+	sb := strings.builder_make()
+	strings.write_string(&sb, "#+build !js\n")
+	strings.write_string(&sb, "package ")
+	strings.write_string(&sb, opts.package_name)
+	strings.write_string(&sb, "\n\n")
+	if strings.contains(form.decl_text, "hg.") {
+		strings.write_string(&sb, "import hg ")
+		write_odin_string(&sb, opts.core_import)
+		strings.write_string(&sb, "\n")
+	}
+	strings.write_string(&sb, "import server ")
+	write_odin_string(&sb, server_import_from_core(opts.core_import))
+	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, form.decl_text)
+	strings.write_string(&sb, "\n\n")
+	strings.write_string(&sb, "huginn_form_action :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n\treturn ")
+	strings.write_string(&sb, form.name)
+	strings.write_string(&sb, "(req, res)\n}\n")
 	return strings.to_string(sb)
 }
 
@@ -3272,8 +3340,13 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	remaining, actions, aerr := extract_actions(comp.script)
 	if len(aerr) > 0 do return nil, aerr
-	comp.script = remaining
-	defer delete(remaining)
+	form_remaining, form_action, has_form_action, ferr := extract_form_action(remaining)
+	if len(ferr) > 0 do return nil, ferr
+	comp.script = form_remaining
+	defer {
+		delete(remaining)
+		if has_form_action do delete(form_remaining)
+	}
 
 	root, terr := parse_template(comp.template)
 	if len(terr) > 0 do return nil, terr
@@ -3306,7 +3379,8 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	delete(path)
 
 	count := 4
-	if len(actions) > 0 do count = 5
+	if len(actions) > 0 do count += 1
+	if has_form_action do count += 1
 	out := make([]Generated_File, count)
 	out[0] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_script.gen.odin"}),
@@ -3324,6 +3398,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 		name    = strings.concatenate([]string{opts.file_stem, "_style.gen.odin"}),
 		content = gen_style_file(comp, scope_attr, opts),
 	}
+	file_idx := 4
 	if len(actions) > 0 {
 		if len(opts.driver_js_import) == 0 {
 			for f in out[:3] do delete(f.name)
@@ -3332,9 +3407,16 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 			delete(actions)
 			return nil, "driver_js_import is required when using @(server_action)"
 		}
-		out[4] = Generated_File{
+		out[file_idx] = Generated_File{
 			name    = strings.concatenate([]string{opts.file_stem, "_actions.gen.odin"}),
 			content = gen_actions_file(actions, opts),
+		}
+		file_idx += 1
+	}
+	if has_form_action {
+		out[file_idx] = Generated_File{
+			name    = strings.concatenate([]string{opts.file_stem, "_form.gen.odin"}),
+			content = gen_form_file(form_action, opts),
 		}
 	}
 	for a in actions {

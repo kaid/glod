@@ -76,9 +76,10 @@ Project_Comp :: struct {
 	route_path: string,
 	has_load:  bool,
 	has_actions: bool,
-	has_slot:      bool,
-	has_title:     bool,
-	has_page_head: bool,
+	has_slot:        bool,
+	has_title:       bool,
+	has_page_head:   bool,
+	has_form_action: bool,
 }
 
 Project_Source :: struct {
@@ -591,6 +592,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {\n")
 		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
+		if c.has_form_action {
+			strings.write_string(&ssr, "\tif req.method == .POST {\n\t\tif c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".huginn_form_action(req, res) do return\n\t}\n")
+		}
 		if c.has_load {
 			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
@@ -1372,6 +1378,7 @@ run_project :: proc(args: []string) -> bool {
 				mc.has_actions = strings.contains(string(src), "@(server_action)")
 				mc.has_title = strings.contains(string(src), "head_title :: proc")
 				mc.has_page_head = strings.contains(string(src), "page_head :: proc")
+				mc.has_form_action = strings.contains(string(src), "@(form_action)")
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{

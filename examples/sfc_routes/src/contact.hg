@@ -1,0 +1,45 @@
+<script lang="odin">
+State :: struct {
+	sent: bool,
+}
+
+Props :: struct {
+	sent: bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{sent = len(hg.load_query(req, "sent")) > 0}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.sent = props.sent
+}
+
+@(form_action)
+submit_contact :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+	fd := hg.parse_form(req.body)
+	email := hg.form_get(&fd, "email")
+	if len(email) == 0 {
+		server.respond_text(res, 400, "missing email")
+		return true
+	}
+	server.respond_redirect(res, "/contact?sent=1")
+	return true
+}
+</script>
+<template>
+	<div class="contact">
+		<h1>Contact</h1>
+		<form method="POST" action="/contact">
+			<input class="email" name="email" value="ada@huginn.dev" />
+			<button class="send" type="submit">Send</button>
+		</form>
+		{#if ctx.sent}
+			<p class="sent">Sent</p>
+		{/if}
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.contact { padding: 1rem; }
+</style>
