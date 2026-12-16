@@ -41,7 +41,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{
 		found       = true,
 		title       = title,
-		html_body   = app.markdown_to_html(st.body),
+		html_body   = app.story_html(st.body),
 		author_name = st.author_name,
 		author_href = fmt.tprintf("/u/%s", st.author_username),
 		date        = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),

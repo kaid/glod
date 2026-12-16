@@ -20,7 +20,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	fd := hg.parse_form(req.body)
 	id_raw := hg.form_get(&fd, "id")
 	title := hg.form_get(&fd, "title")
-	body := hg.form_get(&fd, "body")
+	body := app.editor_html(hg.form_get(&fd, "body"))
 	id, _ := app.parse_i64(id_raw)
 
 	story_id := id

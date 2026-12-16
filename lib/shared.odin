@@ -70,10 +70,11 @@ parse_i64_or_zero :: proc(s: string) -> i64 {
 // ---------------------------------------------------------------------------
 
 word_count :: proc(text: string) -> int {
+	plain := looks_like_html(text) ? strip_html_tags(text) : text
 	count := 0
 	in_word := false
-	for i in 0..<len(text) {
-		ch := text[i]
+	for i in 0..<len(plain) {
+		ch := plain[i]
 		is_space := ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
 		if !is_space && !in_word {
 			count += 1
@@ -306,10 +307,11 @@ markdown_to_html :: proc(body: string) -> string {
 }
 
 excerpt :: proc(body: string, max_len := 160) -> string {
+	source := looks_like_html(body) ? strip_html_tags(body) : body
 	bare := strings.builder_make()
 	in_space := false
-	for i in 0..<len(body) {
-		ch := body[i]
+	for i in 0..<len(source) {
+		ch := source[i]
 		if ch == '\n' || ch == '\r' || ch == '\t' || ch == ' ' {
 			if !in_space do strings.write_byte(&bare, ' ')
 			in_space = true
@@ -340,3 +342,255 @@ json_escape :: proc(s: string) -> string {
 	return strings.to_string(b)
 }
 
+
+
+// ---------------------------------------------------------------------------
+// Rich-text (WYSIWYG) helpers: safe HTML + legacy Markdown compatibility
+// ---------------------------------------------------------------------------
+
+body_has_content :: proc(body: string) -> bool {
+	plain := strings.trim_space(body)
+	if looks_like_html(plain) do plain = strings.trim_space(strip_html_tags(plain))
+	return len(plain) > 0
+}
+
+looks_like_html :: proc(body: string) -> bool {
+	t := strings.trim_space(body)
+	if len(t) < 3 || t[0] != '<' do return false
+	// Markdown autolinks/HTML comments are rare; treat anything starting with a
+	// tag-like construct as rich text.
+	return strings.contains(t, ">")
+}
+
+html_escape_attr :: proc(b: ^strings.Builder, s: string) {
+	for i in 0..<len(s) {
+		switch s[i] {
+		case '&': strings.write_string(b, "&amp;")
+		case '<': strings.write_string(b, "&lt;")
+		case '>': strings.write_string(b, "&gt;")
+		case '"': strings.write_string(b, "&quot;")
+		case '\'': strings.write_string(b, "&#39;")
+		case: strings.write_byte(b, s[i])
+		}
+	}
+}
+
+write_text_safe :: proc(b: ^strings.Builder, s: string) {
+	for i := 0; i < len(s); {
+		ch := s[i]
+		if ch == '<' {
+			strings.write_string(b, "&lt;")
+			i += 1
+		} else if ch == '>' {
+			strings.write_string(b, "&gt;")
+			i += 1
+		} else if ch == '&' {
+			// Preserve existing entities such as &amp; / &#39;, escape bare &.
+			j := i + 1
+			is_entity := false
+			if j < len(s) && s[j] == '#' do j += 1
+			start := j
+			for j < len(s) && j - start < 10 && ((s[j] >= 'a' && s[j] <= 'z') || (s[j] >= 'A' && s[j] <= 'Z') || (s[j] >= '0' && s[j] <= '9')) do j += 1
+			if j > start && j < len(s) && s[j] == ';' do is_entity = true
+			if is_entity {
+				strings.write_string(b, s[i:j + 1])
+				i = j + 1
+			} else {
+				strings.write_string(b, "&amp;")
+				i += 1
+			}
+		} else {
+			strings.write_byte(b, ch)
+			i += 1
+		}
+	}
+}
+
+is_allowed_html_tag :: proc(tag: string) -> bool {
+	switch tag {
+	case "p", "br", "h2", "h3", "blockquote", "pre", "code", "ul", "ol", "li", "strong", "b", "em", "i", "a", "hr":
+		return true
+	}
+	return false
+}
+
+html_tag_name :: proc(raw: string) -> (name: string, closing: bool) {
+	s := strings.trim_space(raw)
+	if len(s) == 0 do return "", false
+	if s[0] == '/' {
+		closing = true
+		s = strings.trim_space(s[1:])
+	}
+	if strings.has_suffix(s, "/") do s = strings.trim_space(s[:len(s) - 1])
+	end := 0
+	for end < len(s) {
+		ch := s[end]
+		if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' do break
+		end += 1
+	}
+	name = strings.to_lower(s[:end], context.temp_allocator)
+	if name == "div" do name = "p"
+	if name == "b" do name = "strong"
+	if name == "i" do name = "em"
+	return name, closing
+}
+
+html_find_href :: proc(raw: string) -> (string, bool) {
+	lower := strings.to_lower(raw, context.temp_allocator)
+	idx := strings.index(lower, "href")
+	if idx < 0 do return "", false
+	p := idx + 4
+	for p < len(raw) && (raw[p] == ' ' || raw[p] == '\t' || raw[p] == '\n' || raw[p] == '\r') do p += 1
+	if p >= len(raw) || raw[p] != '=' do return "", false
+	p += 1
+	for p < len(raw) && (raw[p] == ' ' || raw[p] == '\t' || raw[p] == '\n' || raw[p] == '\r') do p += 1
+	if p >= len(raw) do return "", false
+	if raw[p] == '"' || raw[p] == '\'' {
+		q := raw[p]
+		p += 1
+		start := p
+		for p < len(raw) && raw[p] != q do p += 1
+		return raw[start:p], true
+	}
+	start := p
+	for p < len(raw) && raw[p] != ' ' && raw[p] != '\t' && raw[p] != '\n' && raw[p] != '\r' do p += 1
+	return raw[start:p], true
+}
+
+html_safe_url :: proc(url: string) -> bool {
+	u := strings.trim_space(url)
+	if len(u) == 0 do return false
+	return strings.has_prefix(u, "http://") || strings.has_prefix(u, "https://") || strings.has_prefix(u, "mailto:") || strings.has_prefix(u, "/") || strings.has_prefix(u, "#")
+}
+
+sanitize_html :: proc(input: string) -> string {
+	out := strings.builder_make()
+	stack := make([dynamic]string, 0, 8, context.temp_allocator)
+	defer delete(stack)
+	i := 0
+	for i < len(input) {
+		if input[i] == '<' {
+			if strings.has_prefix(input[i:], "<!--") {
+				end := strings.index(input[i + 4:], "-->")
+				if end < 0 do break
+				i = i + 4 + end + 3
+				continue
+			}
+			// Find matching '>' (attributes may contain quoted >).
+			j := i + 1
+			quote: u8 = 0
+			for j < len(input) {
+				ch := input[j]
+				if quote != 0 {
+					if ch == quote do quote = 0
+				} else if ch == '"' || ch == '\'' {
+					quote = ch
+				} else if ch == '>' {
+					break
+				}
+				j += 1
+			}
+			if j >= len(input) do break
+			raw := input[i + 1:j]
+			name, closing := html_tag_name(raw)
+			i = j + 1
+			if !is_allowed_html_tag(name) do continue
+			if closing {
+				idx := -1
+				for k := len(stack) - 1; k >= 0; k -= 1 {
+					if stack[k] == name {
+						idx = k
+						break
+					}
+				}
+				if idx >= 0 {
+					for len(stack) - 1 >= idx {
+						t := pop(&stack)
+						strings.write_string(&out, "</")
+						strings.write_string(&out, t)
+						strings.write_byte(&out, '>')
+					}
+				}
+				continue
+			}
+			if name == "br" {
+				strings.write_string(&out, "<br>")
+				continue
+			}
+			if name == "hr" {
+				strings.write_string(&out, "<hr>")
+				continue
+			}
+			// Auto-close paragraph before block elements (browser contenteditable
+			// sometimes nests them inside <p>).
+			block_tag := name == "p" || name == "h2" || name == "h3" || name == "blockquote" || name == "pre" || name == "ul" || name == "ol"
+			if block_tag && len(stack) > 0 && stack[len(stack) - 1] == "p" {
+				pop(&stack)
+				strings.write_string(&out, "</p>")
+			}
+			strings.write_byte(&out, '<')
+			strings.write_string(&out, name)
+			if name == "a" {
+				if href, ok := html_find_href(raw); ok && html_safe_url(href) {
+					strings.write_string(&out, " href=\"")
+					html_escape_attr(&out, strings.trim_space(href))
+					strings.write_string(&out, "\" target=\"_blank\" rel=\"noopener noreferrer\"")
+				}
+			}
+			strings.write_byte(&out, '>')
+			append(&stack, strings.clone(name, context.temp_allocator))
+		} else {
+			start := i
+			for i < len(input) && input[i] != '<' do i += 1
+			write_text_safe(&out, input[start:i])
+		}
+	}
+	for len(stack) > 0 {
+		t := pop(&stack)
+		strings.write_string(&out, "</")
+		strings.write_string(&out, t)
+		strings.write_byte(&out, '>')
+	}
+	return strings.to_string(out)
+}
+
+strip_html_tags :: proc(html: string) -> string {
+	out := strings.builder_make()
+	i := 0
+	for i < len(html) {
+		if html[i] == '<' {
+			j := strings.index_byte(html[i:], '>')
+			if j < 0 do break
+			// Block-ish tags contribute a space separator for word counting.
+			tag_raw := html[i + 1:i + j]
+			lower := strings.to_lower(tag_raw, context.temp_allocator)
+			if strings.has_prefix(lower, "/") || strings.has_prefix(lower, "br") do strings.write_byte(&out, ' ')
+			i = i + j + 1
+			continue
+		}
+		// Decode basic entities while copying text.
+		if html[i] == '&' {
+			if strings.has_prefix(html[i:], "&amp;") { strings.write_byte(&out, '&'); i += 5; continue }
+			if strings.has_prefix(html[i:], "&lt;") { strings.write_byte(&out, '<'); i += 4; continue }
+			if strings.has_prefix(html[i:], "&gt;") { strings.write_byte(&out, '>'); i += 4; continue }
+			if strings.has_prefix(html[i:], "&quot;") { strings.write_byte(&out, '"'); i += 6; continue }
+			if strings.has_prefix(html[i:], "&#39;") { strings.write_byte(&out, '\''); i += 5; continue }
+			if strings.has_prefix(html[i:], "&nbsp;") { strings.write_byte(&out, ' '); i += 6; continue }
+		}
+		strings.write_byte(&out, html[i])
+		i += 1
+	}
+	return strings.to_string(out)
+}
+
+// Convert legacy Markdown or already-rich HTML into sanitized rich HTML for the
+// WYSIWYG editor / article renderer.
+editor_html :: proc(body: string) -> string {
+	if looks_like_html(body) do return sanitize_html(body)
+	return markdown_to_html(body)
+}
+
+story_html :: proc(body: string) -> string {
+	if looks_like_html(body) do return sanitize_html(body)
+	return markdown_to_html(body)
+}

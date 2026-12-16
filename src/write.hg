@@ -2,9 +2,9 @@
 import app "muninn:lib"
 
 State :: struct {
-	title:     ^hg.Signal(string),
-	body:      ^hg.Signal(string),
-	error:     string,
+	title:      ^hg.Signal(string),
+	body:       string,
+	error:      string,
 	story_id:  string,
 	published: bool,
 	meta:        string,
@@ -39,11 +39,11 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		st, found := app.get_story(sid)
 		if !found || st.author_id != uid do return {}, "Story not found."
 		title = st.title
-		body = st.body
+		body = app.editor_html(st.body)
 		status = st.status
 	}
 	if v, has := hg.load_form_value(req, "title"); has do title = v
-	if v, has := hg.load_form_value(req, "body"); has do body = v
+	if v, has := hg.load_form_value(req, "body"); has do body = app.editor_html(v)
 	return Props{
 		story_id = story_id,
 		title    = title,
@@ -55,7 +55,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.title = hg.create_signal(props.title)
-	ctx.body = hg.create_signal(props.body)
+	ctx.body = props.body
 	ctx.error = props.error
 	ctx.story_id = props.story_id
 	ctx.published = props.status == "published"
@@ -78,7 +78,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	intent := hg.form_get(&fd, "intent")
 	id_raw := hg.form_get(&fd, "id")
 	title := hg.form_get(&fd, "title")
-	body := hg.form_get(&fd, "body")
+	body := app.editor_html(hg.form_get(&fd, "body"))
 	sid, _ := app.parse_i64(id_raw)
 	if intent == "unpublish" {
 		if sid > 0 {
@@ -138,7 +138,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
-					<button class={ctx.btn_ghost} type="button" data-preview-toggle="1">Preview</button>
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
 					<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
 				</div>
@@ -148,17 +147,27 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{/if}
 			<input class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
 			<div class="editor-toolbar" data-toolbar="1">
-				<button class="tool" type="button" data-md="bold" title="Bold"><strong>B</strong></button>
-				<button class="tool" type="button" data-md="italic" title="Italic"><em>I</em></button>
+				<button class="tool" type="button" data-md="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
+				<button class="tool" type="button" data-md="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
 				<button class="tool" type="button" data-md="h2" title="Heading">H</button>
 				<button class="tool" type="button" data-md="quote" title="Quote">❝</button>
-				<button class="tool" type="button" data-md="code" title="Code">‹›</button>
+				<button class="tool" type="button" data-md="code" title="Code block">‹›</button>
 				<button class="tool" type="button" data-md="link" title="Link">↗</button>
-				<button class="tool" type="button" data-md="ul" title="List">•</button>
-				<span class="tool-hint">Markdown supported</span>
+				<button class="tool" type="button" data-md="ul" title="Bullet list">•</button>
+				<button class="tool" type="button" data-md="ol" title="Numbered list">1.</button>
+				<button class="tool" type="button" data-md="hr" title="Divider">—</button>
+				<span class="tool-hint">Rich text · Markdown shortcuts</span>
 			</div>
-			<textarea class="editor-body" name="body" placeholder="Tell your story..." bind:value={ctx.body}></textarea>
-			<article class="editor-preview is-hidden" data-preview="1"></article>
+			<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
+			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
+			<div class="slash-menu is-hidden" data-slash-menu="1">
+				<button class="slash-item" type="button" data-slash="h2"><strong>H</strong> Heading</button>
+				<button class="slash-item" type="button" data-slash="quote"><strong>❝</strong> Quote</button>
+				<button class="slash-item" type="button" data-slash="code"><strong>‹›</strong> Code block</button>
+				<button class="slash-item" type="button" data-slash="ul"><strong>•</strong> Bullet list</button>
+				<button class="slash-item" type="button" data-slash="ol"><strong>1.</strong> Numbered list</button>
+				<button class="slash-item" type="button" data-slash="hr"><strong>—</strong> Divider</button>
+			</div>
 			<div class="editor-footer">
 				{#if ctx.published}
 					<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish">Unpublish</button>
@@ -182,9 +191,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .tool { width: 34px; height: 32px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: var(--ink-soft); font-size: 15px; }
 .tool:hover { background: var(--hover); color: var(--ink); }
 .tool-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
-.editor-body { width: 100%; min-height: 52vh; border: 0; outline: 0; resize: vertical; background: transparent; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; }
-.editor-body::placeholder { color: #c6c8ca; }
-.editor-preview { font-family: var(--serif); font-size: 20px; line-height: 1.7; color: var(--ink); min-height: 40vh; }
+.editor-source { display: none; }
+.editor-wysiwyg { width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
+.editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
+.editor-wysiwyg p { margin: 0 0 18px; }
+.editor-wysiwyg h2 { font-family: var(--serif); font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 26px 0 12px; font-weight: 700; }
+.editor-wysiwyg h3 { font-family: var(--serif); font-size: 27px; line-height: 1.2; margin: 22px 0 10px; font-weight: 700; }
+.editor-wysiwyg blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--ink); font-style: italic; color: var(--ink-soft); }
+.editor-wysiwyg pre { background: #1e242b; color: #f3f4f6; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.55; white-space: pre-wrap; margin: 18px 0; }
+.editor-wysiwyg ul, .editor-wysiwyg ol { padding-left: 28px; margin: 0 0 18px; }
+.editor-wysiwyg li { margin-bottom: 6px; }
+.editor-wysiwyg a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
+.editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
+.slash-menu { position: fixed; z-index: 50; width: 220px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.slash-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 14px var(--sans); color: var(--ink); }
+.slash-item strong { width: 22px; text-align: center; color: var(--muted); }
+.slash-item:hover { background: var(--hover); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } .tool-hint { display: none; } }

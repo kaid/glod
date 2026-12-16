@@ -48,13 +48,7 @@ h1, h2, h3 { color: var(--ink); }
 .story-body li { margin-bottom: 8px; }
 .story-body a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
 .story-body blockquote p { margin: 0; }
-.story-body .editor-preview { min-height: 0; }
 
-/* editor preview */
-.editor-preview h2 { font-family: var(--serif); font-size: 32px; margin: 26px 0 12px; }
-.editor-preview h3 { font-family: var(--serif); font-size: 25px; }
-.editor-preview p { margin: 0 0 20px; }
-.editor-preview ul, .editor-preview ol { padding-left: 26px; }
 .is-hidden { display: none !important; }
 
 /* footer */

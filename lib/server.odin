@@ -363,7 +363,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	now := now_unix()
 	if id <= 0 {
 		if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
-		if len(strings.trim_space(body)) == 0 do return 0, "Write something before publishing."
+		if !body_has_content(body) do return 0, "Write something before publishing."
 		stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'published', ?4, ?4, ?4)")
 		if stmt == nil do return 0, "Database error."
 		defer _ = sqlite3_finalize(stmt)
@@ -378,7 +378,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	if !ok do return 0, "Story not found."
 	if existing.author_id != author_id do return 0, "You can only publish your own stories."
 	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
-	if len(strings.trim_space(body)) == 0 do return 0, "Write something before publishing."
+	if !body_has_content(body) do return 0, "Write something before publishing."
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5 AND author_id = ?6")
