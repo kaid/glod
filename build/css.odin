@@ -5,8 +5,9 @@ import "core:slice"
 import "core:strings"
 
 Generate_Options :: struct {
-	preflight: bool,
-	theme_css: string,
+	preflight:             bool,
+	theme_css:             string,
+	unlayered_utilities:   bool,
 }
 
 Generate_Result :: struct {
@@ -236,7 +237,11 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	})
 
 	out := strings.builder_make()
-	strings.write_string(&out, "@layer rune.theme, rune.base, rune.utilities;\n")
+	if opts.unlayered_utilities {
+		strings.write_string(&out, "@layer rune.theme, rune.base;\n")
+	} else {
+		strings.write_string(&out, "@layer rune.theme, rune.base, rune.utilities;\n")
+	}
 	strings.write_string(&out, THEME_DEFAULT)
 	strings.write_byte(&out, '\n')
 	if len(opts.theme_css) > 0 {
@@ -247,7 +252,8 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		strings.write_string(&out, PREFLIGHT_CSS)
 		strings.write_byte(&out, '\n')
 	}
-	strings.write_string(&out, "@layer rune.utilities {\n")
+	if !opts.unlayered_utilities do strings.write_string(&out, "@layer rune.utilities {\n")
+	indent := opts.unlayered_utilities ? "" : "  "
 	if len(rules) > 0 {
 		current_media := 0
 		for r in rules {
@@ -259,7 +265,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 					strings.write_string(&out, " {\n")
 				}
 			}
-			if current_media > 0 do strings.write_string(&out, "  ")
+			if current_media > 0 do strings.write_string(&out, indent)
 			strings.write_string(&out, r.rule)
 		}
 		if current_media > 0 do strings.write_string(&out, "}\n")
@@ -270,7 +276,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		strings.write_string(&out, "@keyframes rune-pulse { 50% { opacity: 0.5; } }\n")
 		strings.write_string(&out, "@keyframes rune-bounce { 0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); } 50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); } }\n")
 	}
-	strings.write_string(&out, "}\n")
+	if !opts.unlayered_utilities do strings.write_string(&out, "}\n")
 
 	for r in rules {
 		delete(r.token)

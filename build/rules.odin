@@ -642,6 +642,12 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 		bldr := strings.builder_make(); emit_decl(&bldr, "line-height", val, important)
 		return Rule_Decl{decls = strings.to_string(bldr), priority = 42, ok = true}
 	}
+	if starts_with(b, "underline-offset-") {
+		val := after_prefix(b, "underline-offset-")
+		if is_num_str(val) do val = fmt.aprintf("%spx", val)
+		bldr := strings.builder_make(); emit_decl(&bldr, "text-underline-offset", val, important)
+		return Rule_Decl{decls = strings.to_string(bldr), priority = 42, ok = true}
+	}
 	if starts_with(b, "tracking-") {
 		val := after_prefix(b, "tracking-")
 		if is_one(val, []string{"tighter", "tight", "normal", "wide", "wider", "widest"}) {

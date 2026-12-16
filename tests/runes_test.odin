@@ -120,3 +120,12 @@ test_bindrune_recipes :: proc(t: ^testing.T) {
 	merged := rune.cx(outline, "bg-background px-6 rounded-md")
 	testing.expect_value(t, merged, "inline-flex items-center justify-center font-medium border border-input h-9 text-sm bg-background px-6 rounded-md")
 }
+
+@(test)
+test_unlayered_utilities_output :: proc(t: ^testing.T) {
+	res := rbuild.generate_css([]string{"p-4", "hover:bg-primary/90", "md:flex"}, rbuild.Generate_Options{unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "@layer rune.theme, rune.base;"))
+	testing.expect(t, !strings.contains(res.css, "@layer rune.utilities"))
+	testing.expect(t, strings.contains(res.css, ".p-4 {"))
+	testing.expect(t, strings.contains(res.css, "@media (min-width: 48rem)"))
+}

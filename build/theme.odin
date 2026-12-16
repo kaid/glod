@@ -72,7 +72,7 @@ THEME_DEFAULT :: `@layer rune.theme {
 }`
 
 PREFLIGHT_CSS :: `@layer rune.base {
-	*, ::before, ::after { box-sizing: border-box; border: 0 solid; }
+	*, ::before, ::after { box-sizing: border-box; border: 0 solid; border-color: var(--border, currentColor); }
 	html { line-height: 1.5; -webkit-text-size-adjust: 100%; }
 	body { margin: 0; line-height: inherit; }
 	h1, h2, h3, h4, h5, h6, p, blockquote, pre, ul, ol, dl, dd, figure { margin: 0; }

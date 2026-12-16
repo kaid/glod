@@ -16,6 +16,7 @@ main :: proc() {
 	out_path := "runes.css"
 	theme_path := ""
 	preflight := true
+	unlayered_utilities := false
 
 	i := 2
 	for i < len(args) {
@@ -44,6 +45,9 @@ main :: proc() {
 		} else if a == "--no-preflight" {
 			preflight = false
 			i += 1
+		} else if a == "--unlayered-utilities" || a == "--unlayered" {
+			unlayered_utilities = true
+			i += 1
 		} else if a == "--help" || a == "-h" {
 			usage()
 			return
@@ -71,6 +75,7 @@ main :: proc() {
 	result := rbuild.generate_css(scan.candidates, rbuild.Generate_Options{
 		preflight = preflight,
 		theme_css = theme_css,
+		unlayered_utilities = unlayered_utilities,
 	})
 
 	parent := parent_dir(out_path)
@@ -92,7 +97,7 @@ parent_dir :: proc(path: string) -> string {
 }
 
 usage :: proc() {
-	fmt.eprintln("usage: rune build [--content <dir>]... [--out <file>] [--theme <css>] [--no-preflight]")
+	fmt.eprintln("usage: rune build [--content <dir>]... [--out <file>] [--theme <css>] [--no-preflight] [--unlayered-utilities]")
 }
 
 fail :: proc(message: string) {
