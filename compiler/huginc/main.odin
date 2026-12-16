@@ -398,8 +398,11 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	}
 	build_id := os.get_env("HUGINN_BUILD_ID", context.allocator)
 	if len(build_id) == 0 do build_id = "dev"
-	strings.write_string(&ssr, "HUGINN_DEV :: #config(HUGINN_DEV, false)\nDEV_BUILD_ID :: ")
-	write_odin_string(&ssr, build_id)
+	dev_mode := os.get_env("HUGINN_DEV_MODE", context.allocator)
+	if len(dev_mode) == 0 do dev_mode = "full"
+	reload_token := strings.concatenate([]string{build_id, "|", dev_mode}, context.allocator)
+	strings.write_string(&ssr, "HUGINN_DEV :: #config(HUGINN_DEV, false)\nDEV_RELOAD_TOKEN :: ")
+	write_odin_string(&ssr, reload_token)
 	strings.write_string(&ssr, "\n")
 	strings.write_string(&ssr, `
 App :: struct {
@@ -613,7 +616,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
-		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(v===null)v=t;else if(t!==v)location.reload()}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = 200\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -742,7 +745,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\");</script>\")\n")
-		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){if(v===null)v=t;else if(t!==v)location.reload()}).catch(function(){})},400)})();</script>\")\n\t}\n")
+		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}}setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var p=t.split('|');var token=p[0];var mode=p[1]||'full';if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{location.reload()}}).catch(function(){})},400)})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
 		strings.write_string(&ssr, "\tres.status = status\n\tres.headers = html_headers[:]\n\tres.body = transmute([]u8)strings.to_string(html)\n}\n\n")
 	}
@@ -787,7 +790,7 @@ app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		return
 	}
 	if HUGINN_DEV && req.path == "/__huginn_reload" {
-		server.respond_text(res, 200, DEV_BUILD_ID)
+		server.respond_text(res, 200, DEV_RELOAD_TOKEN)
 		return
 	}
 `)
@@ -1289,7 +1292,12 @@ fnv_mix :: proc(h: u64, data: []u8) -> u64 {
 	return x
 }
 
-source_fingerprint_dir :: proc(dir: string, h: ^u64, in_public := false) {
+Fingerprint :: struct {
+	code: u64,
+	css:  u64,
+}
+
+source_fingerprint_dir :: proc(dir: string, fp: ^Fingerprint, in_public := false) {
 	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
 	if derr != nil do return
 	defer os.file_info_slice_delete(entries, context.allocator)
@@ -1297,24 +1305,45 @@ source_fingerprint_dir :: proc(dir: string, h: ^u64, in_public := false) {
 	for e in entries {
 		if e.type == .Directory {
 			if strings.has_prefix(e.name, ".") || e.name == "gen" do continue
-			h^ = fnv_mix(h^, transmute([]u8)e.name)
-			source_fingerprint_dir(e.fullpath, h, in_public || e.name == "public")
-		} else if in_public || strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
-			if strings.has_prefix(e.name, ".") do continue
-			h^ = fnv_mix(h^, transmute([]u8)e.name)
-			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
-			if rerr == nil {
-				h^ = fnv_mix(h^, data)
-				delete(data)
+			if e.name == "public" {
+				fp.css = fnv_mix(fp.css, transmute([]u8)e.name)
+				source_fingerprint_dir(e.fullpath, fp, true)
+			} else if in_public {
+				fp.css = fnv_mix(fp.css, transmute([]u8)e.name)
+				fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
+				source_fingerprint_dir(e.fullpath, fp, true)
+			} else {
+				fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
+				source_fingerprint_dir(e.fullpath, fp, false)
 			}
+		} else {
+			if strings.has_prefix(e.name, ".") do continue
+			is_css := in_public && strings.has_suffix(e.name, ".css")
+			is_code := false
+			if in_public {
+				is_code = !is_css
+			} else {
+				is_code = strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin")
+			}
+			if !is_code && !is_css do continue
+			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
+			if rerr != nil do continue
+			if is_css {
+				fp.css = fnv_mix(fp.css, transmute([]u8)e.name)
+				fp.css = fnv_mix(fp.css, data)
+			} else {
+				fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
+				fp.code = fnv_mix(fp.code, data)
+			}
+			delete(data)
 		}
 	}
 }
 
-source_fingerprint :: proc(src_dir: string) -> u64 {
-	h := u64(1469598103934665603)
-	source_fingerprint_dir(src_dir, &h)
-	return h
+source_fingerprint :: proc(src_dir: string) -> Fingerprint {
+	fp := Fingerprint{code = 1469598103934665603, css = 1469598103934665603}
+	source_fingerprint_dir(src_dir, &fp)
+	return fp
 }
 
 start_server :: proc(bin, port: string) -> (os.Process, bool) {
@@ -1350,6 +1379,7 @@ run_dev :: proc(args: []string) {
 	seq := 1
 	token := fmt.tprintf("dev-%d", seq)
 	_ = os.set_env("HUGINN_BUILD_ID", token)
+	_ = os.set_env("HUGINN_DEV_MODE", "full")
 	last_fp := source_fingerprint(src_dir)
 	server: os.Process
 	has_server := false
@@ -1364,12 +1394,15 @@ run_dev :: proc(args: []string) {
 	for {
 		time.sleep(300 * time.Millisecond)
 		fp := source_fingerprint(src_dir)
-		if fp == last_fp do continue
+		if fp.code == last_fp.code && fp.css == last_fp.css do continue
+		code_changed := fp.code != last_fp.code
 		last_fp = fp
 		seq += 1
 		token = fmt.tprintf("dev-%d", seq)
+		mode := code_changed ? "full" : "assets"
 		_ = os.set_env("HUGINN_BUILD_ID", token)
-		fmt.printfln("huginc dev: source changed, rebuilding (%s)", token)
+		_ = os.set_env("HUGINN_DEV_MODE", mode)
+		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
 		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
