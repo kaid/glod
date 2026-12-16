@@ -39,7 +39,6 @@ session_set :: proc(
 	set_cookie(res, name, strings.to_string(b), opts)
 }
 
-@(private = "file")
 _parse_decimal_i64 :: proc(s: string) -> (v: i64, ok: bool) {
 	if len(s) == 0 do return 0, false
 	v = 0

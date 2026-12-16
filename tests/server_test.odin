@@ -1,6 +1,7 @@
 package tests
 
 import "core:mem"
+import "core:os"
 import "core:strings"
 import "core:testing"
 import server "../server"
@@ -661,4 +662,52 @@ test_server_session_store_rotate_and_prune :: proc(t: ^testing.T) {
 	expect_true(t, nok2)
 	testing.expect_value(t, nv2, "new-session")
 	delete(nv2)
+}
+
+@(test)
+test_server_session_store_persist_and_periodic_prune :: proc(t: ^testing.T) {
+	path := "/tmp/huginn_session_store_test.tsv"
+	_ = os.remove(path)
+	defer os.remove(path)
+
+	store1: server.Session_Store
+	server.session_store_init_file(&store1, path, context.allocator)
+	id := server.session_store_create(&store1, "persisted-user", 3600)
+	id_copy := strings.clone(id)
+	defer delete(id_copy)
+	expect_true(t, len(id_copy) == 64)
+	server.session_store_destroy(&store1)
+
+	// Reopen from file: session survives a store restart.
+	store2: server.Session_Store
+	server.session_store_init_file(&store2, path, context.allocator)
+	val, ok := server.session_store_get_value(&store2, id_copy)
+	expect_true(t, ok)
+	testing.expect_value(t, val, "persisted-user")
+	delete(val)
+	// Revoking persists as well.
+	expect_true(t, server.session_store_revoke(&store2, id_copy))
+	server.session_store_destroy(&store2)
+
+	store3: server.Session_Store
+	server.session_store_init_file(&store3, path, context.allocator)
+	rv, rok := server.session_store_get_value(&store3, id_copy)
+	expect_true(t, !rok)
+	testing.expect_value(t, rv, "")
+	delete(rv)
+	server.session_store_destroy(&store3)
+
+	// Periodic prune runs on access once the interval has elapsed.
+	store: server.Session_Store
+	server.session_store_init(&store, context.allocator)
+	defer server.session_store_destroy(&store)
+	store.prune_interval = 1
+	expired_id := server.session_store_create(&store, "expired", -10)
+	_ = expired_id
+	store.last_prune = 0
+	missing, mok := server.session_store_get_value(&store, "does-not-exist")
+	expect_true(t, !mok)
+	testing.expect_value(t, missing, "")
+	delete(missing)
+	testing.expect_value(t, len(store.entries), 0)
 }

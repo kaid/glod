@@ -4,6 +4,8 @@ package server
 
 import "base:runtime"
 import "core:crypto"
+import "core:fmt"
+import "core:os"
 import "core:strings"
 import "core:time"
 
@@ -13,14 +15,99 @@ Session_Record :: struct {
 }
 
 Session_Store :: struct {
-	entries:   map[string]Session_Record,
-	allocator: runtime.Allocator,
+	entries:           map[string]Session_Record,
+	allocator:         runtime.Allocator,
+	file_path:         string, // optional persistence file
+	last_prune:        i64,
+	prune_interval:    i64, // seconds; default 60
 }
 
 session_store_init :: proc(store: ^Session_Store, allocator := context.allocator) {
 	if store == nil do return
 	store.entries = make(map[string]Session_Record, allocator)
 	store.allocator = allocator
+	store.last_prune = time.time_to_unix(time.now())
+	store.prune_interval = 60
+}
+
+@(private = "file")
+_write_hex_to_builder :: proc(b: ^strings.Builder, s: string) {
+	for i in 0..<len(s) do _write_hex_byte(b, s[i])
+}
+
+@(private = "file")
+_read_hex_string :: proc(hex: string, allocator: runtime.Allocator) -> (string, bool) {
+	if len(hex) % 2 != 0 do return "", false
+	out := make([]u8, len(hex) / 2, allocator)
+	for i in 0..<len(out) {
+		hi := _hex_digit(hex[i * 2])
+		lo := _hex_digit(hex[i * 2 + 1])
+		if hi < 0 || lo < 0 {
+			delete(out, allocator)
+			return "", false
+		}
+		out[i] = u8(hi * 16 + lo)
+	}
+	return string(out), true
+}
+
+// Save all sessions as lines: hex(id) TAB expires_at TAB hex(value).
+session_store_save :: proc(store: ^Session_Store) -> bool {
+	if store == nil || len(store.file_path) == 0 do return true
+	b := strings.builder_make(store.allocator)
+	for id, rec in store.entries {
+		_write_hex_to_builder(&b, id)
+		fmt.sbprintf(&b, "\t%d\t", rec.expires_at)
+		_write_hex_to_builder(&b, rec.value)
+		strings.write_byte(&b, '\n')
+	}
+	content := strings.to_string(b)
+	err := os.write_entire_file(store.file_path, transmute([]u8)content)
+	strings.builder_destroy(&b)
+	return err == nil
+}
+
+// Load sessions from the configured persistence file (if it exists).
+session_store_load :: proc(store: ^Session_Store) {
+	if store == nil || len(store.file_path) == 0 do return
+	data, err := os.read_entire_file(store.file_path, store.allocator)
+	if err != nil do return
+	defer delete(data, store.allocator)
+	text := string(data)
+	start := 0
+	now := time.time_to_unix(time.now())
+	for i in 0..=len(text) {
+		if i == len(text) || text[i] == '\n' {
+			line := text[start:i]
+			start = i + 1
+			if len(line) == 0 do continue
+			tab1 := strings.index_byte(line, '\t')
+			if tab1 <= 0 do continue
+			rest := line[tab1 + 1:]
+			tab2 := strings.index_byte(rest, '\t')
+			if tab2 <= 0 do continue
+			id_hex := line[:tab1]
+			expiry_str := rest[:tab2]
+			val_hex := rest[tab2 + 1:]
+			expiry, exp_ok := _parse_decimal_i64(expiry_str)
+			if !exp_ok || expiry < now do continue
+			id, id_ok := _read_hex_string(id_hex, store.allocator)
+			if !id_ok do continue
+			val, val_ok := _read_hex_string(val_hex, store.allocator)
+			if !val_ok {
+				delete(id, store.allocator)
+				continue
+			}
+			store.entries[id] = Session_Record{value = val, expires_at = expiry}
+		}
+	}
+}
+
+// Initialize with file persistence and load existing sessions.
+session_store_init_file :: proc(store: ^Session_Store, path: string, allocator := context.allocator) {
+	session_store_init(store, allocator)
+	store.file_path = strings.clone(path, allocator)
+	session_store_load(store)
 }
 
 session_store_destroy :: proc(store: ^Session_Store) {
@@ -36,6 +123,7 @@ session_store_destroy :: proc(store: ^Session_Store) {
 	for v in vals do delete(v, store.allocator)
 	delete(keys)
 	delete(vals)
+	if len(store.file_path) > 0 do delete(store.file_path, store.allocator)
 	store^ = {}
 }
 
@@ -54,6 +142,7 @@ session_store_prune :: proc(store: ^Session_Store) {
 		}
 	}
 	delete(expired)
+	if len(expired) > 0 do session_store_save(store)
 }
 
 // Create a session; returns the opaque ID owned by the store.
@@ -68,7 +157,20 @@ session_store_create :: proc(store: ^Session_Store, value: string, max_age_secon
 	expiry := time.time_to_unix(time.now()) + i64(max_age_seconds)
 	store.entries[id] = Session_Record{value = val, expires_at = expiry}
 	if len(store.entries) > 128 do session_store_prune(store)
+	session_store_maybe_prune(store)
+	session_store_save(store)
 	return id
+}
+
+@(private = "file")
+session_store_maybe_prune :: proc(store: ^Session_Store) {
+	if store == nil do return
+	now := time.time_to_unix(time.now())
+	interval := store.prune_interval > 0 ? store.prune_interval : 60
+	if now - store.last_prune >= interval {
+		session_store_prune(store)
+		store.last_prune = now
+	}
 }
 
 session_store_revoke :: proc(store: ^Session_Store, id: string) -> bool {
@@ -77,6 +179,7 @@ session_store_revoke :: proc(store: ^Session_Store, id: string) -> bool {
 	if len(deleted_key) == 0 do return false
 	delete(deleted_key, store.allocator)
 	delete(deleted_rec.value, store.allocator)
+	session_store_save(store)
 	return true
 }
 
@@ -86,6 +189,7 @@ session_store_get_value :: proc(
 	allocator := context.allocator,
 ) -> (value: string, ok: bool) {
 	if store == nil || len(id) == 0 do return "", false
+	session_store_maybe_prune(store)
 	rec, found := store.entries[id]
 	if !found do return "", false
 	if rec.expires_at < time.time_to_unix(time.now()) {
@@ -106,7 +210,13 @@ _default_ready: bool
 
 session_store_default :: proc() -> ^Session_Store {
 	if !_default_ready {
-		session_store_init(&_default_store, runtime.heap_allocator())
+		file_path := os.get_env("HUGINN_SESSION_FILE", runtime.heap_allocator())
+		if len(file_path) > 0 {
+			session_store_init_file(&_default_store, file_path, runtime.heap_allocator())
+		} else {
+			session_store_init(&_default_store, runtime.heap_allocator())
+		}
+		_default_store.prune_interval = 60
 		_default_ready = true
 	}
 	return &_default_store
