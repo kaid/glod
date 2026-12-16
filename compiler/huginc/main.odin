@@ -523,6 +523,20 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	server_native_base := sibling_package_from(core_import, "server/native")
 	driver_native_base := sibling_package_from(core_import, "drivers/native")
 	djs := len(driver_js_import) > 0 ? driver_js_import : sibling_package_from(core_import, "drivers/js")
+	runes_path := join_path(out_dir, "runes.css")
+	has_runes := os.exists(runes_path)
+	runes_etag := ""
+	if has_runes {
+		if data, rerr := os.read_entire_file(runes_path, context.allocator); rerr == nil {
+			h := u64(1469598103934665603)
+			for b in data {
+				h ~= u64(b)
+				h *= 1099511628211
+			}
+			runes_etag = fmt.tprintf("\"%08x%08x\"", u32(h >> 32), u32(h & 0xffffffff))
+			delete(data)
+		}
+	}
 
 	app_dir := join_path(out_dir, "app")
 	if !os.exists(app_dir) {
@@ -564,7 +578,15 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	write_odin_string(&ssr, js_load_path)
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
 	write_odin_string(&ssr, "../app.wasm")
-	strings.write_string(&ssr, ")\n")
+	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS :: ")
+	if has_runes {
+		strings.write_string(&ssr, "#load(\"../runes.css\")")
+	} else {
+		strings.write_string(&ssr, "\"\"")
+	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_runes_css_etag :: ")
+	write_odin_string(&ssr, runes_etag)
+	strings.write_string(&ssr, "\nrunes_css_headers := [3]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _runes_css_etag}}\n")
 	for a, i in assets {
 		strings.write_string(&ssr, "@(private=\"file\")\n_asset_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
@@ -806,7 +828,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style><link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\"></head><body>\")\n")
+		} else {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
@@ -936,7 +962,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style><link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\"></head><body>\")\n")
+		} else {
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
@@ -1001,6 +1031,24 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		res.status = 200
 		res.headers = wasm_headers[:]
 		res.body = _EMBED_WASM
+		return
+	}
+	if req.path == "/runes.css" {
+		if len(_EMBED_RUNES_CSS) == 0 {
+			server.respond_text(res, 404, "not found")
+			return
+		}
+		if req.method == .GET || req.method == .HEAD {
+			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _runes_css_etag {
+				res.status = 304
+				res.headers = runes_css_headers[:]
+				res.body = nil
+				return
+			}
+		}
+		res.status = 200
+		res.headers = runes_css_headers[:]
+		res.body = _EMBED_RUNES_CSS
 		return
 	}
 	if HUGINN_DEV && req.path == "/__huginn_reload" {
@@ -1337,6 +1385,8 @@ Project_Config :: struct {
 	collection:     string,
 	app_collection: string,
 	app_path:       string,
+	runes_bin:      string,
+	runes_content:  string,
 	sdk:            string,
 	port:           int,
 }
@@ -1400,6 +1450,8 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		collection     = "huginn",
 		app_collection = "",
 		app_path       = ".",
+		runes_bin      = "",
+		runes_content  = "",
 		port           = 8085,
 	}
 	if len(cfg.name) == 0 || cfg.name == "." || cfg.name == ".." do cfg.name = "huginn-app"
@@ -1433,7 +1485,11 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		case "gen":
 			cfg.gen = strings.clone(val, context.allocator)
 		case "bin":
-			cfg.bin = strings.clone(val, context.allocator)
+			if section == "runes" {
+				cfg.runes_bin = strings.clone(val, context.allocator)
+			} else {
+				cfg.bin = strings.clone(val, context.allocator)
+			}
 		case "port":
 			port := parse_unsigned_int(val)
 			if port <= 0 || port > 65535 {
@@ -1447,11 +1503,14 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			cfg.app_collection = strings.clone(val, context.allocator)
 		case "app_path":
 			cfg.app_path = strings.clone(val, context.allocator)
+		case "runes_bin":
+			cfg.runes_bin = strings.clone(val, context.allocator)
+		case "runes_content":
+			cfg.runes_content = strings.clone(val, context.allocator)
 		case "sdk":
 			cfg.sdk = strings.clone(val, context.allocator)
 		}
 	}
-	_ = section
 	if len(cfg.src) == 0 || len(cfg.gen) == 0 || len(cfg.bin) == 0 {
 		fmt.eprintfln("huginc: %s: src/gen/bin must not be empty", path)
 		return cfg, false
@@ -1487,6 +1546,47 @@ resolve_sdk_path :: proc(cfg: Project_Config, cli_sdk: string) -> (string, bool)
 	return sdk, true
 }
 
+resolve_runes_bin :: proc(cfg: Project_Config) -> string {
+	if len(cfg.runes_bin) == 0 do return ""
+	if filepath.is_abs(cfg.runes_bin) do return cfg.runes_bin
+	return path_under(cfg.dir, cfg.runes_bin)
+}
+
+resolve_runes_content :: proc(cfg: Project_Config) -> string {
+	if len(cfg.runes_content) == 0 do return ""
+	parts := strings.split(cfg.runes_content, ",", context.allocator)
+	defer delete(parts)
+	b := strings.builder_make()
+	for part in parts {
+		dir := strings.trim_space(part)
+		if len(dir) == 0 do continue
+		resolved := path_under(cfg.dir, dir)
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, resolved)
+	}
+	return strings.to_string(b)
+}
+
+run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content: string) -> bool {
+	if !os.exists(out_dir) {
+		if err := os.make_directory_all(out_dir); err != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", out_dir, err)
+			return false
+		}
+	}
+	cmd := make([dynamic]string, context.allocator)
+	defer delete(cmd)
+	append(&cmd, runes_bin, "build", "--content", src_dir)
+	if len(extra_content) > 0 {
+		for part in strings.split(extra_content, ",", context.allocator) {
+			dir := strings.trim_space(part)
+			if len(dir) > 0 do append(&cmd, "--content", dir)
+		}
+	}
+	append(&cmd, "--out", join_path(out_dir, "runes.css"))
+	return run_cmd(cmd[:])
+}
+
 config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> bool {
 	src_dir := path_under(cfg.dir, cfg.src)
 	out_dir := path_under(cfg.dir, cfg.gen)
@@ -1499,7 +1599,7 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 		app_dir = path_under(cfg.dir, app_path)
 	}
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir)
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg))
 }
 
 Project_CLI :: struct {
@@ -2071,7 +2171,12 @@ build_project :: proc(
 	collection_name := "",
 	app_collection := "",
 	app_dir := "",
+	runes_bin := "",
+	runes_content := "",
 ) -> bool {
+	if len(runes_bin) > 0 {
+		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content) do return false
+	}
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
 	if len(driver_js_import) > 0 do append(&p_args, driver_js_import)
@@ -2257,7 +2362,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir: string,
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content: string,
 ) {
 	seq := 1
 	token := fmt.tprintf("dev-%d", seq)
@@ -2268,7 +2373,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -2286,7 +2391,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -2323,7 +2428,7 @@ run_dev :: proc(args: []string) {
 			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 			app_dir = path_under(cfg.dir, app_path)
 		}
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir)
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg))
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {
@@ -2339,7 +2444,7 @@ run_dev :: proc(args: []string) {
 	dom_import := args[7]
 	driver_js_import := ""
 	if len(args) >= 9 do driver_js_import = args[8]
-	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "", "", "")
+	run_dev_loop(src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, "", "", "", "", "", "")
 }
 
 main :: proc() {
