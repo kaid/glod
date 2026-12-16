@@ -231,3 +231,68 @@ test_server_respond_helpers :: proc(t: ^testing.T) {
 	expect_true(t, ok2)
 	testing.expect_value(t, ct2, "text/plain; charset=utf-8")
 }
+
+@(test)
+test_server_redirect_and_cookies :: proc(t: ^testing.T) {
+	res: server.Response
+	server.respond_redirect(&res, "/next")
+	defer delete(res.headers)
+	testing.expect_value(t, res.status, 303)
+	loc, ok := server.header_get(res.headers, "Location")
+	expect_true(t, ok)
+	testing.expect_value(t, loc, "/next")
+	testing.expect_value(t, len(res.body), 0)
+
+	req := server.Request{
+		headers = []server.Header{
+			{name = "Cookie", value = "a=1; subscribed_email=ada@huginn.dev; b=2"},
+		},
+	}
+	testing.expect_value(t, server.cookie_get(&req, "subscribed_email"), "ada@huginn.dev")
+	testing.expect_value(t, server.cookie_get(&req, "a"), "1")
+	testing.expect_value(t, server.cookie_get(&req, "missing"), "")
+
+	res2: server.Response
+	server.respond_text(&res2, 200, "ok")
+	server.set_cookie(&res2, "subscribed_email", "ada@huginn.dev", server.Cookie_Options{
+		path      = "/",
+		max_age   = 3600,
+		http_only = true,
+		secure    = true,
+		same_site = "Lax",
+	})
+	server.set_cookie(&res2, "theme", "dark")
+	defer {
+		for h in res2.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(res2.headers)
+	}
+	testing.expect_value(t, res2.status, 200)
+	ct, ct_ok := server.header_get(res2.headers, "Content-Type")
+	expect_true(t, ct_ok)
+	testing.expect_value(t, ct, "text/plain; charset=utf-8")
+	cookie_count := 0
+	first_cookie := ""
+	second_cookie := ""
+	for h in res2.headers {
+		if h.name == "Set-Cookie" {
+			if cookie_count == 0 do first_cookie = h.value
+			if cookie_count == 1 do second_cookie = h.value
+			cookie_count += 1
+		}
+	}
+	testing.expect_value(t, cookie_count, 2)
+	testing.expect_value(t, first_cookie, "subscribed_email=ada@huginn.dev; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax")
+	testing.expect_value(t, second_cookie, "theme=dark; Path=/")
+
+	// set_header replaces case-insensitively without mutating the old slice.
+	old_headers := []server.Header{{name = "content-type", value = "text/plain"}}
+	res3: server.Response
+	res3.headers = old_headers
+	server.set_header(&res3, "Content-Type", "application/json")
+	defer delete(res3.headers)
+	testing.expect_value(t, len(res3.headers), 1)
+	testing.expect_value(t, res3.headers[0].value, "application/json")
+	testing.expect_value(t, old_headers[0].value, "text/plain")
+}
