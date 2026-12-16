@@ -11,9 +11,10 @@ collection = "huginn"
 sdk = "../huginn"
 app_collection = "muninn"
 app_path = "."
-component_paths = "../ui/components"
-collections = "ui=../ui"
+component_paths = "../andvari/components"
+collections = "andvari=../andvari"
 
 [runes]
 bin = "../runes/bin/rune"
-content = "../ui/ui,../ui/components,lib"
+content = "../andvari/andvari,../andvari/components,lib"
+theme = "../andvari/themes/marathon.css"

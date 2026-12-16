@@ -4,19 +4,23 @@ State :: struct {
 	logged_in:     bool,
 	display_name:  string,
 	signup_class:  string,
+	theme_class:   string,
 }
 
 Props :: struct {
 	logged_in:    bool,
 	display_name: string,
+	theme_class:  string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	uid, ok := hg.load_local_ok(req, "uid")
 	logged := ok && len(uid) > 0
+	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
+		theme_class  = public_theme ? "site theme-marathon" : "site",
 	}, ""
 }
 
@@ -24,10 +28,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.logged_in = props.logged_in
 	ctx.display_name = props.display_name
 	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
+	ctx.theme_class = props.theme_class
 }
 </script>
 <template>
-	<div class="site">
+	<div class={ctx.theme_class}>
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">
 				<a class="logo select-none" href="/">Muninn</a>
