@@ -80,3 +80,43 @@ test_css_generation_shadcn_subset :: proc(t: ^testing.T) {
 	testing.expect(t, has(css, "calc(-1 * (calc(var(--spacing) * 2)))"))
 	testing.expect(t, !has(css, "not-a-real-class"))
 }
+
+@(test)
+test_bindrune_recipes :: proc(t: ^testing.T) {
+	button_variants := []rune.Recipe_Variant{
+		{name = "variant", options = []rune.Recipe_Option{
+			{value = "default", classes = "bg-primary text-primary-foreground"},
+			{value = "outline", classes = "border border-input bg-background"},
+			{value = "destructive", classes = "bg-destructive text-destructive-foreground"},
+		}},
+		{name = "size", options = []rune.Recipe_Option{
+			{value = "sm", classes = "h-9 px-3 text-sm"},
+			{value = "md", classes = "h-10 px-4 py-2"},
+			{value = "lg", classes = "h-11 px-8"},
+		}},
+	}
+	button_recipe := rune.Recipe{
+		base = "inline-flex items-center justify-center rounded-md font-medium",
+		variants = button_variants,
+		defaults = []rune.Variant_Choice{
+			{name = "variant", value = "default"},
+			{name = "size", value = "md"},
+		},
+		compounds = []rune.Recipe_Compound{
+			{conditions = []rune.Variant_Choice{{name = "variant", value = "outline"}, {name = "size", value = "sm"}}, classes = "rounded-sm"},
+		},
+	}
+
+	base_class := rune.bindrune(button_recipe)
+	testing.expect_value(t, base_class, "inline-flex items-center justify-center rounded-md font-medium bg-primary text-primary-foreground h-10 px-4 py-2")
+
+	outline := rune.bindrune(button_recipe, rune.choice("variant", "outline"), rune.choice("size", "sm"))
+	testing.expect_value(t, outline, "inline-flex items-center justify-center font-medium border border-input bg-background h-9 px-3 text-sm rounded-sm")
+
+	override := rune.bindrune(button_recipe, rune.choice("variant", "destructive"), rune.choice("size", "lg"))
+	testing.expect_value(t, override, "inline-flex items-center justify-center rounded-md font-medium bg-destructive text-destructive-foreground h-11 px-8")
+
+	// Caller classes merged after the recipe override previous property groups.
+	merged := rune.cx(outline, "bg-background px-6 rounded-md")
+	testing.expect_value(t, merged, "inline-flex items-center justify-center font-medium border border-input h-9 text-sm bg-background px-6 rounded-md")
+}
