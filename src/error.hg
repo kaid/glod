@@ -19,7 +19,7 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="error-page">
-		<span class="eyebrow">Something went wrong</span>
+		<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Something went wrong</span>
 		<h1 class="error-status">{ctx.status}</h1>
 		<p class="error-message">{ctx.message}</p>
 		<a class={ctx.home_class} href="/">Back to home</a>

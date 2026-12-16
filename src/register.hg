@@ -7,6 +7,8 @@ State :: struct {
 	error:        string,
 	input_class:  string,
 	submit_class: string,
+	label_class:  string,
+	error_class:  string,
 }
 
 Props :: struct {
@@ -27,6 +29,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.error = props.error
 	ctx.input_class = app.input_class()
 	ctx.submit_class = app.button_classes_by_name("default", "default", "w-full")
+	ctx.label_class = app.label_class()
+	ctx.error_class = app.error_class()
 }
 
 @(form_action)
@@ -61,14 +65,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<h1 class="auth-title">Join Muninn</h1>
 			<p class="auth-sub">Create an account and start telling your story.</p>
 			{#if len(ctx.error) > 0}
-				<div class="form-error">{ctx.error}</div>
+				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<form method="POST" action="/register" class="auth-form">
-				<label class="field-label" for="reg-display">Display name</label>
+				<label class={ctx.label_class} for="reg-display">Display name</label>
 				<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
-				<label class="field-label" for="reg-username">Username</label>
+				<label class={ctx.label_class} for="reg-username">Username</label>
 				<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
-				<label class="field-label" for="reg-password">Password</label>
+				<label class={ctx.label_class} for="reg-password">Password</label>
 				<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
 				<button class={ctx.submit_class} type="submit">Create account</button>
 			</form>

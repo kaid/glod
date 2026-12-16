@@ -13,6 +13,7 @@ State :: struct {
 	btn_ghost:   string,
 	btn_primary: string,
 	btn_danger:  string,
+	error_class: string,
 }
 
 Props :: struct {
@@ -64,6 +65,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.btn_ghost = app.button_classes_by_name("ghost", "sm", "")
 	ctx.btn_primary = app.button_classes_by_name("default", "sm", "")
 	ctx.btn_danger = app.button_classes_by_name("destructive", "sm", "")
+	ctx.error_class = app.error_class("font-sans")
 }
 
 @(form_action)
@@ -142,7 +144,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 			</div>
 			{#if len(ctx.error) > 0}
-				<div class="form-error editor-error">{ctx.error}</div>
+				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<input class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
 			<div class="editor-toolbar" data-toolbar="1">
@@ -185,6 +187,5 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-preview { font-family: var(--serif); font-size: 20px; line-height: 1.7; color: var(--ink); min-height: 40vh; }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
-.editor-error { margin-bottom: 18px; font-family: var(--sans); }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } .tool-hint { display: none; } }
 </style>

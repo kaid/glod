@@ -98,13 +98,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</section>
 			<aside class="feed-side">
 				<Card extra_class="p-6">
-					<h3 class="side-title">Welcome to Muninn</h3>
-					<p class="side-text">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
-					<a class="side-link" href="/register">Create an account →</a>
+					<h3 class="mb-2 text-base font-semibold">Welcome to Muninn</h3>
+					<p class="mb-3 text-sm leading-6 text-muted-foreground">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
+					<a class="text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline" href="/register">Create an account →</a>
 				</Card>
 				<Card extra_class="p-6 bg-transparent shadow-none">
-					<h3 class="side-title">Writing tip</h3>
-					<p class="side-text">Use Markdown in the editor: <em># heading</em>, <em>**bold**</em>, <em>- list</em>, and <em>> quote</em>.</p>
+					<h3 class="mb-2 text-base font-semibold">Writing tip</h3>
+					<p class="mb-3 text-sm leading-6 text-muted-foreground">Use Markdown in the editor: <em># heading</em>, <em>**bold**</em>, <em>- list</em>, and <em>> quote</em>.</p>
 				</Card>
 			</aside>
 		</div>
@@ -131,9 +131,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .read-time { font-size: 13px; color: var(--muted); }
 .read-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
 .feed-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 86px; align-self: start; }
-.side-title { margin: 0 0 8px; font-size: 16px; }
-.side-text { margin: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--muted); }
-.side-link { font-size: 14px; font-weight: 600; color: var(--accent-dark); text-decoration: none; }
 .empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 48px 28px; text-align: center; margin-top: 22px; }
 .empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
 .empty-text { color: var(--muted); margin: 0 0 20px; }

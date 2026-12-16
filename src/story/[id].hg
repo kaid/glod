@@ -74,7 +74,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="story-page">
 		{#if !ctx.found}
 			<div class="not-found">
-				<span class="eyebrow">404</span>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
 				<h1>Story not found</h1>
 				<p>This story may be a private draft or no longer available.</p>
 				<Button label="Back to home" href="/" />

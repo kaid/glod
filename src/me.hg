@@ -71,7 +71,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="me-wrap">
 		<div class="me-head">
 			<div>
-				<span class="eyebrow">Your library</span>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Your library</span>
 				<h1 class="me-title">{ctx.title}</h1>
 			</div>
 			<Button label="New story" href="/write" />
@@ -108,7 +108,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <style>
 .me-wrap { max-width: 920px; margin: 0 auto; padding: 42px 24px 72px; }
 .me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 10px; }
-.eyebrow { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
 .my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
 .my-main { flex: 1; min-width: 0; }

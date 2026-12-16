@@ -26,7 +26,6 @@ pre code { background: transparent; padding: 0; color: inherit; font-size: 0.86e
 blockquote { border-left: 3px solid var(--ink); margin: 24px 0; padding: 0 0 0 20px; color: var(--ink-soft); font-style: italic; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
 h1, h2, h3 { color: var(--ink); }
-.muted { color: var(--muted); }
 
 /* header */
 .site-header { position: sticky; top: 0; z-index: 20; background: rgba(253, 252, 248, 0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
@@ -40,11 +39,6 @@ h1, h2, h3 { color: var(--ink); }
 .nav-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; padding: 4px 2px; }
 .nav-btn:hover { color: var(--ink); }
 
-/* shared */
-/* shared */
-.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-.form-error { background: #fdf1ef; border: 1px solid #f2c6c0; color: #8f1d14; border-radius: 10px; padding: 11px 14px; font-size: 14px; margin-bottom: 14px; }
-.field-label { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin-top: 10px; }
 
 /* article/markdown body */
 .story-body h2 { font-family: var(--serif); font-size: 30px; line-height: 1.2; margin: 38px 0 14px; letter-spacing: -0.02em; }

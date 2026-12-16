@@ -14,4 +14,4 @@ app_path = "."
 
 [runes]
 bin = "../runes/bin/rune"
-content = "lib"
+content = "../ui/ui,lib"

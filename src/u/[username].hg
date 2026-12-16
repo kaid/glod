@@ -90,7 +90,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="profile-wrap">
 		{#if !ctx.found}
 			<div class="not-found">
-				<span class="eyebrow">404</span>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
 				<h1>Writer not found</h1>
 				<p>{ctx.not_found_msg}</p>
 				<Button label="Back to home" href="/" />
@@ -104,15 +104,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#if len(ctx.bio) > 0}
 						<p class="profile-bio">{ctx.bio}</p>
 					{:else}
-						<p class="profile-bio muted">Writer on Muninn.</p>
+						<p class="profile-bio text-muted-foreground">Writer on Muninn.</p>
 					{/if}
 					<p class="profile-joined">{ctx.joined_text}</p>
 				</div>
 			</header>
 			<section class="profile-stories">
-				<span class="eyebrow">Published stories</span>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Published stories</span>
 				{#if ctx.empty}
-					<p class="muted profile-empty">No published stories yet.</p>
+					<p class="text-muted-foreground profile-empty">No published stories yet.</p>
 				{/if}
 				{#each ctx.cards as story (story.id)}
 					<article class="profile-story">
