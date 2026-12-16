@@ -87,5 +87,5 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-sub { color: var(--muted); margin: 0 0 22px; }
 .auth-form { display: flex; flex-direction: column; gap: 8px; }
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
-.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
 </style>

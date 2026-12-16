@@ -104,7 +104,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</Card>
 				<Card extra_class="p-6 bg-transparent shadow-none">
 					<h3 class="mb-2 text-base font-semibold">Writing tip</h3>
-					<p class="mb-3 text-sm leading-6 text-muted-foreground">Use Markdown in the editor: <em># heading</em>, <em>**bold**</em>, <em>- list</em>, and <em>> quote</em>.</p>
+					<p class="mb-3 text-sm leading-6 text-muted-foreground">Type / in the editor for headings, quotes, code blocks, and lists.</p>
 				</Card>
 			</aside>
 		</div>

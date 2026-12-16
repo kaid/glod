@@ -200,6 +200,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-wysiwyg blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--ink); font-style: italic; color: var(--ink-soft); }
 .editor-wysiwyg pre { background: #1e242b; color: #f3f4f6; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.55; white-space: pre-wrap; margin: 18px 0; }
 .editor-wysiwyg ul, .editor-wysiwyg ol { padding-left: 28px; margin: 0 0 18px; }
+.editor-wysiwyg ul { list-style: disc; }
+.editor-wysiwyg ol { list-style: decimal; }
 .editor-wysiwyg li { margin-bottom: 6px; }
 .editor-wysiwyg a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
 .editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }

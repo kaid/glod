@@ -45,6 +45,8 @@ h1, h2, h3 { color: var(--ink); }
 .story-body h3 { font-family: var(--serif); font-size: 24px; margin: 30px 0 10px; }
 .story-body p { margin: 0 0 24px; }
 .story-body ul, .story-body ol { padding-left: 26px; margin: 0 0 24px; }
+.story-body ul { list-style: disc; }
+.story-body ol { list-style: decimal; }
 .story-body li { margin-bottom: 8px; }
 .story-body a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
 .story-body blockquote p { margin: 0; }
@@ -59,3 +61,7 @@ h1, h2, h3 { color: var(--ink); }
   .nav-user { display: none; }
   .site-footer { flex-direction: column; }
 }
+
+/* editor rich-text list markers (global fallback for contenteditable) */
+.editor-wysiwyg ul { list-style: disc; }
+.editor-wysiwyg ol { list-style: decimal; }

@@ -33,6 +33,7 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class={ctx.theme_class}>
+		<link rel="stylesheet" href="/app.css" />
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">
 				<a class="logo select-none" href="/">Muninn</a>
