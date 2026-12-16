@@ -34,6 +34,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<a href="/slot">Slot</a>
 		<a href="/subscribe">Subscribe</a>
 		<a href="/await_demo">Await</a>
+		<a href="/docs/getting/started">Docs</a>
 	</div>
 </template>
 <style>

@@ -232,6 +232,17 @@ collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, all
 	}
 }
 
+catchall_is_last :: proc(path: string) -> bool {
+	star := strings.index(path, "*")
+	if star < 0 do return true
+	return strings.index(path[star:], "/") < 0
+}
+
+catchall_prefix_len :: proc(path: string) -> int {
+	star := strings.index(path, "*")
+	return star < 0 ? 0 : star
+}
+
 path_depth :: proc(s: string) -> int {
 	if len(s) == 0 do return 0
 	d := 1
@@ -284,16 +295,36 @@ sanitize_stem :: proc(base: string) -> string {
 
 parse_route_path :: proc(base: string) -> string {
 	if base == "index" do return "/"
-	segs := strings.split(base, ".", context.temp_allocator)
+	// Split on '.' only outside [...] so catch-all names like [...slug] stay intact.
 	b := strings.builder_make()
-	for seg in segs {
+	depth := 0
+	start := 0
+	for i in 0..=len(base) {
+		at_end := i == len(base)
+		if !at_end {
+			c := base[i]
+			if c == '[' {
+				depth += 1
+				continue
+			}
+			if c == ']' && depth > 0 {
+				depth -= 1
+				continue
+			}
+			if !(c == '.' && depth == 0) do continue
+		}
+		seg := base[start:i]
 		strings.write_byte(&b, '/')
-		if len(seg) >= 3 && seg[0] == '[' && seg[len(seg) - 1] == ']' {
+		if len(seg) >= 6 && seg[:4] == "[..." && seg[len(seg) - 1] == ']' {
+			strings.write_byte(&b, '*')
+			strings.write_string(&b, seg[4:len(seg) - 1])
+		} else if len(seg) >= 3 && seg[0] == '[' && seg[len(seg) - 1] == ']' {
 			strings.write_byte(&b, ':')
 			strings.write_string(&b, seg[1:len(seg) - 1])
 		} else {
 			strings.write_string(&b, seg)
 		}
+		start = i + 1
 	}
 	return strings.to_string(b)
 }
@@ -812,11 +843,17 @@ _match_route :: proc(pattern: string, path: string, out: []hg.Param) -> (n: int,
 		for pi < len(pattern) && pattern[pi] != '/' do pi += 1
 		pseg := pattern[pstart:pi]
 		if pi < len(pattern) && pattern[pi] == '/' do pi += 1
+		if len(pseg) == 0 do return 0, false
+		if pseg[0] == '*' {
+			if n >= len(out) do return 0, false
+			out[n] = hg.Param{name = pseg[1:], value = path[si:]}
+			n += 1
+			return n, true
+		}
 		sstart := si
 		for si < len(path) && path[si] != '/' do si += 1
 		sseg := path[sstart:si]
 		if si < len(path) && path[si] == '/' do si += 1
-		if len(pseg) == 0 do return 0, false
 		if pseg[0] == ':' {
 			if len(sseg) == 0 || n >= len(out) do return 0, false
 			out[n] = hg.Param{name = pseg[1:], value = sseg}
@@ -873,9 +910,9 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	strings.write_string(&ssr, `	if server.action_table_dispatch(&app.table, req, res) do return
 	hg.get_env().net = &app.net
 `)
-	// Static API endpoints first, then dynamic; static page routes before dynamic.
+	// Static API endpoints, then dynamic, then catch-all; same for pages.
 	for ep in endpoints {
-		if strings.index(ep.route_path, ":") >= 0 do continue
+		if strings.index(ep.route_path, ":") >= 0 || strings.index(ep.route_path, "*") >= 0 do continue
 		strings.write_string(&ssr, "\tif req.path == ")
 		write_odin_string(&ssr, ep.route_path)
 		strings.write_string(&ssr, " {\n\t\t")
@@ -883,16 +920,31 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, ".handle(req, res, nil)\n\t\treturn\n\t}\n")
 	}
 	for ep in endpoints {
-		if strings.index(ep.route_path, ":") < 0 do continue
+		if strings.index(ep.route_path, "*") >= 0 || strings.index(ep.route_path, ":") < 0 do continue
 		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
 		write_odin_string(&ssr, ep.route_path)
 		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\t")
 		strings.write_string(&ssr, ep.pkg)
 		strings.write_string(&ssr, ".handle(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
+	catch_eps := make([dynamic]Project_Endpoint, context.allocator)
+	for ep in endpoints {
+		if strings.index(ep.route_path, "*") >= 0 do append(&catch_eps, ep)
+	}
+	slice.sort_by(catch_eps[:], proc(a, b: Project_Endpoint) -> bool {
+		return catchall_prefix_len(a.route_path) > catchall_prefix_len(b.route_path)
+	})
+	for ep in catch_eps {
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, ep.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\t")
+		strings.write_string(&ssr, ep.pkg)
+		strings.write_string(&ssr, ".handle(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+	}
+	delete(catch_eps)
 	for c in comps {
 		if !c.is_route do continue
-		if strings.index(c.route_path, ":") >= 0 do continue
+		if strings.index(c.route_path, ":") >= 0 || strings.index(c.route_path, "*") >= 0 do continue
 		strings.write_string(&ssr, "\tif req.path == ")
 		write_odin_string(&ssr, c.route_path)
 		strings.write_string(&ssr, " {\n\t\trender_")
@@ -901,13 +953,28 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	}
 	for c in comps {
 		if !c.is_route do continue
-		if strings.index(c.route_path, ":") < 0 do continue
+		if strings.index(c.route_path, "*") >= 0 || strings.index(c.route_path, ":") < 0 do continue
 		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
 		write_odin_string(&ssr, c.route_path)
 		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
 	}
+	catch_routes := make([dynamic]Project_Comp, context.allocator)
+	for c in comps {
+		if c.is_route && strings.index(c.route_path, "*") >= 0 do append(&catch_routes, c)
+	}
+	slice.sort_by(catch_routes[:], proc(a, b: Project_Comp) -> bool {
+		return catchall_prefix_len(a.route_path) > catchall_prefix_len(b.route_path)
+	})
+	for c in catch_routes {
+		strings.write_string(&ssr, "\t{\n\t\t_params: [8]hg.Param\n\t\tif _n, _ok := _match_route(")
+		write_odin_string(&ssr, c.route_path)
+		strings.write_string(&ssr, ", req.path, _params[:]); _ok {\n\t\t\trender_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "(req, res, _params[:_n])\n\t\t\treturn\n\t\t}\n\t}\n")
+	}
+	delete(catch_routes)
 	if has_root_error {
 		strings.write_string(&ssr, "\t_render_error_")
 		strings.write_string(&ssr, root_error.stem)
@@ -1125,6 +1192,10 @@ run_project :: proc(args: []string) -> bool {
 			} else {
 				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
 			}
+			if !catchall_is_last(route_path) {
+				fmt.eprintfln("huginc: %s: catch-all route must be the last segment", src.file)
+				return false
+			}
 			append(&endpoints, Project_Endpoint{
 				pkg        = strings.concatenate([]string{"endpoint_", stem}, context.allocator),
 				file       = src.file,
@@ -1151,6 +1222,10 @@ run_project :: proc(args: []string) -> bool {
 			} else {
 				route_path = strings.concatenate([]string{"/", src.rel_dir, base_part}, context.allocator)
 			}
+		}
+		if is_route && !catchall_is_last(route_path) {
+			fmt.eprintfln("huginc: %s: catch-all route must be the last segment", src.file)
+			return false
 		}
 		append(&comps, Project_Comp{
 			stem       = stem,

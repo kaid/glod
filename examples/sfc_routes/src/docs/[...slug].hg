@@ -1,0 +1,27 @@
+<script lang="odin">
+State :: struct {
+	slug: string,
+}
+
+Props :: struct {
+	slug: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{slug = hg.load_param(req, "slug")}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.slug = props.slug
+}
+</script>
+<template>
+	<div class="docs_catchall">
+		<h1>Docs Catch-All</h1>
+		<p class="docs_slug">{ctx.slug}</p>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.docs_catchall { padding: 1rem; }
+</style>
