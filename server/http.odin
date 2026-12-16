@@ -10,7 +10,7 @@ package server
 import "core:mem"
 
 MAX_HEAD_DEFAULT :: 16 * 1024
-MAX_BODY_DEFAULT :: 1 * 1024 * 1024
+MAX_BODY_DEFAULT :: 8 * 1024 * 1024
 
 Header :: struct {
 	name:  string,
