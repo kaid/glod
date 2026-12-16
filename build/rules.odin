@@ -5,9 +5,10 @@ import "core:strconv"
 import "core:strings"
 
 Rule_Decl :: struct {
-	decls:    string,
-	priority: int,
-	ok:       bool,
+	decls:           string,
+	priority:        int,
+	ok:              bool,
+	selector_suffix: string,
 }
 
 emit_decl :: proc(b: ^strings.Builder, prop, value: string, important: bool) {
@@ -331,6 +332,46 @@ apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool) -> (pr
 	return base + 2, true
 }
 
+named_size_css :: proc(value: string) -> (string, bool) {
+	switch value {
+	case "xs": return "20rem", true
+	case "sm": return "24rem", true
+	case "md": return "28rem", true
+	case "lg": return "32rem", true
+	case "xl": return "36rem", true
+	case "2xl": return "42rem", true
+	case "3xl": return "48rem", true
+	case "4xl": return "56rem", true
+	case "5xl": return "64rem", true
+	case "6xl": return "72rem", true
+	case "7xl": return "80rem", true
+	case "prose": return "65ch", true
+	case "screen-sm": return "40rem", true
+	case "screen-md": return "48rem", true
+	case "screen-lg": return "64rem", true
+	case "screen-xl": return "80rem", true
+	case "screen-2xl": return "96rem", true
+	case "full": return "100%", true
+	case "none": return "none", true
+	}
+	return "", false
+}
+
+blur_value :: proc(value: string) -> (string, bool) {
+	switch value {
+	case "": return "8px", true
+	case "none": return "0px", true
+	case "sm": return "4px", true
+	case "md": return "12px", true
+	case "lg": return "16px", true
+	case "xl": return "24px", true
+	case "2xl": return "40px", true
+	case "3xl": return "64px", true
+	}
+	if inner, ok := arbitrary_inner(value); ok do return inner, true
+	return "", false
+}
+
 apply_utility :: proc(base: string) -> Rule_Decl {
 	important := len(base) > 0 && base[0] == '!'
 	b := important ? base[1:] : base
@@ -499,6 +540,43 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 		}
 	}
 
+	// Space-between utilities target following siblings.
+	for prefix in ([]string{"space-y-", "space-x-"}) {
+		if starts_with(b, prefix) {
+			val := after_prefix(b, prefix)
+			css, ok := spacing_css(val, false)
+			if !ok do return {}
+			bldr := strings.builder_make()
+			prop := prefix == "space-y-" ? "margin-top" : "margin-left"
+			emit_decl(&bldr, prop, css, important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 16, ok = true, selector_suffix = " > :not([hidden]) ~ :not([hidden])"}
+		}
+	}
+
+	// Divide utilities target following siblings.
+	if starts_with(b, "divide-") {
+		const_suffix := " > :not([hidden]) ~ :not([hidden])"
+		rest := after_prefix(b, "divide-")
+		bldr := strings.builder_make()
+		if rest == "y" || rest == "x" {
+			prop := rest == "y" ? "border-top-width" : "border-left-width"
+			emit_decl(&bldr, prop, "1px", important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 16, ok = true, selector_suffix = const_suffix}
+		}
+		if starts_with(rest, "y-") || starts_with(rest, "x-") {
+			prop := rest[0] == 'y' ? "border-top-width" : "border-left-width"
+			val := rest[2:]
+			if is_num_str(val) || val == "px" {
+				emit_decl(&bldr, prop, val == "px" ? "1px" : fmt.aprintf("%spx", val), important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 16, ok = true, selector_suffix = const_suffix}
+			}
+		}
+		if css, ok := color_css(rest); ok {
+			emit_decl(&bldr, "border-color", css, important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 17, ok = true, selector_suffix = const_suffix}
+		}
+	}
+
 	// Width/height/size.
 	for prefix in ([]string{"min-w-", "max-w-", "min-h-", "max-h-", "size-", "w-", "h-"}) {
 		if starts_with(b, prefix) {
@@ -506,7 +584,17 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 			prefix_clean := prefix
 			// negative width classes are written as -w-... after strip? handled below
 			val := after_prefix(b, prefix)
-			css, ok := size_css(val, neg)
+			css := ""
+			ok := false
+			if (prefix == "max-w-" || prefix == "min-w-" || prefix == "max-h-" || prefix == "min-h-") {
+				if named, nok := named_size_css(val); nok {
+					css = named
+					ok = true
+				}
+			}
+			if !ok {
+				css, ok = size_css(val, neg)
+			}
 			if !ok do return {}
 			bldr := strings.builder_make()
 			prop := "width"
@@ -897,6 +985,87 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 			bldr := strings.builder_make(); emit_decl(&bldr, "animation", name, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 55, ok = true}
 		}
+	}
+
+	// Transforms (modern individual transform properties, composable via CSS vars).
+	{
+		body := b
+		neg := false
+		if starts_with(body, "-translate-") || starts_with(body, "-scale-") || starts_with(body, "-rotate-") {
+			neg = true
+			body = body[1:]
+		}
+		if starts_with(body, "translate-x-") || starts_with(body, "translate-y-") {
+			axis := body[10] == 'x' ? "x" : "y"
+			val := after_prefix(body, axis == "x" ? "translate-x-" : "translate-y-")
+			css, ok := size_css(val, neg)
+			if !ok do return {}
+			bldr := strings.builder_make()
+			if axis == "x" do emit_decl(&bldr, "--rune-tx", css, important)
+			else do emit_decl(&bldr, "--rune-ty", css, important)
+			emit_decl(&bldr, "translate", "var(--rune-tx, 0) var(--rune-ty, 0)", important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 60, ok = true}
+		}
+		if starts_with(body, "scale-") {
+			val := after_prefix(body, "scale-")
+			css := ""
+			if inner, iok := arbitrary_inner(val); iok {
+				css = inner
+			} else if f, fok := strconv.parse_f64(val); fok {
+				scale := f / 100.0
+				if neg do scale = -scale
+				css = fmt.aprintf("%g", scale)
+			} else {
+				return {}
+			}
+			bldr := strings.builder_make()
+			emit_decl(&bldr, "--rune-scale", css, important)
+			emit_decl(&bldr, "scale", "var(--rune-scale, 1)", important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 60, ok = true}
+		}
+		if starts_with(body, "rotate-") {
+			val := after_prefix(body, "rotate-")
+			css := ""
+			if inner, ok := arbitrary_inner(val); ok {
+				css = inner
+			} else if is_num_str(val) {
+				if neg do val = fmt.aprintf("-%s", val)
+				css = fmt.aprintf("%sdeg", val)
+			} else {
+				return {}
+			}
+			bldr := strings.builder_make()
+			emit_decl(&bldr, "rotate", css, important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 60, ok = true}
+		}
+	}
+	if b == "backdrop-blur" || starts_with(b, "backdrop-blur-") {
+		val := after_prefix(b, "backdrop-blur-")
+		if b == "backdrop-blur" do val = ""
+		if blur, ok := blur_value(val); ok {
+			bldr := strings.builder_make()
+			emit_decl(&bldr, "backdrop-filter", fmt.aprintf("blur(%s)", blur), important)
+			return Rule_Decl{decls = strings.to_string(bldr), priority = 61, ok = true}
+		}
+	}
+	for prefix in ([]string{"overflow-x-", "overflow-y-", "overflow-"}) {
+		if starts_with(b, prefix) {
+			val := after_prefix(b, prefix)
+			if is_one(val, []string{"auto", "hidden", "clip", "visible", "scroll"}) {
+				prop := prefix == "overflow-x-" ? "overflow-x" : (prefix == "overflow-y-" ? "overflow-y" : "overflow")
+				bldr := strings.builder_make()
+				emit_decl(&bldr, prop, val, important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 28, ok = true}
+			}
+		}
+	}
+	if starts_with(b, "place-items-") || starts_with(b, "place-content-") || starts_with(b, "place-self-") {
+		prop := "place-items"
+		val := after_prefix(b, "place-items-")
+		if starts_with(b, "place-content-") { prop = "place-content"; val = after_prefix(b, "place-content-") }
+		if starts_with(b, "place-self-") { prop = "place-self"; val = after_prefix(b, "place-self-") }
+		bldr := strings.builder_make(); emit_decl(&bldr, prop, val, important)
+		return Rule_Decl{decls = strings.to_string(bldr), priority = 35, ok = true}
 	}
 
 	// fill / stroke / outline colors.

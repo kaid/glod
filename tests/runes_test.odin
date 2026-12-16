@@ -129,3 +129,32 @@ test_unlayered_utilities_output :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, ".p-4 {"))
 	testing.expect(t, strings.contains(res.css, "@media (min-width: 48rem)"))
 }
+
+@(test)
+test_dialog_and_utility_rules :: proc(t: ^testing.T) {
+	cands := []string{
+		"space-y-2", "divide-y", "divide-border", "max-w-lg", "overflow-y-auto",
+		"fixed", "inset-0", "z-50", "top-1/2", "left-1/2", "-translate-x-1/2", "-translate-y-1/2",
+		"scale-95", "rotate-45", "backdrop-blur-sm", "bg-black/80", "place-items-center",
+		"rounded-lg", "shadow-lg", "border", "p-6", "gap-4", "duration-200",
+	}
+	res := rbuild.generate_css(cands, rbuild.Generate_Options{unlayered_utilities = true})
+	css := res.css
+	has :: proc(h, n: string) -> bool { return strings.contains(h, n) }
+	testing.expect(t, has(css, ".space-y-2 > :not([hidden]) ~ :not([hidden]) {"))
+	testing.expect(t, has(css, "margin-top: calc(var(--spacing) * 2)"))
+	testing.expect(t, has(css, ".divide-y > :not([hidden]) ~ :not([hidden]) {"))
+	testing.expect(t, has(css, ".divide-border > :not([hidden]) ~ :not([hidden]) {"))
+	testing.expect(t, has(css, "border-color: var(--border)"))
+	testing.expect(t, has(css, ".max-w-lg {"))
+	testing.expect(t, has(css, "max-width: 32rem"))
+	testing.expect(t, has(css, "overflow-y: auto"))
+	testing.expect(t, has(css, "top: 50%"))
+	testing.expect(t, has(css, "--rune-tx: calc(-1 * (50%))"))
+	testing.expect(t, has(css, "translate: var(--rune-tx, 0) var(--rune-ty, 0)"))
+	testing.expect(t, has(css, "--rune-scale: 0.95"))
+	testing.expect(t, has(css, "rotate: 45deg"))
+	testing.expect(t, has(css, "backdrop-filter: blur(4px)"))
+	testing.expect(t, has(css, "color-mix(in srgb, #000000 80%, transparent)"))
+	testing.expect(t, has(css, "place-items: center"))
+}
