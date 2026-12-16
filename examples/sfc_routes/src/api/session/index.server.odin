@@ -1,3 +1,8 @@
+package api_session
+
+import hg "huginn:core"
+import server "huginn:server"
+
 handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {
 	_ = params
 	email, ok := server.session_store_get(req, "subscribed_email")

@@ -1,3 +1,8 @@
+package api_logout
+
+import hg "huginn:core"
+import server "huginn:server"
+
 handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {
 	_ = req
 	_ = params

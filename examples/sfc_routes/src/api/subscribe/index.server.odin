@@ -1,4 +1,9 @@
+package api_subscribe
+
 import "core:strings"
+import hg "huginn:core"
+import server "huginn:server"
+
 
 handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {
 	_ = params

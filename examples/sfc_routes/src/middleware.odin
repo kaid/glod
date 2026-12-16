@@ -1,4 +1,8 @@
+package app
+
 import "core:strings"
+import server "huginn:server"
+
 
 // Runs before routing. Return true to stop further routing.
 before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
