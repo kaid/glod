@@ -33,6 +33,7 @@
 		const freeIds = [];
 		const nodeIds = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 		const netControllers = new Map();
+		const eventListeners = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 		let exports = null;
 
 		function register(node) {
@@ -511,11 +512,25 @@
 					const name = readString(evPtr, evLen);
 					const prevent = (flags & 1) !== 0;
 					const stop = (flags & 2) !== 0;
-					el.addEventListener(name, function (ev) {
+					const listener = function (ev) {
 						if (prevent && ev && typeof ev.preventDefault === "function") ev.preventDefault();
 						if (stop && ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
 						invokeEvent(callbackId);
-					});
+					};
+					el.addEventListener(name, listener);
+					if (eventListeners) {
+						let map = eventListeners.get(el);
+						if (!map) {
+							map = new Map();
+							eventListeners.set(el, map);
+						}
+						let list = map.get(name);
+						if (!list) {
+							list = [];
+							map.set(name, list);
+						}
+						list.push({ fn: listener, id: callbackId });
+					}
 				},
 			},
 			odin_env: {
@@ -769,6 +784,172 @@
 			}
 		}
 
+		function clearEventListeners(root) {
+			if (!eventListeners || !root) return;
+			const clearNode = (el) => {
+				if (!el || el.nodeType !== 1) return;
+				const map = eventListeners.get(el);
+				if (!map) return;
+				for (const [name, list] of map) {
+					for (const item of list) {
+						if (typeof el.removeEventListener === "function") {
+							el.removeEventListener(name, item.fn);
+						}
+					}
+				}
+				map.clear();
+			};
+			clearNode(root);
+			if (typeof root.querySelectorAll === "function") {
+				for (const el of root.querySelectorAll("*")) clearNode(el);
+			}
+		}
+
+		function elementTag(node) {
+			return node && node.nodeType === 1 ? String(node.tagName || "").toLowerCase() : "";
+		}
+
+		function compatibleMorphNode(a, b) {
+			if (!a || !b) return false;
+			if (a.nodeType !== b.nodeType) return false;
+			if (a.nodeType === 1) return elementTag(a) === elementTag(b);
+			return true;
+		}
+
+		function importMorphNode(node) {
+			if (typeof documentRef.importNode === "function") return documentRef.importNode(node, true);
+			return node.cloneNode(true);
+		}
+
+		function samePreservedIsland(a, b) {
+			if (elementTag(a) !== "huginn-island" || elementTag(b) !== "huginn-island") return false;
+			if ((a.getAttribute("name") || "") !== (b.getAttribute("name") || "")) return false;
+			if ((a.getAttribute("data-props") || "") !== (b.getAttribute("data-props") || "")) return false;
+			return true;
+		}
+
+		function attributeNames(el) {
+			if (typeof el.getAttributeNames === "function") return Array.from(el.getAttributeNames());
+			return Array.from(el.attributes || []).map((a) => a.name);
+		}
+
+		function syncMorphAttrs(oldEl, newEl) {
+			const oldNames = attributeNames(oldEl);
+			const newNames = attributeNames(newEl);
+			const wanted = new Set(newNames);
+			for (const name of newNames) {
+				const value = newEl.getAttribute(name);
+				if (oldEl.getAttribute(name) !== value && typeof oldEl.setAttribute === "function") {
+					oldEl.setAttribute(name, value);
+				}
+			}
+			for (const name of oldNames) {
+				if (!wanted.has(name) && typeof oldEl.removeAttribute === "function") {
+					oldEl.removeAttribute(name);
+				}
+			}
+		}
+
+		function syncMorphProperties(oldEl, newEl, oldValueAttr, newValueAttr, oldChecked, newChecked) {
+			const tag = elementTag(oldEl);
+			if (tag === "input" || tag === "textarea") {
+				if (newValueAttr !== oldValueAttr && newValueAttr !== null) {
+					const v = newValueAttr;
+					if (oldEl.value !== v) oldEl.value = v;
+				}
+			}
+			if (tag === "input") {
+				const type = String(oldEl.getAttribute("type") || "text").toLowerCase();
+				if ((type === "checkbox" || type === "radio") && oldChecked !== newChecked) {
+					oldEl.checked = newChecked;
+				}
+			}
+		}
+
+		function morphChildren(oldParent, newParent, preserveIslands) {
+			const oldChildren = Array.from(oldParent.childNodes);
+			const keyed = new Map();
+			const unkeyed = [];
+			for (const c of oldChildren) {
+				let key = null;
+				if (c.nodeType === 1 && typeof c.getAttribute === "function") {
+					key = c.getAttribute("data-key") || c.getAttribute("id") || null;
+				}
+				if (key && !keyed.has(key)) keyed.set(key, c);
+				else unkeyed.push(c);
+			}
+			let ui = 0;
+			let index = 0;
+			const newChildren = Array.from(newParent.childNodes);
+			for (const nc of newChildren) {
+				let key = null;
+				if (nc.nodeType === 1 && typeof nc.getAttribute === "function") {
+					key = nc.getAttribute("data-key") || nc.getAttribute("id") || null;
+				}
+				let match = null;
+				if (key && keyed.has(key)) {
+					match = keyed.get(key);
+					keyed.delete(key);
+				} else {
+					while (ui < unkeyed.length) {
+						const cand = unkeyed[ui++];
+						if (compatibleMorphNode(cand, nc)) {
+							match = cand;
+							break;
+						}
+					}
+				}
+				let node;
+				if (match && compatibleMorphNode(match, nc)) {
+					node = morphNode(match, nc, preserveIslands);
+				} else {
+					node = importMorphNode(nc);
+				}
+				const current = oldParent.childNodes[index] || null;
+				if (current !== node) oldParent.insertBefore(node, current);
+				index++;
+			}
+			while (oldParent.childNodes.length > index) {
+				oldParent.removeChild(oldParent.lastChild);
+			}
+		}
+
+		function morphNode(oldNode, newNode, preserveIslands = true) {
+			if (!oldNode) return importMorphNode(newNode);
+			if (!newNode) return oldNode;
+			if (!compatibleMorphNode(oldNode, newNode)) return importMorphNode(newNode);
+			if (oldNode.nodeType === 3 || oldNode.nodeType === 8) {
+				if (oldNode.nodeValue !== newNode.nodeValue) oldNode.nodeValue = newNode.nodeValue;
+				return oldNode;
+			}
+			if (oldNode.nodeType !== 1) return oldNode;
+			if (preserveIslands && samePreservedIsland(oldNode, newNode)) return oldNode;
+			const oldValueAttr = oldNode.getAttribute("value");
+			const newValueAttr = newNode.getAttribute("value");
+			const oldChecked = oldNode.getAttribute("checked") !== null;
+			const newChecked = newNode.getAttribute("checked") !== null;
+			syncMorphAttrs(oldNode, newNode);
+			syncMorphProperties(oldNode, newNode, oldValueAttr, newValueAttr, oldChecked, newChecked);
+			morphChildren(oldNode, newNode, preserveIslands);
+			return oldNode;
+		}
+
+		function applyRouteFragment(newDoc) {
+			if (!documentRef || !documentRef.body || !newDoc || !newDoc.body) return false;
+			const oldRoute = findRouteIsland(documentRef.body);
+			const newRoute = findRouteIsland(newDoc.body);
+			if (!oldRoute || !newRoute) return false;
+			if ((oldRoute.getAttribute("name") || "") !== (newRoute.getAttribute("name") || "")) return false;
+			clearEventListeners(oldRoute);
+			if (exports && typeof exports.huginn_reset_route === "function") {
+				exports.huginn_reset_route();
+			}
+			releaseNode(oldRoute);
+			morphNode(oldRoute, newRoute, false);
+			hydrateSubtree(oldRoute);
+			return true;
+		}
+
 		function parseHTMLDoc(text) {
 			if (opts.parseHTML) return opts.parseHTML(text);
 			if (typeof DOMParser !== "undefined") return new DOMParser().parseFromString(text, "text/html");
@@ -867,10 +1048,13 @@
 						for (const [k, v] of formData.entries()) {
 							if (typeof v === "string") body.append(k, v);
 						}
+						const fragmentRequested = opts.fragments !== false;
+						const postHeaders = { "X-Huginn-Form": "1" };
+						if (fragmentRequested) postHeaders["X-Huginn-Fragment"] = "1";
 						const resp = await fetchImpl(url.pathname + url.search, {
 							method: "POST",
 							body,
-							headers: { "X-Huginn-Form": "1" },
+							headers: postHeaders,
 						});
 						if (seq !== navSeq) return;
 						const ctype = resp.headers && typeof resp.headers.get === "function"
@@ -883,20 +1067,48 @@
 						if (ctype.includes("text/html")) {
 							const html = await resp.text();
 							if (seq !== navSeq) return;
-							const newDoc = parseHTMLDoc(html);
+							let newDoc = parseHTMLDoc(html);
 							if (!newDoc || !newDoc.body) throw new Error("no HTML parser for form response");
+							const finalKey = finalUrl.pathname + finalUrl.search;
+							if (fragmentRequested && finalKey === currentKey && applyRouteFragment(newDoc)) {
+								clearFormError(form);
+								pageCache.clear();
+								return;
+							}
+							if (fragmentRequested) {
+								// Redirected (or the fragment could not be applied in place): fetch the
+								// destination as a full document without the fragment header.
+								const fullResp = await fetchImpl(finalKey, {
+									headers: { "X-Huginn-Navigation": "1" },
+								});
+								if (seq !== navSeq) return;
+								const fullType = fullResp.headers && typeof fullResp.headers.get === "function"
+									? (fullResp.headers.get("content-type") || "").toLowerCase()
+									: "";
+								const fullHtml = await fullResp.text();
+								if (seq !== navSeq) return;
+								if (fullType.includes("text/html")) {
+									newDoc = parseHTMLDoc(fullHtml);
+									if (!newDoc || !newDoc.body) throw new Error("no HTML parser for form destination");
+									if (fullResp.url) {
+										try { finalUrl = new URL(fullResp.url, pageBase()); } catch (err) {}
+									}
+								} else {
+									throw new Error((fullHtml || ("HTTP " + (fullResp.status || "error"))).trim());
+								}
+							}
+							const appliedKey = finalUrl.pathname + finalUrl.search;
 							clearFormError(form);
 							pageCache.clear();
 							applyDocument(newDoc);
-							const finalKey = finalUrl.pathname + finalUrl.search;
 							if (windowRef && windowRef.history) {
-								if (finalKey === currentKey && typeof windowRef.history.replaceState === "function") {
-									windowRef.history.replaceState({}, "", finalKey + finalUrl.hash);
+								if (appliedKey === currentKey && typeof windowRef.history.replaceState === "function") {
+									windowRef.history.replaceState({}, "", appliedKey + finalUrl.hash);
 								} else if (typeof windowRef.history.pushState === "function") {
-									windowRef.history.pushState({}, "", finalKey + finalUrl.hash);
+									windowRef.history.pushState({}, "", appliedKey + finalUrl.hash);
 								}
 							}
-							currentKey = finalKey;
+							currentKey = appliedKey;
 							if (windowRef && typeof windowRef.scrollTo === "function") windowRef.scrollTo(0, 0);
 						} else {
 							const text = await resp.text();
@@ -995,6 +1207,26 @@
 			}
 		}
 		installRouter();
+		function applyFragment(input) {
+			const doc = typeof input === "string" ? parseHTMLDoc(input) : input;
+			return applyRouteFragment(doc);
+		}
+
+		function morph(target, input, morphOpts = {}) {
+			const el = typeof target === "string"
+				? (documentRef && typeof documentRef.querySelector === "function" ? documentRef.querySelector(target) : null)
+				: target;
+			if (!el) return false;
+			const doc = typeof input === "string" ? parseHTMLDoc(input) : input;
+			if (!doc || !doc.body) return false;
+			const newRoot = doc.body.firstElementChild || doc.body.firstChild;
+			if (!newRoot) return false;
+			const preserveIslands = morphOpts.preserveIslands !== false;
+			const result = morphNode(el, newRoot, preserveIslands);
+			if (result !== el && el.parentNode) el.parentNode.replaceChild(result, el);
+			return true;
+		}
+
 		installFormEnhancement();
 
 		return {
@@ -1004,6 +1236,8 @@
 			hydrateAll,
 			register,
 			navigate,
+			morph,
+			applyFragment,
 		};
 	}
 
