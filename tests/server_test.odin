@@ -497,3 +497,66 @@ test_server_request_locals_and_rewrite :: proc(t: ^testing.T) {
 	testing.expect_value(t, hg.load_local(&lreq, "missing"), "")
 	delete(req.locals)
 }
+
+@(test)
+test_server_csrf_same_origin :: proc(t: ^testing.T) {
+	// Safe methods ignore Origin.
+	safe := server.Request{method = .GET, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+		{name = "Origin", value = "https://evil.test"},
+	}}
+	expect_true(t, server.check_same_origin(&safe))
+
+	// Matching Host/Origin authority passes (http or https).
+	same1 := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com:8080"},
+		{name = "Origin", value = "http://example.com:8080"},
+	}}
+	expect_true(t, server.check_same_origin(&same1))
+	same2 := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+		{name = "Origin", value = "https://example.com"},
+	}}
+	expect_true(t, server.check_same_origin(&same2))
+
+	// Cross-origin rejected.
+	bad := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+		{name = "Origin", value = "https://evil.test"},
+	}}
+	expect_true(t, !server.check_same_origin(&bad))
+
+	// Null Origin rejected.
+	null_origin := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+		{name = "Origin", value = "null"},
+	}}
+	expect_true(t, !server.check_same_origin(&null_origin))
+
+	// No Origin: non-browser client allowed; cross-site fetch metadata rejected.
+	no_origin := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+	}}
+	expect_true(t, server.check_same_origin(&no_origin))
+	cross_site := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "example.com"},
+		{name = "Sec-Fetch-Site", value = "cross-site"},
+	}}
+	expect_true(t, !server.check_same_origin(&cross_site))
+
+	// Trusted origins allow explicit cross-origin callers.
+	trusted := []string{"https://app.trusted.test"}
+	trusted_req := server.Request{method = .POST, headers = []server.Header{
+		{name = "Host", value = "api.example.com"},
+		{name = "Origin", value = "https://app.trusted.test"},
+	}}
+	expect_true(t, server.check_same_origin(&trusted_req, trusted))
+
+	// Guard helper writes 403 on failure.
+	res: server.Response
+	ok := server.guard_same_origin(&bad, &res)
+	expect_true(t, !ok)
+	defer delete(res.headers)
+	testing.expect_value(t, res.status, 403)
+	testing.expect_value(t, string(res.body), "cross-site request forbidden")
+}
