@@ -601,3 +601,64 @@ test_server_session_store_lifecycle :: proc(t: ^testing.T) {
 	testing.expect_value(t, ev, "")
 	delete(ev)
 }
+
+@(test)
+test_server_session_store_rotate_and_prune :: proc(t: ^testing.T) {
+	store: server.Session_Store
+	server.session_store_init(&store, context.allocator)
+	defer server.session_store_destroy(&store)
+
+	old_id := server.session_store_create(&store, "old-session", 3600)
+	old_copy := strings.clone(old_id)
+	defer delete(old_copy)
+	req := server.Request{headers = []server.Header{
+		{name = "Cookie", value = strings.concatenate([]string{"sid=", old_copy})},
+	}}
+	res: server.Response
+	new_id := server.session_store_rotate(&store, &req, &res, "sid", "new-session", 3600, server.Cookie_Options{
+		path      = "/",
+		http_only = true,
+		same_site = "Lax",
+	})
+	defer {
+		for h in res.headers {
+			if h.name == "Set-Cookie" do delete(h.value)
+		}
+		delete(res.headers)
+	}
+	expect_true(t, len(new_id) == 64)
+
+	// Old session is revoked; new session works.
+	ov, ook := server.session_store_get_value(&store, old_copy)
+	expect_true(t, !ook)
+	testing.expect_value(t, ov, "")
+	delete(ov)
+	nv, nok := server.session_store_get_value(&store, new_id)
+	expect_true(t, nok)
+	testing.expect_value(t, nv, "new-session")
+	delete(nv)
+
+	// Set-Cookie contains the new opaque ID and attributes.
+	cookie := ""
+	for h in res.headers {
+		if h.name == "Set-Cookie" do cookie = h.value
+	}
+	expect_true(t, strings.has_prefix(cookie, strings.concatenate([]string{"sid=", new_id})))
+	expect_true(t, strings.contains(cookie, "Path=/"))
+	expect_true(t, strings.contains(cookie, "Max-Age=3600"))
+	expect_true(t, strings.contains(cookie, "HttpOnly"))
+	expect_true(t, strings.contains(cookie, "SameSite=Lax"))
+
+	// Prune removes expired records but keeps valid ones.
+	exp_id := server.session_store_create(&store, "expired", -10)
+	_ = exp_id
+	server.session_store_prune(&store)
+	ev, eok := server.session_store_get_value(&store, exp_id)
+	expect_true(t, !eok)
+	testing.expect_value(t, ev, "")
+	delete(ev)
+	nv2, nok2 := server.session_store_get_value(&store, new_id)
+	expect_true(t, nok2)
+	testing.expect_value(t, nv2, "new-session")
+	delete(nv2)
+}

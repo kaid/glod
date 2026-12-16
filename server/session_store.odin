@@ -112,6 +112,20 @@ session_store_default :: proc() -> ^Session_Store {
 	return &_default_store
 }
 
+@(private = "file")
+_set_session_cookie :: proc(
+	res: ^Response,
+	name: string,
+	id: string,
+	max_age_seconds: int,
+	options: Cookie_Options,
+) {
+	opts := options
+	if len(opts.path) == 0 do opts.path = "/"
+	if opts.max_age == 0 do opts.max_age = max_age_seconds
+	set_cookie(res, name, id, opts)
+}
+
 // Create a server-side session and set the opaque ID as a cookie.
 // Returns the session ID owned by the store.
 session_store_set :: proc(
@@ -122,11 +136,40 @@ session_store_set :: proc(
 	options := Cookie_Options{},
 ) -> string {
 	id := session_store_create(session_store_default(), value, max_age_seconds)
-	opts := options
-	if len(opts.path) == 0 do opts.path = "/"
-	if opts.max_age == 0 do opts.max_age = max_age_seconds
-	set_cookie(res, name, id, opts)
+	_set_session_cookie(res, name, id, max_age_seconds, options)
 	return id
+}
+
+// Rotate an existing session: revoke the incoming cookie's session (if any),
+// create a fresh ID/value, and set the new cookie. Use on login/privilege
+// changes to prevent session fixation.
+session_store_rotate :: proc(
+	store: ^Session_Store,
+	req: ^Request,
+	res: ^Response,
+	name: string,
+	value: string,
+	max_age_seconds := 3600,
+	options := Cookie_Options{},
+) -> string {
+	if req != nil {
+		old_id := cookie_get(req, name)
+		if len(old_id) > 0 do _ = session_store_revoke(store, old_id)
+	}
+	id := session_store_create(store, value, max_age_seconds)
+	_set_session_cookie(res, name, id, max_age_seconds, options)
+	return id
+}
+
+session_store_rotate_cookie :: proc(
+	req: ^Request,
+	res: ^Response,
+	name: string,
+	value: string,
+	max_age_seconds := 3600,
+	options := Cookie_Options{},
+) -> string {
+	return session_store_rotate(session_store_default(), req, res, name, value, max_age_seconds, options)
 }
 
 session_store_get :: proc(
