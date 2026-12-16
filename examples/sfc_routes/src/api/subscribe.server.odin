@@ -14,7 +14,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	}
 	msg := strings.concatenate([]string{"subscribed: ", email})
 	server.respond_text(res, 200, msg)
-	server.session_set(res, "subscribed_email", email, "dev-secret", 3600, server.Cookie_Options{
+	server.session_store_set(res, "subscribed_email", email, 3600, server.Cookie_Options{
 		path      = "/",
 		http_only = true,
 		same_site = "Lax",

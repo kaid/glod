@@ -560,3 +560,44 @@ test_server_csrf_same_origin :: proc(t: ^testing.T) {
 	testing.expect_value(t, res.status, 403)
 	testing.expect_value(t, string(res.body), "cross-site request forbidden")
 }
+
+@(test)
+test_server_session_store_lifecycle :: proc(t: ^testing.T) {
+	store: server.Session_Store
+	server.session_store_init(&store, context.allocator)
+	defer server.session_store_destroy(&store)
+
+	id1 := server.session_store_create(&store, "user=ada@huginn.dev", 3600)
+	expect_true(t, len(id1) == 64)
+	expect_true(t, !strings.contains(id1, "ada"))
+	id2 := server.session_store_create(&store, "user=grace@huginn.dev", 3600)
+	expect_true(t, id1 != id2)
+
+	v1, ok1 := server.session_store_get_value(&store, id1)
+	expect_true(t, ok1)
+	testing.expect_value(t, v1, "user=ada@huginn.dev")
+	delete(v1)
+	v2, ok2 := server.session_store_get_value(&store, id2)
+	expect_true(t, ok2)
+	testing.expect_value(t, v2, "user=grace@huginn.dev")
+	delete(v2)
+
+	// Revoke session 1 only; replaying its old ID fails, session 2 remains.
+	expect_true(t, server.session_store_revoke(&store, id1))
+	rv, rok := server.session_store_get_value(&store, id1)
+	expect_true(t, !rok)
+	testing.expect_value(t, rv, "")
+	delete(rv)
+	v2b, ok2b := server.session_store_get_value(&store, id2)
+	expect_true(t, ok2b)
+	testing.expect_value(t, v2b, "user=grace@huginn.dev")
+	delete(v2b)
+	expect_true(t, !server.session_store_revoke(&store, id1))
+
+	// Expired session fails and is removed.
+	exp_id := server.session_store_create(&store, "expired", -10)
+	ev, eok := server.session_store_get_value(&store, exp_id)
+	expect_true(t, !eok)
+	testing.expect_value(t, ev, "")
+	delete(ev)
+}
