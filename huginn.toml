@@ -11,3 +11,6 @@ collection = "huginn"
 sdk = "../huginn"
 app_collection = "muninn"
 app_path = "."
+
+[runes]
+bin = "../runes/bin/rune"

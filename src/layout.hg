@@ -26,8 +26,8 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<div class="site">
 		<header class="site-header">
-			<div class="header-inner">
-				<a class="logo" href="/">Muninn</a>
+			<div class="header-inner flex items-center gap-2">
+				<a class="logo select-none" href="/">Muninn</a>
 				<nav class="nav">
 					{#if ctx.logged_in}
 						<a class="nav-link" href="/write">Write</a>
