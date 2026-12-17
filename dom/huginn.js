@@ -567,6 +567,15 @@
 							finishError(String((err && err.message) || err || "rpc failed"));
 						});
 				},
+				dom_hydrate_island(node) {
+					const el = handles[node];
+					if (!el) return 0;
+					return hydrateElement(el) ? 1 : 0;
+				},
+				dom_destroy_island(node) {
+					const el = handles[node];
+					if (el) destroyIsland(el);
+				},
 				dom_dispatch_event(node, evPtr, evLen, detailPtr, detailLen) {
 					const el = handles[node];
 					if (!el || typeof el.dispatchEvent !== "function") return;
@@ -1029,6 +1038,16 @@
 			}
 		}
 
+		function destroyIsland(el) {
+			if (!el || el.nodeType !== 1) return;
+			notifyDestroy(el);
+			clearEventListeners(el);
+			releaseNode(el);
+			if (typeof el.removeAttribute === "function") el.removeAttribute("data-huginn-hydrated");
+			el.__huginnObserved = false;
+			el.__huginnPending = false;
+		}
+
 		function elementTag(node) {
 			return node && node.nodeType === 1 ? String(node.tagName || "").toLowerCase() : "";
 		}
@@ -1466,11 +1485,14 @@
 
 		installFormEnhancement();
 
+		global.Huginn.hydrateIsland = hydrateElement;
+		global.Huginn.destroyIsland = destroyIsland;
 		return {
 			exports,
 			ensureWasm,
 			handles,
 			hydrateElement,
+			destroyIsland,
 			hydrateAll,
 			register,
 			navigate,

@@ -37,6 +37,8 @@ foreign env {
 	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32, flags: u32) ---
 	dom_dispatch_event :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, detail_ptr: [^]u8, detail_len: i32) ---
 	dom_move_children :: proc(dst: u32, src: u32) -> i32 ---
+	dom_hydrate_island :: proc(node: u32) -> i32 ---
+	dom_destroy_island :: proc(node: u32) ---
 }
 
 Slot_Node :: struct {
@@ -276,4 +278,12 @@ dispatch_event :: proc(node: DOM_Node, event: string, detail: string = "") {
 
 move_children :: proc(dst, src: DOM_Node) {
 	_ = dom_move_children(u32(dst), u32(src))
+}
+
+hydrate_island :: proc(node: DOM_Node) -> bool {
+	return dom_hydrate_island(u32(node)) != 0
+}
+
+destroy_island :: proc(node: DOM_Node) {
+	dom_destroy_island(u32(node))
 }
