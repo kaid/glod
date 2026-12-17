@@ -490,8 +490,17 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 	// Parent hydrate only traverses the child island as one static element.
 	expect_true(t, !strings.contains(hydrate, "counter."))
 
-	// Child inside {#each} is rejected.
-	bad_each := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
+	// Child inside a static {#each} is supported (SSR per item + nested islands).
+	good_each := `<script lang="odin">State :: struct { items: []int }</script><template><ul>{#each ctx.items as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
+	good_files, good_err := sfc.compile(good_each, opts)
+	testing.expect_value(t, good_err, "")
+	good_ssr := ""
+	for f in good_files do if strings.has_suffix(f.name, "_ssr.gen.odin") do good_ssr = f.content
+	expect_true(t, strings.contains(good_ssr, `strings.write_string(sb, "<huginn-island name=\"Counter\"")`))
+	free_files(good_files)
+
+	// Child inside a reactive {#each} is still rejected.
+	bad_each := `<script lang="odin">State :: struct { items: ^hg.Signal([]int) }</script><template><ul>{#each hg.get(ctx.items) as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
 	bad_opts := opts
 	bad_opts.children = child[:]
 	bad_files, bad_err := sfc.compile(bad_each, bad_opts)

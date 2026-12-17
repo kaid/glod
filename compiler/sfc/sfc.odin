@@ -341,7 +341,7 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 	for c in node.else_children do mark_children(c, children)
 }
 
-validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false, in_slot: bool = false, allow_slot_attr: bool = false) -> string {
+validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false, in_slot: bool = false, allow_slot_attr: bool = false, allow_child_in_each: bool = false) -> string {
 	if node.kind != .Slot && len(node.slot_name) > 0 && !allow_slot_attr {
 		return "slot=\"...\" is only allowed on direct children of a child component"
 	}
@@ -349,12 +349,12 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 		if in_each do return "<slot /> inside {#each} is not supported yet"
 		if in_slot do return "<slot /> inside child component content is not supported yet"
 		for c in node.children {
-			if e := validate_tree(c, ancestors, in_each, true, false); len(e) > 0 do return e
+			if e := validate_tree(c, ancestors, in_each, true, false, allow_child_in_each); len(e) > 0 do return e
 		}
 		return ""
 	}
 	if node.is_child {
-		if in_each do return "child components inside {#each} are not supported yet"
+		if in_each && !allow_child_in_each do return "child components inside {#each} are not supported yet"
 		for a in node.attrs {
 			if a.event do return "events on child components are not supported yet"
 			if !is_ident(a.name) do return "invalid child component prop name"
@@ -362,7 +362,7 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 		if len(node.children) > 0 {
 			if !node.child_has_slot do return "child component has children but no <slot />"
 			for c in node.children {
-				if e := validate_tree(c, ancestors, in_each, true, true); len(e) > 0 do return e
+				if e := validate_tree(c, ancestors, in_each, true, true, allow_child_in_each); len(e) > 0 do return e
 			}
 		}
 		return ""
@@ -379,13 +379,13 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 		next_anc := make([]string, len(ancestors) + 1, context.temp_allocator)
 		for a, i in ancestors do next_anc[i] = a
 		next_anc[len(ancestors)] = node.item_name
-		return validate_tree(node.children[0], next_anc, true, in_slot, false)
+		return validate_tree(node.children[0], next_anc, true, in_slot, false, allow_child_in_each)
 	}
 	for c in node.children {
-		if e := validate_tree(c, ancestors, in_each, in_slot, false); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each, in_slot, false, allow_child_in_each); len(e) > 0 do return e
 	}
 	for c in node.else_children {
-		if e := validate_tree(c, ancestors, in_each, in_slot, false); len(e) > 0 do return e
+		if e := validate_tree(c, ancestors, in_each, in_slot, false, allow_child_in_each); len(e) > 0 do return e
 	}
 	return ""
 }
@@ -3446,6 +3446,25 @@ extract_script_imports :: proc(script: string) -> string {
 	return strings.to_string(b)
 }
 
+component_has_reactive :: proc(script, template: string) -> bool {
+	if strings.contains(script, "Signal") || strings.contains(script, "create_signal") do return true
+	if strings.contains(script, "Resource") || strings.contains(script, "create_resource") do return true
+	if strings.contains(template, "bind:") do return true
+	for i in 0..<len(template) {
+		if template[i] != '@' do continue
+		if i + 1 < len(template) && template[i + 1] == '(' do continue
+		j := i + 1
+		for j < len(template) {
+			c := template[j]
+			ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ':'
+			if !ok do break
+			j += 1
+		}
+		if j > i + 1 && j + 1 < len(template) && template[j] == '=' && template[j + 1] == '{' do return true
+	}
+	return false
+}
+
 compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_File, err: string) {
 	if !is_ident(opts.component_name) do return nil, "invalid component name"
 	if !is_ident(opts.file_stem) do return nil, "invalid file stem"
@@ -3477,7 +3496,8 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	defer destroy_tree(root)
 
 	mark_children(root, opts.children)
-	if verr := validate_tree(root, nil); len(verr) > 0 do return nil, verr
+	allow_child_in_each := !component_has_reactive(comp.script, comp.template)
+	if verr := validate_tree(root, nil, false, false, false, allow_child_in_each); len(verr) > 0 do return nil, verr
 	declared_slots := make([dynamic]string)
 	defer delete(declared_slots)
 	if slot_err := validate_slot_names(root, &declared_slots); len(slot_err) > 0 do return nil, slot_err
