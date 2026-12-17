@@ -89,6 +89,94 @@
     paint(btn, st);
   }
 
+  /* Avatar upload on the settings page: raw binary POST to /api/uploads. */
+  function uploadImage(file) {
+    return fetch('/api/uploads', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    }).then(function (resp) {
+      return resp.json().then(function (data) {
+        if (!resp.ok || !data || !data.ok) throw new Error((data && data.error) || 'Upload failed');
+        return data.url;
+      });
+    });
+  }
+
+  function paintAvatar(form, url) {
+    var preview = form.querySelector('[data-avatar-preview]');
+    if (!preview) return;
+    if (url) {
+      preview.innerHTML = '';
+      var img = document.createElement('img');
+      img.className = 'avatar-img';
+      img.setAttribute('alt', 'Your avatar');
+      img.src = url;
+      preview.appendChild(img);
+    } else {
+      preview.innerHTML = '';
+      var span = document.createElement('span');
+      span.className = 'avatar-initial';
+      var nameField = form.querySelector('input[name="display_name"]');
+      var name = (nameField && nameField.value || '').trim();
+      span.textContent = name ? Array.from(name)[0] : '?';
+      preview.appendChild(span);
+    }
+  }
+
+  function hasAvatarNode(node) {
+    return !!(node && node.getAttribute && node.getAttribute('data-avatar-init') === '1');
+  }
+
+  function initAvatar(form) {
+    if (hasAvatarNode(form)) return;
+    form.setAttribute('data-avatar-init', '1');
+    var hidden = form.querySelector('[data-avatar-value]');
+    var input = form.querySelector('[data-avatar-input]');
+    var pick = form.querySelector('[data-avatar-pick]');
+    var remove = form.querySelector('[data-avatar-remove]');
+    if (pick && input) {
+      pick.addEventListener('click', function () { input.click(); });
+    }
+    if (input && hidden) {
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        pick.disabled = true;
+        if (pick) pick.textContent = 'Uploading…';
+        uploadImage(file).then(function (url) {
+          hidden.value = url;
+          paintAvatar(form, url);
+        }).catch(function (err) {
+          if (pick) pick.textContent = err.message || 'Upload failed';
+          return;
+        }).then(function () {
+          if (pick) { pick.disabled = false; if (pick.textContent === 'Uploading…') pick.textContent = 'Upload photo'; }
+          input.value = '';
+        });
+      });
+    }
+    if (remove && hidden) {
+      remove.addEventListener('click', function () {
+        hidden.value = '';
+        paintAvatar(form, '');
+      });
+    }
+    var nameField = form.querySelector('input[name="display_name"]');
+    if (nameField) {
+      nameField.addEventListener('input', function () {
+        if (hidden && hidden.value) return;
+        paintAvatar(form, '');
+      });
+    }
+  }
+
+  function scanAvatars(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var forms = scope.querySelectorAll('form[action="/settings"]');
+    for (var i = 0; i < forms.length; i++) initAvatar(forms[i]);
+  }
+
   function scan(root) {
     var scope = root && root.querySelectorAll ? root : document;
     var nodes = scope.querySelectorAll('[data-clap-button]');
@@ -96,10 +184,10 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { scan(document); });
+    document.addEventListener('DOMContentLoaded', function () { scan(document); scanAvatars(document); });
   } else {
-    scan(document);
+    scan(document); scanAvatars(document);
   }
-  var observer = new MutationObserver(function () { scan(document); });
+  var observer = new MutationObserver(function () { scan(document); scanAvatars(document); });
   observer.observe(document.documentElement || document, { childList: true, subtree: true });
 })();

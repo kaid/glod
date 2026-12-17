@@ -179,6 +179,81 @@ try {
 	assert(!commented.includes('<script>alert(1)</script> thoughtful response'));
 	assert(commented.includes('data-clap-total="1">53<'), 'story page renders clap total');
 
+	// ---- Profile settings: name, bio, avatar, validation ----
+	let settingsGet = await fetch(base + '/settings', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(settingsGet.status, 200);
+	let settingsAnon = await fetch(base + '/settings', { redirect: 'manual' });
+	assert.equal(settingsAnon.status, 303);
+	assert.equal(settingsAnon.headers.get('location'), '/login');
+	let profileSave = await postForm('/settings', { display_name: 'Ada L.', bio: 'Writing about compilers and stories.', avatar: upJson.url }, ada);
+	assert.equal(profileSave.status, 303);
+	assert.equal(profileSave.res.headers.get('location'), '/settings');
+	let profilePage = await (await fetch(base + '/u/ada')).text();
+	assert(profilePage.includes('Ada L.'));
+	assert(profilePage.includes('Writing about compilers and stories.'));
+	assert(profilePage.includes('avatar-xl-img'), 'avatar image rendered on profile');
+	assert(profilePage.includes(upJson.url));
+	let profileBad = await postForm('/settings', { display_name: '', bio: '', avatar: '' }, ada);
+	assert.equal(profileBad.status, 400);
+	assert.match(profileBad.text, /Display name cannot be empty/);
+	let profileBadAvatar = await postForm('/settings', { display_name: 'Ada L.', bio: '', avatar: 'javascript:alert(1)' }, ada);
+	assert.equal(profileBadAvatar.status, 400);
+	assert.match(profileBadAvatar.text, /Invalid avatar image URL/);
+
+	// ---- Draft management: trash, restore, purge and filters ----
+	let draft = await postForm('/api/autosave', { id: '', title: 'Trash Me', body: '<p>draft body</p>' }, ada);
+	const draftId = JSON.parse(draft.text).id;
+	let meAll = await (await fetch(base + '/me', { headers: { Cookie: ada } })).text();
+	assert(meAll.includes('Trash Me'));
+	assert(meAll.includes('Trash</button>'));
+	let trashed = await postForm('/me', { id: String(draftId), filter: 'all', intent: 'trash' }, ada);
+	assert.equal(trashed.status, 303);
+	assert.equal(trashed.res.headers.get('location'), '/me?filter=trash');
+	let meTrash = await (await fetch(base + '/me?filter=trash', { headers: { Cookie: ada } })).text();
+	assert(meTrash.includes('Trash Me'));
+	assert(meTrash.includes('Delete forever'));
+	let hiddenFromDrafts = await (await fetch(base + '/me?filter=drafts', { headers: { Cookie: ada } })).text();
+	assert(!hiddenFromDrafts.includes('Trash Me'));
+	let storyAfterTrash = await (await fetch(base + `/story/${draftId}`, { headers: { Cookie: ada } })).text();
+	assert(storyAfterTrash.includes('Story not found'), 'trashed draft is hidden');
+	let bobTrash = await postForm('/me', { id: String(draftId), filter: 'trash', intent: 'restore' }, bob);
+	assert.equal(bobTrash.status, 400, 'bob cannot restore ada story');
+	let restored = await postForm('/me', { id: String(draftId), filter: 'trash', intent: 'restore' }, ada);
+	assert.equal(restored.status, 303);
+	assert.equal(restored.res.headers.get('location'), '/me?filter=drafts');
+	let meDrafts = await (await fetch(base + '/me?filter=drafts', { headers: { Cookie: ada } })).text();
+	assert(meDrafts.includes('Trash Me'));
+	await postForm('/me', { id: String(draftId), filter: 'drafts', intent: 'trash' }, ada);
+	let purged = await postForm('/me', { id: String(draftId), filter: 'trash', intent: 'purge' }, ada);
+	assert.equal(purged.status, 303);
+	let meTrashAfter = await (await fetch(base + '/me?filter=trash', { headers: { Cookie: ada } })).text();
+	assert(!meTrashAfter.includes('Trash Me'));
+	let publishedTrash = await postForm('/me', { id: String(storyId), filter: 'published', intent: 'trash' }, ada);
+	assert.equal(publishedTrash.status, 400, 'published stories must be unpublished first');
+	assert.match(publishedTrash.text, /Unpublish the story before moving it to trash/);
+
+	// ---- Nested comment replies ----
+	let rootId = Number(/<article[^>]*id="(\d+)"/.exec(commented)?.[1] || 0);
+	const root = /<article[^>]*id="(\d+)"/.exec(commented);
+	rootId = root ? Number(root[1]) : 0;
+	assert(rootId > 0, 'could not find root comment id');
+	let reply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: String(rootId), body: 'A reply to the first response' }, bob);
+	assert.equal(reply.status, 303);
+	let deepReply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: String(rootId + 1), body: 'Deep reply text' }, ada);
+	assert.equal(deepReply.status, 303);
+	let orphanReply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: '999999', body: 'orphan' }, ada);
+	assert.equal(orphanReply.status, 400);
+	assert.match(orphanReply.text, /Reply target no longer exists/);
+	const threaded = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(threaded.includes('Responses (4)'));
+	const replyIdx = threaded.indexOf('A reply to the first response');
+	const deepIdx = threaded.indexOf('Deep reply text');
+	const rootIdx = threaded.indexOf('thoughtful response');
+	assert(replyIdx > rootIdx, 'reply appears after its parent');
+	assert(deepIdx > replyIdx, 'deep reply appears after the reply');
+	assert(threaded.includes('comment-item is-reply'), 'reply nesting class rendered');
+	assert(threaded.includes('comment-reply-toggle'), 'reply toggles rendered');
+
 	// ---- Tag filtering, search, subtitle and pagination ----
 	for (let i = 0; i < 8; i++) {
 		const title = i === 0 ? 'Search Needle Story' : `Extra Story ${i}`;

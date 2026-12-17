@@ -8,10 +8,40 @@ Tag_Item :: struct {
 
 Comment_Item :: struct {
 	id:          i64,
+	id_raw:      string,
+	parent_id:   i64,
+	depth:       int,
+	item_class:  string,
 	author_name: string,
 	author_href: string,
 	body:        string,
 	date:        string,
+	can_reply:   bool,
+}
+
+collect_thread :: proc(raw: []app.Comment, parent: i64, depth: int, used: []bool, out: ^[dynamic]Comment_Item) {
+	if depth > 2 do return
+	for c, i in raw {
+		if used[i] do continue
+		if c.parent_id != parent do continue
+		used[i] = true
+		cls := "comment-item"
+		if depth == 1 do cls = "comment-item is-reply"
+		if depth >= 2 do cls = "comment-item is-deep"
+		append(out, Comment_Item{
+			id          = c.id,
+			id_raw      = fmt.tprintf("%d", c.id),
+			parent_id   = c.parent_id,
+			depth       = depth,
+			item_class  = cls,
+			author_name = c.author_name,
+			author_href = fmt.tprintf("/u/%s", c.author_username),
+			body        = c.body,
+			date        = app.format_date(c.created_at),
+			can_reply   = depth < 2,
+		})
+		collect_thread(raw, c.id, depth + 1, used, out)
+	}
 }
 
 State :: struct {
@@ -38,6 +68,7 @@ State :: struct {
 	comments_empty:  bool,
 	comments_heading: string,
 	comment_draft:   string,
+	reply_parent_raw: string,
 	error:           string,
 }
 
@@ -65,6 +96,7 @@ Props :: struct {
 	comments_empty:  bool,
 	comments_heading: string,
 	comment_draft:   string,
+	reply_parent_raw: string,
 	error:           string,
 }
 
@@ -84,21 +116,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		tags[i] = Tag_Item{name = t.name, href = app.feed_href("", t.slug, 1)}
 	}
 	comments_raw := app.list_comments(id)
-	comments := make([]Comment_Item, len(comments_raw))
-	for c, i in comments_raw {
-		comments[i] = Comment_Item{
-			id          = c.id,
-			author_name = c.author_name,
-			author_href = fmt.tprintf("/u/%s", c.author_username),
-			body        = c.body,
-			date        = app.format_date(c.created_at),
-		}
-	}
+	used := make([]bool, len(comments_raw))
+	thread := make([dynamic]Comment_Item, 0, len(comments_raw))
+	collect_thread(comments_raw, 0, 0, used, &thread)
+	comments := thread[:]
 	clap_total := app.clap_total(id)
 	mine_count := app.clap_mine(id, uid)
 	draft := st.status != "published"
 	comment_draft := ""
 	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
+	reply_parent := "0"
+	if v, has := hg.load_form_value(req, "parent_id"); has do reply_parent = v
 	return Props{
 		found            = true,
 		title            = title,
@@ -122,6 +150,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comments         = comments,
 		comments_empty   = len(comments) == 0,
 		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
+		reply_parent_raw = reply_parent,
 		comment_draft    = comment_draft,
 		error            = hg.load_form_error(req),
 	}, ""
@@ -137,7 +166,8 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
 	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
 	body := hg.form_get(&fd, "body")
-	_, err := app.create_comment(sid, uid, body)
+	parent, _ := app.parse_i64(hg.form_get(&fd, "parent_id"))
+	_, err := app.create_comment(sid, uid, parent, body)
 	if len(err) > 0 {
 		values := make([]server.Form_Value, 1)
 		values[0] = server.Form_Value{name = "body", value = body}
@@ -170,6 +200,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.comments_empty = props.comments_empty
 	ctx.comments_heading = props.comments_heading
 	ctx.comment_draft = props.comment_draft
+	ctx.reply_parent_raw = props.reply_parent_raw
 	ctx.error = props.error
 }
 
@@ -249,6 +280,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{#if ctx.can_comment}
 							<form class="comment-form" method="POST" action={ctx.comment_action}>
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="parent_id" value="0" />
 								<textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required" value={ctx.comment_draft}></textarea>
 								<div class="comment-actions">
 									<button class="comment-submit" type="submit">Respond</button>
@@ -261,13 +293,29 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<p class="comment-empty">No responses yet. Start the conversation.</p>
 						{/if}
 						{#each ctx.comments as comment (comment.id)}
-							<article class="comment-item">
+							<article class={comment.item_class} id={comment.id_raw}>
 								<div class="comment-meta">
 									<a class="comment-author" href={comment.author_href}>{comment.author_name}</a>
 									<span class="meta-dot">·</span>
 									<span class="comment-date">{comment.date}</span>
+									{#if comment.can_reply && ctx.can_comment}
+										<a class="comment-reply-link" href={ctx.comment_action}>Reply</a>
+									{/if}
 								</div>
 								<p class="comment-body">{comment.body}</p>
+								{#if comment.can_reply && ctx.can_comment}
+									<details class="comment-reply">
+										<summary class="comment-reply-toggle"><span class="reply-prefix">Reply to</span><span>{comment.author_name}</span></summary>
+										<form class="comment-form is-reply" method="POST" action={ctx.comment_action}>
+											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+											<input type="hidden" name="parent_id" value={comment.id_raw} />
+											<textarea class="comment-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea>
+											<div class="comment-actions">
+												<button class="comment-submit" type="submit">Reply</button>
+											</div>
+										</form>
+									</details>
+								{/if}
 							</article>
 						{/each}
 					</section>
@@ -319,6 +367,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .comment-signin a { color: var(--accent-dark); font-weight: 600; }
 .comment-empty { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
 .comment-item { border-top: 1px solid var(--line); padding: 18px 0; }
+.comment-item.is-reply { margin-left: 24px; border-left: 2px solid var(--line-strong); border-top: 0; padding: 14px 0 14px 18px; }
+.comment-item.is-deep { margin-left: 24px; border-left: 2px solid var(--line-strong); border-top: 0; padding: 12px 0 12px 18px; }
+.comment-reply-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: none; }
+.comment-reply-link:hover { color: var(--accent-dark); }
+.comment-reply { margin-top: 8px; }
+.comment-reply-toggle { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; }
+.reply-prefix { margin-right: 5px; }
+.comment-reply-toggle::-webkit-details-marker { display: none; }
+.comment-reply-toggle:hover { color: var(--ink); }
+.comment-reply[open] .comment-reply-toggle { margin-bottom: 10px; }
+.comment-form.is-reply { margin: 0; }
 .comment-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .comment-author { font-weight: 600; color: var(--ink); text-decoration: none; }
 .comment-date { font-size: 13px; color: var(--muted); }

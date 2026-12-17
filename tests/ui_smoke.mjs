@@ -43,6 +43,24 @@ const wait = async (expr, timeout = 9000) => {
 	}
 	throw new Error('timeout: ' + expr);
 };
+const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
+// Headless Chromium occasionally restarts a freshly committed navigation; wait for a
+// document that survives a short observation window before driving the editor.
+const stableEditor = async (timeout = 15000) => {
+	const start = Date.now();
+	while (Date.now() - start < timeout) {
+		try {
+			if (await ev(EDITOR_READY)) {
+				const origin1 = await ev('performance.timeOrigin');
+				await sleep(800);
+				const origin2 = await ev('performance.timeOrigin');
+				if (origin1 === origin2 && await ev(EDITOR_READY)) return;
+			}
+		} catch {}
+		await sleep(150);
+	}
+	throw new Error('editor did not stabilise');
+};
 const click = async sel => { await ev(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(140); };
 const select = async word => {
 	await ev(`(() => {
@@ -85,25 +103,23 @@ try {
 		} else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
 	};
 	await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
-	await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-	await send('Page.navigate', { url: base + '/register' });
-	await wait(`!!document.querySelector('#reg-username')`); await sleep(1200);
-	let registered = false;
-	for (let attempt = 0; attempt < 3 && !registered; attempt++) {
-		await ev(`(() => {
-			const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-			set('#reg-display', 'Ada Lovelace'); set('#reg-username', 'ada${attempt}'); set('#reg-password', 'secret12');
-			document.querySelector('.auth-form button[type=submit]').click();
-		})()`);
-		try {
-			await wait(`location.pathname === '/write' && !!document.querySelector('[data-editor-content][data-editor-ready="1"]')`, 3000);
-			registered = true;
-		} catch (err) {
-			if (attempt === 2) throw err;
-			await wait(`!!document.querySelector('#reg-username')`, 3000); await sleep(800);
-		}
-	}
-	await sleep(400);
+	// Create the account over HTTP and hand the session cookie to the browser, so
+	// the UI assertions start from a deterministic signed-in state.
+	const reg = await fetch(base + '/register', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: 'display_name=Ada+Lovelace&username=ada&password=secret12',
+		redirect: 'manual',
+	});
+	if (reg.status !== 303) throw new Error('register failed: ' + reg.status);
+	const rawCookie = (reg.headers.getSetCookie() || []).find(c => c.includes('muninn_session=')) || '';
+	const session = /muninn_session=([^;]+)/.exec(rawCookie);
+	if (!session) throw new Error('no session cookie');
+	await send('Network.enable');
+	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
+	await send('Page.navigate', { url: base + '/write' });
+	await stableEditor();
+	await sleep(200);
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
@@ -222,7 +238,67 @@ try {
 	await wait(`document.querySelector('.comments-heading')?.textContent === 'Responses (1)' && Array.from(document.querySelectorAll('.comment-body')).some(e => e.textContent === 'Loved this piece!')`, 8000);
 	assert.equal(await ev(`document.querySelector('.comment-author')?.textContent`), 'Ada Lovelace');
 	assert.deepEqual(errors, []);
+	// Nested reply via the details reply form.
+	await ev(`(() => {
+		const first = document.querySelector('.comment-item');
+		if (!first) return false;
+		const det = first.querySelector('.comment-reply');
+		if (!det) return false;
+		det.open = true;
+		const ta = det.querySelector('textarea');
+		ta.value = 'Replying inside the thread'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+		det.querySelector('.comment-submit').click();
+		return true;
+	})()`);
+	await wait(`document.querySelector('.comments-heading')?.textContent === 'Responses (2)' && !!document.querySelector('.comment-item.is-reply')`, 8000);
+	assert.equal(await ev(`document.querySelector('.comment-item.is-reply .comment-body')?.textContent`), 'Replying inside the thread');
 	await shot('story');
+
+	// Settings: edit display name + bio, then check the profile page.
+	await send('Page.navigate', { url: base + '/settings' });
+	await wait(`!!document.querySelector('form[action="/settings"] input[name="display_name"]')`);
+	await ev(`(() => {
+		const name = document.querySelector('input[name="display_name"]');
+		name.value = 'Ada L.'; name.dispatchEvent(new Event('input', { bubbles: true }));
+		const bio = document.querySelector('textarea[name="bio"]');
+		bio.value = 'Writing about compilers and stories.'; bio.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('form[action="/settings"] button[type=submit]').click();
+	})()`);
+	await wait(`location.pathname === '/settings' && document.querySelector('input[name="display_name"]')?.value === 'Ada L.'`);
+	await send('Page.navigate', { url: base + '/u/ada' });
+	await wait(`document.querySelector('.profile-name')?.textContent === 'Ada L.'`);
+	assert.equal(await ev(`document.querySelector('.profile-bio')?.textContent`), 'Writing about compilers and stories.');
+	await shot('profile');
+
+	// Draft library filters and trash/restore: make a draft, trash it, restore it.
+	await send('Page.navigate', { url: base + '/write' });
+	await stableEditor();
+	await ev(`(() => {
+		const t = document.querySelector('input[name="title"]');
+		t.value = 'Draft For Trash'; t.dispatchEvent(new Event('input', { bubbles: true }));
+		const c = document.querySelector('[data-editor-content]'); c.focus();
+		document.execCommand('insertText', false, 'Draft body');
+	})()`);
+	await wait(`document.querySelector('[data-save-status]').textContent.startsWith('Saved')`, 12000);
+	await send('Page.navigate', { url: base + '/me' });
+	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
+	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 4);
+	const trashClicked = await ev(`(() => {
+		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
+		if (!row) return false;
+		const btn = Array.from(row.querySelectorAll('button')).find(b => b.textContent.trim() === 'Trash');
+		if (!btn) return false;
+		btn.click();
+		return true;
+	})()`);
+	assert.equal(trashClicked, true, 'trash action not found for the draft');
+	await wait(`location.search.includes('filter=trash') && !!document.querySelector('.lib-tab.is-active') && document.querySelector('.lib-tab.is-active').textContent.includes('Trash')`, 10000);
+	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Restore')`), 'trash view missing restore action');
+	await shot('library');
+	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Restore').click()`);
+	await wait(`location.search.includes('filter=drafts')`, 10000);
+	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
+
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);

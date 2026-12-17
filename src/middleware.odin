@@ -25,7 +25,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
-	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me")
+	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me") || strings.equal_fold(req.path, "/settings")
 	if needs_auth && !logged_in {
 		server.respond_redirect(res, "/login")
 		return true

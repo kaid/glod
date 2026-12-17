@@ -2,28 +2,59 @@
 import app "muninn:lib"
 
 Story_Item :: struct {
-	id:        i64,
-	title:     string,
-	excerpt:   string,
-	status:    string,
+	id:           i64,
+	id_raw:       string,
+	title:        string,
+	excerpt:      string,
+	status:       string,
 	edit_href:    string,
 	view_href:    string,
 	date:         string,
 	badge_class:  string,
 	action_class: string,
+	danger_class: string,
+	is_trash:     bool,
+	can_edit:     bool,
+}
+
+Tab :: struct {
+	label:     string,
+	href:      string,
+	class:     string,
+	count_text: string,
 }
 
 State :: struct {
 	items:        []Story_Item,
+	tabs:         []Tab,
+	filter:       string,
 	empty:        bool,
 	display_name: string,
 	title:        string,
+	empty_title:  string,
+	empty_text:   string,
+	has_items:    bool,
+	error:        string,
 }
 
 Props :: struct {
 	items:        []Story_Item,
+	tabs:         []Tab,
+	filter:       string,
 	display_name: string,
 	title:        string,
+	empty_title:  string,
+	empty_text:   string,
+	error:        string,
+}
+
+valid_filter :: proc(raw: string) -> string {
+	switch raw {
+	case "drafts", "draft": return "drafts"
+	case "published": return "published"
+	case "trash": return "trash"
+	}
+	return "all"
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -33,33 +64,125 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !uok do return {}, "Sign in required."
 	user, found := app.find_user_by_id(uid)
 	if !found do return {}, "Account not found."
-	stories := app.list_stories_by_author(uid)
+	filter := valid_filter(hg.load_query(req, "filter"))
+	stories := app.list_stories_filtered(uid, filter)
+	total, drafts, published, trash := app.story_counts(uid)
+	_ = total
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
 		title := s.title
 		if len(title) == 0 do title = "Untitled story"
+		is_trash := filter == "trash"
 		label := "Draft"
 		if s.status == "published" do label = "Published"
+		if is_trash do label = "In trash"
+		badge_tone := "bg-accent text-accent-foreground uppercase"
+		if is_trash do badge_tone = "bg-secondary text-secondary-foreground uppercase"
 		items[i] = Story_Item{
-			id        = s.id,
-			title     = title,
-			excerpt   = app.excerpt(s.body, 140),
-			status    = label,
+			id           = s.id,
+			id_raw       = fmt.tprintf("%d", s.id),
+			title        = title,
+			excerpt      = app.excerpt(s.body, 140),
+			status       = label,
 			edit_href    = app.write_path(s.id),
 			view_href    = app.story_path(s.id),
 			date         = app.format_date(s.updated_at),
-			badge_class  = app.badge_classes("bg-accent text-accent-foreground uppercase"),
+			badge_class  = app.badge_classes(badge_tone),
 			action_class = app.button_classes_by_name("ghost", "sm", ""),
+			danger_class = app.button_classes_by_name("destructive", "sm", ""),
+			is_trash     = is_trash,
+			can_edit     = !is_trash,
 		}
 	}
-	return Props{items = items, display_name = user.display_name, title = fmt.tprintf("Stories by %s", user.display_name)}, ""
+	tabs := make([]Tab, 4)
+	Tab_Def :: struct {
+		label: string,
+		key:   string,
+		count: int,
+	}
+	tab_defs := [4]Tab_Def{
+		{label = "All", key = "all", count = total},
+		{label = "Drafts", key = "drafts", count = drafts},
+		{label = "Published", key = "published", count = published},
+		{label = "Trash", key = "trash", count = trash},
+	}
+	for d, i in tab_defs {
+		cls := "lib-tab"
+		if d.key == filter do cls = "lib-tab is-active"
+		tabs[i] = Tab{
+			label      = d.label,
+			href       = fmt.tprintf("/me?filter=%s", d.key),
+			class      = cls,
+			count_text  = fmt.tprintf("%d", d.count),
+		}
+	}
+	empty_title := "No stories yet."
+	empty_text := "Your drafts and published stories will show up here."
+	if filter == "drafts" {
+		empty_title = "No drafts."
+		empty_text = "Start a new story and it will autosave here."
+	} else if filter == "published" {
+		empty_title = "Nothing published yet."
+		empty_text = "Publish a draft when it is ready for readers."
+	} else if filter == "trash" {
+		empty_title = "Trash is empty."
+		empty_text = "Deleted drafts wait here until you restore or remove them."
+	}
+	return Props{
+		items        = items,
+		tabs         = tabs,
+		filter       = filter,
+		display_name = user.display_name,
+		title        = fmt.tprintf("Stories by %s", user.display_name),
+		empty_title  = empty_title,
+		empty_text   = empty_text,
+		error        = hg.load_form_error(req),
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
-	ctx.empty = len(props.items) == 0
+	ctx.tabs = props.tabs
+	ctx.filter = props.filter
 	ctx.display_name = props.display_name
 	ctx.title = props.title
+	ctx.empty = len(props.items) == 0
+	ctx.empty_title = props.empty_title
+	ctx.empty_text = props.empty_text
+	ctx.has_items = len(props.items) > 0
+	ctx.error = props.error
+}
+
+@(form_action)
+me_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	id, iok := app.parse_i64(hg.form_get(&fd, "id"))
+	if !iok || id <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	filter := valid_filter(hg.form_get(&fd, "filter"))
+	err := ""
+	switch intent {
+	case "trash":
+		err = app.trash_story(id, uid)
+		filter = "trash"
+	case "restore":
+		err = app.restore_story(id, uid)
+		filter = "drafts"
+	case "purge":
+		err = app.purge_story(id, uid)
+		filter = "trash"
+	}
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 2)
+		values[0] = server.Form_Value{name = "id", value = app.i64_string(id)}
+		values[1] = server.Form_Value{name = "filter", value = filter}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = app.me_filter_href(filter)}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -76,10 +199,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 			<Button label="New story" href="/write" />
 		</div>
+		{#if len(ctx.error) > 0}
+			<div class="me-error" role="alert">{ctx.error}</div>
+		{/if}
+		<nav class="lib-tabs" aria-label="Filter stories">
+			{#each ctx.tabs as tab (tab.href)}
+				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
+			{/each}
+		</nav>
 		{#if ctx.empty}
 			<div class="empty-state">
-				<h2 class="empty-title">No stories yet.</h2>
-				<p class="empty-text">Your drafts and published stories will show up here.</p>
+				<h2 class="empty-title">{ctx.empty_title}</h2>
+				<p class="empty-text">{ctx.empty_text}</p>
 				<Button label="Start writing" href="/write" />
 			</div>
 		{/if}
@@ -91,14 +222,39 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class={item.badge_class}>{item.status}</span>
 							<span class="meta-text">{item.date}</span>
 						</div>
-						<a class="my-title-link" href={item.edit_href}>
-							<h2 class="my-title">{item.title}</h2>
-						</a>
+						{#if item.can_edit}
+							<a class="my-title-link" href={item.edit_href}>
+								<h2 class="my-title">{item.title}</h2>
+							</a>
+						{:else}
+							<h2 class="my-title is-muted">{item.title}</h2>
+						{/if}
 						<p class="my-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="my-actions">
-						<a class={item.action_class} href={item.edit_href}>Edit</a>
-						<a class={item.action_class} href={item.view_href}>Preview</a>
+						{#if item.is_trash}
+							<form class="my-inline-form" method="POST" action="/me">
+								<input type="hidden" name="id" value={item.id_raw} />
+								<input type="hidden" name="filter" value="trash" />
+								<input type="hidden" name="intent" value="restore" />
+								<button class={item.action_class} type="submit">Restore</button>
+							</form>
+							<form class="my-inline-form" method="POST" action="/me">
+								<input type="hidden" name="id" value={item.id_raw} />
+								<input type="hidden" name="filter" value="trash" />
+								<input type="hidden" name="intent" value="purge" />
+								<button class={item.danger_class} type="submit">Delete forever</button>
+							</form>
+						{:else}
+							<a class={item.action_class} href={item.edit_href}>Edit</a>
+							<a class={item.action_class} href={item.view_href}>Preview</a>
+							<form class="my-inline-form" method="POST" action="/me">
+								<input type="hidden" name="id" value={item.id_raw} />
+								<input type="hidden" name="filter" value={ctx.filter} />
+								<input type="hidden" name="intent" value="trash" />
+								<button class={item.action_class} type="submit">Trash</button>
+							</form>
+						{/if}
 					</div>
 				</article>
 			{/each}
@@ -107,15 +263,26 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .me-wrap { max-width: 920px; margin: 0 auto; padding: 42px 24px 72px; }
-.me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 10px; }
+.me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 18px; }
 .me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
+.me-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
+.lib-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.lib-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; font-size: 13px; color: var(--ink-soft); text-decoration: none; border: 1px solid transparent; }
+.lib-tab:hover { background: var(--hover); }
+.lib-tab.is-active { border-color: var(--ink); background: var(--paper); font-weight: 700; }
+.lib-count { font-size: 11px; opacity: .65; }
 .my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
 .my-main { flex: 1; min-width: 0; }
 .my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .my-title-link { text-decoration: none; color: inherit; }
 .my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+.my-title.is-muted { color: var(--muted); }
 .my-title-link:hover .my-title { color: var(--accent-dark); }
 .my-excerpt { color: var(--muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
-.my-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.my-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; flex-wrap: wrap; }
+.my-inline-form { display: inline-flex; margin: 0; }
+.empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 44px 28px; text-align: center; margin: 18px 0; }
+.empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
+.empty-text { color: var(--muted); margin: 0 0 20px; }
 @media (max-width: 640px) { .my-story { flex-direction: column; align-items: flex-start; } .me-head { flex-direction: column; align-items: flex-start; } }
 </style>

@@ -15,6 +15,12 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) { _ = id; return {}, fals
 list_published :: proc(limit := 30) -> []Story { _ = limit; return nil }
 list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
+list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = author_id; _ = filter; return nil }
+story_counts :: proc(author_id: i64) -> (all, drafts, published, trash: int) { _ = author_id; return 0, 0, 0, 0 }
+trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
+restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
+purge_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
+update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string { _ = id; _ = display_name; _ = bio; _ = avatar; return "unavailable in wasm" }
 create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) { _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
 update_story_content :: proc(id, author_id: i64, title, body: string) -> string { _ = id; _ = author_id; _ = title; _ = body; return "unavailable in wasm" }
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) { _ = id; _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
@@ -25,7 +31,9 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string { _ = id; _ = 
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string { _ = id; _ = author_id; _ = subtitle; return "unavailable in wasm" }
 comment_count :: proc(story_id: i64) -> int { _ = story_id; return 0 }
 list_comments :: proc(story_id: i64) -> []Comment { _ = story_id; return nil }
-create_comment :: proc(story_id, author_id: i64, body: string) -> (i64, string) { _ = story_id; _ = author_id; _ = body; return 0, "unavailable in wasm" }
+comment_belongs_to :: proc(comment_id, story_id: i64) -> bool { _ = comment_id; _ = story_id; return false }
+create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i64, string) { _ = story_id; _ = author_id; _ = parent_id; _ = body; return 0, "unavailable in wasm" }
 clap_total :: proc(story_id: i64) -> int { _ = story_id; return 0 }
 clap_mine :: proc(story_id, user_id: i64) -> int { _ = story_id; _ = user_id; return 0 }
 add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) { _ = story_id; _ = user_id; _ = count; return 0, 0, "unavailable in wasm" }
+story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) { _ = id; return 0, "", false, false }

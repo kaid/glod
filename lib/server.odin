@@ -34,6 +34,7 @@ foreign sqlite {
 	sqlite3_column_text :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> cstring ---
 	sqlite3_column_bytes :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> c.int ---
 	sqlite3_column_int64 :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> i64 ---
+	sqlite3_changes :: proc(db: ^SQLite3) -> c.int ---
 	sqlite3_last_insert_rowid :: proc(db: ^SQLite3) -> i64 ---
 	sqlite3_errmsg :: proc(db: ^SQLite3) -> cstring ---
 	sqlite3_busy_timeout :: proc(db: ^SQLite3, ms: c.int) -> c.int ---
@@ -125,6 +126,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   display_name TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
+  avatar TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -138,7 +140,8 @@ CREATE TABLE IF NOT EXISTS stories (
   updated_at INTEGER NOT NULL,
   published_at INTEGER NOT NULL DEFAULT 0,
   cover_image TEXT NOT NULL DEFAULT '',
-  subtitle TEXT NOT NULL DEFAULT ''
+  subtitle TEXT NOT NULL DEFAULT '',
+  deleted_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -184,6 +187,12 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_sub := "ALTER TABLE stories ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''"
 	csql_alter_sub, _ := strings.clone_to_cstring(alter_sub, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_sub, nil, nil, nil)
+	alter_del := "ALTER TABLE stories ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0"
+	csql_alter_del, _ := strings.clone_to_cstring(alter_del, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_del, nil, nil, nil)
+	alter_avatar := "ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"
+	csql_alter_avatar, _ := strings.clone_to_cstring(alter_avatar, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_avatar, nil, nil, nil)
 	return true
 }
 
@@ -278,7 +287,7 @@ verify_password :: proc(password, record: string) -> bool {
 
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 	if id <= 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at FROM users WHERE id = ?1")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar FROM users WHERE id = ?1")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
@@ -289,12 +298,13 @@ find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 		display_name = stmt_col_text(stmt, 2),
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
+		avatar = stmt_col_text(stmt, 5),
 	}, true
 }
 
 find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 	if len(username) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, username)
@@ -305,6 +315,7 @@ find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 		display_name = stmt_col_text(stmt, 2),
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
+		avatar = stmt_col_text(stmt, 5),
 	}, true
 }
 
@@ -411,7 +422,7 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (o
 	p := page
 	if p < 1 do p = 1
 	where_b := strings.builder_make()
-	strings.write_string(&where_b, " WHERE s.status = 'published'")
+	strings.write_string(&where_b, " WHERE s.status = 'published' AND s.deleted_at = 0")
 	binds := make([dynamic]string, 0, 6)
 	tag_trim := strings.trim_space(tag_slug)
 	q_trim := strings.trim_space(query)
@@ -468,7 +479,7 @@ list_published :: proc(limit := 30) -> []Story {
 
 list_published_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 4)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC"}, context.allocator)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.deleted_at = 0 AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC"}, context.allocator)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -482,8 +493,26 @@ list_published_by_author :: proc(author_id: i64) -> []Story {
 }
 
 list_stories_by_author :: proc(author_id: i64) -> []Story {
+	return list_stories_filtered(author_id, "all")
+}
+
+// filter: "all" | "drafts" | "published" | "trash"
+story_filter_where :: proc(filter: string) -> (clause: string, ok: bool) {
+	switch filter {
+	case "drafts", "draft":
+		return " AND s.status = 'draft' AND s.deleted_at = 0", true
+	case "published", "published_stories":
+		return " AND s.status = 'published' AND s.deleted_at = 0", true
+	case "trash", "deleted":
+		return " AND s.deleted_at > 0", true
+	}
+	return " AND s.deleted_at = 0", true
+}
+
+list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
 	out := make([dynamic]Story, 0, 8)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.author_id = ?1 ORDER BY s.updated_at DESC, s.id DESC"}, context.allocator)
+	clause, _ := story_filter_where(filter)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.author_id = ?1", clause, " ORDER BY s.updated_at DESC, s.id DESC"}, context.allocator)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -494,6 +523,133 @@ list_stories_by_author :: proc(author_id: i64) -> []Story {
 		append(&out, st)
 	}
 	return out[:]
+}
+
+story_counts :: proc(author_id: i64) -> (all, drafts, published, trash: int) {
+	stmt := db_prepare(`SELECT
+		SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END),
+		SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN deleted_at > 0 THEN 1 ELSE 0 END)
+		FROM stories WHERE author_id = ?1`)
+	if stmt == nil do return 0, 0, 0, 0
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, author_id)
+	if sqlite3_step(stmt) == SQLITE_ROW {
+		return int(sqlite3_column_int64(stmt, 0)),
+			int(sqlite3_column_int64(stmt, 1)),
+			int(sqlite3_column_int64(stmt, 2)),
+			int(sqlite3_column_int64(stmt, 3))
+	}
+	return 0, 0, 0, 0
+}
+
+story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) {
+	if id <= 0 do return 0, "", false, false
+	stmt := db_prepare("SELECT author_id, status, deleted_at FROM stories WHERE id = ?1")
+	if stmt == nil do return 0, "", false, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return 0, "", false, false
+	return sqlite3_column_int64(stmt, 0), stmt_col_text(stmt, 1), sqlite3_column_int64(stmt, 2) > 0, true
+}
+
+trash_story :: proc(id, author_id: i64) -> string {
+	owner, status, deleted, ok := story_meta(id)
+	if !ok do return "Story not found."
+	if owner != author_id do return "You can only edit your own stories."
+	if deleted do return "Story is already in trash."
+	if status == "published" do return "Unpublish the story before moving it to trash."
+	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND author_id = ?3 AND deleted_at = 0")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	now := now_unix()
+	_ = sqlite3_bind_int64(stmt, 1, now)
+	_ = sqlite3_bind_int64(stmt, 2, id)
+	_ = sqlite3_bind_int64(stmt, 3, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not move story to trash."
+	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	return ""
+}
+
+restore_story :: proc(id, author_id: i64) -> string {
+	owner, _, deleted, ok := story_meta(id)
+	if !ok do return "Story not found."
+	if owner != author_id do return "You can only restore your own stories."
+	if !deleted do return "Story is not in trash."
+	stmt := db_prepare("UPDATE stories SET deleted_at = 0, updated_at = ?1 WHERE id = ?2 AND author_id = ?3 AND deleted_at > 0")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, now_unix())
+	_ = sqlite3_bind_int64(stmt, 2, id)
+	_ = sqlite3_bind_int64(stmt, 3, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not restore story."
+	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	return ""
+}
+
+purge_story :: proc(id, author_id: i64) -> string {
+	owner, _, deleted, ok := story_meta(id)
+	if !ok do return "Story not found."
+	if owner != author_id do return "You can only delete your own stories."
+	if !deleted do return "Move the story to trash before deleting it forever."
+	del_tags := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
+	if del_tags != nil {
+		_ = sqlite3_bind_int64(del_tags, 1, id)
+		_ = sqlite3_step(del_tags)
+		_ = sqlite3_finalize(del_tags)
+	}
+	del_claps := db_prepare("DELETE FROM claps WHERE story_id = ?1")
+	if del_claps != nil {
+		_ = sqlite3_bind_int64(del_claps, 1, id)
+		_ = sqlite3_step(del_claps)
+		_ = sqlite3_finalize(del_claps)
+	}
+	del_comments := db_prepare("DELETE FROM comments WHERE story_id = ?1")
+	if del_comments != nil {
+		_ = sqlite3_bind_int64(del_comments, 1, id)
+		_ = sqlite3_step(del_comments)
+		_ = sqlite3_finalize(del_comments)
+	}
+	stmt := db_prepare("DELETE FROM stories WHERE id = ?1 AND author_id = ?2")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	_ = sqlite3_bind_int64(stmt, 2, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete story."
+	return ""
+}
+
+update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string {
+	if id <= 0 do return "Not signed in."
+	display := strings.trim_space(display_name)
+	if len(display) == 0 do return "Display name cannot be empty."
+	if len(display) > 60 {
+		cut := 60
+		for cut > 0 && (display[cut] & 0xC0) == 0x80 do cut -= 1
+		display = strings.trim_space(display[:cut])
+	}
+	b := strings.trim_space(bio)
+	if len(b) > 300 {
+		cut := 300
+		for cut > 0 && (b[cut] & 0xC0) == 0x80 do cut -= 1
+		b = strings.trim_space(b[:cut])
+	}
+	a := strings.trim_space(avatar)
+	if len(a) > 0 {
+		if !(strings.has_prefix(a, "/uploads/") || strings.has_prefix(a, "http://") || strings.has_prefix(a, "https://")) {
+			return "Invalid avatar image URL."
+		}
+	}
+	stmt := db_prepare("UPDATE users SET display_name = ?1, bio = ?2, avatar = ?3 WHERE id = ?4")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, display)
+	stmt_bind_text(stmt, 2, b)
+	stmt_bind_text(stmt, 3, a)
+	_ = sqlite3_bind_int64(stmt, 4, id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update profile."
+	return ""
 }
 
 list_tags_with_counts :: proc() -> []Tag_Info {
@@ -628,8 +784,8 @@ comment_count :: proc(story_id: i64) -> int {
 
 list_comments :: proc(story_id: i64) -> []Comment {
 	out := make([dynamic]Comment, 0, 4)
-	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name
-		FROM comments c JOIN users u ON u.id = c.author_id WHERE c.story_id = ?1 ORDER BY c.created_at ASC, c.id ASC`)
+	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id
+		FROM comments c JOIN users u ON u.id = c.author_id WHERE c.story_id = ?1 ORDER BY c.created_at ASC, c.id ASC LIMIT 200`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
@@ -642,25 +798,41 @@ list_comments :: proc(story_id: i64) -> []Comment {
 			created_at = sqlite3_column_int64(stmt, 4),
 			author_username = stmt_col_text(stmt, 5),
 			author_name = stmt_col_text(stmt, 6),
+			parent_id = sqlite3_column_int64(stmt, 7),
 		})
 	}
 	return out[:]
 }
 
-create_comment :: proc(story_id, author_id: i64, body: string) -> (i64, string) {
+comment_belongs_to :: proc(comment_id, story_id: i64) -> bool {
+	if comment_id <= 0 do return false
+	stmt := db_prepare("SELECT COUNT(*) FROM comments WHERE id = ?1 AND story_id = ?2")
+	if stmt == nil do return false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, comment_id)
+	_ = sqlite3_bind_int64(stmt, 2, story_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0) > 0
+	return false
+}
+
+create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
 	st, found := get_story(story_id)
 	if !found || st.status != "published" do return 0, "Story not found."
+	parent := parent_id
+	if parent < 0 do parent = 0
+	if parent > 0 && !comment_belongs_to(parent, story_id) do return 0, "Reply target no longer exists."
 	text := strings.trim_space(body)
 	if len(text) == 0 do return 0, "Write a response first."
 	if len(text) > 2000 do return 0, "Response is too long (max 2000 characters)."
-	stmt := db_prepare("INSERT INTO comments (story_id, author_id, parent_id, body, created_at) VALUES (?1, ?2, 0, ?3, ?4)")
+	stmt := db_prepare("INSERT INTO comments (story_id, author_id, parent_id, body, created_at) VALUES (?1, ?2, ?3, ?4, ?5)")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
 	_ = sqlite3_bind_int64(stmt, 2, author_id)
-	stmt_bind_text(stmt, 3, text)
-	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	_ = sqlite3_bind_int64(stmt, 3, parent)
+	stmt_bind_text(stmt, 4, text)
+	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not post response."
 	return sqlite3_last_insert_rowid(g_db), ""
 }

@@ -29,6 +29,11 @@ story_path :: proc(id: i64) -> string {
 	return fmt.aprintf("/story/%d", id)
 }
 
+me_filter_href :: proc(filter: string) -> string {
+	if len(filter) == 0 do return "/me"
+	return strings.concatenate([]string{"/me?filter=", filter}, context.allocator)
+}
+
 url_encode :: proc(s: string) -> string {
 	b := strings.builder_make()
 	hex := "0123456789ABCDEF"
@@ -83,6 +88,7 @@ User :: struct {
 	username:     string,
 	display_name: string,
 	bio:          string,
+	avatar:       string,
 	created_at:   i64,
 }
 
@@ -107,6 +113,18 @@ Tag_Ref :: struct {
 	slug: string,
 }
 
+initial_of :: proc(name: string) -> string {
+	t := strings.trim_space(name)
+	if len(t) == 0 do return "?"
+	// First UTF-8 rune (1-4 bytes).
+	n := 1
+	if t[0] >= 0xF0 do n = 4
+	else if t[0] >= 0xE0 do n = 3
+	else if t[0] >= 0xC0 do n = 2
+	if n > len(t) do n = len(t)
+	return t[:n]
+}
+
 Tag_Info :: struct {
 	name:  string,
 	slug:  string,
@@ -116,6 +134,7 @@ Tag_Info :: struct {
 Comment :: struct {
 	id:              i64,
 	story_id:        i64,
+	parent_id:       i64,
 	author_id:       i64,
 	author_username: string,
 	author_name:     string,
