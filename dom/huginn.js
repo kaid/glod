@@ -1038,6 +1038,25 @@
 			}
 		}
 
+		function patchIsland(name, html) {
+			if (!documentRef || !documentRef.body) return false;
+			const target = documentRef.querySelector("huginn-island[data-huginn-route]")
+				|| (name ? documentRef.querySelector("huginn-island[name='" + String(name).replace(/'/g, "\\'") + "']") : null);
+			if (!target) return false;
+			const doc = typeof html === "string" ? parseHTMLDoc(html) : html;
+			if (!doc || !doc.body) return false;
+			const src = doc.body.firstElementChild || doc.body.firstChild;
+			if (!src || src.nodeType !== 1) return false;
+			const next = typeof documentRef.importNode === "function" ? documentRef.importNode(src, true) : src.cloneNode(true);
+			stripScripts(next);
+			notifyDestroy(target);
+			clearEventListeners(target);
+			releaseNode(target);
+			if (target.parentNode) target.parentNode.replaceChild(next, target);
+			hydrateSubtree(next);
+			return true;
+		}
+
 		function destroyIsland(el) {
 			if (!el || el.nodeType !== 1) return;
 			notifyDestroy(el);
@@ -1487,12 +1506,14 @@
 
 		global.Huginn.hydrateIsland = hydrateElement;
 		global.Huginn.destroyIsland = destroyIsland;
+		global.Huginn.patchIsland = patchIsland;
 		return {
 			exports,
 			ensureWasm,
 			handles,
 			hydrateElement,
 			destroyIsland,
+			patchIsland,
 			hydrateAll,
 			register,
 			navigate,

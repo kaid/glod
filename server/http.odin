@@ -212,6 +212,8 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 	if conn == nil || !conn.streaming || conn.stream_done || conn.stream_next == nil do return false
 	chunk, done, failed := conn.stream_next(conn.stream_user, allocator)
 	if failed {
+		// Terminate the chunked framing cleanly even when the producer fails.
+		append_str(&conn.out_buf, "0\r\n\r\n")
 		conn.stream_done = true
 		conn.streaming = false
 		conn.state = .Closed
