@@ -3102,6 +3102,21 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 	emit_each_defs(sb, each.list_expr, each.item_name, each.item_root, idx, scope_attr, script, each.key_expr, next_each_id, defs)
 }
 
+tree_needs_dynamic_child :: proc(node: ^T_Node) -> bool {
+	if node == nil do return false
+	if node.is_child || node.kind == .Slot || node.kind == .Each do return true
+	for c in node.children do if tree_needs_dynamic_child(c) do return true
+	for c in node.else_children do if tree_needs_dynamic_child(c) do return true
+	return false
+}
+
+event_needs_item_builder :: proc(script: string, events: []Event_Binding) -> bool {
+	for e in events {
+		if is_ident(e.handler) && handler_param_count(script, e.handler) >= 2 do return true
+	}
+	return false
+}
+
 gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, slot_names: []string, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
@@ -3131,7 +3146,8 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	need_form_data := tree_uses_form_data(root)
 	need_fmt := tree_needs_fmt(root) || tree_has_keyed_each(root)
 	need_strings := tree_event_uses_input_value(root) || tree_has_keyed_each(root) || need_form_value
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || need_form_data || contains(strings.to_string(all_exprs), "hg.")
+	can_render := !tree_needs_dynamic_child(root) && !event_needs_item_builder(comp.script, events)
+	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || need_form_data || contains(strings.to_string(all_exprs), "hg.") || can_render
 	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
@@ -3234,6 +3250,16 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "))\n}\n\n")
 	}
 
+	if can_render {
+		strings.write_string(&sb, "render_")
+		strings.write_string(&sb, opts.component_name)
+		strings.write_string(&sb, " :: proc(parent: dom.DOM_Node, props: Props) -> dom.DOM_Node {\n")
+		strings.write_string(&sb, "\tctx := new(State, hg.allocator(hg.get_env().current_scope))\n\tsetup(ctx, props)\n")
+		strings.write_string(&sb, "\t_counter := 0\n")
+		counter := 0
+		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil)
+		strings.write_string(&sb, "\treturn _root\n}\n\n")
+	}
 	strings.write_string(&sb, "hydrate_")
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc(root: dom.DOM_Node, ctx: ^State) {\n")
