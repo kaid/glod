@@ -226,6 +226,79 @@ try {
 	await send('Input.insertText', { text: 'Subheading via slash' }); await sleep(150);
 	assert(await ev(`!!Array.from(document.querySelectorAll('[data-editor-content] h3')).find(h => h.textContent === 'Subheading via slash')`), 'slash menu keyboard selection failed');
 
+	// Undo/redo toolbar + keyboard history.
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = document.createElement('p'); p.innerHTML = '<br>'; c.appendChild(p); c.focus();
+		const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+		return true;
+	})()`);
+	await send('Input.insertText', { text: 'Undo Probe' }); await sleep(550);
+	assert(await ev(`document.querySelector('[data-editor-content]').textContent.includes('Undo Probe')`), 'probe text not inserted');
+	assert.equal(await ev(`document.querySelector('[data-editor-undo]').disabled`), false, 'undo button should enable');
+	await ev(`document.querySelector('[data-editor-undo]').click()`); await sleep(180);
+	assert(!(await ev(`document.querySelector('[data-editor-content]').textContent.includes('Undo Probe')`)), 'undo did not remove typed text');
+	assert.equal(await ev(`document.querySelector('[data-editor-redo]').disabled`), false, 'redo button should enable');
+	await ev(`document.querySelector('[data-editor-redo]').click()`); await sleep(180);
+	assert(await ev(`document.querySelector('[data-editor-content]').textContent.includes('Undo Probe')`), 'redo did not restore typed text');
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = Array.from(c.querySelectorAll('p')).find(x => x.textContent.includes('Undo Probe'));
+		if (!p) return false;
+		const r = document.createRange();
+		const node = p.firstChild || p;
+		r.selectNodeContents(p); r.collapse(false);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+		c.focus();
+		const ev = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', bubbles: true, cancelable: true, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false });
+		c.dispatchEvent(ev);
+		return true;
+	})()`); await sleep(180);
+	assert(!(await ev(`document.querySelector('[data-editor-content]').textContent.includes('Undo Probe')`)), 'Ctrl+Z did not undo');
+	// Restore the probe via redo for subsequent checks, then insert a fresh probe state and clean it later the same way.
+	await ev(`document.querySelector('[data-editor-redo]').click()`); await sleep(150);
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = Array.from(c.querySelectorAll('p')).find(x => x.textContent.includes('Undo Probe'));
+		if (!p) return false;
+		p.parentNode.removeChild(p);
+		c.dispatchEvent(new Event('input', { bubbles: true }));
+		return true;
+	})()`); await sleep(450);
+	assert(!(await ev(`document.querySelector('[data-editor-content]').textContent.includes('Undo Probe')`)), 'probe cleanup failed');
+
+	// Block drag handle + synthetic drag reorder (then undo restores order).
+	const orderBeforeDnd = await ev(`Array.from(document.querySelector('[data-editor-content]').children).map(e => e.tagName).join(',')`);
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const first = c.children[0];
+		const r = first.getBoundingClientRect();
+		first.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 12, clientY: r.top + 8 }));
+		return true;
+	})()`); await sleep(40);
+	assert.equal(await ev(`document.querySelector('[data-drag-handle]')?.style.display`), 'flex', 'drag handle should appear on hover');
+	const dragged = await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const handle = document.querySelector('[data-drag-handle]');
+		const blocks = Array.from(c.children);
+		if (!handle || blocks.length < 2) return false;
+		const r = blocks[1].getBoundingClientRect();
+		handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
+		document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + 20, clientY: r.bottom - 2 }));
+		document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: r.left + 20, clientY: r.bottom - 2 }));
+		return true;
+	})()`);
+	assert.equal(dragged, true, 'drag setup failed');
+	await sleep(180);
+	const orderAfterDnd = await ev(`Array.from(document.querySelector('[data-editor-content]').children).map(e => e.tagName).join(',')`);
+	assert.notEqual(orderAfterDnd, orderBeforeDnd, 'dragging the first block did not reorder blocks');
+	await ev(`document.querySelector('[data-editor-undo]').click()`); await sleep(150);
+	const orderUndone = await ev(`Array.from(document.querySelector('[data-editor-content]').children).map(e => e.tagName).join(',')`);
+	assert.equal(orderUndone, orderBeforeDnd, 'undo should restore block order after drag');
+
+	assert(await ev(`!!Array.from(document.querySelectorAll('[data-editor-content] h3')).find(h => h.textContent === 'Subheading via slash')`), 'slash menu keyboard selection failed');
+
 	const doc = await send('DOM.getDocument');
 	const imgNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-image-input]' });
 	await send('DOM.setFileInputFiles', { nodeId: imgNode.nodeId, files: [tiny] });

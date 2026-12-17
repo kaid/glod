@@ -230,6 +230,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
+					<button class={ctx.btn_ghost} type="button" data-editor-undo="1" title="Undo (⌘Z)" disabled="disabled">Undo</button>
+					<button class={ctx.btn_ghost} type="button" data-editor-redo="1" title="Redo (⇧⌘Z)" disabled="disabled">Redo</button>
 					{#if len(ctx.history_href) > 0}
 						<a class={ctx.btn_ghost} href={ctx.history_href}>History</a>
 					{/if}
@@ -298,7 +300,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-back { color: var(--muted); text-decoration: none; font-size: 14px; }
 .editor-status { color: var(--accent-dark); font-size: 13px; font-weight: 600; }
 .editor-words { color: var(--muted); font-size: 13px; }
-.editor-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.editor-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.editor-actions button[disabled] { opacity: .4; cursor: default; }
 .editor-title { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: clamp(34px, 5vw, 48px); line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); padding: 0 0 14px; }
 .editor-title::placeholder { color: #c6c8ca; }
 .editor-subtitle { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: 22px; color: var(--muted); padding: 0 0 12px; }

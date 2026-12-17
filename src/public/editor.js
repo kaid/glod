@@ -199,11 +199,221 @@
     return parent;
   }
 
+  /* ---- Undo/redo history (content snapshots) ---- */
+  var histories = new WeakMap();
+
+  function updateHistoryButtons(form) {
+    var h = histories.get(form);
+    if (!h) return;
+    var undoBtn = form.querySelector('[data-editor-undo]');
+    var redoBtn = form.querySelector('[data-editor-redo]');
+    if (undoBtn) undoBtn.disabled = h.index <= 0;
+    if (redoBtn) redoBtn.disabled = h.index >= h.stack.length - 1;
+  }
+
+  function pushHistory(form) {
+    var content = form.querySelector('[data-editor-content]');
+    if (!content) return;
+    var h = histories.get(form);
+    if (!h) {
+      h = { stack: [content.innerHTML], index: 0, timer: null };
+      histories.set(form, h);
+      updateHistoryButtons(form);
+      return;
+    }
+    var html = content.innerHTML;
+    if (h.stack[h.index] === html) { updateHistoryButtons(form); return; }
+    h.stack = h.stack.slice(0, h.index + 1);
+    h.stack.push(html);
+    if (h.stack.length > 100) h.stack.shift();
+    h.index = h.stack.length - 1;
+    updateHistoryButtons(form);
+  }
+
+  function scheduleHistory(form) {
+    var h = histories.get(form);
+    if (!h) { pushHistory(form); return; }
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = setTimeout(function () {
+      h.timer = null;
+      pushHistory(form);
+    }, 350);
+  }
+
+  function applyHistory(form, delta) {
+    var h = histories.get(form);
+    var content = form && form.querySelector ? form.querySelector('[data-editor-content]') : null;
+    if (!h || !content) return;
+    if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+    var next = h.index + delta;
+    if (next < 0 || next >= h.stack.length) return;
+    h.index = next;
+    content.innerHTML = h.stack[next];
+    hideSlashMenu(form);
+    hideImageToolbar();
+    closeLinkPopover(form);
+    syncSource(form);
+    updateToolbarState(form);
+    updateHistoryButtons(form);
+    setStatus(form, 'Unsaved changes');
+    scheduleAutosave(form);
+    try { content.focus(); placeCaretAtEnd(content); } catch (e) {}
+  }
+
+  function initHistory(form, content) {
+    if (histories.has(form)) return;
+    histories.set(form, { stack: [content.innerHTML], index: 0, timer: null });
+    updateHistoryButtons(form);
+  }
+
+  /* ---- Block drag/reorder ---- */
+  var dragBlock = null;
+  var dragForm = null;
+  var dragTarget = null;
+  var dragAfter = false;
+  var dragHandleEl = null;
+  var dropLineEl = null;
+  var dragHandles = new WeakMap();
+
+  function getTopBlock(content) {
+    var block = getCurrentBlock(content);
+    if (!block) return null;
+    while (block.parentNode && block.parentNode !== content) block = block.parentNode;
+    return block.parentNode === content ? block : null;
+  }
+
+  function ensureDragHandle(form) {
+    if (dragHandles.has(form)) return;
+    var handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'editor-drag-handle';
+    handle.setAttribute('data-drag-handle', '1');
+    handle.setAttribute('aria-label', 'Drag to reorder block');
+    handle.title = 'Drag to reorder block (Alt+↑/↓)';
+    handle.textContent = '⋮⋮';
+    handle.style.cssText = 'position:fixed;display:none;z-index:70;align-items:center;justify-content:center;width:24px;height:28px;border:0;border-radius:6px;background:transparent;color:#9ca3af;cursor:grab;font-size:13px;line-height:1;padding:0;user-select:none;';
+    handle.addEventListener('mousedown', function (ev) {
+      var f = handle.closest('form[data-editor-form]');
+      var c = f && f.querySelector('[data-editor-content]');
+      if (!f || !c) return;
+      var idx = parseInt(handle.getAttribute('data-block-index') || '-1', 10);
+      var block = idx >= 0 ? c.children[idx] : null;
+      if (!block) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      pushHistory(f);
+      dragBlock = block;
+      dragForm = f;
+      dragTarget = null;
+      dragAfter = false;
+      block.style.opacity = '0.45';
+      handle.style.cursor = 'grabbing';
+      dropLineEl = document.createElement('div');
+      dropLineEl.className = 'editor-drop-line';
+      dropLineEl.style.cssText = 'position:fixed;display:none;z-index:80;height:3px;border-radius:2px;background:var(--accent,#e11d48);pointer-events:none;';
+      document.body.appendChild(dropLineEl);
+    });
+    form.appendChild(handle);
+    dragHandles.set(form, handle);
+  }
+
+  function cleanupDrag() {
+    if (dragBlock) dragBlock.style.opacity = '';
+    if (dragHandleEl) dragHandleEl.style.cursor = 'grab';
+    if (dropLineEl && dropLineEl.parentNode) dropLineEl.parentNode.removeChild(dropLineEl);
+    dropLineEl = null;
+    dragBlock = null;
+    dragForm = null;
+    dragTarget = null;
+    dragAfter = false;
+  }
+
+  function onDragMove(ev) {
+    if (!dragBlock || !dragForm) return;
+    var content = dragForm.querySelector('[data-editor-content]');
+    if (!content) return;
+    ev.preventDefault();
+    var kids = Array.from(content.children);
+    var target = null;
+    var after = false;
+    for (var i = 0; i < kids.length; i++) {
+      var kid = kids[i];
+      if (kid === dragBlock) continue;
+      var rect = kid.getBoundingClientRect();
+      if (ev.clientY < rect.top) { target = kid; after = false; break; }
+      if (ev.clientY <= rect.bottom) {
+        target = kid;
+        after = ev.clientY > rect.top + rect.height / 2;
+        break;
+      }
+      target = kid;
+      after = true;
+    }
+    dragTarget = target;
+    dragAfter = after;
+    if (!target || !dropLineEl) {
+      if (dropLineEl) dropLineEl.style.display = 'none';
+      return;
+    }
+    var trect = target.getBoundingClientRect();
+    var y = after ? trect.bottom : trect.top;
+    dropLineEl.style.display = 'block';
+    dropLineEl.style.left = trect.left + 'px';
+    dropLineEl.style.top = (y - 1) + 'px';
+    dropLineEl.style.width = trect.width + 'px';
+  }
+
+  function afterBlockMove(form, block) {
+    hideSlashMenu(form);
+    hideImageToolbar();
+    syncSource(form);
+    setStatus(form, 'Unsaved changes');
+    pushHistory(form);
+    scheduleAutosave(form);
+    if (block) {
+      try { contentFocus(form, block); } catch (e) {}
+    }
+  }
+
+  function contentFocus(form, block) {
+    var content = form.querySelector('[data-editor-content]');
+    if (!content) return;
+    content.focus();
+    if (block) placeCaretAtEnd(block);
+  }
+
+  function onDragEnd(ev) {
+    if (!dragBlock || !dragForm) return;
+    var form = dragForm;
+    var block = dragBlock;
+    var target = dragTarget;
+    var after = dragAfter;
+    cleanupDrag();
+    if (!target || target === block || target.parentNode !== form.querySelector('[data-editor-content]')) return;
+    var content = form.querySelector('[data-editor-content]');
+    content.insertBefore(block, after ? target.nextSibling : target);
+    afterBlockMove(form, block);
+  }
+
+  function moveBlockByKeyboard(form, direction) {
+    var content = form.querySelector('[data-editor-content]');
+    if (!content) return false;
+    var block = getTopBlock(content);
+    if (!block) return false;
+    var sibling = direction < 0 ? block.previousElementSibling : block.nextElementSibling;
+    if (!sibling) return false;
+    pushHistory(form);
+    content.insertBefore(block, direction < 0 ? sibling : sibling.nextSibling);
+    afterBlockMove(form, block);
+    return true;
+  }
+
   function afterFormat(form) {
     hideSlashMenu(form);
     updateToolbarState(form);
     syncSource(form);
     setStatus(form, 'Unsaved changes');
+    pushHistory(form);
     scheduleAutosave(form);
   }
 
@@ -500,6 +710,7 @@
     }
     syncSource(form);
     setStatus(form, 'Saving…');
+    pushHistory(form);
     scheduleAutosave(form);
   }
 
@@ -801,6 +1012,8 @@
       renderCoverPreview(form);
       updateMeta(form);
       updateToolbarState(form);
+      initHistory(form, content);
+      ensureDragHandle(form);
     });
   }
 
@@ -810,6 +1023,20 @@
   });
 
   document.addEventListener('click', function (ev) {
+    var undoBtn = ev.target && ev.target.closest ? ev.target.closest('[data-editor-undo]') : null;
+    if (undoBtn) {
+      ev.preventDefault();
+      var uform = undoBtn.closest('form[data-editor-form]');
+      if (uform) applyHistory(uform, -1);
+      return;
+    }
+    var redoBtn = ev.target && ev.target.closest ? ev.target.closest('[data-editor-redo]') : null;
+    if (redoBtn) {
+      ev.preventDefault();
+      var rdoForm = redoBtn.closest('form[data-editor-form]');
+      if (rdoForm) applyHistory(rdoForm, 1);
+      return;
+    }
     var slashBtn = ev.target && ev.target.closest ? ev.target.closest('[data-slash]') : null;
     if (slashBtn) {
       ev.preventDefault();
@@ -876,6 +1103,7 @@
       closeLinkPopover(lform);
       syncSource(lform);
       setStatus(lform, 'Unsaved changes');
+      pushHistory(lform);
       scheduleAutosave(lform);
       return;
     }
@@ -900,6 +1128,7 @@
       closeLinkPopover(rmform);
       syncSource(rmform);
       setStatus(rmform, 'Unsaved changes');
+      pushHistory(rmform);
       scheduleAutosave(rmform);
       return;
     }
@@ -914,7 +1143,7 @@
         var nextAlt = window.prompt('Image alt text', img.getAttribute('alt') || '');
         if (nextAlt !== null) {
           img.setAttribute('alt', nextAlt);
-          if (iform) { syncSource(iform); setStatus(iform, 'Unsaved changes'); scheduleAutosave(iform); }
+          if (iform) { syncSource(iform); setStatus(iform, 'Unsaved changes'); pushHistory(iform); scheduleAutosave(iform); }
         }
       } else if (action === 'replace' && iform) {
         replaceFigure = activeFigure;
@@ -924,7 +1153,7 @@
         var rfig = activeFigure;
         rfig.parentNode.removeChild(rfig);
         hideImageToolbar();
-        if (iform) { syncSource(iform); setStatus(iform, 'Unsaved changes'); scheduleAutosave(iform); }
+        if (iform) { syncSource(iform); setStatus(iform, 'Unsaved changes'); pushHistory(iform); scheduleAutosave(iform); }
       }
       return;
     }
@@ -979,6 +1208,22 @@
       hideImageToolbar();
       return;
     }
+    if (ev.altKey && !ev.metaKey && !ev.ctrlKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+      if (moveBlockByKeyboard(form, ev.key === 'ArrowUp' ? -1 : 1)) {
+        ev.preventDefault();
+        return;
+      }
+    }
+    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z')) {
+      ev.preventDefault();
+      applyHistory(form, ev.shiftKey ? 1 : -1);
+      return;
+    }
+    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'y' || ev.key === 'Y')) {
+      ev.preventDefault();
+      applyHistory(form, 1);
+      return;
+    }
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'k' || ev.key === 'K')) {
       ev.preventDefault();
       openLinkPopover(form);
@@ -1002,7 +1247,7 @@
         var capP = document.createElement('p'); capP.innerHTML = '<br>';
         capFig.parentNode.insertBefore(capP, capFig.nextSibling);
         placeCaret(capP, 0);
-        syncSource(form); setStatus(form, 'Unsaved changes'); scheduleAutosave(form);
+        syncSource(form); setStatus(form, 'Unsaved changes'); pushHistory(form); scheduleAutosave(form);
         return;
       }
     }
@@ -1073,6 +1318,7 @@
         }
         syncSource(form);
         setStatus(form, 'Unsaved changes');
+        pushHistory(form);
         scheduleAutosave(form);
       }
     }
@@ -1089,6 +1335,7 @@
         syncSource(form);
         updateToolbarState(form);
         setStatus(form, 'Unsaved changes');
+        pushHistory(form);
         scheduleAutosave(form);
         return;
       }
@@ -1101,6 +1348,7 @@
       updateToolbarState(form);
       syncSource(form);
       setStatus(form, 'Unsaved changes');
+      scheduleHistory(form);
       scheduleAutosave(form);
     } else if (target.matches('input[name="title"], input[name="subtitle"], input[name="tags"]')) {
       syncSource(form);
@@ -1206,6 +1454,7 @@
     if (form) {
       syncSource(form);
       setStatus(form, 'Unsaved changes');
+      pushHistory(form);
       scheduleAutosave(form);
     }
   }, true);
@@ -1247,6 +1496,44 @@
     if (!(ev.target && ev.target.closest && ev.target.closest('[data-image-toolbar], figure, [data-editor-content]'))) {
       hideImageToolbar();
     }
+  });
+
+  document.addEventListener('mousemove', function (ev) {
+    if (dragBlock) { onDragMove(ev); return; }
+    var target = ev.target;
+    if (!target || !target.closest) return;
+    if (target.closest('[data-drag-handle]')) return;
+    var content = target.closest('[data-editor-content]');
+    if (!content) {
+      document.querySelectorAll('[data-drag-handle]').forEach(function (h) { h.style.display = 'none'; });
+      return;
+    }
+    var form = content.closest('form[data-editor-form]');
+    if (!form) return;
+    var handle = dragHandles.get(form);
+    if (!handle) return;
+    var block = target;
+    while (block && block.parentNode !== content) block = block.parentNode;
+    if (!block || block === content || block.nodeType !== 1) {
+      handle.style.display = 'none';
+      return;
+    }
+    dragHandleEl = handle;
+    var kids = Array.from(content.children);
+    handle.setAttribute('data-block-index', String(kids.indexOf(block)));
+    var rect = block.getBoundingClientRect();
+    handle.style.display = 'flex';
+    handle.style.left = Math.max(4, rect.left - 32) + 'px';
+    handle.style.top = (rect.top + 2) + 'px';
+  });
+
+  document.addEventListener('mouseup', function (ev) {
+    if (dragBlock) onDragEnd(ev);
+  });
+
+  document.addEventListener('mousedown', function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-drag-handle]')) return;
+    // Drag state is only started from the handle; other clicks leave it alone.
   });
 
   ensureEditors();
