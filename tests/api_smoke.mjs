@@ -69,7 +69,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 3);
+	assert.equal(healthJson.schema, 4);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -488,6 +488,55 @@ try {
 	let carolAudit = await fetch(base + '/admin/audit', { headers: { Cookie: carol }, redirect: 'manual' });
 	assert.equal(carolAudit.status, 303);
 	assert.equal(carolAudit.headers.get('location'), '/');
+
+	// ---- Notifications: comments, replies, read state, auth ----
+	let notifAnon = await fetch(base + '/notifications', { redirect: 'manual' });
+	assert.equal(notifAnon.status, 303);
+	assert.equal(notifAnon.headers.get('location'), '/login');
+	let bobNotifyComment = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'Notify bob comment probe' }, bob);
+	assert.equal(bobNotifyComment.status, 303);
+	let adaNotifs = await fetch(base + '/notifications', { headers: { Cookie: ada } });
+	assert.equal(adaNotifs.status, 200);
+	let adaNotifsHtml = await adaNotifs.text();
+	assert(adaNotifsHtml.includes('Notify bob comment probe'));
+	assert(adaNotifsHtml.includes('responded to'));
+	assert(adaNotifsHtml.includes('Admin Edited Title'));
+	assert(adaNotifsHtml.includes('is-unread'));
+	assert(adaNotifsHtml.includes('Mark all read'));
+	const adaHomeNav = await (await fetch(base + '/', { headers: { Cookie: ada } })).text();
+	assert.match(adaHomeNav, /Inbox \(\d+\)/, 'unread notification count should show in nav');
+	const notifIdMatch = /name="notification_id" value="(\d+)"/.exec(adaNotifsHtml);
+	assert(notifIdMatch, 'notification id should render');
+	const notifId = notifIdMatch[1];
+	let bobSteal = await postForm('/notifications', { intent: 'read', notification_id: notifId }, bob);
+	assert.equal(bobSteal.status, 400);
+	assert.match(bobSteal.text, /Notification not found/);
+	let adaReadOne = await postForm('/notifications', { intent: 'read', notification_id: notifId }, ada);
+	assert.equal(adaReadOne.status, 303);
+	assert.equal(adaReadOne.res.headers.get('location'), '/notifications');
+	const adaAfterRead = await (await fetch(base + '/notifications', { headers: { Cookie: ada } })).text();
+	assert(adaAfterRead.includes('Notify bob comment probe'));
+	const notifRowMatch = new RegExp(`<article[^>]*id="notification-${notifId}"[^>]*>`).exec(adaAfterRead);
+	assert(notifRowMatch, 'notification row should still render after read');
+	assert(!notifRowMatch[0].includes('is-unread'), 'read notification row should not be marked unread');
+	const threadForNotif = await (await fetch(base + `/story/${storyId}`)).text();
+	let bobCommentId = '';
+	for (const m of threadForNotif.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
+		if (m[2].includes('Notify bob comment probe')) bobCommentId = m[1];
+	}
+	assert(bobCommentId, 'bob comment id not found');
+	let adaReplyNotify = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: bobCommentId, body: 'Reply notify probe' }, ada);
+	assert.equal(adaReplyNotify.status, 303);
+	const bobNotifs = await (await fetch(base + '/notifications', { headers: { Cookie: bob } })).text();
+	assert(bobNotifs.includes('Reply notify probe'));
+	assert(bobNotifs.includes('replied to your response on'));
+	let bobReadAll = await postForm('/notifications', { intent: 'read_all' }, bob);
+	assert.equal(bobReadAll.status, 303);
+	assert.equal(bobReadAll.res.headers.get('location'), '/notifications');
+	const bobAfterRead = await (await fetch(base + '/notifications', { headers: { Cookie: bob } })).text();
+	assert(bobAfterRead.includes('All caught up.'));
+	const bobHomeNav = await (await fetch(base + '/', { headers: { Cookie: bob } })).text();
+	assert(!/Inbox \(\d+\)/.test(bobHomeNav), 'nav unread badge should clear after mark all read');
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

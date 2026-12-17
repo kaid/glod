@@ -1,0 +1,174 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Notif_Item :: struct {
+	id_raw:      string,
+	anchor:      string,
+	actor_name:  string,
+	actor_href:  string,
+	action_text: string,
+	story_title: string,
+	story_href:  string,
+	body:        string,
+	date:        string,
+	row_class:   string,
+	unread:      bool,
+	action_class: string,
+}
+
+State :: struct {
+	items:        []Notif_Item,
+	empty:        bool,
+	error:        string,
+	summary:      string,
+	has_unread:   bool,
+	action_class: string,
+	read_class:   string,
+	read_all_class: string,
+}
+
+Props :: struct {
+	items:      []Notif_Item,
+	unread:     int,
+	error:      string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	rows := app.list_notifications(uid, 100)
+	items := make([]Notif_Item, len(rows))
+	unread := 0
+	for n, i in rows {
+		if !n.read do unread += 1
+		story_title := n.story_title
+		if len(story_title) == 0 do story_title = "Untitled story"
+		action_text := "responded to"
+		if n.kind == "reply" do action_text = "replied to your response on"
+		body := app.excerpt(n.body, 140)
+		row_class := "notif-row"
+		if !n.read do row_class = "notif-row is-unread"
+		items[i] = Notif_Item{
+			id_raw = app.i64_string(n.id),
+			anchor = fmt.tprintf("notification-%d", n.id),
+			actor_name = n.actor_name,
+			actor_href = fmt.tprintf("/u/%s", n.actor_username),
+			action_text = action_text,
+			story_title = story_title,
+			story_href = app.story_path(n.story_id),
+			body = body,
+			date = app.format_date(n.created_at),
+			row_class = row_class,
+			unread = !n.read,
+		}
+	}
+	return Props{items = items, unread = unread, error = hg.load_form_error(req)}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.error = props.error
+	ctx.has_unread = props.unread > 0
+	ctx.summary = props.unread > 0 ? fmt.tprintf("%d unread notification%s", props.unread, props.unread == 1 ? "" : "s") : "All caught up."
+	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.read_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.read_all_class = app.button_classes_by_name("default", "sm", "")
+}
+
+@(form_action)
+notifications_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	err := ""
+	switch intent {
+	case "read_all":
+		err = app.mark_all_notifications_read(uid)
+	case "read":
+		nid, nok := app.parse_i64(hg.form_get(&fd, "notification_id"))
+		if !nok do err = "Notification not found."
+		else do err = app.mark_notification_read(uid, nid)
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = "/notifications"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Notifications — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap notif-wrap">
+		<a class="admin-back" href="/me">← Your stories</a>
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
+			<div>
+				<h1 class="admin-title">Notifications</h1>
+				<p class="admin-sub">{ctx.summary}</p>
+			</div>
+			{#if ctx.has_unread}
+				<form method="POST" action="/notifications" class="inline-flex m-0">
+					<input type="hidden" name="intent" value="read_all" />
+					<button class={ctx.read_all_class} type="submit">Mark all read</button>
+				</form>
+			{/if}
+		</div>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if ctx.empty}
+			<p class="admin-empty">No notifications yet. Comments and replies on your stories will show up here.</p>
+		{/if}
+		<div class="notif-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class={item.row_class} id={item.anchor}>
+					<div class="notif-main">
+						<p class="notif-lead">
+							<a class="notif-actor" href={item.actor_href}>{item.actor_name}</a>
+							<span class="notif-action">{item.action_text}</span>
+							<a class="notif-story" href={item.story_href}>{item.story_title}</a>
+						</p>
+						<p class="notif-body">{item.body}</p>
+						<span class="notif-date">{item.date}</span>
+					</div>
+					<div class="flex gap-2 items-center flex-wrap shrink-0">
+						<a class={ctx.action_class} href={item.story_href}>View</a>
+						{#if item.unread}
+							<form method="POST" action="/notifications" class="inline-flex m-0">
+								<input type="hidden" name="intent" value="read" />
+								<input type="hidden" name="notification_id" value={item.id_raw} />
+								<button class={ctx.read_class} type="submit">Mark read</button>
+							</form>
+						{/if}
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--muted); }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 14px; }
+.admin-empty { color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; margin-top: 20px; }
+.notif-row { display: flex; gap: 18px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
+.notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--accent); border-radius: 8px; }
+.notif-main { flex: 1; min-width: 0; }
+.notif-lead { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 5px; align-items: baseline; font-size: 14px; }
+.notif-actor { font-weight: 700; color: var(--ink); text-decoration: none; }
+.notif-actor:hover { color: var(--accent-dark); }
+.notif-action { color: var(--muted); }
+.notif-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+.notif-story:hover { color: var(--accent-dark); }
+.notif-body { margin: 0 0 6px; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.notif-date { font-size: 12px; color: var(--muted); }
+@media (max-width: 640px) { .notif-row { flex-direction: column; gap: 8px; } }
+</style>

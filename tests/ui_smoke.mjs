@@ -443,6 +443,11 @@ try {
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
 
+	// Notifications inbox.
+	await send('Page.navigate', { url: base + '/notifications' });
+	await wait(`!!document.querySelector('.notif-wrap') && document.querySelector('.admin-title')?.textContent === 'Notifications'`);
+	assert(await ev(`!!document.querySelector('.admin-sub')`), 'notification summary should render');
+
 	// Media library.
 	await send('Page.navigate', { url: base + '/media' });
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Media library'`);

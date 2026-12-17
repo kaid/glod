@@ -7,7 +7,7 @@ import "core:crypto/pbkdf2"
 import "core:crypto/hash"
 import "core:fmt"
 import "core:os"
-import "core:runtime"
+import "base:runtime"
 import "core:strings"
 import "core:time"
 
@@ -200,6 +200,17 @@ CREATE VIRTUAL TABLE IF NOT EXISTS stories_fts USING fts5(
   tokenize='unicode61 remove_diacritics 2'
 );
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  actor_id INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'comment',
+  story_id INTEGER NOT NULL DEFAULT 0,
+  comment_id INTEGER NOT NULL DEFAULT 0,
+  read_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
@@ -250,7 +261,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 3
+CURRENT_SCHEMA_VERSION :: 4
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -1292,7 +1303,25 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 	stmt_bind_text(stmt, 4, text)
 	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not post response."
-	return sqlite3_last_insert_rowid(g_db), ""
+	comment_id := sqlite3_last_insert_rowid(g_db)
+	st_author := st.author_id
+	if st_author != author_id {
+		create_notification(st_author, author_id, "comment", story_id, comment_id)
+	}
+	if parent > 0 {
+		pstmt := db_prepare("SELECT author_id FROM comments WHERE id = ?1")
+		if pstmt != nil {
+			_ = sqlite3_bind_int64(pstmt, 1, parent)
+			if sqlite3_step(pstmt) == SQLITE_ROW {
+				parent_author := sqlite3_column_int64(pstmt, 0)
+				if parent_author > 0 && parent_author != author_id && parent_author != st_author {
+					create_notification(parent_author, author_id, "reply", story_id, comment_id)
+				}
+			}
+			_ = sqlite3_finalize(pstmt)
+		}
+	}
+	return comment_id, ""
 }
 
 clap_total :: proc(story_id: i64) -> int {
@@ -1460,6 +1489,89 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 // ---------------------------------------------------------------------------
 // Image uploads (raw binary POST /api/uploads, served from /uploads/<name>)
 // ---------------------------------------------------------------------------
+
+create_notification :: proc(user_id, actor_id: i64, kind: string, story_id, comment_id: i64) {
+	if user_id <= 0 || actor_id <= 0 || user_id == actor_id do return
+	stmt := db_prepare("INSERT INTO notifications (user_id, actor_id, kind, story_id, comment_id, read_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	_ = sqlite3_bind_int64(stmt, 2, actor_id)
+	stmt_bind_text(stmt, 3, kind)
+	_ = sqlite3_bind_int64(stmt, 4, story_id)
+	_ = sqlite3_bind_int64(stmt, 5, comment_id)
+	_ = sqlite3_bind_int64(stmt, 6, now_unix())
+	_ = sqlite3_step(stmt)
+}
+
+list_notifications :: proc(user_id: i64, limit := 100) -> []Notification {
+	out := make([dynamic]Notification, 0, 16)
+	if user_id <= 0 do return out[:]
+	lim := limit
+	if lim <= 0 do lim = 100
+	sql := fmt.aprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(c.body, ''), n.read_at, n.created_at
+		FROM notifications n
+		LEFT JOIN users actor ON actor.id = n.actor_id
+		LEFT JOIN stories s ON s.id = n.story_id
+		LEFT JOIN comments c ON c.id = n.comment_id
+		WHERE n.user_id = ?1 ORDER BY n.created_at DESC, n.id DESC LIMIT %d`, lim)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Notification{
+			id = sqlite3_column_int64(stmt, 0),
+			user_id = sqlite3_column_int64(stmt, 1),
+			actor_id = sqlite3_column_int64(stmt, 2),
+			actor_username = stmt_col_text(stmt, 3),
+			actor_name = stmt_col_text(stmt, 4),
+			kind = stmt_col_text(stmt, 5),
+			story_id = sqlite3_column_int64(stmt, 6),
+			comment_id = sqlite3_column_int64(stmt, 7),
+			story_title = stmt_col_text(stmt, 8),
+			body = stmt_col_text(stmt, 9),
+			read = sqlite3_column_int64(stmt, 10) > 0,
+			created_at = sqlite3_column_int64(stmt, 11),
+		})
+	}
+	return out[:]
+}
+
+unread_notification_count :: proc(user_id: i64) -> int {
+	if user_id <= 0 do return 0
+	stmt := db_prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ?1 AND read_at = 0")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	return 0
+}
+
+mark_notification_read :: proc(user_id, notification_id: i64) -> string {
+	if user_id <= 0 do return "Not signed in."
+	if notification_id <= 0 do return "Notification not found."
+	stmt := db_prepare("UPDATE notifications SET read_at = ?1 WHERE id = ?2 AND user_id = ?3")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, now_unix())
+	_ = sqlite3_bind_int64(stmt, 2, notification_id)
+	_ = sqlite3_bind_int64(stmt, 3, user_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update notification."
+	if sqlite3_changes(g_db) == 0 do return "Notification not found."
+	return ""
+}
+
+mark_all_notifications_read :: proc(user_id: i64) -> string {
+	if user_id <= 0 do return "Not signed in."
+	stmt := db_prepare("UPDATE notifications SET read_at = ?1 WHERE user_id = ?2 AND read_at = 0")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, now_unix())
+	_ = sqlite3_bind_int64(stmt, 2, user_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update notifications."
+	return ""
+}
 
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
 	stmt := db_prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")

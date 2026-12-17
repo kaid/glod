@@ -8,6 +8,7 @@ State :: struct {
 	is_staff:      bool,
 	brand_name:    string,
 	footer_text:   string,
+	inbox_label:   string,
 }
 
 Props :: struct {
@@ -17,12 +18,19 @@ Props :: struct {
 	is_staff:     bool,
 	brand_name:   string,
 	footer_text:  string,
+	inbox_label:  string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	uid, ok := hg.load_local_ok(req, "uid")
 	logged := ok && len(uid) > 0
 	role := logged ? hg.load_local(req, "role") : ""
+	unread := 0
+	if logged {
+		if uid_val, uok := app.parse_i64(uid); uok do unread = app.unread_notification_count(uid_val)
+	}
+	inbox_label := "Inbox"
+	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
 	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
 	return Props{
 		logged_in    = logged,
@@ -31,6 +39,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_staff     = logged && app.is_staff_role(role),
 		brand_name   = app.site_name(),
 		footer_text  = fmt.tprintf("%s — stories worth reading.", app.site_name()),
+		inbox_label  = inbox_label,
 	}, ""
 }
 
@@ -42,6 +51,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_staff = props.is_staff
 	ctx.brand_name = props.brand_name
 	ctx.footer_text = props.footer_text
+	ctx.inbox_label = props.inbox_label
 }
 </script>
 <template>
@@ -55,6 +65,7 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a class="nav-link" href="/write">Write</a>
 						<a class="nav-link" href="/me">Your stories</a>
 						<a class="nav-link" href="/media">Media</a>
+						<a class="nav-link" href="/notifications">{ctx.inbox_label}</a>
 						{#if ctx.is_staff}
 							<a class="nav-link" href="/admin">Admin</a>
 						{/if}

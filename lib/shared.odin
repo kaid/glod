@@ -168,6 +168,21 @@ format_bytes :: proc(n: i64) -> string {
 	return fmt.aprintf("%.1f MB", mb)
 }
 
+Notification :: struct {
+	id:             i64,
+	user_id:        i64,
+	actor_id:       i64,
+	actor_username: string,
+	actor_name:     string,
+	kind:           string,
+	story_id:       i64,
+	comment_id:     i64,
+	story_title:    string,
+	body:           string,
+	read:           bool,
+	created_at:     i64,
+}
+
 Audit_Entry :: struct {
 	id:            i64,
 	actor_id:      i64,
