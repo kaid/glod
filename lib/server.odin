@@ -54,9 +54,7 @@ ensure_runtime :: proc() {
 	if g_runtime_ready do return
 	g_runtime_ready = true
 	if len(os.get_env("HUGINN_SESSION_FILE", context.allocator)) == 0 {
-		path := os.get_env("MUNINN_SESSION_FILE", context.allocator)
-		if len(path) == 0 do path = "muninn_sessions.tsv"
-		_ = os.set_env("HUGINN_SESSION_FILE", path)
+		_ = os.set_env("HUGINN_SESSION_FILE", session_file_path())
 	}
 	prune_orphan_uploads(86400)
 }
@@ -113,8 +111,7 @@ db_last_error :: proc() -> string {
 db_ensure :: proc() -> bool {
 	if g_db_ready do return g_db != nil
 	g_db_ready = true
-	path := os.get_env("MUNINN_DB", context.allocator)
-	if len(path) == 0 do path = "muninn.db"
+	path := db_path()
 	cpath, _ := strings.clone_to_cstring(path, context.allocator)
 	rc := sqlite3_open_v2(cpath, &g_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil)
 	if rc != SQLITE_OK || g_db == nil {
@@ -122,6 +119,7 @@ db_ensure :: proc() -> bool {
 		return false
 	}
 	_ = sqlite3_busy_timeout(g_db, 5000)
+	_ = db_exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
 	schema := `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -193,6 +191,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_story_revisions_story ON story_revisions(story_id, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  applied_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
@@ -226,7 +228,58 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_hidden := "ALTER TABLE comments ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0"
 	csql_alter_hidden, _ := strings.clone_to_cstring(alter_hidden, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_hidden, nil, nil, nil)
+	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	return true
+}
+
+CURRENT_SCHEMA_VERSION :: 2
+
+record_schema_migration :: proc(version: int) -> bool {
+	stmt := db_prepare("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)")
+	if stmt == nil do return false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, i64(version))
+	_ = sqlite3_bind_int64(stmt, 2, now_unix())
+	return sqlite3_step(stmt) == SQLITE_DONE
+}
+
+schema_version :: proc() -> int {
+	v := 0
+	stmt := db_prepare("SELECT COALESCE(MAX(version), 0) FROM schema_migrations")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	if sqlite3_step(stmt) == SQLITE_ROW do v = int(sqlite3_column_int64(stmt, 0))
+	return v
+}
+
+db_exec :: proc(sql: string) -> bool {
+	if !db_ensure() do return false
+	csql, _ := strings.clone_to_cstring(sql, context.allocator)
+	errmsg: cstring
+	rc := sqlite3_exec(g_db, csql, nil, nil, &errmsg)
+	if rc != SQLITE_OK {
+		if errmsg != nil do sqlite3_free(rawptr(errmsg))
+		return false
+	}
+	return true
+}
+
+db_begin :: proc() -> bool { return db_exec("BEGIN IMMEDIATE") }
+db_commit :: proc() -> bool { return db_exec("COMMIT") }
+db_rollback :: proc() -> bool { return db_exec("ROLLBACK") }
+
+health_check :: proc() -> (ok: bool, body: string) {
+	ok = db_ensure()
+	ver := 0
+	if ok do ver = schema_version()
+	status := ok ? "true" : "false"
+	body = strings.concatenate([]string{`{"ok":`, status, `,"db":`, status, `,"schema":`, fmt.tprintf("%d", ver), `,"site":"`, json_escape(site_name()), `"}`}, context.allocator)
+	if ok && ver < CURRENT_SCHEMA_VERSION {
+		ok = false
+		status = "false"
+		body = strings.concatenate([]string{`{"ok":false,"db":true,"schema":`, fmt.tprintf("%d", ver), `,"site":"`, json_escape(site_name()), `"}`}, context.allocator)
+	}
+	return
 }
 
 db_prepare :: proc(sql: string) -> ^SQLite3_Stmt {
@@ -650,6 +703,7 @@ purge_story :: proc(id, author_id: i64) -> string {
 	if !ok do return "Story not found."
 	if !can_manage_story(author_id, owner) do return "You can only delete your own stories."
 	if !deleted do return "Move the story to trash before deleting it forever."
+	if !db_begin() do return "Database error."
 	del_tags := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
 	if del_tags != nil {
 		_ = sqlite3_bind_int64(del_tags, 1, id)
@@ -669,11 +723,18 @@ purge_story :: proc(id, author_id: i64) -> string {
 		_ = sqlite3_finalize(del_comments)
 	}
 	stmt := db_prepare("DELETE FROM stories WHERE id = ?1")
-	if stmt == nil do return "Database error."
+	if stmt == nil {
+		_ = db_rollback()
+		return "Database error."
+	}
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
 	_ = sqlite3_bind_int64(stmt, 2, author_id)
-	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete story."
+	if sqlite3_step(stmt) != SQLITE_DONE {
+		_ = db_rollback()
+		return "Could not delete story."
+	}
+	_ = db_commit()
 	record_audit(author_id, "story_purge", "story", id)
 	return ""
 }
@@ -968,8 +1029,12 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !db_begin() do return "Database error."
 	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
-	if del == nil do return "Database error."
+	if del == nil {
+		_ = db_rollback()
+		return "Database error."
+	}
 	_ = sqlite3_bind_int64(del, 1, id)
 	_ = sqlite3_step(del)
 	_ = sqlite3_finalize(del)
@@ -998,6 +1063,7 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 			}
 		}
 	}
+	_ = db_commit()
 	return ""
 }
 
@@ -1416,12 +1482,6 @@ request_changes :: proc(story_id, actor_id: i64) -> string {
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not request changes."
 	record_audit(actor_id, "story_request_changes", "story", story_id, st.title)
 	return ""
-}
-
-uploads_dir :: proc() -> string {
-	dir := os.get_env("MUNINN_UPLOADS", context.allocator)
-	if len(dir) == 0 do dir = "uploads"
-	return dir
 }
 
 upload_join :: proc(dir, name: string) -> string {

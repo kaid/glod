@@ -6,6 +6,8 @@ State :: struct {
 	signup_class:  string,
 	theme_class:   string,
 	is_staff:      bool,
+	brand_name:    string,
+	footer_text:   string,
 }
 
 Props :: struct {
@@ -13,6 +15,8 @@ Props :: struct {
 	display_name: string,
 	theme_class:  string,
 	is_staff:     bool,
+	brand_name:   string,
+	footer_text:  string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -25,6 +29,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		display_name = logged ? hg.load_local(req, "display_name") : "",
 		theme_class  = public_theme ? "site theme-marathon" : "site",
 		is_staff     = logged && app.is_staff_role(role),
+		brand_name   = app.site_name(),
+		footer_text  = fmt.tprintf("%s — stories worth reading.", app.site_name()),
 	}, ""
 }
 
@@ -34,6 +40,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
 	ctx.theme_class = props.theme_class
 	ctx.is_staff = props.is_staff
+	ctx.brand_name = props.brand_name
+	ctx.footer_text = props.footer_text
 }
 </script>
 <template>
@@ -41,7 +49,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<link rel="stylesheet" href="/app.css" />
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">
-				<a class="logo select-none" href="/">Muninn</a>
+				<a class="logo select-none" href="/">{ctx.brand_name}</a>
 				<nav class="nav">
 					{#if ctx.logged_in}
 						<a class="nav-link" href="/write">Write</a>
@@ -63,7 +71,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		</header>
 		<main class="site-main"><slot /></main>
 		<footer class="site-footer">
-			<span>Muninn — stories worth reading.</span>
+			<span>{ctx.footer_text}</span>
 			<span>Built with Huginn</span>
 		</footer>
 		<script src="/editor.js"></script>

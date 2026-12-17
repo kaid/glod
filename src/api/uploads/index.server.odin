@@ -1,5 +1,6 @@
 package api_uploads
 
+import "core:fmt"
 import "core:strings"
 import hg "huginn:core"
 import app "muninn:lib"
@@ -21,8 +22,10 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 400, `{"ok":false,"error":"empty upload"}`)
 		return
 	}
-	if len(req.body) > 5 * 1024 * 1024 {
-		server.respond_json(res, 413, `{"ok":false,"error":"image must be under 5MB"}`)
+	max_bytes := app.max_upload_bytes()
+	if len(req.body) > max_bytes {
+		msg := fmt.tprintf("image must be under %dMB", max_bytes / (1024 * 1024))
+		server.respond_json(res, 413, strings.concatenate([]string{`{"ok":false,"error":"`, app.json_escape(msg), `"}`}, context.allocator))
 		return
 	}
 	ext, _, ok := app.detect_image(req.body)

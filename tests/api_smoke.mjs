@@ -62,6 +62,23 @@ try {
 	// ---- Sessions persist across restart in the default temp cwd ----
 	startServer();
 	await waitServer();
+	// ---- Production config, health check, and security headers ----
+	let health = await fetch(base + '/healthz');
+	assert.equal(health.status, 200);
+	assert.match(health.headers.get('content-type') || '', /application\/json/);
+	const healthJson = await health.json();
+	assert.equal(healthJson.ok, true);
+	assert.equal(healthJson.db, true);
+	assert.equal(healthJson.schema, 2);
+	assert.equal(healthJson.site, 'Muninn');
+	let healthPost = await postForm('/healthz', { probe: '1' });
+	assert.equal(healthPost.status, 405);
+	let homeHeaders = await fetch(base + '/');
+	assert.equal(homeHeaders.headers.get('x-content-type-options'), 'nosniff');
+	assert.equal(homeHeaders.headers.get('x-frame-options'), 'DENY');
+	assert.match(homeHeaders.headers.get('content-security-policy') || '', /default-src 'self'/);
+	assert.match(homeHeaders.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
+	assert.match(homeHeaders.headers.get('permissions-policy') || '', /camera=\(\)/);
 	let ada = await register('ada');
 	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
 	let rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
@@ -447,8 +464,14 @@ try {
 	const referenced = path.join(uploadsDir, path.basename(upJson.url));
 	assert(fs.existsSync(referenced));
 	await stopServer();
+	process.env.MUNINN_SITE_NAME = 'Muninn Test Site';
 	startServer();
 	await waitServer();
+	const customHome = await (await fetch(base + '/')).text();
+	assert(customHome.includes('Muninn Test Site'), 'MUNINN_SITE_NAME should override the site brand');
+	const customHealth = await (await fetch(base + '/healthz')).json();
+	assert.equal(customHealth.site, 'Muninn Test Site');
+	delete process.env.MUNINN_SITE_NAME;
 	assert(!fs.existsSync(orphan), 'old unreferenced upload should be pruned');
 	assert(fs.existsSync(referenced), 'referenced upload must be kept');
 

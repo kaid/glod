@@ -56,3 +56,5 @@ approve_story :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = act
 request_changes :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
 list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
+site_name :: proc() -> string { return "Muninn" }
+base_url :: proc() -> string { return "" }

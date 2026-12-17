@@ -1,6 +1,8 @@
 package app
 
+import "core:fmt"
 import "core:strings"
+import "core:time"
 import app "muninn:lib"
 import server "huginn:server"
 
@@ -47,8 +49,15 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 }
 
 after_response :: proc(req: ^server.Request, res: ^server.Response) {
-	_ = req
 	server.set_header(res, "X-Content-Type-Options", "nosniff")
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")
+	server.set_header(res, "Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	server.set_header(res, "Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+	if strings.has_prefix(app.base_url(), "https://") {
+		server.set_header(res, "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	}
+	if app.request_log_enabled() {
+		fmt.printf("{\"ts\":%d,\"method\":\"%v\",\"path\":\"%s\",\"status\":%d}\n", time.time_to_unix(time.now()), req.method, app.json_escape(req.path), res.status)
+	}
 }
