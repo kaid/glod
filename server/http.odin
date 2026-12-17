@@ -66,6 +66,8 @@ Response :: struct {
 	stream_next: Stream_Next,
 	stream_user: rawptr,
 	stream_release: proc(user: rawptr, allocator: mem.Allocator),
+	// Keep the request-scoped arena/hook alive until the stream finishes.
+	keep_request_scope: bool,
 	// Persistent allocator owned by the connection (valid after the handler returns).
 	allocator: mem.Allocator,
 }
@@ -98,6 +100,8 @@ Connection :: struct {
 	stream_release: proc(user: rawptr, allocator: mem.Allocator),
 	stream_released: bool,
 	stream_done:  bool,
+	pending_leave: bool,
+	pending_leave_req: Request,
 	compress:     bool,
 	handler:      Handler,
 	handler_user: rawptr,
@@ -125,11 +129,21 @@ conn_init :: proc(
 	conn.compress = true
 }
 
+conn_leave_deferred :: proc(conn: ^Connection) {
+	if conn.pending_leave {
+		conn.pending_leave = false
+		if conn.hooks.leave != nil {
+			conn.hooks.leave(conn.hooks.user, &conn.pending_leave_req)
+		}
+	}
+}
+
 conn_destroy :: proc(conn: ^Connection) {
 	if conn.streaming && !conn.stream_released && conn.stream_release != nil {
 		conn.stream_release(conn.stream_user, conn.allocator)
 		conn.stream_released = true
 	}
+	conn_leave_deferred(conn)
 	delete(conn.in_buf)
 	delete(conn.out_buf)
 	delete(conn.headers)
@@ -153,6 +167,7 @@ conn_eof :: proc(conn: ^Connection) {
 		conn.stream_release(conn.stream_user, conn.allocator)
 		conn.stream_released = true
 	}
+	conn_leave_deferred(conn)
 	if conn.state == .Open {
 		conn.state = .Closed
 	}
@@ -203,6 +218,7 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 			conn.stream_release(conn.stream_user, allocator)
 			conn.stream_released = true
 		}
+		conn_leave_deferred(conn)
 		return true
 	}
 	if len(chunk) > 0 {
@@ -222,6 +238,7 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 			conn.stream_release(conn.stream_user, allocator)
 			conn.stream_released = true
 		}
+		conn_leave_deferred(conn)
 	}
 	return true
 }
@@ -822,7 +839,11 @@ conn_process :: proc(conn: ^Connection) {
 
 		context.allocator = prev_allocator
 		context.user_ptr = prev_user_ptr
-		if conn.hooks.leave != nil {
+		defer_scope := res.stream && res.stream_next != nil && res.keep_request_scope && hook_entered
+		if defer_scope {
+			conn.pending_leave = true
+			conn.pending_leave_req = req
+		} else if conn.hooks.leave != nil {
 			conn.hooks.leave(conn.hooks.user, &req)
 		}
 

@@ -274,8 +274,19 @@ native_on_read_done :: proc(sc: ^Native_Conn, res: i32) {
 native_pump_stream :: proc(sc: ^Native_Conn) {
 	if sc == nil || sc.done || sc.write_in_flight do return
 	if !server.conn_is_streaming(&sc.conn) do return
+	// Keep the request-scoped allocator/env alive while a deferred streaming
+	// producer runs (handlers can set Response.keep_request_scope).
+	prev_allocator := context.allocator
+	prev_user_ptr := context.user_ptr
+	if sc.req.active && sc.req.scope != nil {
+		context.allocator = core.allocator(sc.req.scope)
+		context.user_ptr = rawptr(&sc.env)
+	}
 	// Pull one chunk at a time; the next write completion pumps again.
-	if server.conn_stream_pump(&sc.conn, sc.adapter.allocator) {
+	ok := server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
+	context.allocator = prev_allocator
+	context.user_ptr = prev_user_ptr
+	if ok {
 		native_flush_output(sc)
 	}
 }

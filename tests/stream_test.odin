@@ -117,3 +117,46 @@ test_html_stream_emits_head_before_body :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(out, "hello body"))
 	testing.expect(t, strings.contains(out, "0\r\n\r\n"))
 }
+
+Stream_Scope_State :: struct {
+	leaves: int,
+}
+
+stream_scope_enter :: proc(user: rawptr, req: ^server.Request) -> (mem.Allocator, rawptr, bool) {
+	_ = req
+	return context.allocator, user, true
+}
+
+stream_scope_leave :: proc(user: rawptr, req: ^server.Request) {
+	_ = req
+	st := cast(^Stream_Scope_State)user
+	st.leaves += 1
+}
+
+stream_keep_scope_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	_ = user
+	_ = req
+	res.stream = true
+	res.keep_request_scope = true
+	res.stream_user = rawptr(res)
+	res.stream_next = proc(ud: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
+		_ = ud
+		_ = allocator
+		return transmute([]u8)string("ok"), true, false
+	}
+}
+
+@(test)
+test_streaming_keep_request_scope_until_done :: proc(t: ^testing.T) {
+	state := Stream_Scope_State{}
+	conn: server.Connection
+	server.conn_init(&conn, context.allocator, stream_keep_scope_handler, rawptr(&state))
+	defer server.conn_destroy(&conn)
+	conn.hooks = server.Request_Hooks{user = rawptr(&state), enter = stream_scope_enter, leave = stream_scope_leave}
+	testing.expect(t, server.conn_feed(&conn, transmute([]u8)string("GET /stream HTTP/1.1\r\nHost: x\r\n\r\n")))
+	testing.expect_value(t, state.leaves, 0)
+	n := len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	testing.expect_value(t, state.leaves, 1)
+}
