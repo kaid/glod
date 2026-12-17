@@ -89,6 +89,7 @@ User :: struct {
 	display_name: string,
 	bio:          string,
 	avatar:       string,
+	role:         string,
 	created_at:   i64,
 }
 
@@ -113,6 +114,14 @@ Tag_Ref :: struct {
 	slug: string,
 }
 
+is_staff_role :: proc(role: string) -> bool {
+	return role == "admin" || role == "editor"
+}
+
+is_admin_role :: proc(role: string) -> bool {
+	return role == "admin"
+}
+
 initial_of :: proc(name: string) -> string {
 	t := strings.trim_space(name)
 	if len(t) == 0 do return "?"
@@ -135,6 +144,7 @@ Comment :: struct {
 	id:              i64,
 	story_id:        i64,
 	parent_id:       i64,
+	hidden:          bool,
 	author_id:       i64,
 	author_username: string,
 	author_name:     string,

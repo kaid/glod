@@ -14,6 +14,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 				server.set_local(req, "uid", app.i64_string(user.id))
 				server.set_local(req, "username", user.username)
 				server.set_local(req, "display_name", user.display_name)
+				server.set_local(req, "role", user.role)
 			}
 		}
 	}
@@ -25,10 +26,22 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
-	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me") || strings.equal_fold(req.path, "/settings")
+	role := server.get_local(req, "role")
+	admin_path := strings.has_prefix(req.path, "/admin")
+	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me") || strings.equal_fold(req.path, "/settings") || admin_path
 	if needs_auth && !logged_in {
 		server.respond_redirect(res, "/login")
 		return true
+	}
+	if admin_path && logged_in {
+		if !app.is_staff_role(role) {
+			server.respond_redirect(res, "/")
+			return true
+		}
+		if strings.equal_fold(req.path, "/admin/users") && !app.is_admin_role(role) {
+			server.respond_redirect(res, "/admin")
+			return true
+		}
 	}
 	return false
 }

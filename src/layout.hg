@@ -5,22 +5,26 @@ State :: struct {
 	display_name:  string,
 	signup_class:  string,
 	theme_class:   string,
+	is_staff:      bool,
 }
 
 Props :: struct {
 	logged_in:    bool,
 	display_name: string,
 	theme_class:  string,
+	is_staff:     bool,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	uid, ok := hg.load_local_ok(req, "uid")
 	logged := ok && len(uid) > 0
+	role := logged ? hg.load_local(req, "role") : ""
 	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
 		theme_class  = public_theme ? "site theme-marathon" : "site",
+		is_staff     = logged && app.is_staff_role(role),
 	}, ""
 }
 
@@ -29,6 +33,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.display_name = props.display_name
 	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
 	ctx.theme_class = props.theme_class
+	ctx.is_staff = props.is_staff
 }
 </script>
 <template>
@@ -41,6 +46,9 @@ setup :: proc(ctx: ^State, props: Props) {
 					{#if ctx.logged_in}
 						<a class="nav-link" href="/write">Write</a>
 						<a class="nav-link" href="/me">Your stories</a>
+						{#if ctx.is_staff}
+							<a class="nav-link" href="/admin">Admin</a>
+						{/if}
 						<a class="nav-link icon-button" href="/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
 						<span class="nav-user">{ctx.display_name}</span>
 						<form method="POST" action="/api/logout" class="inline-form" data-huginn-native="1">

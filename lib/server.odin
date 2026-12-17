@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
   avatar TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'author',
   password_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -165,7 +166,8 @@ CREATE TABLE IF NOT EXISTS comments (
   author_id INTEGER NOT NULL,
   parent_id INTEGER NOT NULL DEFAULT 0,
   body TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
@@ -193,6 +195,12 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_avatar := "ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''"
 	csql_alter_avatar, _ := strings.clone_to_cstring(alter_avatar, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_avatar, nil, nil, nil)
+	alter_role := "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'author'"
+	csql_alter_role, _ := strings.clone_to_cstring(alter_role, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_role, nil, nil, nil)
+	alter_hidden := "ALTER TABLE comments ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0"
+	csql_alter_hidden, _ := strings.clone_to_cstring(alter_hidden, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_hidden, nil, nil, nil)
 	return true
 }
 
@@ -287,7 +295,7 @@ verify_password :: proc(password, record: string) -> bool {
 
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 	if id <= 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar FROM users WHERE id = ?1")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users WHERE id = ?1")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
@@ -299,12 +307,13 @@ find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
 		avatar = stmt_col_text(stmt, 5),
+		role = stmt_col_text(stmt, 6),
 	}, true
 }
 
 find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 	if len(username) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, username)
@@ -316,6 +325,7 @@ find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
 		avatar = stmt_col_text(stmt, 5),
+		role = stmt_col_text(stmt, 6),
 	}, true
 }
 
@@ -338,13 +348,19 @@ create_user :: proc(username, display_name, password: string) -> (id: i64, err: 
 	if len(display) == 0 do display = uname
 	if len(display) > 60 do display = display[:60]
 	record := make_password_record(password)
-	stmt := db_prepare("INSERT INTO users (username, display_name, bio, password_hash, created_at) VALUES (?1, ?2, '', ?3, ?4)")
+	role := "author"
+	if cstmt := db_prepare("SELECT COUNT(*) FROM users"); cstmt != nil {
+		if sqlite3_step(cstmt) == SQLITE_ROW && sqlite3_column_int64(cstmt, 0) == 0 do role = "admin"
+		_ = sqlite3_finalize(cstmt)
+	}
+	stmt := db_prepare("INSERT INTO users (username, display_name, bio, role, password_hash, created_at) VALUES (?1, ?2, '', ?3, ?4, ?5)")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, uname)
 	stmt_bind_text(stmt, 2, display)
-	stmt_bind_text(stmt, 3, record)
-	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	stmt_bind_text(stmt, 3, role)
+	stmt_bind_text(stmt, 4, record)
+	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not create account."
 	return sqlite3_last_insert_rowid(g_db), ""
 }
@@ -352,12 +368,12 @@ create_user :: proc(username, display_name, password: string) -> (id: i64, err: 
 authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	uname := strings.trim_space(username)
 	if len(uname) == 0 || len(password) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, password_hash FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, role, password_hash FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, uname)
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
-	record := stmt_col_text(stmt, 5)
+	record := stmt_col_text(stmt, 6)
 	if !verify_password(password, record) do return {}, false
 	return User{
 		id = sqlite3_column_int64(stmt, 0),
@@ -365,6 +381,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 		display_name = stmt_col_text(stmt, 2),
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
+		role = stmt_col_text(stmt, 5),
 	}, true
 }
 
@@ -401,6 +418,13 @@ load_story_tags :: proc(story_id: i64) -> []Tag_Ref {
 
 attach_story_tags :: proc(story: ^Story) {
 	story.tags = load_story_tags(story.id)
+}
+
+can_manage_story :: proc(actor_id, owner_id: i64) -> bool {
+	if actor_id <= 0 do return false
+	if actor_id == owner_id do return true
+	u, ok := find_user_by_id(actor_id)
+	return ok && is_staff_role(u.role)
 }
 
 get_story :: proc(id: i64) -> (story: Story, ok: bool) {
@@ -557,10 +581,10 @@ story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, o
 trash_story :: proc(id, author_id: i64) -> string {
 	owner, status, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if owner != author_id do return "You can only edit your own stories."
+	if !can_manage_story(author_id, owner) do return "You can only edit your own stories."
 	if deleted do return "Story is already in trash."
 	if status == "published" do return "Unpublish the story before moving it to trash."
-	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND author_id = ?3 AND deleted_at = 0")
+	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at = 0")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	now := now_unix()
@@ -575,9 +599,9 @@ trash_story :: proc(id, author_id: i64) -> string {
 restore_story :: proc(id, author_id: i64) -> string {
 	owner, _, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if owner != author_id do return "You can only restore your own stories."
+	if !can_manage_story(author_id, owner) do return "You can only restore your own stories."
 	if !deleted do return "Story is not in trash."
-	stmt := db_prepare("UPDATE stories SET deleted_at = 0, updated_at = ?1 WHERE id = ?2 AND author_id = ?3 AND deleted_at > 0")
+	stmt := db_prepare("UPDATE stories SET deleted_at = 0, updated_at = ?1 WHERE id = ?2 AND deleted_at > 0")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, now_unix())
@@ -591,7 +615,7 @@ restore_story :: proc(id, author_id: i64) -> string {
 purge_story :: proc(id, author_id: i64) -> string {
 	owner, _, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if owner != author_id do return "You can only delete your own stories."
+	if !can_manage_story(author_id, owner) do return "You can only delete your own stories."
 	if !deleted do return "Move the story to trash before deleting it forever."
 	del_tags := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
 	if del_tags != nil {
@@ -611,13 +635,111 @@ purge_story :: proc(id, author_id: i64) -> string {
 		_ = sqlite3_step(del_comments)
 		_ = sqlite3_finalize(del_comments)
 	}
-	stmt := db_prepare("DELETE FROM stories WHERE id = ?1 AND author_id = ?2")
+	stmt := db_prepare("DELETE FROM stories WHERE id = ?1")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
 	_ = sqlite3_bind_int64(stmt, 2, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete story."
 	return ""
+}
+
+hide_comment :: proc(comment_id, actor_id: i64) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	stmt := db_prepare("SELECT story_id, author_id FROM comments WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, comment_id)
+	if sqlite3_step(stmt) != SQLITE_ROW {
+		_ = sqlite3_finalize(stmt)
+		return "Comment not found."
+	}
+	story_id := sqlite3_column_int64(stmt, 0)
+	author_id := sqlite3_column_int64(stmt, 1)
+	_ = sqlite3_finalize(stmt)
+	if actor_id != author_id {
+		u, ok := find_user_by_id(actor_id)
+		if !ok || !is_staff_role(u.role) do return "You can only hide your own comments."
+	}
+	_ = story_id
+	up := db_prepare("UPDATE comments SET hidden = 1 WHERE id = ?1")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, comment_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not hide comment."
+	return ""
+}
+
+list_users :: proc() -> []User {
+	out := make([dynamic]User, 0, 16)
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users ORDER BY created_at ASC, id ASC")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, User{
+			id = sqlite3_column_int64(stmt, 0),
+			username = stmt_col_text(stmt, 1),
+			display_name = stmt_col_text(stmt, 2),
+			bio = stmt_col_text(stmt, 3),
+			created_at = sqlite3_column_int64(stmt, 4),
+			avatar = stmt_col_text(stmt, 5),
+			role = stmt_col_text(stmt, 6),
+		})
+	}
+	return out[:]
+}
+
+set_user_role :: proc(actor_id, target_id: i64, role: string) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_admin_role(actor.role) do return "Only admins can change roles."
+	if role != "admin" && role != "editor" && role != "author" do return "Invalid role."
+	target, tok := find_user_by_id(target_id)
+	if !tok do return "User not found."
+	if target.role == "admin" && role != "admin" {
+		stmt := db_prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+		if stmt != nil {
+			defer _ = sqlite3_finalize(stmt)
+			if sqlite3_step(stmt) == SQLITE_ROW && sqlite3_column_int64(stmt, 0) <= 1 do return "Cannot remove the last admin."
+		}
+	}
+	up := db_prepare("UPDATE users SET role = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, role)
+	_ = sqlite3_bind_int64(up, 2, target_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update role."
+	return ""
+}
+
+admin_stats :: proc() -> (users, stories, published, comments: int) {
+	if s := db_prepare("SELECT COUNT(*) FROM users"); s != nil {
+		if sqlite3_step(s) == SQLITE_ROW do users = int(sqlite3_column_int64(s, 0))
+		_ = sqlite3_finalize(s)
+	}
+	if s := db_prepare("SELECT COUNT(*) FROM stories WHERE deleted_at = 0"); s != nil {
+		if sqlite3_step(s) == SQLITE_ROW do stories = int(sqlite3_column_int64(s, 0))
+		_ = sqlite3_finalize(s)
+	}
+	if s := db_prepare("SELECT COUNT(*) FROM stories WHERE deleted_at = 0 AND status = 'published'"); s != nil {
+		if sqlite3_step(s) == SQLITE_ROW do published = int(sqlite3_column_int64(s, 0))
+		_ = sqlite3_finalize(s)
+	}
+	if s := db_prepare("SELECT COUNT(*) FROM comments WHERE hidden = 0"); s != nil {
+		if sqlite3_step(s) == SQLITE_ROW do comments = int(sqlite3_column_int64(s, 0))
+		_ = sqlite3_finalize(s)
+	}
+	return
+}
+
+list_all_stories :: proc() -> []Story {
+	out := make([dynamic]Story, 0, 16)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, story_from_row(stmt))
+	}
+	return out[:]
 }
 
 update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string {
@@ -724,7 +846,7 @@ ensure_tag_id :: proc(name, slug: string) -> i64 {
 set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if existing.author_id != author_id do return "You can only edit your own stories."
+	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
 	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
 	if del == nil do return "Database error."
 	_ = sqlite3_bind_int64(del, 1, id)
@@ -761,8 +883,8 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if existing.author_id != author_id do return "You can only edit your own stories."
-	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3 AND author_id = ?4")
+	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(subtitle))
@@ -774,7 +896,7 @@ update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 }
 
 comment_count :: proc(story_id: i64) -> int {
-	stmt := db_prepare("SELECT COUNT(*) FROM comments WHERE story_id = ?1")
+	stmt := db_prepare("SELECT COUNT(*) FROM comments WHERE story_id = ?1 AND hidden = 0")
 	if stmt == nil do return 0
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
@@ -784,8 +906,8 @@ comment_count :: proc(story_id: i64) -> int {
 
 list_comments :: proc(story_id: i64) -> []Comment {
 	out := make([dynamic]Comment, 0, 4)
-	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id
-		FROM comments c JOIN users u ON u.id = c.author_id WHERE c.story_id = ?1 ORDER BY c.created_at ASC, c.id ASC LIMIT 200`)
+	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id, c.hidden
+		FROM comments c JOIN users u ON u.id = c.author_id WHERE c.story_id = ?1 AND c.hidden = 0 ORDER BY c.created_at ASC, c.id ASC LIMIT 200`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
@@ -799,6 +921,7 @@ list_comments :: proc(story_id: i64) -> []Comment {
 			author_username = stmt_col_text(stmt, 5),
 			author_name = stmt_col_text(stmt, 6),
 			parent_id = sqlite3_column_int64(stmt, 7),
+			hidden = sqlite3_column_int64(stmt, 8) != 0,
 		})
 	}
 	return out[:]
@@ -898,8 +1021,8 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if existing.author_id != author_id do return "You can only edit your own stories."
-	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4 AND author_id = ?5")
+	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(title))
@@ -929,12 +1052,12 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	}
 	existing, ok := get_story(id)
 	if !ok do return 0, "Story not found."
-	if existing.author_id != author_id do return 0, "You can only publish your own stories."
+	if !can_manage_story(author_id, existing.author_id) do return 0, "You can only publish your own stories."
 	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
 	if !body_has_content(body) do return 0, "Write something before publishing."
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
-	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5 AND author_id = ?6")
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(title))
@@ -950,8 +1073,8 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 unpublish_story :: proc(id, author_id: i64) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if existing.author_id != author_id do return "You can only edit your own stories."
-	stmt := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2 AND author_id = ?3")
+	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, now_unix())
@@ -967,14 +1090,14 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if existing.author_id != author_id do return "You can only edit your own stories."
+	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
 	c := strings.trim_space(cover)
 	if len(c) > 0 {
 		if !(strings.has_prefix(c, "/uploads/") || strings.has_prefix(c, "http://") || strings.has_prefix(c, "https://")) {
 			return "Invalid cover image URL."
 		}
 	}
-	stmt := db_prepare("UPDATE stories SET cover_image = ?1, updated_at = ?2 WHERE id = ?3 AND author_id = ?4")
+	stmt := db_prepare("UPDATE stories SET cover_image = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, c)

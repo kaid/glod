@@ -37,3 +37,9 @@ clap_total :: proc(story_id: i64) -> int { _ = story_id; return 0 }
 clap_mine :: proc(story_id, user_id: i64) -> int { _ = story_id; _ = user_id; return 0 }
 add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) { _ = story_id; _ = user_id; _ = count; return 0, 0, "unavailable in wasm" }
 story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) { _ = id; return 0, "", false, false }
+can_manage_story :: proc(actor_id, owner_id: i64) -> bool { return actor_id > 0 && actor_id == owner_id }
+hide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
+list_users :: proc() -> []User { return nil }
+set_user_role :: proc(actor_id, target_id: i64, role: string) -> string { _ = actor_id; _ = target_id; _ = role; return "unavailable in wasm" }
+admin_stats :: proc() -> (users, stories, published, comments: int) { return 0, 0, 0, 0 }
+list_all_stories :: proc() -> []Story { return nil }

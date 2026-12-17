@@ -293,6 +293,55 @@ try {
 	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
 	assert(combined.includes('Safe Title'));
 
+	// ---- Roles, admin pages, comment moderation ----
+	let adminHome = await fetch(base + '/admin', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(adminHome.status, 200);
+	assert((await adminHome.text()).includes('Admin'));
+	let bobAdmin = await fetch(base + '/admin', { headers: { Cookie: bob }, redirect: 'manual' });
+	assert.equal(bobAdmin.status, 303);
+	assert.equal(bobAdmin.headers.get('location'), '/');
+	let adminUsers = await (await fetch(base + '/admin/users', { headers: { Cookie: ada } })).text();
+	assert(adminUsers.includes('bob'));
+	let bobUsers = await fetch(base + '/admin/users', { headers: { Cookie: bob }, redirect: 'manual' });
+	assert.equal(bobUsers.status, 303);
+	assert.equal(bobUsers.headers.get('location'), '/');
+	let adminStories = await fetch(base + '/admin/stories', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(adminStories.status, 200);
+	assert((await adminStories.text()).includes('Safe Title'));
+
+	const commentIds = {};
+	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
+		if (m[2].includes('Bob says hello')) commentIds.bob = m[1];
+		if (m[2].includes('thoughtful response')) commentIds.ada = m[1];
+	}
+	assert(commentIds.bob && commentIds.ada, 'could not find comment ids');
+	let bobHide = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: commentIds.ada, intent: 'hide' }, bob);
+	assert.equal(bobHide.status, 400);
+	assert.match(bobHide.text, /only hide your own comments/);
+	let adaHide = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: commentIds.bob, intent: 'hide' }, ada);
+	assert.equal(adaHide.status, 303);
+	assert.equal(adaHide.res.headers.get('location'), `/story/${storyId}`);
+	const afterHide = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(!afterHide.includes('Bob says hello'), 'hidden comment should not render');
+	assert(afterHide.includes('thoughtful response'));
+
+	const ids = [...adminUsers.matchAll(/name="user_id" value="(\d+)"/g)].map(m => Number(m[1]));
+	assert(ids.length >= 2);
+	const bobId = ids[1];
+	let bobPromote = await postForm('/admin/users', { user_id: String(bobId), role: 'editor' }, bob);
+	assert.equal(bobPromote.status, 303);
+	assert.equal(bobPromote.res.headers.get('location'), '/');
+	let adaPromote = await postForm('/admin/users', { user_id: String(bobId), role: 'editor' }, ada);
+	assert.equal(adaPromote.status, 303);
+	assert.equal(adaPromote.res.headers.get('location'), '/admin/users');
+	let bobAutoEditor = await postForm('/api/autosave', { id: String(storyId), title: 'Admin Edited Title', subtitle: 'A safe short dek', tags: 'Security', body: '<p>Edited by editor</p>', cover_image: upJson.url }, bob);
+	assert.equal(bobAutoEditor.status, 200, 'editor can edit any story');
+	const editedStory = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(editedStory.includes('Admin Edited Title'));
+	let lastAdmin = await postForm('/admin/users', { user_id: '1', role: 'author' }, ada);
+	assert.equal(lastAdmin.status, 400);
+	assert.match(lastAdmin.text, /Cannot remove the last admin/);
+
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');
 	const orphan = path.join(uploadsDir, 'orphan.png');

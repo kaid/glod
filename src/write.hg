@@ -46,7 +46,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		sid, sok := app.parse_i64(story_id)
 		if !sok do return {}, "Story not found."
 		st, found := app.get_story(sid)
-		if !found || st.author_id != uid do return {}, "Story not found."
+		if !found || !app.can_manage_story(uid, st.author_id) do return {}, "Story not found."
 		title = st.title
 		subtitle = st.subtitle
 		tags_text = app.tags_input_value(st.tags)

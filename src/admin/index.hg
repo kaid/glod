@@ -1,0 +1,69 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	users_text:     string,
+	stories_text:   string,
+	published_text: string,
+	comments_text:  string,
+}
+
+Props :: struct {
+	users:     int,
+	stories:   int,
+	published: int,
+	comments:  int,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	users, stories, published, comments := app.admin_stats()
+	return Props{users = users, stories = stories, published = published, comments = comments}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.users_text = fmt.tprintf("%d", props.users)
+	ctx.stories_text = fmt.tprintf("%d", props.stories)
+	ctx.published_text = fmt.tprintf("%d", props.published)
+	ctx.comments_text = fmt.tprintf("%d", props.comments)
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Admin — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<div class="admin-head">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Staff area</span>
+			<h1 class="admin-title">Admin</h1>
+			<p class="admin-sub">Manage people, stories and moderation for this Muninn site.</p>
+		</div>
+		<div class="stat-grid">
+			<div class="stat-card"><span class="stat-label">Users</span><strong class="stat-value">{ctx.users_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Stories</span><strong class="stat-value">{ctx.stories_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Published</span><strong class="stat-value">{ctx.published_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Comments</span><strong class="stat-value">{ctx.comments_text}</strong></div>
+		</div>
+		<div class="admin-links">
+			<a class="admin-link" href="/admin/stories">Manage stories →</a>
+			<a class="admin-link" href="/admin/users">Manage users →</a>
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-head { margin-bottom: 26px; }
+.admin-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--muted); }
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.stat-card { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
+.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+.stat-value { font-family: var(--serif); font-size: 32px; line-height: 1; }
+.admin-links { display: flex; gap: 12px; flex-wrap: wrap; }
+.admin-link { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line-strong); text-decoration: none; color: var(--ink); font-weight: 600; background: var(--paper); }
+.admin-link:hover { background: var(--hover); }
+@media (max-width: 640px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

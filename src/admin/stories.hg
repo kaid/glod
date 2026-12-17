@@ -1,0 +1,110 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Story_Item :: struct {
+	id_raw:      string,
+	title:       string,
+	status:      string,
+	status_class: string,
+	author_name: string,
+	author_href: string,
+	date:        string,
+	edit_href:   string,
+	view_href:   string,
+}
+
+State :: struct {
+	items: []Story_Item,
+	empty: bool,
+}
+
+Props :: struct {
+	items: []Story_Item,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	stories := app.list_all_stories()
+	items := make([]Story_Item, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled"
+		label := "Draft"
+		cls := "status-badge status-draft"
+		if s.status == "published" {
+			label = "Published"
+			cls = "status-badge status-published"
+		}
+		items[i] = Story_Item{
+			id_raw = app.i64_string(s.id),
+			title = title,
+			status = label,
+			status_class = cls,
+			author_name = s.author_name,
+			author_href = fmt.tprintf("/u/%s", s.author_username),
+			date = app.format_date(s.updated_at),
+			edit_href = app.write_path(s.id),
+			view_href = app.story_path(s.id),
+		}
+	}
+	return Props{items = items}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Stories — Admin — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<a class="admin-back" href="/admin">← Admin</a>
+		<h1 class="admin-title">All stories</h1>
+		{#if ctx.empty}
+			<p class="admin-empty">No stories yet.</p>
+		{/if}
+		<div class="story-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class="story-row">
+					<div class="story-main">
+						<div class="story-meta">
+							<span class={item.status_class}>{item.status}</span>
+							<a class="story-author" href={item.author_href}>{item.author_name}</a>
+							<span class="story-date">{item.date}</span>
+						</div>
+						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
+					</div>
+					<div class="story-actions">
+						<a class="story-btn" href={item.edit_href}>Edit</a>
+						<a class="story-btn" href={item.view_href}>View</a>
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
+.admin-empty { color: var(--muted); }
+.story-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
+.story-main { flex: 1; min-width: 200px; }
+.story-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
+.status-draft { background: var(--hover); color: var(--ink-soft); }
+.status-published { background: var(--accent-soft); color: var(--accent-dark); }
+.story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
+.story-date { font-size: 13px; color: var(--muted); }
+.story-title-link { text-decoration: none; color: inherit; }
+.story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+.story-title-link:hover .story-title { color: var(--accent-dark); }
+.story-actions { display: flex; gap: 8px; }
+.story-btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; text-decoration: none; color: var(--ink); background: var(--paper); }
+.story-btn:hover { background: var(--hover); }
+</style>

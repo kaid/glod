@@ -12,11 +12,13 @@ Comment_Item :: struct {
 	parent_id:   i64,
 	depth:       int,
 	item_class:  string,
+	author_id:   i64,
 	author_name: string,
 	author_href: string,
 	body:        string,
 	date:        string,
 	can_reply:   bool,
+	can_hide:    bool,
 }
 
 collect_thread :: proc(raw: []app.Comment, parent: i64, depth: int, used: []bool, out: ^[dynamic]Comment_Item) {
@@ -34,6 +36,7 @@ collect_thread :: proc(raw: []app.Comment, parent: i64, depth: int, used: []bool
 			parent_id   = c.parent_id,
 			depth       = depth,
 			item_class  = cls,
+			author_id   = c.author_id,
 			author_name = c.author_name,
 			author_href = fmt.tprintf("/u/%s", c.author_username),
 			body        = c.body,
@@ -54,6 +57,7 @@ State :: struct {
 	author_href:     string,
 	date:            string,
 	read_time:       string,
+	is_staff:        bool,
 	draft:           bool,
 	is_author:       bool,
 	edit_href:       string,
@@ -82,6 +86,7 @@ Props :: struct {
 	author_href:     string,
 	date:            string,
 	read_time:       string,
+	is_staff:        bool,
 	draft:           bool,
 	is_author:       bool,
 	edit_href:       string,
@@ -107,6 +112,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	st, found := app.get_story(id)
 	if !found do return Props{}, ""
 	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
+	role := hg.load_local(req, "role")
+	is_staff := app.is_staff_role(role)
 	is_author := uid > 0 && uid == st.author_id
 	if st.status != "published" && !is_author do return Props{}, ""
 	title := st.title
@@ -120,6 +127,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	thread := make([dynamic]Comment_Item, 0, len(comments_raw))
 	collect_thread(comments_raw, 0, 0, used, &thread)
 	comments := thread[:]
+	for &c in comments {
+		c.can_hide = uid > 0 && (uid == c.author_id || is_staff)
+	}
 	clap_total := app.clap_total(id)
 	mine_count := app.clap_mine(id, uid)
 	draft := st.status != "published"
@@ -137,6 +147,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		author_href      = fmt.tprintf("/u/%s", st.author_username),
 		date             = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
 		read_time        = fmt.tprintf("%d min read", app.reading_time(st.body)),
+		is_staff         = is_staff,
 		draft            = draft,
 		is_author        = is_author,
 		edit_href        = app.write_path(st.id),
@@ -165,6 +176,13 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 	fd := hg.parse_form(req.body)
 	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
 	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	intent := hg.form_get(&fd, "intent")
+	if intent == "hide" {
+		cid, _ := app.parse_i64(hg.form_get(&fd, "comment_id"))
+		herr := app.hide_comment(cid, uid)
+		if len(herr) > 0 do return server.Form_Result{status = 400, message = herr}
+		return server.Form_Result{redirect = app.story_path(sid)}
+	}
 	body := hg.form_get(&fd, "body")
 	parent, _ := app.parse_i64(hg.form_get(&fd, "parent_id"))
 	_, err := app.create_comment(sid, uid, parent, body)
@@ -186,6 +204,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.author_href = props.author_href
 	ctx.date = props.date
 	ctx.read_time = props.read_time
+	ctx.is_staff = props.is_staff
 	ctx.draft = props.draft
 	ctx.is_author = props.is_author
 	ctx.edit_href = props.edit_href
@@ -298,6 +317,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<a class="comment-author" href={comment.author_href}>{comment.author_name}</a>
 									<span class="meta-dot">·</span>
 									<span class="comment-date">{comment.date}</span>
+									{#if comment.can_hide}
+										<form class="comment-hide-form" method="POST" action={ctx.comment_action}>
+											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+											<input type="hidden" name="comment_id" value={comment.id_raw} />
+											<input type="hidden" name="intent" value="hide" />
+											<button class="comment-hide" type="submit">Hide</button>
+										</form>
+									{/if}
 									{#if comment.can_reply && ctx.can_comment}
 										<a class="comment-reply-link" href={ctx.comment_action}>Reply</a>
 									{/if}
@@ -369,7 +396,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .comment-item { border-top: 1px solid var(--line); padding: 18px 0; }
 .comment-item.is-reply { margin-left: 24px; border-left: 2px solid var(--line-strong); border-top: 0; padding: 14px 0 14px 18px; }
 .comment-item.is-deep { margin-left: 24px; border-left: 2px solid var(--line-strong); border-top: 0; padding: 12px 0 12px 18px; }
-.comment-reply-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: none; }
+.comment-hide-form { display: inline-flex; margin: 0 0 0 auto; }
+.comment-hide { border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; text-decoration: underline; }
+.comment-hide:hover { color: var(--danger); }
+.comment-reply-link { margin-left: 12px; font-size: 12px; color: var(--muted); text-decoration: none; }
 .comment-reply-link:hover { color: var(--accent-dark); }
 .comment-reply { margin-top: 8px; }
 .comment-reply-toggle { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; }

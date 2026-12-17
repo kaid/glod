@@ -370,6 +370,16 @@ try {
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
 
+	// Admin pages (first registered user is admin).
+	await send('Page.navigate', { url: base + '/admin' });
+	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);
+	await shot('admin');
+	await send('Page.navigate', { url: base + '/admin/users' });
+	await wait(`!!document.querySelector('.user-row')`);
+	assert(await ev(`document.querySelector('.role-admin')?.textContent === 'admin'`), 'first user should be admin');
+	await send('Page.navigate', { url: base + '/admin/stories' });
+	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
+
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
