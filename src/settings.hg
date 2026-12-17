@@ -127,8 +127,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="avatar-controls">
 						<input type="hidden" name="avatar" value={ctx.avatar} data-avatar-value="1" />
 						<input class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
-						<button class={ctx.ghost_class} type="button" data-avatar-pick="1">Upload photo</button>
-						<button class={ctx.ghost_class} type="button" data-avatar-remove="1">Remove</button>
+						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg><span>Upload photo</span></button>
+						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#x"></use></svg><span>Remove</span></button>
 						<p class="avatar-hint">PNG, JPEG, WebP or GIF, up to 5MB.</p>
 					</div>
 				</div>
@@ -143,7 +143,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</section>
 			<div class="settings-actions">
 				<button class={ctx.submit_class} type="submit">Save changes</button>
-				<a class={ctx.ghost_class} href="/u/{ctx.username}">View profile</a>
+				<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
 			</div>
 		</form>
 	</div>

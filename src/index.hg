@@ -194,7 +194,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<input type="hidden" name="tag" value={ctx.tag} />
 						{/if}
 						<input class="search-input" type="search" name="q" value={ctx.query} placeholder="Search stories" aria-label="Search stories" />
-						<button class="search-btn" type="submit">Search</button>
+						<button class="search-btn icon-button" type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#search"></use></svg><span>Search</span></button>
 						{#if ctx.has_filter}
 							<a class="clear-filter" href="/">Clear</a>
 						{/if}
@@ -230,22 +230,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{/if}
 						<div class="story-foot">
 							<span class="read-time">{story.read_time}</span>
-							<a class="read-link" href={story.href}>Read →</a>
+							<a class="read-link icon-button" href={story.href}><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 						</div>
 					</article>
 				{/each}
 				{#if ctx.has_prev || ctx.has_next}
 					<nav class="pagination" aria-label="Pagination">
 						{#if ctx.has_prev}
-							<a class="page-link" href={ctx.prev_href}>← Newer</a>
+							<a class="page-link icon-button" href={ctx.prev_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></a>
 						{:else}
-							<span class="page-link is-disabled">← Newer</span>
+							<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></span>
 						{/if}
 						<span class="page-info">{ctx.page_label}</span>
 						{#if ctx.has_next}
-							<a class="page-link" href={ctx.next_href}>Older →</a>
+							<a class="page-link icon-button" href={ctx.next_href}><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 						{:else}
-							<span class="page-link is-disabled">Older →</span>
+							<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></span>
 						{/if}
 					</nav>
 				{/if}
@@ -264,7 +264,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<Card extra_class="p-6">
 					<h3 class="mb-2 text-base font-semibold">Welcome to Muninn</h3>
 					<p class="mb-3 text-sm leading-6 text-muted-foreground">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
-					<a class="text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline" href="/register">Create an account →</a>
+					<a class="text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline icon-button" href="/register"><span>Create an account</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 				</Card>
 				<Card extra_class="p-6 bg-transparent shadow-none">
 					<h3 class="mb-2 text-base font-semibold">Writing tip</h3>

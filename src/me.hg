@@ -237,22 +237,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="id" value={item.id_raw} />
 								<input type="hidden" name="filter" value="trash" />
 								<input type="hidden" name="intent" value="restore" />
-								<button class={item.action_class} type="submit">Restore</button>
+								<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
 							</form>
 							<form class="my-inline-form" method="POST" action="/me">
 								<input type="hidden" name="id" value={item.id_raw} />
 								<input type="hidden" name="filter" value="trash" />
 								<input type="hidden" name="intent" value="purge" />
-								<button class={item.danger_class} type="submit">Delete forever</button>
+								<button class={item.danger_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete forever</span></button>
 							</form>
 						{:else}
-							<a class={item.action_class} href={item.edit_href}>Edit</a>
-							<a class={item.action_class} href={item.view_href}>Preview</a>
+							<a class={item.action_class} href={item.edit_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg><span>Edit</span></a>
+							<a class={item.action_class} href={item.view_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#eye"></use></svg><span>Preview</span></a>
 							<form class="my-inline-form" method="POST" action="/me">
 								<input type="hidden" name="id" value={item.id_raw} />
 								<input type="hidden" name="filter" value={ctx.filter} />
 								<input type="hidden" name="intent" value="trash" />
-								<button class={item.action_class} type="submit">Trash</button>
+								<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Trash</span></button>
 							</form>
 						{/if}
 					</div>

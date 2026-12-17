@@ -131,8 +131,16 @@ try {
 		document.execCommand('insertText', false, 'Hello world sample');
 	})()`);
 	await sleep(150);
+	// Icon sprite: toolbar/selection buttons use inline SVG symbols from /icons.svg.
+	assert.equal(await ev(`document.querySelector('[data-md="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
+	assert.equal(await ev(`document.querySelector('[data-md="h3"] use')?.getAttribute('href')`), '/icons.svg#heading3');
+	const sprite = await fetch(base + '/icons.svg');
+	assert.equal(sprite.status, 200);
+	assert.match(sprite.headers.get('content-type') || '', /image\/svg\+xml/);
+	assert((await sprite.text()).includes('<symbol id="clap"'), 'sprite must expose the clap symbol');
 	await select('world');
 	assert(await ev(`!document.querySelector('[data-selection-toolbar]').classList.contains('is-hidden')`), 'selection toolbar not visible');
+	assert.equal(await ev(`document.querySelector('[data-sel="code"] use')?.getAttribute('href')`), '/icons.svg#code');
 	await click('[data-sel="bold"]');
 	await select('sample');
 	await click('[data-sel="link"]');
@@ -218,6 +226,8 @@ try {
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
 	assert.equal(r.firstTagHref, '/?tag=writing');
+	assert.equal(await ev(`document.querySelector('.clap-btn use')?.getAttribute('href')`), '/icons.svg#clap');
+	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
 	// Claps: click batching updates the counter via /api/claps.
 	await ev(`(() => {
@@ -303,6 +313,8 @@ try {
 	await send('Page.navigate', { url: base + '/?tag=writing' });
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
+	assert.equal(await ev(`document.querySelector('.search-btn use')?.getAttribute('href')`), '/icons.svg#search');
+	assert(await ev(`!!document.querySelector('.read-link use')`), 'read link should carry an arrow icon');
 	const searchResult = await ev(`(() => {
 		const input = document.querySelector('.search-input');
 		const form = document.querySelector('.search-form');

@@ -205,13 +205,15 @@ try {
 	const draftId = JSON.parse(draft.text).id;
 	let meAll = await (await fetch(base + '/me', { headers: { Cookie: ada } })).text();
 	assert(meAll.includes('Trash Me'));
-	assert(meAll.includes('Trash</button>'));
+	assert(meAll.includes('/icons.svg#trash'), 'library action buttons render the trash icon');
+	assert(meAll.includes('>Trash</span></button>'));
 	let trashed = await postForm('/me', { id: String(draftId), filter: 'all', intent: 'trash' }, ada);
 	assert.equal(trashed.status, 303);
 	assert.equal(trashed.res.headers.get('location'), '/me?filter=trash');
 	let meTrash = await (await fetch(base + '/me?filter=trash', { headers: { Cookie: ada } })).text();
 	assert(meTrash.includes('Trash Me'));
 	assert(meTrash.includes('Delete forever'));
+	assert(meTrash.includes('/icons.svg#restore'));
 	let hiddenFromDrafts = await (await fetch(base + '/me?filter=drafts', { headers: { Cookie: ada } })).text();
 	assert(!hiddenFromDrafts.includes('Trash Me'));
 	let storyAfterTrash = await (await fetch(base + `/story/${draftId}`, { headers: { Cookie: ada } })).text();
