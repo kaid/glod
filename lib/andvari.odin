@@ -33,3 +33,11 @@ card_class :: proc(extra := "") -> string {
 error_class :: proc(extra := "") -> string {
 	return andvari.form_error_class(extra)
 }
+
+tabs_class :: proc(extra := "") -> string {
+	return andvari.tabs_class(extra)
+}
+
+tab_item_class :: proc(active := false, extra := "") -> string {
+	return andvari.tab_item_class(active, extra)
+}

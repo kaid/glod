@@ -134,6 +134,11 @@ try {
 	// Icon sprite: selection toolbar and components use inline SVG symbols from /icons.svg.
 	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
 	assert.equal(await ev(`document.querySelector('.nav-link[href="/settings"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
+	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
+	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
 	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
@@ -402,6 +407,7 @@ try {
 		document.querySelector('form[action="/settings"] button[type=submit]').click();
 	})()`);
 	await wait(`location.pathname === '/settings' && !!document.querySelector('.settings-saved')`, 10000);
+	await wait(`Array.from(document.querySelectorAll('.andvari-toast')).some(t => t.textContent === 'Profile saved.')`, 4000);
 	// Headless Chromium occasionally restarts a fresh navigation; wait for a stable
 	// document and retry if the first attempt is superseded.
 	await sleep(400);
@@ -440,6 +446,7 @@ try {
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 5);
+	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
 	const trashClicked = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		if (!row) return false;
@@ -451,6 +458,12 @@ try {
 	assert.equal(trashClicked, true, 'trash action not found for the draft');
 	await wait(`location.search.includes('filter=trash') && !!document.querySelector('.lib-tab.is-active') && document.querySelector('.lib-tab.is-active').textContent.includes('Trash')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Restore')`), 'trash view missing restore action');
+	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Delete forever').click()`);
+	await wait(`document.querySelector('#delete-dialog')?.open === true`, 3000);
+	const confirmID = await ev(`document.querySelector('#delete-dialog [data-confirm-id]').value`);
+	assert(confirmID && confirmID.length > 0, 'delete dialog should receive the story id');
+	await ev(`document.querySelector('#delete-dialog [data-dialog-close]').click()`);
+	await wait(`document.querySelector('#delete-dialog')?.open === false`, 3000);
 	await shot('library');
 	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Restore').click()`);
 	await wait(`location.search.includes('filter=drafts')`, 10000);

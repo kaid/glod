@@ -37,6 +37,8 @@ State :: struct {
 	empty_text:   string,
 	has_items:    bool,
 	error:        string,
+	ghost_class:  string,
+	danger_class: string,
 }
 
 Props :: struct {
@@ -114,8 +116,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		{label = "Trash", key = "trash", count = trash},
 	}
 	for d, i in tab_defs {
-		cls := "lib-tab"
-		if d.key == filter do cls = "lib-tab is-active"
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(d.key == filter))
+		if d.key == filter do cls = fmt.tprintf("%s is-active", cls)
 		tabs[i] = Tab{
 			label      = d.label,
 			href       = fmt.tprintf("/me?filter=%s", d.key),
@@ -161,6 +163,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.empty_text = props.empty_text
 	ctx.has_items = len(props.items) > 0
 	ctx.error = props.error
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.danger_class = app.button_classes_by_name("destructive", "sm", "")
 }
 
 @(form_action)
@@ -215,11 +219,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="me-error" role="alert">{ctx.error}</div>
 		{/if}
-		<nav class="lib-tabs" aria-label="Filter stories">
+		<Tabs aria_label="Filter stories" extra_class="lib-tabs">
 			{#each ctx.tabs as tab (tab.href)}
 				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
 			{/each}
-		</nav>
+		</Tabs>
 		{#if ctx.empty}
 			<div class="empty-state">
 				<h2 class="empty-title">{ctx.empty_title}</h2>
@@ -252,12 +256,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="intent" value="restore" />
 								<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
 							</form>
-							<form class="my-inline-form" method="POST" action="/me">
-								<input type="hidden" name="id" value={item.id_raw} />
-								<input type="hidden" name="filter" value="trash" />
-								<input type="hidden" name="intent" value="purge" />
-								<button class={item.danger_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete forever</span></button>
-							</form>
+							<button class={item.danger_class} type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete forever</span></button>
 						{:else}
 							{#if item.is_draft}
 								<form class="my-inline-form" method="POST" action="/me">
@@ -280,6 +279,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</article>
 			{/each}
 		</div>
+		<Dialog id="delete-dialog" title="Delete forever?" close_label="Close delete dialog">
+			<p class="confirm-copy">This permanently removes the story, its responses, claps, and tags. This cannot be undone.</p>
+			<form slot="footer" method="POST" action="/me" class="confirm-actions">
+				<input type="hidden" name="id" value="" data-confirm-id="1" />
+				<input type="hidden" name="filter" value="trash" />
+				<input type="hidden" name="intent" value="purge" />
+				<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
+				<button class={ctx.danger_class} type="submit">Delete forever</button>
+			</form>
+		</Dialog>
 	</div>
 </template>
 <style>
@@ -305,5 +314,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 44px 28px; text-align: center; margin: 18px 0; }
 .empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
 .empty-text { color: var(--muted); margin: 0 0 20px; }
+.confirm-copy { margin: 0; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
 @media (max-width: 640px) { .my-story { flex-direction: column; align-items: flex-start; } .me-head { flex-direction: column; align-items: flex-start; } }
 </style>

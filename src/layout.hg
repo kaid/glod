@@ -69,11 +69,12 @@ setup :: proc(ctx: ^State, props: Props) {
 						{#if ctx.is_staff}
 							<a class="nav-link" href="/admin">Admin</a>
 						{/if}
-						<a class="nav-link icon-button" href="/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
-						<span class="nav-user">{ctx.display_name}</span>
-						<form method="POST" action="/api/logout" class="inline-form" data-huginn-native="1">
-							<button class="nav-btn" type="submit">Sign out</button>
-						</form>
+						<Dropdown label={ctx.display_name} extra_class="account-dropdown" trigger_class="nav-link" menu_class="account-menu">
+							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
+								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">Sign out</button>
+							</form>
+						</Dropdown>
 					{:else}
 						<a class="nav-link" href="/login">Sign in</a>
 						<a class={ctx.signup_class} href="/register">Get started</a>
@@ -89,6 +90,8 @@ setup :: proc(ctx: ^State, props: Props) {
 		<script src="/editor.js"></script>
 		<script src="/interactions.js"></script>
 		<script src="/media.js"></script>
+		<script src="/andvari.js"></script>
+		<Toast />
 	</div>
 </template>
 <style>

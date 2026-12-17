@@ -125,7 +125,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="settings-error" role="alert">{ctx.error}</div>
 		{/if}
 		{#if ctx.saved}
-			<div class="settings-saved" role="status">Profile saved.</div>
+			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">Profile saved.</div>
 		{/if}
 		<form class="settings-form" method="POST" action="/settings">
 			<section class="settings-card">
