@@ -2449,6 +2449,7 @@ build_project :: proc(
 	cmd_wasm := make([dynamic]string, context.allocator)
 	defer delete(cmd_wasm)
 	append(&cmd_wasm, "odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path}, context.allocator))
+	if !dev do append(&cmd_wasm, "-o:size")
 	for f in extra_flags do append(&cmd_wasm, f)
 	if !run_cmd(cmd_wasm[:]) do return false
 	if g_minify && !strip_wasm_in_place(wasm_path) do return false
@@ -2456,6 +2457,7 @@ build_project :: proc(
 	cmd_native := make([dynamic]string, context.allocator)
 	defer delete(cmd_native)
 	append(&cmd_native, "odin", "build", app_dir, strings.concatenate([]string{"-out:", out_bin}, context.allocator))
+	if !dev do append(&cmd_native, "-o:size")
 	if dev do append(&cmd_native, "-define:HUGINN_DEV=true")
 	for f in extra_flags do append(&cmd_native, f)
 	if !run_cmd(cmd_native[:]) do return false
