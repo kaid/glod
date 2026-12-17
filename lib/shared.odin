@@ -107,6 +107,8 @@ Story :: struct {
 	published_at:     i64,
 	cover_image:      string,
 	tags:             []Tag_Ref,
+	title_html:       string,
+	excerpt_html:     string,
 }
 
 Tag_Ref :: struct {
@@ -503,6 +505,45 @@ excerpt :: proc(body: string, max_len := 160) -> string {
 	text := strings.trim_space(strings.to_string(bare))
 	if len(text) > max_len do return strings.concatenate([]string{text[:max_len], "…"}, context.allocator)
 	return text
+}
+
+html_escape_text :: proc(s: string) -> string {
+	b := strings.builder_make()
+	html_escape_write(&b, s)
+	return strings.to_string(b)
+}
+
+// Convert FTS5 highlight/snippet markers (0x01/0x02) into escaped HTML with <mark>.
+highlight_to_html :: proc(raw: string) -> string {
+	b := strings.builder_make()
+	in_mark := false
+	for i in 0..<len(raw) {
+		ch := raw[i]
+		if ch == 1 {
+			if !in_mark {
+				strings.write_string(&b, "<mark>")
+				in_mark = true
+			}
+			continue
+		}
+		if ch == 2 {
+			if in_mark {
+				strings.write_string(&b, "</mark>")
+				in_mark = false
+			}
+			continue
+		}
+		switch ch {
+		case '&': strings.write_string(&b, "&amp;")
+		case '<': strings.write_string(&b, "&lt;")
+		case '>': strings.write_string(&b, "&gt;")
+		case '"': strings.write_string(&b, "&quot;")
+		case '\'': strings.write_string(&b, "&#39;")
+		case: strings.write_byte(&b, ch)
+		}
+	}
+	if in_mark do strings.write_string(&b, "</mark>")
+	return strings.to_string(b)
 }
 
 json_escape :: proc(s: string) -> string {

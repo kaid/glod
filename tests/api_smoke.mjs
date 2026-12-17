@@ -69,7 +69,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 2);
+	assert.equal(healthJson.schema, 3);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -326,9 +326,17 @@ try {
 	let searchNeedle = await (await fetch(base + '/?q=Needle')).text();
 	assert(searchNeedle.includes('Search Needle Story'));
 	assert(searchNeedle.includes('Findable subtitle'));
+	assert(searchNeedle.includes('<mark>Needle</mark>'), 'FTS title should highlight matched term');
 	assert(!searchNeedle.includes('Safe Title'));
 	let searchEncoded = await (await fetch(base + '/?q=Search%20Needle')).text();
 	assert(searchEncoded.includes('Search Needle Story'));
+	let searchBody = await (await fetch(base + '/?q=world')).text();
+	assert(searchBody.includes('Safe Title'));
+	assert(searchBody.includes('<mark>world</mark>'), 'FTS body snippet should highlight matched term');
+	let searchTag = await (await fetch(base + '/?q=strong')).text();
+	assert(!searchTag.includes('Safe Title'), 'HTML markup must not be indexed by FTS');
+	let searchPunct = await fetch(base + '/?q=%22%22%2B%2B');
+	assert.equal(searchPunct.status, 200, 'punctuation-only search must not error');
 	let searchNone = await (await fetch(base + '/?q=zzzznotfound')).text();
 	assert(searchNone.includes('No matching stories.'));
 	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
@@ -379,6 +387,8 @@ try {
 	assert.equal(bobAutoEditor.status, 200, 'editor can edit any story');
 	const editedStory = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(editedStory.includes('Admin Edited Title'));
+	const searchEdited = await (await fetch(base + '/?q=Admin%20Edited')).text();
+	assert(searchEdited.includes('Admin Edited Title'), 'FTS index should update after edits');
 	let lastAdmin = await postForm('/admin/users', { user_id: '1', role: 'author' }, ada);
 	assert.equal(lastAdmin.status, 400);
 	assert.match(lastAdmin.text, /Cannot remove the last admin/);

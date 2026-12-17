@@ -404,6 +404,7 @@ try {
 	assert.equal(searchResult, true);
 	await wait(`location.search.includes('q=Rich') && !!document.querySelector('.feed .story-title')`);
 	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
+	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
 	await shot('home');
 	console.log('ui smoke: OK');
 } finally {

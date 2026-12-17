@@ -195,6 +195,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   version INTEGER PRIMARY KEY,
   applied_at INTEGER NOT NULL
 );
+CREATE VIRTUAL TABLE IF NOT EXISTS stories_fts USING fts5(
+  title, subtitle, body, author, story_id UNINDEXED,
+  tokenize='unicode61 remove_diacritics 2'
+);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
@@ -229,10 +233,25 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	csql_alter_hidden, _ := strings.clone_to_cstring(alter_hidden, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_hidden, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
+	if !g_fts_ready {
+		g_fts_ready = true
+		fc := 0
+		if fstmt := db_prepare("SELECT COUNT(*) FROM stories_fts"); fstmt != nil {
+			if sqlite3_step(fstmt) == SQLITE_ROW do fc = int(sqlite3_column_int64(fstmt, 0))
+			_ = sqlite3_finalize(fstmt)
+		}
+		sc := 0
+		if sstmt := db_prepare("SELECT COUNT(*) FROM stories WHERE deleted_at = 0"); sstmt != nil {
+			if sqlite3_step(sstmt) == SQLITE_ROW do sc = int(sqlite3_column_int64(sstmt, 0))
+			_ = sqlite3_finalize(sstmt)
+		}
+		if fc == 0 && sc > 0 do rebuild_fts()
+	}
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 2
+CURRENT_SCHEMA_VERSION :: 3
+g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
 	stmt := db_prepare("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)")
@@ -519,6 +538,91 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 	return s, true
 }
 
+/* ---- SQLite FTS5 full-text search ---- */
+
+sync_story_fts :: proc(story_id: i64) {
+	del := db_prepare("DELETE FROM stories_fts WHERE story_id = ?1")
+	if del != nil {
+		stmt_bind_text(del, 1, i64_string(story_id))
+		_ = sqlite3_step(del)
+		_ = sqlite3_finalize(del)
+	}
+	st, ok := get_story(story_id)
+	if !ok do return
+	if _, _, deleted, mok := story_meta(story_id); !mok || deleted do return
+	text_body := st.body
+	if looks_like_html(text_body) do text_body = strip_html_tags(text_body)
+	author := strings.concatenate([]string{st.author_username, " ", st.author_name}, context.allocator)
+	ins := db_prepare("INSERT INTO stories_fts (title, subtitle, body, author, story_id) VALUES (?1, ?2, ?3, ?4, ?5)")
+	if ins == nil do return
+	defer _ = sqlite3_finalize(ins)
+	stmt_bind_text(ins, 1, st.title)
+	stmt_bind_text(ins, 2, st.subtitle)
+	stmt_bind_text(ins, 3, text_body)
+	stmt_bind_text(ins, 4, author)
+	stmt_bind_text(ins, 5, i64_string(story_id))
+	_ = sqlite3_step(ins)
+}
+
+rebuild_fts :: proc() {
+	_ = db_exec("DELETE FROM stories_fts")
+	ids := make([dynamic]i64, 0, 16)
+	stmt := db_prepare("SELECT id FROM stories WHERE deleted_at = 0")
+	if stmt != nil {
+		for sqlite3_step(stmt) == SQLITE_ROW do append(&ids, sqlite3_column_int64(stmt, 0))
+		_ = sqlite3_finalize(stmt)
+	}
+	for id in ids do sync_story_fts(id)
+}
+
+sync_author_fts :: proc(author_id: i64) {
+	ids := make([dynamic]i64, 0, 8)
+	stmt := db_prepare("SELECT id FROM stories WHERE author_id = ?1 AND deleted_at = 0")
+	if stmt != nil {
+		_ = sqlite3_bind_int64(stmt, 1, author_id)
+		for sqlite3_step(stmt) == SQLITE_ROW do append(&ids, sqlite3_column_int64(stmt, 0))
+		_ = sqlite3_finalize(stmt)
+	}
+	for id in ids do sync_story_fts(id)
+}
+
+// Build a safe FTS5 MATCH expression from user input: each token is quoted
+// (so FTS operators cannot error) and treated as a prefix match, ANDed together.
+fts_match_query :: proc(raw: string) -> string {
+	b := strings.builder_make()
+	has_term := false
+	start := -1
+	flush_token :: proc(tok: string, out: ^strings.Builder, has: ^bool) {
+		clean := strings.builder_make()
+		word := false
+		for i in 0..<len(tok) {
+			ch := tok[i]
+			if ch == '"' do continue
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch >= 128 do word = true
+			strings.write_byte(&clean, ch)
+		}
+		if !word || strings.builder_len(clean) == 0 do return
+		if has^ do strings.write_byte(out, ' ')
+		strings.write_byte(out, '"')
+		strings.write_string(out, strings.to_string(clean))
+		strings.write_string(out, "\"*")
+		has^ = true
+	}
+	for i := 0; i <= len(raw); i += 1 {
+		sep := i == len(raw) || raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r'
+		if !sep {
+			if start < 0 do start = i
+			continue
+		}
+		if start >= 0 {
+			flush_token(raw[start:i], &b, &has_term)
+			start = -1
+		}
+	}
+	if !has_term do return ""
+	return strings.to_string(b)
+}
+
 // Feed query with optional tag filter, full-text LIKE search and pagination.
 feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (out: []Story, total: int, effective_page: int) {
 	psize := page_size
@@ -534,13 +638,20 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (o
 		strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
 		append(&binds, tag_trim)
 	}
+	fts_match := ""
 	if len(q_trim) > 0 {
-		strings.write_string(&where_b, " AND (s.title LIKE ? OR s.subtitle LIKE ? OR s.body LIKE ? OR u.display_name LIKE ?)")
-		pat := strings.concatenate([]string{"%", q_trim, "%"}, context.allocator)
-		append(&binds, pat)
-		append(&binds, pat)
-		append(&binds, pat)
-		append(&binds, pat)
+		fts_match = fts_match_query(q_trim)
+		if len(fts_match) > 0 {
+			strings.write_string(&where_b, " AND s.id IN (SELECT CAST(story_id AS INTEGER) FROM stories_fts WHERE stories_fts MATCH ?)")
+			append(&binds, fts_match)
+		} else {
+			strings.write_string(&where_b, " AND (s.title LIKE ? OR s.subtitle LIKE ? OR s.body LIKE ? OR u.display_name LIKE ?)")
+			pat := strings.concatenate([]string{"%", q_trim, "%"}, context.allocator)
+			append(&binds, pat)
+			append(&binds, pat)
+			append(&binds, pat)
+			append(&binds, pat)
+		}
 	}
 	where_sql := strings.to_string(where_b)
 
@@ -571,6 +682,33 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (o
 	for sqlite3_step(stmt) == SQLITE_ROW {
 		st := story_from_row(stmt)
 		attach_story_tags(&st)
+		if len(fts_match) > 0 {
+			title_text := st.title
+			if len(title_text) == 0 do title_text = "Untitled"
+			ex_text := st.subtitle
+			if len(ex_text) == 0 do ex_text = excerpt(st.body, 170)
+			st.title_html = html_escape_text(title_text)
+			st.excerpt_html = html_escape_text(ex_text)
+			hstmt := db_prepare("SELECT highlight(stories_fts, 0, char(1), char(2)), highlight(stories_fts, 1, char(1), char(2)), snippet(stories_fts, 2, char(1), char(2), '…', 18) FROM stories_fts WHERE story_id = ?1 AND stories_fts MATCH ?2 LIMIT 1")
+			if hstmt != nil {
+				stmt_bind_text(hstmt, 1, i64_string(st.id))
+				stmt_bind_text(hstmt, 2, fts_match)
+				if sqlite3_step(hstmt) == SQLITE_ROW {
+					ht := stmt_col_text(hstmt, 0)
+					hs := stmt_col_text(hstmt, 1)
+					hb := stmt_col_text(hstmt, 2)
+					if len(ht) > 0 do st.title_html = highlight_to_html(ht)
+					if len(st.subtitle) > 0 && strings.contains(hs, "\x01") {
+						st.excerpt_html = highlight_to_html(hs)
+					} else if len(hb) > 0 {
+						st.excerpt_html = highlight_to_html(hb)
+					} else if len(st.subtitle) > 0 {
+						st.excerpt_html = highlight_to_html(hs)
+					}
+				}
+				_ = sqlite3_finalize(hstmt)
+			}
+		}
 		append(&dyn, st)
 	}
 	return dyn[:], total, effective_page
@@ -677,6 +815,7 @@ trash_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not move story to trash."
 	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	sync_story_fts(id)
 	record_audit(author_id, "story_trash", "story", id)
 	return ""
 }
@@ -694,6 +833,7 @@ restore_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not restore story."
 	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	sync_story_fts(id)
 	record_audit(author_id, "story_restore", "story", id)
 	return ""
 }
@@ -733,6 +873,12 @@ purge_story :: proc(id, author_id: i64) -> string {
 	if sqlite3_step(stmt) != SQLITE_DONE {
 		_ = db_rollback()
 		return "Could not delete story."
+	}
+	del_fts := db_prepare("DELETE FROM stories_fts WHERE story_id = ?1")
+	if del_fts != nil {
+		stmt_bind_text(del_fts, 1, i64_string(id))
+		_ = sqlite3_step(del_fts)
+		_ = sqlite3_finalize(del_fts)
 	}
 	_ = db_commit()
 	record_audit(author_id, "story_purge", "story", id)
@@ -953,6 +1099,7 @@ update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> strin
 	stmt_bind_text(stmt, 3, a)
 	_ = sqlite3_bind_int64(stmt, 4, id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update profile."
+	sync_author_fts(id)
 	return ""
 }
 
@@ -1079,6 +1226,7 @@ update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	_ = sqlite3_bind_int64(stmt, 3, id)
 	_ = sqlite3_bind_int64(stmt, 4, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update subtitle."
+	sync_story_fts(id)
 	return ""
 }
 
@@ -1201,7 +1349,9 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
 	stmt_bind_text(stmt, 3, body)
 	_ = sqlite3_bind_int64(stmt, 4, now)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not save draft."
-	return sqlite3_last_insert_rowid(g_db), ""
+	new_id := sqlite3_last_insert_rowid(g_db)
+	sync_story_fts(new_id)
+	return new_id, ""
 }
 
 update_story_content :: proc(id, author_id: i64, title, body: string) -> string {
@@ -1221,6 +1371,7 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	_ = sqlite3_bind_int64(stmt, 4, id)
 	_ = sqlite3_bind_int64(stmt, 5, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save story."
+	sync_story_fts(id)
 	record_audit(author_id, "story_edit", "story", id, strings.trim_space(title))
 	return ""
 }
@@ -1239,7 +1390,9 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 		stmt_bind_text(stmt, 3, body)
 		_ = sqlite3_bind_int64(stmt, 4, now)
 		if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
-		return sqlite3_last_insert_rowid(g_db), ""
+		new_id := sqlite3_last_insert_rowid(g_db)
+		sync_story_fts(new_id)
+		return new_id, ""
 	}
 	existing, ok := get_story(id)
 	if !ok do return 0, "Story not found."
@@ -1259,6 +1412,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	_ = sqlite3_bind_int64(stmt, 5, id)
 	_ = sqlite3_bind_int64(stmt, 6, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
+	sync_story_fts(id)
 	record_audit(author_id, "story_publish", "story", id, strings.trim_space(title))
 	return id, ""
 }
@@ -1274,6 +1428,7 @@ unpublish_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 2, id)
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update story."
+	sync_story_fts(id)
 	record_audit(author_id, "story_unpublish", "story", id)
 	return ""
 }
@@ -1426,6 +1581,7 @@ restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 	_ = sqlite3_bind_int64(up, 6, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not restore revision."
 	_ = set_story_tags(story_id, actor_id, rtags)
+	sync_story_fts(story_id)
 	record_audit(actor_id, "revision_restore", "story", story_id, fmt.tprintf("revision #%d", revision_id))
 	return ""
 }
@@ -1464,6 +1620,7 @@ approve_story :: proc(story_id, actor_id: i64) -> string {
 	_ = sqlite3_bind_int64(up, 2, now_unix())
 	_ = sqlite3_bind_int64(up, 3, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not approve story."
+	sync_story_fts(story_id)
 	record_audit(actor_id, "story_approve", "story", story_id, st.title)
 	return ""
 }

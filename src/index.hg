@@ -16,6 +16,8 @@ Story_Card :: struct {
 	id:              i64,
 	title:           string,
 	excerpt:         string,
+	title_html:      string,
+	excerpt_html:    string,
 	author_name:     string,
 	author_href:     string,
 	href:            string,
@@ -29,6 +31,7 @@ State :: struct {
 	tags:         []Tag_Item,
 	empty:        bool,
 	has_filter:   bool,
+	searching:    bool,
 	query:        string,
 	tag:          string,
 	has_prev:     bool,
@@ -47,6 +50,7 @@ Props :: struct {
 	tags:         []Tag_Item,
 	empty:        bool,
 	has_filter:   bool,
+	searching:    bool,
 	query:        string,
 	tag:          string,
 	has_prev:     bool,
@@ -83,6 +87,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			id          = s.id,
 			title       = title,
 			excerpt     = ex,
+			title_html  = len(s.title_html) > 0 ? s.title_html : app.html_escape_text(title),
+			excerpt_html = len(s.excerpt_html) > 0 ? s.excerpt_html : app.html_escape_text(ex),
 			author_name = s.author_name,
 			author_href = fmt.tprintf("/u/%s", s.author_username),
 			href        = fmt.tprintf("/story/%d", s.id),
@@ -136,6 +142,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		tags        = tags,
 		empty       = len(cards) == 0,
 		has_filter  = has_filter,
+		searching   = len(q) > 0,
 		query       = q,
 		tag         = tag,
 		has_prev    = cur_page > 1,
@@ -155,6 +162,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.tags = props.tags
 	ctx.empty = props.empty
 	ctx.has_filter = props.has_filter
+	ctx.searching = props.searching
 	ctx.query = props.query
 	ctx.tag = props.tag
 	ctx.has_prev = props.has_prev
@@ -222,8 +230,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class="meta-text">{story.date}</span>
 						</div>
 						<a class="story-link" href={story.href}>
-							<h2 class="story-title">{story.title}</h2>
-							<p class="story-excerpt">{story.excerpt}</p>
+							{#if ctx.searching}
+								<h2 class="story-title">{@html story.title_html}</h2>
+								<p class="story-excerpt">{@html story.excerpt_html}</p>
+							{:else}
+								<h2 class="story-title">{story.title}</h2>
+								<p class="story-excerpt">{story.excerpt}</p>
+							{/if}
 						</a>
 						{#if len(story.tags_text) > 0}
 							<div class="card-tags-text">{story.tags_text}</div>
@@ -298,6 +311,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-title { font-family: var(--serif); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--ink); }
 .story-link:hover .story-title { color: var(--accent-dark); }
 .story-excerpt { font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--muted); margin: 0 0 12px; }
+.story-title mark, .story-excerpt mark { background: #fff1a8; color: inherit; padding: 0 2px; border-radius: 2px; }
 .card-tags-text { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
 .story-foot { display: flex; justify-content: space-between; align-items: center; }
 .read-time { font-size: 13px; color: var(--muted); }
