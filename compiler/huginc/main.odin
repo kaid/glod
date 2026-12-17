@@ -1254,7 +1254,7 @@ main :: proc() {
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
 	adapter: server_native.Native_Adapter
-	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator)
+	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
 	defer server_native.native_adapter_destroy(&adapter)
 	fmt.printfln("Huginn app: http://127.0.0.1:%d/", port)
 	_ = server_native.native_adapter_run(&adapter)

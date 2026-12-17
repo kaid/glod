@@ -8,6 +8,8 @@
 package server
 
 import "core:mem"
+import "core:strings"
+import "core:compress/deflate"
 
 MAX_HEAD_DEFAULT :: 16 * 1024
 MAX_BODY_DEFAULT :: 8 * 1024 * 1024
@@ -52,6 +54,9 @@ Response :: struct {
 	// open after the body: a close-delimited stream (SSE, logs, ...). The
 	// transport closes the socket when the peer disconnects or the server stops.
 	stream: bool,
+	// Set by the HTTP core after content-encoding negotiation.
+	gzip: bool,
+	vary_encoding: bool,
 }
 
 Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
@@ -76,6 +81,7 @@ Connection :: struct {
 	headers:      [dynamic]Header,
 	state:        Conn_State,
 	streaming:    bool,
+	compress:     bool,
 	handler:      Handler,
 	handler_user: rawptr,
 	hooks:        Request_Hooks,
@@ -99,6 +105,7 @@ conn_init :: proc(
 	conn.handler_user = handler_user
 	conn.max_head = MAX_HEAD_DEFAULT
 	conn.max_body = MAX_BODY_DEFAULT
+	conn.compress = true
 }
 
 conn_destroy :: proc(conn: ^Connection) {
@@ -439,6 +446,77 @@ append_int :: proc(buf: ^[dynamic]u8, value: int) {
 	}
 }
 
+
+GZIP_MIN_SIZE :: 512
+
+header_contains_no_transform :: proc(headers: []Header) -> bool {
+	cc, ok := header_get(headers, "Cache-Control")
+	if !ok do return false
+	low := strings.to_lower(cc)
+	defer delete(low)
+	return strings.contains(low, "no-transform")
+}
+
+accepts_gzip :: proc(headers: []Header) -> bool {
+	ae, ok := header_get(headers, "Accept-Encoding")
+	if !ok || len(ae) == 0 do return false
+	pos := 0
+	for pos <= len(ae) {
+		start := pos
+		for pos < len(ae) && ae[pos] != ',' do pos += 1
+		part := strings.trim_space(ae[start:pos])
+		if len(part) >= 4 && eq_ignore_case(part[:4], "gzip") {
+			if len(part) == 4 do return true
+			if part[4] == ';' {
+				// Honour q=0 (explicit refusal); other parameters are ignored.
+				rest := strings.trim_space(part[5:])
+				qzero := strings.has_prefix(strings.to_lower(rest), "q=0")
+				if !qzero do return true
+			}
+		}
+		if pos >= len(ae) do break
+		pos += 1
+	}
+	return false
+}
+
+is_compressible_type :: proc(content_type: string) -> bool {
+	ct := content_type
+	for i in 0 ..< len(ct) {
+		if ct[i] == ';' {
+			ct = ct[:i]
+			break
+		}
+	}
+	ct = strings.trim_space(ct)
+	if len(ct) == 0 do return false
+	if len(ct) >= 5 && eq_ignore_case(ct[:5], "text/") do return true
+	if eq_ignore_case(ct, "application/javascript") || eq_ignore_case(ct, "application/x-javascript") do return true
+	if eq_ignore_case(ct, "application/json") || eq_ignore_case(ct, "application/xml") do return true
+	if eq_ignore_case(ct, "application/xhtml+xml") || eq_ignore_case(ct, "image/svg+xml") do return true
+	if eq_ignore_case(ct, "application/wasm") do return true
+	return false
+}
+
+compress_response :: proc(req: ^Request, res: ^Response, conn: ^Connection, out: ^[dynamic]u8) -> bool {
+	if !conn.compress || res.stream do return false
+	if res.status == 0 do res.status = 200
+	if _, has_ce := header_get(res.headers, "Content-Encoding"); has_ce do return false
+	if header_contains_no_transform(res.headers) do return false
+	ct, has_ct := header_get(res.headers, "Content-Type")
+	if !has_ct || !is_compressible_type(ct) do return false
+	// Vary is set even for 304/HEAD/identity so caches negotiate correctly.
+	res.vary_encoding = true
+	if res.status == 204 || res.status == 304 || req.method == .HEAD do return false
+	if res.body == nil || len(res.body) < GZIP_MIN_SIZE do return false
+	if !accepts_gzip(req.headers) do return false
+	err := deflate.compress_gzip_to_dynamic(out, res.body, .Default, {}, conn.allocator)
+	if err != nil do return false
+	if len(out^) == 0 || len(out^) >= len(res.body) do return false
+	res.gzip = true
+	return true
+}
+
 serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, is_head: bool) {
 	status := res.status
 	if status == 0 do status = 200
@@ -454,10 +532,17 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 		// Let the server own framing headers.
 		if eq_ignore_case(h.name, "Content-Length") do continue
 		if eq_ignore_case(h.name, "Connection") do continue
+		if res.gzip && eq_ignore_case(h.name, "Content-Encoding") do continue
 		append_str(&conn.out_buf, h.name)
 		append_str(&conn.out_buf, ": ")
 		append_str(&conn.out_buf, h.value)
 		append_str(&conn.out_buf, "\r\n")
+	}
+	if res.gzip {
+		append_str(&conn.out_buf, "Content-Encoding: gzip\r\n")
+	}
+	if res.vary_encoding {
+		append_str(&conn.out_buf, "Vary: Accept-Encoding\r\n")
 	}
 	if res.stream {
 		// Chunked streaming: send the initial body as one chunk and keep the
@@ -564,9 +649,16 @@ conn_process :: proc(conn: ^Connection) {
 		}
 
 		consumed := total_head + head.body_len
+		// Content negotiation (gzip) before framing. The temporary compressed
+		// buffer is owned by the connection allocator and freed after serialization.
+		gz_buf: [dynamic]u8
+		if compress_response(&req, &res, conn, &gz_buf) {
+			res.body = gz_buf[:]
+		}
 		// Serialize before compacting: handler may echo slices pointing into in_buf
 		// or request-scope memory owned by the hooks.
 		serialize_response(conn, &res, head.keep_alive, head.method == .HEAD)
+		delete(gz_buf)
 
 		context.allocator = prev_allocator
 		context.user_ptr = prev_user_ptr

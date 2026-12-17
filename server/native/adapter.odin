@@ -35,6 +35,7 @@ Native_Adapter :: struct {
 	conns:        [dynamic]^Native_Conn,
 	started:      bool,
 	stopping:     u32, // atomic flag
+	compress:     bool,
 }
 
 Native_Request_State :: struct {
@@ -99,12 +100,14 @@ native_adapter_init :: proc(
 	handler: server.Handler,
 	user: rawptr = nil,
 	allocator := context.allocator,
+	compress := true,
 ) {
 	adapter^ = Native_Adapter{}
 	adapter.endpoint = endpoint
 	adapter.handler = handler
 	adapter.user = user
 	adapter.allocator = allocator
+	adapter.compress = compress
 	adapter.root = sansio.NO_NURSERY
 	adapter.conns = make([dynamic]^Native_Conn, allocator)
 }
@@ -142,6 +145,7 @@ native_accept_cb :: proc(op: ^nbio.Operation) {
 	sc.nursery = sansio.NO_NURSERY
 	sc.send_buf = make([dynamic]u8, adapter.allocator)
 	server.conn_init(&sc.conn, adapter.allocator, adapter.handler, adapter.user)
+	sc.conn.compress = adapter.compress
 
 	n, err := hgrt.loop_nursery_spawn(&adapter.loop, adapter.root, rawptr(sc))
 	if err != .None {
