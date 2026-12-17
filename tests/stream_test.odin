@@ -196,9 +196,5 @@ test_deferred_html_stream_prefix_and_body :: proc(t: ^testing.T) {
 	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
 	out = string(server.conn_pending_output(&conn))
 	testing.expect(t, strings.contains(out, "route-body"))
-	n = len(server.conn_pending_output(&conn))
-	server.conn_consume_output(&conn, n)
-	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
-	out = string(server.conn_pending_output(&conn))
 	testing.expect(t, strings.contains(out, "0\r\n\r\n"))
 }

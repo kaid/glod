@@ -9,6 +9,7 @@ package server
 
 import "core:mem"
 import "core:strings"
+import "core:io"
 import "core:compress/deflate"
 
 MAX_HEAD_DEFAULT :: 16 * 1024
@@ -694,33 +695,73 @@ Deferred_Html_State :: struct {
 	inner_release: proc(user: rawptr, allocator: mem.Allocator),
 	gzip:          bool,
 	inner_done:    bool,
+	gzip_ready:    bool,
+	gzip_done:     bool,
+	writer:        deflate.Writer,
 	buf:           [dynamic]u8,
+}
+
+deferred_gzip_sink :: proc(stream_data: rawptr, mode: io.Stream_Mode, p: []byte, offset: i64, whence: io.Seek_From) -> (n: i64, err: io.Error) {
+	_ = offset
+	_ = whence
+	if mode == .Write {
+		st := cast(^Deferred_Html_State)stream_data
+		if st != nil && len(p) > 0 do append(&st.buf, ..p)
+		return i64(len(p)), nil
+	}
+	return 0, io.Error.Unsupported
 }
 
 deferred_html_next :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
 	st := cast(^Deferred_Html_State)user
 	if st == nil do return nil, true, false
-	if st.inner_done do return nil, true, false
+	if st.inner_done {
+		if st.gzip && st.gzip_ready && !st.gzip_done {
+			clear(&st.buf)
+			if err := deflate.writer_finish(&st.writer); err != nil do return nil, true, true
+			st.gzip_done = true
+			if len(st.buf) > 0 do return st.buf[:], true, false
+		}
+		return nil, true, false
+	}
 	raw, inner_done, inner_failed := st.inner_next(st.inner_user, allocator)
 	if inner_failed do return nil, true, true
 	if inner_done do st.inner_done = true
-	if len(raw) == 0 {
+	if !st.gzip {
+		if len(raw) == 0 {
+			if inner_done do return nil, true, false
+			return nil, false, false
+		}
+		return raw, inner_done, false
+	}
+	if !st.gzip_ready {
+		if err := deflate.writer_init(&st.writer, io.Writer{data = rawptr(st), procedure = deferred_gzip_sink}, .Gzip, .Default, {}, allocator); err != nil do return nil, true, true
+		st.gzip_ready = true
+	}
+	clear(&st.buf)
+	if len(raw) > 0 {
+		if _, err := deflate.writer_write(&st.writer, raw); err != nil do return nil, true, true
+	}
+	if inner_done {
+		if err := deflate.writer_finish(&st.writer); err != nil do return nil, true, true
+		st.gzip_done = true
+	} else if len(raw) > 0 {
+		if err := deflate.writer_flush(&st.writer); err != nil do return nil, true, true
+	}
+	if len(st.buf) == 0 {
 		if inner_done do return nil, true, false
 		return nil, false, false
 	}
-	if !st.gzip {
-		return raw, false, false
-	}
-	clear(&st.buf)
-	if err := deflate.compress_gzip_to_dynamic(&st.buf, raw, .Default, {}, allocator); err != nil {
-		return nil, true, true
-	}
-	return st.buf[:], false, false
+	return st.buf[:], inner_done, false
 }
 
 deferred_html_release :: proc(user: rawptr, allocator: mem.Allocator) {
 	st := cast(^Deferred_Html_State)user
 	if st == nil do return
+	if st.gzip_ready {
+		deflate.writer_destroy(&st.writer)
+		st.gzip_ready = false
+	}
 	delete(st.buf)
 	if st.inner_release != nil do st.inner_release(st.inner_user, allocator)
 	free(st, allocator)
@@ -747,27 +788,41 @@ respond_html_stream_deferred :: proc(
 		set_header(res, "Content-Encoding", "gzip")
 		set_header(res, "Vary", "Accept-Encoding")
 	}
-	initial: []u8 = nil
-	if len(prefix) > 0 {
-		raw := transmute([]u8)prefix
-		if gzipped {
-			buf := make([dynamic]u8, 0, len(raw) / 2 + 64, allocator)
-			err := deflate.compress_gzip_to_dynamic(&buf, raw, .Default, {}, allocator)
-			if err == nil && len(buf) > 0 {
-				initial = make([]u8, len(buf), allocator)
-				copy(initial, buf[:])
-			}
-			delete(buf)
-		} else {
-			initial = make([]u8, len(raw), allocator)
-			copy(initial, raw)
-		}
-	}
 	wrapper := new(Deferred_Html_State, allocator)
 	wrapper.inner_user = state
 	wrapper.inner_next = next
 	wrapper.inner_release = release
 	wrapper.gzip = gzipped
+	initial: []u8 = nil
+	if gzipped {
+		if err := deflate.writer_init(&wrapper.writer, io.Writer{data = rawptr(wrapper), procedure = deferred_gzip_sink}, .Gzip, .Default, {}, allocator); err != nil {
+			free(wrapper, allocator)
+			res.status = 500
+			res.body = transmute([]u8)string("stream init failed")
+			return
+		}
+		wrapper.gzip_ready = true
+		clear(&wrapper.buf)
+		if len(prefix) > 0 {
+			raw := transmute([]u8)prefix
+			if _, err := deflate.writer_write(&wrapper.writer, raw); err != nil {
+				deflate.writer_destroy(&wrapper.writer)
+				free(wrapper, allocator)
+				res.status = 500
+				res.body = transmute([]u8)string("stream encode failed")
+				return
+			}
+		}
+		if err := deflate.writer_flush(&wrapper.writer); err == nil && len(wrapper.buf) > 0 {
+			initial = make([]u8, len(wrapper.buf), allocator)
+			copy(initial, wrapper.buf[:])
+		}
+		clear(&wrapper.buf)
+	} else if len(prefix) > 0 {
+		raw := transmute([]u8)prefix
+		initial = make([]u8, len(raw), allocator)
+		copy(initial, raw)
+	}
 	res.stream = true
 	res.keep_request_scope = true
 	res.body = initial
