@@ -498,6 +498,16 @@ is_compressible_type :: proc(content_type: string) -> bool {
 	return false
 }
 
+// Gunzip a precompressed embedded asset (used when a client asks for identity
+// encoding while the build only embeds the gzip representation).
+gunzip_bytes :: proc(data: []u8, allocator := context.allocator) -> (out: []u8, ok: bool) {
+	if len(data) < 18 do return nil, false
+	buf := make([dynamic]u8, 0, len(data) * 2, allocator)
+	err := deflate.decompress_gzip_from_bytes(&buf, data, -1, {}, allocator)
+	if err != nil do return nil, false
+	return buf[:], true
+}
+
 compress_response :: proc(req: ^Request, res: ^Response, conn: ^Connection, out: ^[dynamic]u8) -> bool {
 	if !conn.compress || res.stream do return false
 	if res.status == 0 do res.status = 200

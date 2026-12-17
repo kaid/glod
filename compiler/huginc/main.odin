@@ -123,6 +123,7 @@ Project_Asset :: struct {
 	content_type: string,
 	load_path:    string,
 	etag:         string,
+	compressible: bool,
 }
 
 asset_content_type :: proc(name: string) -> string {
@@ -163,6 +164,28 @@ asset_content_type :: proc(name: string) -> string {
 	return "application/octet-stream"
 }
 
+asset_compressible :: proc(name: string) -> bool {
+	ext := ""
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			ext = strings.to_lower(name[i + 1:], context.allocator)
+			break
+		}
+	}
+	switch ext {
+	case "js", "mjs", "cjs", "css", "svg", "html", "htm", "json", "xml", "txt", "map", "wasm":
+		return true
+	}
+	return false
+}
+
+gzip_bytes :: proc(data: []u8, allocator := context.allocator) -> (out: []u8, ok: bool) {
+	buf := make([dynamic]u8, 0, len(data) / 2 + 64, allocator)
+	err := deflate.compress_gzip_to_dynamic(&buf, data, .Default, {}, allocator)
+	if err != nil do return nil, false
+	return buf[:], true
+}
+
 collect_public_assets :: proc(
 	src_dir: string,
 	out_assets_dir: string,
@@ -186,8 +209,45 @@ collect_public_assets :: proc(
 		} else {
 			rel_file := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
 			url := strings.concatenate([]string{"/", rel_file}, allocator)
+			data, rerr := os.read_entire_file(e.fullpath, allocator)
+			if rerr != nil {
+				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
+				os.exit(1)
+			}
+			raw := data
+			raw_owned := false
+			if g_minify {
+				raw = minify.asset(e.name, data, allocator)
+				raw_owned = true
+			}
+			hash := u64(1469598103934665603)
+			for b in raw {
+				hash ~= u64(b)
+				hash *= 1099511628211
+			}
+			etag_raw := fmt.tprintf("\"%08x%08x\"", u32(hash >> 32), u32(hash & 0xffffffff))
+			etag := strings.clone(etag_raw, allocator)
 			load_path := strings.concatenate([]string{"../assets/", rel_file, ".gen.odin"}, allocator)
-			dst := join_path(out_assets_dir, strings.concatenate([]string{rel_file, ".gen.odin"}, allocator))
+			out_data := raw
+			out_owned := false
+			compressible := g_minify && asset_compressible(e.name)
+			if compressible {
+				gz, gok := gzip_bytes(raw, allocator)
+				if gok {
+					load_path = strings.concatenate([]string{"../assets/", rel_file, ".gen.gz"}, allocator)
+					out_data = gz
+					out_owned = true
+				} else {
+					compressible = false
+				}
+			}
+			if !compressible {
+				load_path = strings.concatenate([]string{"../assets/", rel_file, ".gen.odin"}, allocator)
+				out_data = raw
+				out_owned = false
+			}
+			dst_rel := compressible ? strings.concatenate([]string{rel_file, ".gen.gz"}, allocator) : strings.concatenate([]string{rel_file, ".gen.odin"}, allocator)
+			dst := join_path(out_assets_dir, dst_rel)
 			pdir := parent_dir_path(dst)
 			if len(pdir) > 0 && !os.exists(pdir) {
 				if mkerr := os.make_directory_all(pdir); mkerr != nil {
@@ -195,35 +255,19 @@ collect_public_assets :: proc(
 					os.exit(1)
 				}
 			}
-			data, rerr := os.read_entire_file(e.fullpath, allocator)
-			if rerr != nil {
-				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
-				os.exit(1)
-			}
-			emitted := data
-			mined_owned := false
-			if g_minify {
-				emitted = minify.asset(e.name, data, allocator)
-				mined_owned = true
-			}
-			hash := u64(1469598103934665603)
-			for b in emitted {
-				hash ~= u64(b)
-				hash *= 1099511628211
-			}
-			etag_raw := fmt.tprintf("\"%08x%08x\"", u32(hash >> 32), u32(hash & 0xffffffff))
-			etag := strings.clone(etag_raw, allocator)
 			append(out, Project_Asset{
 				url          = url,
 				content_type = asset_content_type(e.name),
 				load_path    = load_path,
 				etag         = etag,
+				compressible = compressible,
 			})
-			if werr := os.write_entire_file(dst, emitted); werr != nil {
+			if werr := os.write_entire_file(dst, out_data); werr != nil {
 				fmt.eprintfln("huginc: cannot write %s: %v", dst, werr)
 				os.exit(1)
 			}
-			if mined_owned do delete(emitted, allocator)
+			if out_owned do delete(out_data, allocator)
+			if raw_owned do delete(raw, allocator)
 			delete(data, allocator)
 		}
 	}
@@ -608,8 +652,6 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
 	js_load_path := embed_import_path(dom_import, "huginn.js")
 	write_odin_string(&ssr, js_load_path)
-	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
-	write_odin_string(&ssr, "../app.wasm")
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM_GZ :: #load(")
 	write_odin_string(&ssr, "../app.wasm.gz")
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS :: ")
@@ -1079,9 +1121,14 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 			res.body = _EMBED_WASM_GZ
 			return
 		}
+		raw, ok := server.gunzip_bytes(_EMBED_WASM_GZ)
+		if !ok {
+			server.respond_text(res, 500, "wasm unavailable")
+			return
+		}
 		res.status = 200
 		res.headers = wasm_headers[:]
-		res.body = _EMBED_WASM
+		res.body = raw
 		return
 	}
 	if req.path == "/runes.css" {
@@ -1134,9 +1181,19 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, "[:]\n\t\t\t\tres.body = nil\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n")
 		strings.write_string(&ssr, "\t\tres.status = 200\n\t\tres.headers = _asset_headers_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, "[:]\n\t\tres.body = _asset_")
-		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, "\n\t\treturn\n\t}\n")
+		strings.write_string(&ssr, "[:]\n")
+		if a.compressible {
+			strings.write_string(&ssr, "\t\tif server.accepts_gzip(req.headers) {\n\t\t\tserver.set_header(res, \"Content-Encoding\", \"gzip\")\n\t\t\tserver.set_header(res, \"Vary\", \"Accept-Encoding\")\n\t\t\tres.body = _asset_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "\n\t\t} else {\n\t\t\traw, _ok := server.gunzip_bytes(_asset_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, ")\n\t\t\tif !_ok {\n\t\t\t\tserver.respond_text(res, 500, \"asset unavailable\")\n\t\t\t\treturn\n\t\t\t}\n\t\t\tres.body = raw\n\t\t}\n")
+		} else {
+			strings.write_string(&ssr, "\t\tres.body = _asset_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "\n")
+		}
+		strings.write_string(&ssr, "\t\treturn\n\t}\n")
 	}
 	strings.write_string(&ssr, `	if server.action_table_dispatch(&app.table, req, res) do return
 	hg.get_env().net = &app.net
@@ -2470,7 +2527,7 @@ build_project :: proc(
 	for f in extra_flags do append(&cmd_wasm, f)
 	if !run_cmd(cmd_wasm[:]) do return false
 	if g_minify && !strip_wasm_in_place(wasm_path) do return false
-	if !dev && !precompress_wasm_in_place(wasm_path) do return false
+	if !precompress_wasm_in_place(wasm_path) do return false
 
 	cmd_native := make([dynamic]string, context.allocator)
 	defer delete(cmd_native)
