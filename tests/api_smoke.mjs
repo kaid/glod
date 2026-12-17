@@ -141,6 +141,30 @@ try {
 	let unicodeTag = await (await fetch(base + '/?tag=%E5%86%99%E4%BD%9C')).text();
 	assert(unicodeTag.includes('Safe Title'), 'unicode tag filter matches after query decoding');
 
+	// ---- Media library: listing, safe delete, auth ----
+	const unusedUp = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: png });
+	assert.equal(unusedUp.status, 200);
+	const unusedUrl = (await unusedUp.json()).url;
+	const unusedName = path.basename(unusedUrl);
+	let mediaPage = await fetch(base + '/media', { headers: { Cookie: ada } });
+	assert.equal(mediaPage.status, 200);
+	let mediaHtml = await mediaPage.text();
+	assert(mediaHtml.includes(unusedName));
+	assert(mediaHtml.includes('Unused'));
+	let mediaAnon = await fetch(base + '/media', { redirect: 'manual' });
+	assert.equal(mediaAnon.status, 303);
+	assert.equal(mediaAnon.headers.get('location'), '/login');
+	let usedDelete = await postForm('/media', { name: path.basename(upJson.url) }, ada);
+	assert.equal(usedDelete.status, 400);
+	assert.match(usedDelete.text, /still in use/);
+	assert.equal((await fetch(base + upJson.url)).status, 200, 'referenced upload must remain served');
+	let unusedDelete = await postForm('/media', { name: unusedName }, ada);
+	assert.equal(unusedDelete.status, 303);
+	assert.equal(unusedDelete.res.headers.get('location'), '/media');
+	assert.equal((await fetch(base + unusedUrl)).status, 404, 'unused upload should be deleted');
+	mediaHtml = await (await fetch(base + '/media', { headers: { Cookie: ada } })).text();
+	assert(!mediaHtml.includes(unusedName));
+
 	// ---- Empty publish validation ----
 	const bob = await register('bob');
 	let empty = await postForm('/write', { id: '', intent: 'publish', title: 'Only title', body: '<p><br></p>', cover_image: '' }, bob);

@@ -1553,6 +1553,73 @@ valid_upload_name :: proc(name: string) -> bool {
 	return true
 }
 
+upload_in_use :: proc(name: string) -> bool {
+	if len(name) == 0 do return false
+	if !db_ensure() do return true
+	needle := strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	// Check stories, revisions, and profile avatars so deletion can't break content.
+	queries := [3]string{
+		"SELECT body, cover_image FROM stories",
+		"SELECT body, cover_image FROM story_revisions",
+		"SELECT avatar FROM users",
+	}
+	for q in queries {
+		stmt := db_prepare(q)
+		if stmt == nil do continue
+		for sqlite3_step(stmt) == SQLITE_ROW {
+			cols := 2
+			if q == queries[2] do cols = 1
+			for col in 0..<cols {
+				val := stmt_col_text(stmt, c.int(col))
+				if strings.contains(val, needle) {
+					_ = sqlite3_finalize(stmt)
+					return true
+				}
+			}
+		}
+		_ = sqlite3_finalize(stmt)
+	}
+	return false
+}
+
+list_media :: proc() -> []Media_File {
+	out := make([dynamic]Media_File, 0, 16)
+	dir := uploads_dir()
+	if !os.exists(dir) do return out[:]
+	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+	if derr != nil do return out[:]
+	defer os.file_info_slice_delete(entries, context.allocator)
+	for e in entries {
+		if e.type == .Directory do continue
+		if !valid_upload_name(e.name) do continue
+		ext := upload_ext(e.name)
+		if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
+		used := upload_in_use(e.name)
+		append(&out, Media_File{
+			name = strings.clone(e.name, context.allocator),
+			url = strings.concatenate([]string{"/uploads/", e.name}, context.allocator),
+			size = i64(e.size),
+			size_text = format_bytes(i64(e.size)),
+			date_text = format_date(time.time_to_unix(e.modification_time)),
+			used = used,
+		})
+	}
+	// Newest first (name includes random hex; sort by date is handled in template if needed)
+	return out[:]
+}
+
+delete_media :: proc(actor_id: i64, name: string) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	if !valid_upload_name(name) do return "Image not found."
+	dir := uploads_dir()
+	path := upload_join(dir, name)
+	if !os.exists(path) do return "Image not found."
+	if upload_in_use(name) do return "Image is still in use."
+	if rerr := os.remove(path); rerr != nil do return "Could not delete image."
+	record_audit(actor_id, "media_delete", "upload", 0, name)
+	return ""
+}
+
 read_upload :: proc(name: string) -> (data: []u8, content_type: string, ok: bool) {
 	if !valid_upload_name(name) do return nil, "", false
 	ext := upload_ext(name)

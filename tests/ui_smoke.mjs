@@ -370,6 +370,12 @@ try {
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
 
+	// Media library.
+	await send('Page.navigate', { url: base + '/media' });
+	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Media library'`);
+	assert(await ev(`document.querySelectorAll('.media-card').length > 0 && !!document.querySelector('.media-card .media-status')`), 'media library should list uploaded images');
+	await shot('media');
+
 	// Admin pages (first registered user is admin).
 	await send('Page.navigate', { url: base + '/admin' });
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);

@@ -148,6 +148,24 @@ Story_Revision :: struct {
 	created_at:  i64,
 }
 
+Media_File :: struct {
+	name:       string,
+	url:        string,
+	size:       i64,
+	size_text:  string,
+	date_text:  string,
+	used:       bool,
+}
+
+format_bytes :: proc(n: i64) -> string {
+	b := n
+	if b < 1024 do return fmt.aprintf("%d B", b)
+	kb := f64(b) / 1024.0
+	if kb < 1024.0 do return fmt.aprintf("%.1f KB", kb)
+	mb := kb / 1024.0
+	return fmt.aprintf("%.1f MB", mb)
+}
+
 Audit_Entry :: struct {
 	id:            i64,
 	actor_id:      i64,
@@ -177,6 +195,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "story_approve": return "approved story"
 	case "story_request_changes": return "requested changes"
 	case "revision_restore": return "restored revision"
+	case "media_delete": return "deleted media"
 	}
 	return action
 }

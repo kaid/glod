@@ -58,3 +58,5 @@ list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
 base_url :: proc() -> string { return "" }
+list_media :: proc() -> []Media_File { return nil }
+delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }

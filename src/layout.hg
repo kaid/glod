@@ -54,6 +54,7 @@ setup :: proc(ctx: ^State, props: Props) {
 					{#if ctx.logged_in}
 						<a class="nav-link" href="/write">Write</a>
 						<a class="nav-link" href="/me">Your stories</a>
+						<a class="nav-link" href="/media">Media</a>
 						{#if ctx.is_staff}
 							<a class="nav-link" href="/admin">Admin</a>
 						{/if}
@@ -76,6 +77,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		</footer>
 		<script src="/editor.js"></script>
 		<script src="/interactions.js"></script>
+		<script src="/media.js"></script>
 	</div>
 </template>
 <style>
