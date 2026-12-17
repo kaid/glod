@@ -48,6 +48,10 @@ Response :: struct {
 	// Force the connection to close after this response (in addition to
 	// HTTP/1.0 / Connection: close rules).
 	close: bool,
+	// Send the headers and body without Content-Length and keep the connection
+	// open after the body: a close-delimited stream (SSE, logs, ...). The
+	// transport closes the socket when the peer disconnects or the server stops.
+	stream: bool,
 }
 
 Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
@@ -71,6 +75,7 @@ Connection :: struct {
 	out_buf:      [dynamic]u8,
 	headers:      [dynamic]Header,
 	state:        Conn_State,
+	streaming:    bool,
 	handler:      Handler,
 	handler_user: rawptr,
 	hooks:        Request_Hooks,
@@ -106,6 +111,7 @@ conn_destroy :: proc(conn: ^Connection) {
 // Feed received bytes. Returns false once the connection is closed.
 conn_feed :: proc(conn: ^Connection, data: []u8) -> bool {
 	if conn.state == .Closed do return false
+	if conn.streaming do return true
 	if len(data) > 0 {
 		append(&conn.in_buf, ..data)
 	}
@@ -392,6 +398,25 @@ append_str :: proc(buf: ^[dynamic]u8, s: string) {
 	append(buf, ..transmute([]u8)s)
 }
 
+append_hex :: proc(buf: ^[dynamic]u8, value: int) {
+	v := value
+	if v <= 0 {
+		append(buf, '0')
+		return
+	}
+	tmp: [32]u8
+	n := 0
+	hex := "0123456789abcdef"
+	for v > 0 {
+		tmp[n] = hex[v & 15]
+		n += 1
+		v >>= 4
+	}
+	for i := n - 1; i >= 0; i -= 1 {
+		append(buf, tmp[i])
+	}
+}
+
 append_int :: proc(buf: ^[dynamic]u8, value: int) {
 	v := value
 	if v < 0 {
@@ -434,6 +459,23 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 		append_str(&conn.out_buf, h.value)
 		append_str(&conn.out_buf, "\r\n")
 	}
+	if res.stream {
+		// Chunked streaming: send the initial body as one chunk and keep the
+		// connection open waiting for more chunks (SSE, logs, ...). We never emit
+		// the terminating zero-length chunk; the peer closes the socket.
+		append_str(&conn.out_buf, "Transfer-Encoding: chunked\r\n")
+		append_str(&conn.out_buf, "Connection: keep-alive\r\n\r\n")
+		body_allowed := !is_head && status != 204 && status != 304
+		if body_allowed && len(res.body) > 0 {
+			append_hex(&conn.out_buf, len(res.body))
+			append_str(&conn.out_buf, "\r\n")
+			append(&conn.out_buf, ..res.body)
+			append_str(&conn.out_buf, "\r\n")
+		}
+		conn.streaming = true
+		return
+	}
+
 	append_str(&conn.out_buf, "Content-Length: ")
 	append_int(&conn.out_buf, len(res.body))
 	append_str(&conn.out_buf, "\r\n")
@@ -458,6 +500,7 @@ send_error_response :: proc(conn: ^Connection, status: int) {
 }
 
 conn_process :: proc(conn: ^Connection) {
+	if conn.streaming do return
 	for conn.state == .Open {
 		data := conn.in_buf[:]
 		head_start := find_head_end(data)
