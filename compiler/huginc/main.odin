@@ -2246,6 +2246,26 @@ component_is_interactive :: proc(src: string) -> bool {
 	return false
 }
 
+component_can_render_source :: proc(file: string, comps: []Project_Comp, depth: int = 0) -> bool {
+	if depth > 12 do return false
+	data, err := os.read_entire_file(file, context.allocator)
+	if err != nil do return false
+	defer delete(data, context.allocator)
+	text := string(data)
+	ts := strings.index(text, "<template>")
+	te := strings.index(text, "</template>")
+	if ts < 0 || te < ts do return false
+	tpl := text[ts + len("<template>"):te]
+	if strings.contains(tpl, "<slot") || strings.contains(tpl, "{#each") || strings.contains(tpl, "{#await") do return false
+	for other in comps {
+		if other.file == file do continue
+		if strings.contains(tpl, strings.concatenate([]string{"<", other.name}, context.allocator)) {
+			if !component_can_render_source(other.file, comps, depth + 1) do return false
+		}
+	}
+	return true
+}
+
 run_project :: proc(args: []string) -> bool {
 	if len(args) < 6 {
 		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import] [--components <dir>]...")
@@ -2389,6 +2409,7 @@ run_project :: proc(args: []string) -> bool {
 				alias       = other.stem,
 				import_path = strings.concatenate([]string{"../", other.stem}, context.allocator),
 				has_slot    = other.has_slot,
+				has_render  = component_can_render_source(other.file, comps[:], 0),
 			})
 		}
 		src, rerr := os.read_entire_file(c.file, context.allocator)

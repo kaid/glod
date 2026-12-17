@@ -479,6 +479,24 @@ noop :: proc(ctx: ^State) { _ = ctx }
 }
 
 @(test)
+test_sfc_client_render_calls_renderable_child :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter", has_render = true}}
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	opts.children = child[:]
+	src := `<script lang="odin">State :: struct { base: string }</script><template><div><Counter initial="x" /></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	expect_true(t, strings.contains(hydrate, `import counter "../counter"`))
+	expect_true(t, strings.contains(hydrate, `counter.render_Counter(_root, counter.Props{initial = "x"})`))
+}
+
+@(test)
 test_sfc_child_component_codegen_and_validation :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter"}}

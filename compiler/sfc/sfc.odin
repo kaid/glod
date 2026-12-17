@@ -27,6 +27,7 @@ Child_Descriptor :: struct {
 	alias:       string, // Odin import alias, e.g. "counter"
 	import_path: string, // relative import from the parent generated subpackage
 	has_slot:    bool,   // child template contains <slot />
+	has_render:  bool,   // child has a generated client render function
 }
 
 Compile_Options :: struct {
@@ -78,6 +79,7 @@ T_Node :: struct {
 	child_alias:    string,
 	child_import:   string,
 	child_has_slot: bool,
+	child_has_render: bool,
 	slot_id:        int,
 	slot_name:      string,
 	slot_groups:    [dynamic]Slot_Group,
@@ -332,6 +334,7 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 					node.child_alias = ch.alias
 					node.child_import = ch.import_path
 					node.child_has_slot = ch.has_slot
+					node.child_has_render = ch.has_render
 					break
 				}
 			}
@@ -2540,7 +2543,36 @@ emit_build_node :: proc(
 	next_each_id: ^int,
 	defs: ^strings.Builder,
 ) {
-	if node.is_child || node.kind == .Slot do return
+	if node.kind == .Slot do return
+	if node.is_child {
+		if !node.child_has_render || len(node.children) > 0 do return
+		strings.write_string(sb, "\t_ = ")
+		strings.write_string(sb, node.child_alias)
+		strings.write_string(sb, ".render_")
+		strings.write_string(sb, node.tag)
+		strings.write_string(sb, "(")
+		if len(parent_var) > 0 {
+			strings.write_string(sb, parent_var)
+		} else {
+			strings.write_string(sb, "dom.DOM_Node(0)")
+		}
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, node.child_alias)
+		strings.write_string(sb, ".Props{")
+		for a, i in node.attrs {
+			if a.event do continue
+			if i > 0 do strings.write_string(sb, ", ")
+			strings.write_string(sb, a.name)
+			strings.write_string(sb, " = ")
+			if a.is_dynamic {
+				strings.write_string(sb, a.value)
+			} else {
+				write_odin_string(sb, a.value)
+			}
+		}
+		strings.write_string(sb, "})\n")
+		return
+	}
 	switch node.kind {
 	case .Slot:
 		return
@@ -3102,11 +3134,16 @@ emit_each_codegen :: proc(sb: ^strings.Builder, each: Each_Binding, idx: int, sc
 	emit_each_defs(sb, each.list_expr, each.item_name, each.item_root, idx, scope_attr, script, each.key_expr, next_each_id, defs)
 }
 
-tree_needs_dynamic_child :: proc(node: ^T_Node) -> bool {
+tree_needs_dynamic_child :: proc(node: ^T_Node, children: []Child_Descriptor) -> bool {
+	_ = children
 	if node == nil do return false
-	if node.is_child || node.kind == .Slot || node.kind == .Each do return true
-	for c in node.children do if tree_needs_dynamic_child(c) do return true
-	for c in node.else_children do if tree_needs_dynamic_child(c) do return true
+	if node.is_child {
+		if len(node.children) > 0 do return true
+		return !node.child_has_render
+	}
+	if node.kind == .Slot || node.kind == .Each do return true
+	for c in node.children do if tree_needs_dynamic_child(c, children) do return true
+	for c in node.else_children do if tree_needs_dynamic_child(c, children) do return true
 	return false
 }
 
@@ -3146,9 +3183,18 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	need_form_data := tree_uses_form_data(root)
 	need_fmt := tree_needs_fmt(root) || tree_has_keyed_each(root)
 	need_strings := tree_event_uses_input_value(root) || tree_has_keyed_each(root) || need_form_value
-	can_render := !tree_needs_dynamic_child(root) && !event_needs_item_builder(comp.script, events)
+	can_render := !tree_needs_dynamic_child(root, opts.children) && !event_needs_item_builder(comp.script, events)
 	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || need_form_data || contains(strings.to_string(all_exprs), "hg.") || can_render
 	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
+	for ch in opts.children {
+		if ch.has_render && contains_tree_child(root, ch.tag) {
+			strings.write_string(&sb, "import ")
+			strings.write_string(&sb, ch.alias)
+			strings.write_string(&sb, " ")
+			write_odin_string(&sb, ch.import_path)
+			strings.write_byte(&sb, '\n')
+		}
+	}
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
 
