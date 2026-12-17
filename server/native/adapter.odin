@@ -423,6 +423,11 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 			now_ns := i64(time.now()._nsec)
 			_ = hgrt.loop_tick(&adapter.loop, now_ns)
 			native_adapter_drain(adapter)
+			for sc in adapter.conns {
+				if !sc.done && !sc.write_in_flight && server.conn_is_streaming(&sc.conn) {
+					native_pump_stream(sc)
+				}
+			}
 		}
 		native_adapter_shutdown(adapter)
 	}

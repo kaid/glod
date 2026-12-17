@@ -797,7 +797,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {\n\t_ = allocator\n\tst := cast(^_Stream_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ")user\n\tif st == nil do return nil, true, false\n\tif st.step == 0 {\n\t\tinner := strings.builder_make()\n\t\tc_")
+		strings.write_string(&ssr, ")user\n\tif st == nil do return nil, true, false\n\tif st.step == 0 && hg.has_pending_fetches() do return nil, false, false\n\tif st.step == 0 {\n\t\tinner := strings.builder_make()\n\t\tc_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
@@ -1379,9 +1379,9 @@ parse_port :: proc(s: string) -> int {
 main :: proc() {
 	port := 8085
 	if len(os.args) > 1 do port = parse_port(os.args[1])
-	// SSR resource fetches use the blocking native capability so setup() observes
-	// completed resources during synchronous/progressive server rendering.
-	app := App{net = driver_native.net_capability()}
+	// SSR resources use the nbio capability; progressive route producers wait
+	// for pending fetches before rendering the route island.
+	app := App{net = driver_native.nbio_net_capability()}
 	server.action_table_init(&app.table)
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)

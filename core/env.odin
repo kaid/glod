@@ -73,6 +73,7 @@ Runtime_Env :: struct {
 
 	allocator:   mem.Allocator,
 	initialized: bool,
+	pending_fetches: int,
 }
 
 // Initialize an env. Must be called before using batch operations.
@@ -101,4 +102,9 @@ env_allocator :: proc(env: ^Runtime_Env) -> mem.Allocator {
 get_env :: proc() -> ^Runtime_Env {
 	assert(context.user_ptr != nil, "Huginn: Runtime_Env is not set in context.user_ptr")
 	return cast(^Runtime_Env)context.user_ptr
+}
+
+has_pending_fetches :: proc() -> bool {
+	env := get_env()
+	return env.pending_fetches > 0
 }

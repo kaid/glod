@@ -54,8 +54,8 @@ create_resource :: proc(
 	on_fetch_done :: proc(body: []byte, err: string, user_data: rawptr) {
 		req := cast(^Request)user_data
 		if req == nil do return
-
 		req_env := req.env
+		if req_env != nil && req_env.pending_fetches > 0 do req_env.pending_fetches -= 1
 		prev_user_ptr := context.user_ptr
 		context.user_ptr = rawptr(req_env)
 		defer {
@@ -150,6 +150,7 @@ create_resource :: proc(
 		st.current_req = req
 
 		// A driver may complete synchronously (e.g. native blocking SSR fetch).
+		env.pending_fetches += 1
 		h := env.net->fetch(st.scope, opts, on_fetch_done, req)
 		if req.done {
 			free(req, req.allocator)
