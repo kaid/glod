@@ -11,6 +11,7 @@ Story_Item :: struct {
 	date:        string,
 	edit_href:   string,
 	view_href:   string,
+	is_review:   bool,
 }
 
 State :: struct {
@@ -35,6 +36,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		if s.status == "published" {
 			label = "Published"
 			cls = "status-badge status-published"
+		} else if s.status == "review" {
+			label = "In review"
+			cls = "status-badge status-review"
 		}
 		items[i] = Story_Item{
 			id_raw = app.i64_string(s.id),
@@ -46,6 +50,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			date = app.format_date(s.updated_at),
 			edit_href = app.write_path(s.id),
 			view_href = app.story_path(s.id),
+			is_review = s.status == "review",
 		}
 	}
 	return Props{items = items}, ""
@@ -54,6 +59,28 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
+}
+
+@(form_action)
+admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	intent := hg.form_get(&fd, "intent")
+	err := ""
+	if intent == "approve" {
+		err = app.approve_story(sid, uid)
+	} else if intent == "request_changes" {
+		err = app.request_changes(sid, uid)
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = "/admin/stories"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -80,6 +107,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
 					</div>
 					<div class="story-actions">
+						{#if item.is_review}
+							<form class="story-inline-form" method="POST" action="/admin/stories">
+								<input type="hidden" name="story_id" value={item.id_raw} />
+								<input type="hidden" name="intent" value="approve" />
+								<button class="story-btn story-btn-primary" type="submit">Approve</button>
+							</form>
+							<form class="story-inline-form" method="POST" action="/admin/stories">
+								<input type="hidden" name="story_id" value={item.id_raw} />
+								<input type="hidden" name="intent" value="request_changes" />
+								<button class="story-btn" type="submit">Request changes</button>
+							</form>
+						{/if}
 						<a class="story-btn" href={item.edit_href}>Edit</a>
 						<a class="story-btn" href={item.view_href}>View</a>
 					</div>
@@ -99,6 +138,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
 .status-draft { background: var(--hover); color: var(--ink-soft); }
 .status-published { background: var(--accent-soft); color: var(--accent-dark); }
+.status-review { background: #fff1d6; color: #7a4b00; }
+.story-inline-form { display: inline-flex; margin: 0; }
+.story-btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
 .story-date { font-size: 13px; color: var(--muted); }
 .story-title-link { text-decoration: none; color: inherit; }

@@ -134,6 +134,53 @@ initial_of :: proc(name: string) -> string {
 	return t[:n]
 }
 
+Story_Revision :: struct {
+	id:          i64,
+	story_id:    i64,
+	editor_id:   i64,
+	editor_name: string,
+	title:       string,
+	subtitle:    string,
+	body:        string,
+	cover_image: string,
+	tags:        string,
+	note:        string,
+	created_at:  i64,
+}
+
+Audit_Entry :: struct {
+	id:            i64,
+	actor_id:      i64,
+	actor_name:    string,
+	action:        string,
+	target_type:   string,
+	target_id:     i64,
+	detail:        string,
+	created_at:    i64,
+}
+
+audit_action_label :: proc(action: string) -> string {
+	switch action {
+	case "register": return "registered"
+	case "login": return "signed in"
+	case "password_change": return "changed password"
+	case "password_reset": return "reset password"
+	case "role_change": return "changed role"
+	case "comment_hide": return "hid comment"
+	case "story_edit": return "edited story"
+	case "story_publish": return "published story"
+	case "story_unpublish": return "unpublished story"
+	case "story_trash": return "trashed story"
+	case "story_restore": return "restored story"
+	case "story_purge": return "deleted story"
+	case "story_submit_review": return "submitted for review"
+	case "story_approve": return "approved story"
+	case "story_request_changes": return "requested changes"
+	case "revision_restore": return "restored revision"
+	}
+	return action
+}
+
 Tag_Info :: struct {
 	name:  string,
 	slug:  string,

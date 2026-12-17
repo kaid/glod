@@ -42,6 +42,7 @@ login_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		return server.Form_Result{status = 400, message = "Incorrect username or password.", values = values}
 	}
 	app.clear_login_rate(username)
+	app.record_audit(user.id, "login", "user", user.id)
 	server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(user.id), app.SESSION_MAX_AGE, server.Cookie_Options{
 		path      = "/",
 		http_only = true,

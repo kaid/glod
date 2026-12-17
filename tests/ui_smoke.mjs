@@ -353,7 +353,7 @@ try {
 	await wait(`document.querySelector('[data-save-status]').textContent.startsWith('Saved')`, 12000);
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
-	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 4);
+	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 5);
 	const trashClicked = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		if (!row) return false;
@@ -379,6 +379,8 @@ try {
 	assert(await ev(`document.querySelector('.role-admin')?.textContent === 'admin'`), 'first user should be admin');
 	await send('Page.navigate', { url: base + '/admin/stories' });
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
+	await send('Page.navigate', { url: base + '/admin/audit' });
+	await wait(`!!document.querySelector('.audit-row')`);
 
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });

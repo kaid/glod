@@ -15,6 +15,8 @@ Story_Item :: struct {
 	danger_class: string,
 	is_trash:     bool,
 	can_edit:     bool,
+	is_draft:     bool,
+	is_review:    bool,
 }
 
 Tab :: struct {
@@ -51,6 +53,7 @@ Props :: struct {
 valid_filter :: proc(raw: string) -> string {
 	switch raw {
 	case "drafts", "draft": return "drafts"
+	case "review": return "review"
 	case "published": return "published"
 	case "trash": return "trash"
 	}
@@ -66,7 +69,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !found do return {}, "Account not found."
 	filter := valid_filter(hg.load_query(req, "filter"))
 	stories := app.list_stories_filtered(uid, filter)
-	total, drafts, published, trash := app.story_counts(uid)
+	total, drafts, review, published, trash := app.story_counts(uid)
 	_ = total
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
@@ -74,10 +77,11 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		if len(title) == 0 do title = "Untitled story"
 		is_trash := filter == "trash"
 		label := "Draft"
+		if s.status == "review" do label = "In review"
 		if s.status == "published" do label = "Published"
 		if is_trash do label = "In trash"
 		badge_tone := "bg-accent text-accent-foreground uppercase"
-		if is_trash do badge_tone = "bg-secondary text-secondary-foreground uppercase"
+		if is_trash || s.status == "review" do badge_tone = "bg-secondary text-secondary-foreground uppercase"
 		items[i] = Story_Item{
 			id           = s.id,
 			id_raw       = fmt.tprintf("%d", s.id),
@@ -92,17 +96,20 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			danger_class = app.button_classes_by_name("destructive", "sm", ""),
 			is_trash     = is_trash,
 			can_edit     = !is_trash,
+			is_draft     = !is_trash && s.status == "draft",
+			is_review    = !is_trash && s.status == "review",
 		}
 	}
-	tabs := make([]Tab, 4)
+	tabs := make([]Tab, 5)
 	Tab_Def :: struct {
 		label: string,
 		key:   string,
 		count: int,
 	}
-	tab_defs := [4]Tab_Def{
+	tab_defs := [5]Tab_Def{
 		{label = "All", key = "all", count = total},
 		{label = "Drafts", key = "drafts", count = drafts},
+		{label = "Review", key = "review", count = review},
 		{label = "Published", key = "published", count = published},
 		{label = "Trash", key = "trash", count = trash},
 	}
@@ -121,6 +128,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if filter == "drafts" {
 		empty_title = "No drafts."
 		empty_text = "Start a new story and it will autosave here."
+	} else if filter == "review" {
+		empty_title = "Nothing in review."
+		empty_text = "Submit a draft when it is ready for an editor to review."
 	} else if filter == "published" {
 		empty_title = "Nothing published yet."
 		empty_text = "Publish a draft when it is ready for readers."
@@ -175,6 +185,9 @@ me_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Re
 	case "purge":
 		err = app.purge_story(id, uid)
 		filter = "trash"
+	case "submit_review":
+		err = app.submit_for_review(id, uid)
+		filter = "review"
 	}
 	if len(err) > 0 {
 		values := make([]server.Form_Value, 2)
@@ -246,6 +259,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<button class={item.danger_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete forever</span></button>
 							</form>
 						{:else}
+							{#if item.is_draft}
+								<form class="my-inline-form" method="POST" action="/me">
+									<input type="hidden" name="id" value={item.id_raw} />
+									<input type="hidden" name="filter" value={ctx.filter} />
+									<input type="hidden" name="intent" value="submit_review" />
+									<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg><span>Submit for review</span></button>
+								</form>
+							{/if}
 							<a class={item.action_class} href={item.edit_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg><span>Edit</span></a>
 							<a class={item.action_class} href={item.view_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#eye"></use></svg><span>Preview</span></a>
 							<form class="my-inline-form" method="POST" action="/me">

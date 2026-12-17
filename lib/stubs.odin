@@ -16,7 +16,7 @@ list_published :: proc(limit := 30) -> []Story { _ = limit; return nil }
 list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = author_id; _ = filter; return nil }
-story_counts :: proc(author_id: i64) -> (all, drafts, published, trash: int) { _ = author_id; return 0, 0, 0, 0 }
+story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0 }
 trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 purge_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
@@ -49,3 +49,10 @@ login_rate_limited :: proc(username: string) -> bool { _ = username; return fals
 clear_login_rate :: proc(username: string) { _ = username }
 register_rate_limited :: proc(username: string) -> bool { _ = username; return false }
 clear_register_rate :: proc(username: string) { _ = username }
+list_story_revisions :: proc(story_id: i64) -> []Story_Revision { _ = story_id; return nil }
+restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string { _ = story_id; _ = revision_id; _ = actor_id; return "unavailable in wasm" }
+submit_for_review :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
+approve_story :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
+request_changes :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
+list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
+record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }

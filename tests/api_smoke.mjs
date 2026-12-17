@@ -386,6 +386,58 @@ try {
 	}
 	assert(regLimited, 'registration should be rate limited');
 
+	// ---- Editorial workflow, revisions, and audit log ----
+	const carol = await register('carol');
+	let carolDraft = await postForm('/write', { id: '', intent: 'save', title: 'Review Me', subtitle: 'Needs review', tags: 'review', body: '<p>First version</p>', cover_image: '' }, carol);
+	assert.equal(carolDraft.status, 303);
+	assert.match(carolDraft.res.headers.get('location') || '', /^\/write\?id=\d+$/);
+	const reviewStoryId = Number(/id=(\d+)/.exec(carolDraft.res.headers.get('location') || '')[1]);
+	let submitReview = await postForm('/me', { id: String(reviewStoryId), filter: 'drafts', intent: 'submit_review' }, carol);
+	assert.equal(submitReview.status, 303);
+	assert.equal(submitReview.res.headers.get('location'), '/me?filter=review');
+	const reviewLibrary = await (await fetch(base + '/me?filter=review', { headers: { Cookie: carol } })).text();
+	assert(reviewLibrary.includes('Review Me'));
+	assert(reviewLibrary.includes('In review'));
+	const adaStoryList = await (await fetch(base + '/admin/stories', { headers: { Cookie: ada } })).text();
+	assert(adaStoryList.includes('Review Me'));
+	assert(adaStoryList.includes('In review'));
+	let carolApprove = await postForm('/admin/stories', { story_id: String(reviewStoryId), intent: 'approve' }, carol);
+	assert.equal(carolApprove.status, 303);
+	assert.equal(carolApprove.res.headers.get('location'), '/');
+	let adaApprove = await postForm('/admin/stories', { story_id: String(reviewStoryId), intent: 'approve' }, ada);
+	assert.equal(adaApprove.status, 303);
+	assert.equal(adaApprove.res.headers.get('location'), '/admin/stories');
+	const publishedReview = await (await fetch(base + `/story/${reviewStoryId}`)).text();
+	assert(publishedReview.includes('Review Me'));
+	assert(publishedReview.includes('Needs review'));
+	const carolPublished = await (await fetch(base + '/me?filter=published', { headers: { Cookie: carol } })).text();
+	assert(carolPublished.includes('Review Me'));
+	let editReview = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me v2', subtitle: 'Needs review', tags: 'review', body: '<p>Second version</p>', cover_image: '' }, carol);
+	assert.equal(editReview.status, 200);
+	let revisionsPage = await fetch(base + `/revisions/${reviewStoryId}`, { headers: { Cookie: carol } });
+	assert.equal(revisionsPage.status, 200);
+	let revisionsHtml = await revisionsPage.text();
+	assert(revisionsHtml.includes('Review Me'));
+	assert(revisionsHtml.includes('Restore'));
+	let revMatch = /name="revision_id" value="(\d+)"/.exec(revisionsHtml);
+	assert(revMatch, 'revision list should expose a revision id');
+	let restoreRev = await postForm(`/revisions/${reviewStoryId}`, { story_id: String(reviewStoryId), revision_id: revMatch[1] }, carol);
+	assert.equal(restoreRev.status, 303);
+	assert.equal(restoreRev.res.headers.get('location'), `/write?id=${reviewStoryId}`);
+	const restoredStory = await (await fetch(base + `/story/${reviewStoryId}`)).text();
+	assert(restoredStory.includes('Review Me'));
+	assert(!restoredStory.includes('Review Me v2'));
+	let staffRevisions = await fetch(base + `/revisions/${reviewStoryId}`, { headers: { Cookie: ada } });
+	assert.equal(staffRevisions.status, 200);
+	let auditPage = await fetch(base + '/admin/audit', { headers: { Cookie: ada } });
+	assert.equal(auditPage.status, 200);
+	let auditHtml = await auditPage.text();
+	assert(auditHtml.includes('approved story'));
+	assert(auditHtml.includes('restored revision'));
+	let carolAudit = await fetch(base + '/admin/audit', { headers: { Cookie: carol }, redirect: 'manual' });
+	assert.equal(carolAudit.status, 303);
+	assert.equal(carolAudit.headers.get('location'), '/');
+
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');
 	const orphan = path.join(uploadsDir, 'orphan.png');

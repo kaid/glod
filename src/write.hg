@@ -9,6 +9,9 @@ State :: struct {
 	error:      string,
 	story_id:  string,
 	published: bool,
+	show_review: bool,
+	awaiting_review: bool,
+	history_href: string,
 	meta:        string,
 	save_note:   string,
 	form_action: string,
@@ -123,6 +126,47 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		}
 		return server.Form_Result{redirect = "/me"}
 	}
+	if intent == "submit_review" {
+		target := sid
+		if target <= 0 {
+			new_id, cerr := app.create_draft(uid, title, body)
+			if len(cerr) > 0 {
+				values := make([]server.Form_Value, 5)
+				values[0] = server.Form_Value{name = "title", value = title}
+				values[1] = server.Form_Value{name = "body", value = body}
+				values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+				values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+				values[4] = server.Form_Value{name = "tags", value = tags_raw}
+				return server.Form_Result{status = 400, message = cerr, values = values}
+			}
+			target = new_id
+		} else {
+			uerr := app.update_story_content(target, uid, title, body)
+			if len(uerr) > 0 {
+				values := make([]server.Form_Value, 5)
+				values[0] = server.Form_Value{name = "title", value = title}
+				values[1] = server.Form_Value{name = "body", value = body}
+				values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+				values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+				values[4] = server.Form_Value{name = "tags", value = tags_raw}
+				return server.Form_Result{status = 400, message = uerr, values = values}
+			}
+		}
+		_ = app.update_story_cover(target, uid, cover_image)
+		_ = app.update_story_subtitle(target, uid, subtitle)
+		_ = app.set_story_tags(target, uid, tags_raw)
+		rerr := app.submit_for_review(target, uid)
+		if len(rerr) > 0 {
+			values := make([]server.Form_Value, 5)
+			values[0] = server.Form_Value{name = "title", value = title}
+			values[1] = server.Form_Value{name = "body", value = body}
+			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+			values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+			values[4] = server.Form_Value{name = "tags", value = tags_raw}
+			return server.Form_Result{status = 400, message = rerr, values = values}
+		}
+		return server.Form_Result{redirect = app.write_path(target)}
+	}
 	if intent == "publish" {
 		story_id, err := app.publish_story(sid, uid, title, body)
 		if len(err) > 0 {
@@ -186,8 +230,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
+					{#if len(ctx.history_href) > 0}
+						<a class={ctx.btn_ghost} href={ctx.history_href}>History</a>
+					{/if}
 					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1">Cover</button>
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
+					{#if ctx.show_review}
+						<button class={ctx.btn_ghost} type="submit" name="intent" value="submit_review">Submit for review</button>
+					{/if}
 					<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
 				</div>
 			</div>

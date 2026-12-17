@@ -5,6 +5,7 @@ import "core:c"
 import "core:crypto"
 import "core:crypto/pbkdf2"
 import "core:crypto/hash"
+import "core:fmt"
 import "core:os"
 import "core:runtime"
 import "core:strings"
@@ -170,6 +171,29 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at INTEGER NOT NULL,
   hidden INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS story_revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL,
+  editor_id INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  cover_image TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id INTEGER NOT NULL DEFAULT 0,
+  action TEXT NOT NULL,
+  target_type TEXT NOT NULL DEFAULT '',
+  target_id INTEGER NOT NULL DEFAULT 0,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_story_revisions_story ON story_revisions(story_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
@@ -363,7 +387,9 @@ create_user :: proc(username, display_name, password: string) -> (id: i64, err: 
 	stmt_bind_text(stmt, 4, record)
 	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not create account."
-	return sqlite3_last_insert_rowid(g_db), ""
+	new_id := sqlite3_last_insert_rowid(g_db)
+	record_audit(new_id, "register", "user", new_id, uname)
+	return new_id, ""
 }
 
 authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
@@ -528,6 +554,8 @@ story_filter_where :: proc(filter: string) -> (clause: string, ok: bool) {
 		return " AND s.status = 'draft' AND s.deleted_at = 0", true
 	case "published", "published_stories":
 		return " AND s.status = 'published' AND s.deleted_at = 0", true
+	case "review":
+		return " AND s.status = 'review' AND s.deleted_at = 0", true
 	case "trash", "deleted":
 		return " AND s.deleted_at > 0", true
 	}
@@ -550,23 +578,25 @@ list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
 	return out[:]
 }
 
-story_counts :: proc(author_id: i64) -> (all, drafts, published, trash: int) {
+story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: int) {
 	stmt := db_prepare(`SELECT
 		SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN deleted_at = 0 AND status = 'review' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at > 0 THEN 1 ELSE 0 END)
 		FROM stories WHERE author_id = ?1`)
-	if stmt == nil do return 0, 0, 0, 0
+	if stmt == nil do return 0, 0, 0, 0, 0
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	if sqlite3_step(stmt) == SQLITE_ROW {
 		return int(sqlite3_column_int64(stmt, 0)),
 			int(sqlite3_column_int64(stmt, 1)),
 			int(sqlite3_column_int64(stmt, 2)),
-			int(sqlite3_column_int64(stmt, 3))
+			int(sqlite3_column_int64(stmt, 3)),
+			int(sqlite3_column_int64(stmt, 4))
 	}
-	return 0, 0, 0, 0
+	return 0, 0, 0, 0, 0
 }
 
 story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) {
@@ -594,6 +624,7 @@ trash_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not move story to trash."
 	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	record_audit(author_id, "story_trash", "story", id)
 	return ""
 }
 
@@ -610,6 +641,7 @@ restore_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not restore story."
 	if sqlite3_changes(g_db) == 0 do return "Story not found."
+	record_audit(author_id, "story_restore", "story", id)
 	return ""
 }
 
@@ -642,6 +674,7 @@ purge_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 1, id)
 	_ = sqlite3_bind_int64(stmt, 2, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete story."
+	record_audit(author_id, "story_purge", "story", id)
 	return ""
 }
 
@@ -667,6 +700,7 @@ hide_comment :: proc(comment_id, actor_id: i64) -> string {
 	defer _ = sqlite3_finalize(up)
 	_ = sqlite3_bind_int64(up, 1, comment_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not hide comment."
+	record_audit(actor_id, "comment_hide", "comment", comment_id, fmt.tprintf("story #%d", story_id))
 	return ""
 }
 
@@ -708,6 +742,7 @@ set_user_role :: proc(actor_id, target_id: i64, role: string) -> string {
 	stmt_bind_text(up, 1, role)
 	_ = sqlite3_bind_int64(up, 2, target_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not update role."
+	record_audit(actor_id, "role_change", "user", target_id, fmt.tprintf("%s -> %s", target.role, role))
 	return ""
 }
 
@@ -776,6 +811,7 @@ admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> 
 	stmt_bind_text(up, 1, make_password_record(new_password))
 	_ = sqlite3_bind_int64(up, 2, target_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not reset password."
+	record_audit(actor_id, "password_reset", "user", target_id)
 	return ""
 }
 
@@ -1107,6 +1143,9 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if existing.title != strings.trim_space(title) || existing.body != body {
+		record_revision(id, author_id, "autosave")
+	}
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
@@ -1116,6 +1155,7 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	_ = sqlite3_bind_int64(stmt, 4, id)
 	_ = sqlite3_bind_int64(stmt, 5, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save story."
+	record_audit(author_id, "story_edit", "story", id, strings.trim_space(title))
 	return ""
 }
 
@@ -1142,6 +1182,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	if !body_has_content(body) do return 0, "Write something before publishing."
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
+	record_revision(id, author_id, "before publish")
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
@@ -1152,6 +1193,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	_ = sqlite3_bind_int64(stmt, 5, id)
 	_ = sqlite3_bind_int64(stmt, 6, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
+	record_audit(author_id, "story_publish", "story", id, strings.trim_space(title))
 	return id, ""
 }
 
@@ -1166,6 +1208,7 @@ unpublish_story :: proc(id, author_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 2, id)
 	_ = sqlite3_bind_int64(stmt, 3, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update story."
+	record_audit(author_id, "story_unpublish", "story", id)
 	return ""
 }
 
@@ -1196,6 +1239,184 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 // ---------------------------------------------------------------------------
 // Image uploads (raw binary POST /api/uploads, served from /uploads/<name>)
 // ---------------------------------------------------------------------------
+
+record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
+	stmt := db_prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, actor_id)
+	stmt_bind_text(stmt, 2, action)
+	stmt_bind_text(stmt, 3, target_type)
+	_ = sqlite3_bind_int64(stmt, 4, target_id)
+	stmt_bind_text(stmt, 5, detail)
+	_ = sqlite3_bind_int64(stmt, 6, now_unix())
+	_ = sqlite3_step(stmt)
+}
+
+list_audit :: proc(limit := 120) -> []Audit_Entry {
+	out := make([dynamic]Audit_Entry, 0, 32)
+	lim := limit
+	if lim <= 0 do lim = 120
+	sql := fmt.aprintf("SELECT a.id, a.actor_id, COALESCE(u.display_name, 'System'), a.action, a.target_type, a.target_id, a.detail, a.created_at FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.created_at DESC, a.id DESC LIMIT %d", lim)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Audit_Entry{
+			id = sqlite3_column_int64(stmt, 0),
+			actor_id = sqlite3_column_int64(stmt, 1),
+			actor_name = stmt_col_text(stmt, 2),
+			action = stmt_col_text(stmt, 3),
+			target_type = stmt_col_text(stmt, 4),
+			target_id = sqlite3_column_int64(stmt, 5),
+			detail = stmt_col_text(stmt, 6),
+			created_at = sqlite3_column_int64(stmt, 7),
+		})
+	}
+	return out[:]
+}
+
+record_revision :: proc(story_id, editor_id: i64, note := "") {
+	st, ok := get_story(story_id)
+	if !ok do return
+	tag_text := tags_input_value(st.tags)
+	dup := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE story_id = ?1 ORDER BY id DESC LIMIT 1")
+	if dup != nil {
+		_ = sqlite3_bind_int64(dup, 1, story_id)
+		if sqlite3_step(dup) == SQLITE_ROW {
+			same := stmt_col_text(dup, 0) == st.title && stmt_col_text(dup, 1) == st.subtitle && stmt_col_text(dup, 2) == st.body && stmt_col_text(dup, 3) == st.cover_image && stmt_col_text(dup, 4) == tag_text
+			_ = sqlite3_finalize(dup)
+			if same do return
+		} else {
+			_ = sqlite3_finalize(dup)
+		}
+	}
+	stmt := db_prepare("INSERT INTO story_revisions (story_id, editor_id, title, subtitle, body, cover_image, tags, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, editor_id)
+	stmt_bind_text(stmt, 3, st.title)
+	stmt_bind_text(stmt, 4, st.subtitle)
+	stmt_bind_text(stmt, 5, st.body)
+	stmt_bind_text(stmt, 6, st.cover_image)
+	stmt_bind_text(stmt, 7, tag_text)
+	stmt_bind_text(stmt, 8, note)
+	_ = sqlite3_bind_int64(stmt, 9, now_unix())
+	_ = sqlite3_step(stmt)
+}
+
+list_story_revisions :: proc(story_id: i64) -> []Story_Revision {
+	out := make([dynamic]Story_Revision, 0, 8)
+	stmt := db_prepare("SELECT r.id, r.story_id, r.editor_id, COALESCE(u.display_name, 'Unknown'), r.title, r.subtitle, r.body, r.cover_image, r.tags, r.note, r.created_at FROM story_revisions r LEFT JOIN users u ON u.id = r.editor_id WHERE r.story_id = ?1 ORDER BY r.created_at DESC, r.id DESC LIMIT 100")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Story_Revision{
+			id = sqlite3_column_int64(stmt, 0),
+			story_id = sqlite3_column_int64(stmt, 1),
+			editor_id = sqlite3_column_int64(stmt, 2),
+			editor_name = stmt_col_text(stmt, 3),
+			title = stmt_col_text(stmt, 4),
+			subtitle = stmt_col_text(stmt, 5),
+			body = stmt_col_text(stmt, 6),
+			cover_image = stmt_col_text(stmt, 7),
+			tags = stmt_col_text(stmt, 8),
+			note = stmt_col_text(stmt, 9),
+			created_at = sqlite3_column_int64(stmt, 10),
+		})
+	}
+	return out[:]
+}
+
+restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if !can_manage_story(actor_id, st.author_id) do return "You can only edit your own stories."
+	stmt := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE id = ?1 AND story_id = ?2")
+	if stmt == nil do return "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, revision_id)
+	_ = sqlite3_bind_int64(stmt, 2, story_id)
+	if sqlite3_step(stmt) != SQLITE_ROW {
+		_ = sqlite3_finalize(stmt)
+		return "Revision not found."
+	}
+	rtitle := stmt_col_text(stmt, 0)
+	rsubtitle := stmt_col_text(stmt, 1)
+	rbody := stmt_col_text(stmt, 2)
+	rcover := stmt_col_text(stmt, 3)
+	rtags := stmt_col_text(stmt, 4)
+	_ = sqlite3_finalize(stmt)
+	record_revision(story_id, actor_id, "before restore")
+	up := db_prepare("UPDATE stories SET title = ?1, subtitle = ?2, body = ?3, cover_image = ?4, updated_at = ?5 WHERE id = ?6")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, rtitle)
+	stmt_bind_text(up, 2, rsubtitle)
+	stmt_bind_text(up, 3, rbody)
+	stmt_bind_text(up, 4, rcover)
+	_ = sqlite3_bind_int64(up, 5, now_unix())
+	_ = sqlite3_bind_int64(up, 6, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not restore revision."
+	_ = set_story_tags(story_id, actor_id, rtags)
+	record_audit(actor_id, "revision_restore", "story", story_id, fmt.tprintf("revision #%d", revision_id))
+	return ""
+}
+
+submit_for_review :: proc(story_id, actor_id: i64) -> string {
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if !can_manage_story(actor_id, st.author_id) do return "You can only edit your own stories."
+	if st.status != "draft" do return "Only drafts can be submitted for review."
+	if len(strings.trim_space(st.title)) == 0 do return "Add a title before submitting for review."
+	if !body_has_content(st.body) do return "Write something before submitting for review."
+	up := db_prepare("UPDATE stories SET status = 'review', updated_at = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, now_unix())
+	_ = sqlite3_bind_int64(up, 2, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not submit for review."
+	record_audit(actor_id, "story_submit_review", "story", story_id, st.title)
+	return ""
+}
+
+approve_story :: proc(story_id, actor_id: i64) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only editors can approve stories."
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if st.status != "review" do return "Story is not awaiting review."
+	if len(strings.trim_space(st.title)) == 0 do return "Add a title before publishing."
+	if !body_has_content(st.body) do return "Write something before publishing."
+	pub := st.published_at
+	if pub == 0 do pub = now_unix()
+	up := db_prepare("UPDATE stories SET status = 'published', published_at = ?1, updated_at = ?2 WHERE id = ?3")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, pub)
+	_ = sqlite3_bind_int64(up, 2, now_unix())
+	_ = sqlite3_bind_int64(up, 3, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not approve story."
+	record_audit(actor_id, "story_approve", "story", story_id, st.title)
+	return ""
+}
+
+request_changes :: proc(story_id, actor_id: i64) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only editors can request changes."
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if st.status != "review" do return "Story is not awaiting review."
+	up := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, now_unix())
+	_ = sqlite3_bind_int64(up, 2, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not request changes."
+	record_audit(actor_id, "story_request_changes", "story", story_id, st.title)
+	return ""
+}
 
 uploads_dir :: proc() -> string {
 	dir := os.get_env("MUNINN_UPLOADS", context.allocator)

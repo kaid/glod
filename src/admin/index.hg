@@ -50,6 +50,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="admin-links">
 			<a class="admin-link" href="/admin/stories">Manage stories →</a>
 			<a class="admin-link" href="/admin/users">Manage users →</a>
+			<a class="admin-link" href="/admin/audit">Audit log →</a>
 		</div>
 	</div>
 </template>
