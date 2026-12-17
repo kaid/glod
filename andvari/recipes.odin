@@ -125,3 +125,39 @@ card_class :: proc(extra := "") -> string {
 form_error_class :: proc(extra := "") -> string {
 	return rune.cx("mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700", extra)
 }
+
+// ---------------------------------------------------------------------------
+// Interactive primitives (Dialog / Dropdown / Tabs / Toast)
+// ---------------------------------------------------------------------------
+
+tabs_class :: proc(extra := "") -> string {
+	return rune.cx("flex items-center gap-1.5 flex-wrap", extra)
+}
+
+tab_item_class :: proc(active := false, extra := "") -> string {
+	base := "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors"
+	if active {
+		return rune.cx(base, "border-foreground bg-card font-semibold text-foreground", extra)
+	}
+	return rune.cx(base, "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground", extra)
+}
+
+dropdown_class :: proc(extra := "") -> string {
+	return rune.cx("relative inline-block text-left", extra)
+}
+
+dropdown_trigger_class :: proc(extra := "") -> string {
+	return rune.cx("inline-flex cursor-pointer select-none list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", extra)
+}
+
+dropdown_menu_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-dropdown-menu absolute right-0 z-50 mt-2 min-w-[11rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md", extra)
+}
+
+toast_region_class :: proc(extra := "") -> string {
+	return rune.cx("fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none", extra)
+}
+
+dialog_panel_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-dialog-panel overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-lg", extra)
+}

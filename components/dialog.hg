@@ -1,0 +1,56 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	id:            string,
+	title:         string,
+	class:         string,
+	panel_class:   string,
+	title_class:   string,
+	close_class:   string,
+	close_label:   string,
+	has_title:     bool,
+}
+
+Props :: struct {
+	id:            string,
+	title:         string,
+	close_label:   string,
+	extra_class:   string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.id = props.id
+	ctx.title = props.title
+	ctx.has_title = len(props.title) > 0
+	ctx.close_label = props.close_label
+	if len(ctx.close_label) == 0 do ctx.close_label = "Close dialog"
+	ctx.class = andvari.dialog_panel_class(props.extra_class)
+	ctx.panel_class = ctx.class
+	ctx.title_class = "andvari-dialog-title"
+	ctx.close_class = "andvari-dialog-close"
+}
+</script>
+<template>
+	<dialog id={ctx.id} data-andvari-dialog="1">
+		<div class={ctx.panel_class}>
+			<div class="andvari-dialog-head flex items-start justify-between gap-4">
+				<h2 class={ctx.title_class}>{ctx.title}</h2>
+				<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}>×</button>
+			</div>
+			<div class="andvari-dialog-body"><slot /></div>
+			<div class="andvari-dialog-footer"><slot name="footer" /></div>
+		</div>
+	</dialog>
+</template>
+<style>
+dialog[data-andvari-dialog] { border: 0; padding: 0; background: transparent; width: min(460px, calc(100vw - 32px)); max-width: none; color: inherit; }
+dialog[data-andvari-dialog]::backdrop { background: rgba(15, 23, 42, 0.46); backdrop-filter: blur(2px); }
+.andvari-dialog-head { padding: 16px 18px 10px; }
+.andvari-dialog-title { margin: 0; font-family: var(--font-serif, ui-serif, Georgia, serif); font-size: 20px; line-height: 1.2; letter-spacing: -0.01em; }
+.andvari-dialog-close { border: 0; background: transparent; color: var(--muted-foreground, #64748b); cursor: pointer; font-size: 22px; line-height: 1; padding: 0 2px; border-radius: 6px; }
+.andvari-dialog-close:hover { color: var(--foreground, #0f172a); background: var(--accent, #f1f5f9); }
+.andvari-dialog-body { padding: 0 18px 16px; color: var(--muted-foreground, #64748b); font-size: 14px; line-height: 1.55; }
+.andvari-dialog-footer { padding: 0 18px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+.andvari-dialog-footer:empty { display: none; }
+</style>
