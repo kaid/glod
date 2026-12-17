@@ -433,6 +433,10 @@ try {
 		document.execCommand('insertText', false, 'Draft body');
 	})()`);
 	await wait(`document.querySelector('[data-save-status]').textContent.startsWith('Saved')`, 12000);
+	assert(await ev(`!!document.querySelector('button[value="submit_review"]')`), 'submit-for-review button should render in editor');
+	const savedId = await ev(`document.querySelector('[data-editor-form] input[name="id"]').value`);
+	assert(savedId, 'autosave should assign a story id');
+	assert.equal(await ev(`document.querySelector('.editor-actions a[href*="/revisions"]')?.getAttribute('href')`), `/story/${savedId}/revisions`, 'history link should point at nested revision route');
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 5);

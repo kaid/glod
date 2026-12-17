@@ -981,6 +981,10 @@
           history.replaceState({}, '', '/write?id=' + encodeURIComponent(data.id));
         }
       }
+      if (data.id) {
+        var histLink = form.querySelector('[data-editor-history]');
+        if (histLink) histLink.setAttribute('href', '/story/' + encodeURIComponent(data.id) + '/revisions');
+      }
       var now = new Date();
       var hh = String(now.getHours()).padStart(2, '0');
       var mm = String(now.getMinutes()).padStart(2, '0');
