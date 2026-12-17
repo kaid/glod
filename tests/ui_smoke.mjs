@@ -320,16 +320,23 @@ try {
 		document.querySelector('form[action="/settings"] button[type=submit]').click();
 	})()`);
 	await wait(`location.pathname === '/settings' && !!document.querySelector('.settings-saved')`, 10000);
-	// Headless Chromium can restart a navigation; retry once if the first attempt races.
-	for (let attempt = 0; attempt < 3; attempt++) {
+	// Headless Chromium occasionally restarts a fresh navigation; wait for a stable
+	// document and retry if the first attempt is superseded.
+	await sleep(400);
+	for (let attempt = 0; attempt < 4; attempt++) {
 		await send('Page.navigate', { url: base + '/u/ada' });
 		try {
-			await wait(`location.pathname === '/u/ada' && document.querySelector('.profile-name')?.textContent === 'Ada L.'`, 6000);
-			break;
+			await wait(`document.readyState === 'complete' && location.pathname === '/u/ada' && document.querySelector('.profile-name')?.textContent === 'Ada L.'`, 7000);
+			const origin = await ev('performance.timeOrigin');
+			await sleep(350);
+			if (origin === await ev('performance.timeOrigin')) break;
 		} catch (err) {
-			if (attempt === 2) throw err;
-			await sleep(500);
+			if (attempt === 3) {
+				console.log('PROFILE FAIL', await ev(`JSON.stringify({loc:location.href, rs:document.readyState, name:document.querySelector('.profile-name')?.textContent, body:document.body.innerText.slice(0,120)})`));
+				throw err;
+			}
 		}
+		await sleep(400);
 	}
 	assert.equal(await ev(`document.querySelector('.profile-bio')?.textContent`), 'Writing about compilers and stories.');
 	await shot('profile');
