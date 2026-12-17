@@ -65,6 +65,9 @@ Response :: struct {
 	// Optional incremental producer for finite chunked streaming responses.
 	stream_next: Stream_Next,
 	stream_user: rawptr,
+	stream_release: proc(user: rawptr, allocator: mem.Allocator),
+	// Persistent allocator owned by the connection (valid after the handler returns).
+	allocator: mem.Allocator,
 }
 
 Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
@@ -92,6 +95,8 @@ Connection :: struct {
 	stream_finite: bool,
 	stream_next:  Stream_Next,
 	stream_user:  rawptr,
+	stream_release: proc(user: rawptr, allocator: mem.Allocator),
+	stream_released: bool,
 	stream_done:  bool,
 	compress:     bool,
 	handler:      Handler,
@@ -121,6 +126,10 @@ conn_init :: proc(
 }
 
 conn_destroy :: proc(conn: ^Connection) {
+	if conn.streaming && !conn.stream_released && conn.stream_release != nil {
+		conn.stream_release(conn.stream_user, conn.allocator)
+		conn.stream_released = true
+	}
 	delete(conn.in_buf)
 	delete(conn.out_buf)
 	delete(conn.headers)
@@ -140,6 +149,10 @@ conn_feed :: proc(conn: ^Connection, data: []u8) -> bool {
 
 // Peer closed / EOF: no more input will arrive.
 conn_eof :: proc(conn: ^Connection) {
+	if conn.streaming && !conn.stream_released && conn.stream_release != nil {
+		conn.stream_release(conn.stream_user, conn.allocator)
+		conn.stream_released = true
+	}
 	if conn.state == .Open {
 		conn.state = .Closed
 	}
@@ -186,6 +199,10 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 		conn.stream_done = true
 		conn.streaming = false
 		conn.state = .Closed
+		if conn.stream_release != nil && !conn.stream_released {
+			conn.stream_release(conn.stream_user, allocator)
+			conn.stream_released = true
+		}
 		return true
 	}
 	if len(chunk) > 0 {
@@ -200,6 +217,10 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 		conn.streaming = false
 		if conn.stream_finite {
 			conn.state = .Closed
+		}
+		if conn.stream_release != nil && !conn.stream_released {
+			conn.stream_release(conn.stream_user, allocator)
+			conn.stream_released = true
 		}
 	}
 	return true
@@ -572,6 +593,70 @@ compress_response :: proc(req: ^Request, res: ^Response, conn: ^Connection, out:
 	return true
 }
 
+Html_Stream_State :: struct {
+	data: []u8,
+	pos: int,
+	chunk_size: int,
+}
+
+html_stream_next :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
+	_ = allocator
+	st := cast(^Html_Stream_State)user
+	if st == nil do return nil, true, false
+	if st.pos >= len(st.data) do return nil, true, false
+	end := st.pos + st.chunk_size
+	if end > len(st.data) do end = len(st.data)
+	chunk = st.data[st.pos:end]
+	st.pos = end
+	return chunk, st.pos >= len(st.data), false
+}
+
+html_stream_release :: proc(user: rawptr, allocator: mem.Allocator) {
+	st := cast(^Html_Stream_State)user
+	if st == nil do return
+	if st.data != nil do delete(st.data, allocator)
+	free(st, allocator)
+}
+
+// Send an HTML response as a chunked stream. The HTML is already rendered by the
+// generated SSR code; the producer emits it in bounded chunks and optionally gzips
+// it once for clients that accept gzip.
+respond_html_stream :: proc(req: ^Request, res: ^Response, html: string, status: int, headers: []Header) {
+	allocator := res.allocator
+	if allocator.procedure == nil do allocator = context.allocator
+	raw := transmute([]u8)html
+	out_bytes: []u8
+	gzipped := false
+	if accepts_gzip(req.headers) && len(raw) > 0 {
+		buf := make([dynamic]u8, 0, len(raw) / 2 + 64, allocator)
+		err := deflate.compress_gzip_to_dynamic(&buf, raw, .Default, {}, allocator)
+		if err == nil && len(buf) > 0 {
+			out_bytes = make([]u8, len(buf), allocator)
+			copy(out_bytes, buf[:])
+			gzipped = true
+		}
+		delete(buf)
+	}
+	if !gzipped {
+		out_bytes = make([]u8, len(raw), allocator)
+		copy(out_bytes, raw)
+	}
+	state := new(Html_Stream_State, allocator)
+	state.data = out_bytes
+	state.pos = 0
+	state.chunk_size = 16 * 1024
+	res.status = status
+	res.headers = headers
+	if gzipped {
+		set_header(res, "Content-Encoding", "gzip")
+		set_header(res, "Vary", "Accept-Encoding")
+	}
+	res.stream = true
+	res.stream_next = html_stream_next
+	res.stream_user = rawptr(state)
+	res.stream_release = html_stream_release
+}
+
 serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, is_head: bool) {
 	status := res.status
 	if status == 0 do status = 200
@@ -616,6 +701,8 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 		conn.stream_finite = finite
 		conn.stream_next = res.stream_next
 		conn.stream_user = res.stream_user
+		conn.stream_release = res.stream_release
+		conn.stream_released = false
 		conn.stream_done = false
 		return
 	}
@@ -699,7 +786,7 @@ conn_process :: proc(conn: ^Connection) {
 		context.allocator = hook_entered ? hook_allocator : prev_allocator
 		context.user_ptr = hook_entered ? hook_user_ptr : prev_user_ptr
 
-		res := Response{status = 200}
+		res := Response{status = 200, allocator = conn.allocator}
 		if conn.handler != nil {
 			conn.handler(conn.handler_user, &req, &res)
 		} else {
