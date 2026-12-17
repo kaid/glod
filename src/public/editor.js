@@ -652,6 +652,10 @@
       var params = new URLSearchParams();
       params.set('id', idField.value || '');
       params.set('title', titleField.value || '');
+      var subtitleField = form.querySelector('input[name="subtitle"]');
+      params.set('subtitle', subtitleField ? (subtitleField.value || '') : '');
+      var tagsField = form.querySelector('input[name="tags"]');
+      params.set('tags', tagsField ? (tagsField.value || '') : '');
       params.set('body', source.value || '');
       var coverField = form.querySelector('[data-cover-value]');
       params.set('cover_image', coverField ? (coverField.value || '') : '');
@@ -1004,7 +1008,7 @@
       syncSource(form);
       setStatus(form, 'Unsaved changes');
       scheduleAutosave(form);
-    } else if (target.matches('input[name="title"]')) {
+    } else if (target.matches('input[name="title"], input[name="subtitle"], input[name="tags"]')) {
       syncSource(form);
       setStatus(form, 'Unsaved changes');
       scheduleAutosave(form);

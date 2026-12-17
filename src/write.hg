@@ -3,6 +3,8 @@ import app "muninn:lib"
 
 State :: struct {
 	title:      ^hg.Signal(string),
+	subtitle:   ^hg.Signal(string),
+	tags_text:  ^hg.Signal(string),
 	body:       string,
 	error:      string,
 	story_id:  string,
@@ -20,6 +22,8 @@ State :: struct {
 Props :: struct {
 	story_id: string,
 	title:    string,
+	subtitle: string,
+	tags_text: string,
 	body:     string,
 	status:      string,
 	error:       string,
@@ -33,6 +37,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !uok do return {}, "Sign in required."
 	story_id := hg.load_query(req, "id")
 	title := ""
+	subtitle := ""
+	tags_text := ""
 	body := ""
 	status := "draft"
 	cover_image := ""
@@ -42,16 +48,22 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		st, found := app.get_story(sid)
 		if !found || st.author_id != uid do return {}, "Story not found."
 		title = st.title
+		subtitle = st.subtitle
+		tags_text = app.tags_input_value(st.tags)
 		body = app.editor_html(st.body)
 		status = st.status
 		cover_image = st.cover_image
 	}
 	if v, has := hg.load_form_value(req, "title"); has do title = v
+	if v, has := hg.load_form_value(req, "subtitle"); has do subtitle = v
+	if v, has := hg.load_form_value(req, "tags"); has do tags_text = v
 	if v, has := hg.load_form_value(req, "body"); has do body = app.editor_html(v)
 	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
 	return Props{
 		story_id = story_id,
 		title    = title,
+		subtitle = subtitle,
+		tags_text = tags_text,
 		body     = body,
 		status      = status,
 		error       = hg.load_form_error(req),
@@ -61,6 +73,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.title = hg.create_signal(props.title)
+	ctx.subtitle = hg.create_signal(props.subtitle)
+	ctx.tags_text = hg.create_signal(props.tags_text)
 	ctx.body = props.body
 	ctx.error = props.error
 	ctx.story_id = props.story_id
@@ -85,6 +99,8 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	intent := hg.form_get(&fd, "intent")
 	id_raw := hg.form_get(&fd, "id")
 	title := hg.form_get(&fd, "title")
+	subtitle := hg.form_get(&fd, "subtitle")
+	tags_raw := hg.form_get(&fd, "tags")
 	body := app.editor_html(hg.form_get(&fd, "body"))
 	cover_image := hg.form_get(&fd, "cover_image")
 	sid, _ := app.parse_i64(id_raw)
@@ -92,12 +108,17 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		if sid > 0 {
 			err := app.unpublish_story(sid, uid)
 			if len(err) > 0 {
-				values := make([]server.Form_Value, 3)
+				values := make([]server.Form_Value, 5)
 				values[0] = server.Form_Value{name = "title", value = title}
 				values[1] = server.Form_Value{name = "body", value = body}
 				values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+				values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+				values[4] = server.Form_Value{name = "tags", value = tags_raw}
 				return server.Form_Result{status = 400, message = err, values = values}
 			}
+			_ = app.update_story_cover(sid, uid, cover_image)
+			_ = app.update_story_subtitle(sid, uid, subtitle)
+			_ = app.set_story_tags(sid, uid, tags_raw)
 			return server.Form_Result{redirect = app.write_path(sid)}
 		}
 		return server.Form_Result{redirect = "/me"}
@@ -105,35 +126,48 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	if intent == "publish" {
 		story_id, err := app.publish_story(sid, uid, title, body)
 		if len(err) > 0 {
-			values := make([]server.Form_Value, 3)
+			values := make([]server.Form_Value, 5)
 			values[0] = server.Form_Value{name = "title", value = title}
 			values[1] = server.Form_Value{name = "body", value = body}
 			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+			values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+			values[4] = server.Form_Value{name = "tags", value = tags_raw}
 			return server.Form_Result{status = 400, message = err, values = values}
 		}
 		_ = app.update_story_cover(story_id, uid, cover_image)
+		_ = app.update_story_subtitle(story_id, uid, subtitle)
+		_ = app.set_story_tags(story_id, uid, tags_raw)
 		return server.Form_Result{redirect = app.story_path(story_id)}
 	}
 	if sid <= 0 {
 		new_id, err := app.create_draft(uid, title, body)
 		if len(err) > 0 {
-			values := make([]server.Form_Value, 3)
+			values := make([]server.Form_Value, 5)
 			values[0] = server.Form_Value{name = "title", value = title}
 			values[1] = server.Form_Value{name = "body", value = body}
 			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+			values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+			values[4] = server.Form_Value{name = "tags", value = tags_raw}
 			return server.Form_Result{status = 400, message = err, values = values}
 		}
 		_ = app.update_story_cover(new_id, uid, cover_image)
+		_ = app.update_story_subtitle(new_id, uid, subtitle)
+		_ = app.set_story_tags(new_id, uid, tags_raw)
 		return server.Form_Result{redirect = app.write_path(new_id)}
 	}
 	err := app.update_story_content(sid, uid, title, body)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 3)
+		values := make([]server.Form_Value, 5)
 		values[0] = server.Form_Value{name = "title", value = title}
 		values[1] = server.Form_Value{name = "body", value = body}
+		values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+		values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+		values[4] = server.Form_Value{name = "tags", value = tags_raw}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	_ = app.update_story_cover(sid, uid, cover_image)
+	_ = app.update_story_subtitle(sid, uid, subtitle)
+	_ = app.set_story_tags(sid, uid, tags_raw)
 	return server.Form_Result{redirect = app.write_path(sid)}
 }
 
@@ -161,6 +195,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<input class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
+			<input class="editor-subtitle" name="subtitle" placeholder="Subtitle or short dek" autocomplete="off" bind:value={ctx.subtitle} />
+			<div class="editor-meta-row">
+				<label class="editor-tags-label" for="editor-tags">Tags</label>
+				<input class="editor-tags" id="editor-tags" name="tags" placeholder="writing, design, life (up to 5)" autocomplete="off" bind:value={ctx.tags_text} />
+			</div>
 			<input type="hidden" name="cover_image" value={ctx.cover_image} data-cover-value="1" />
 			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
 			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
@@ -226,6 +265,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .editor-title { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: clamp(34px, 5vw, 48px); line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); padding: 0 0 14px; }
 .editor-title::placeholder { color: #c6c8ca; }
+.editor-subtitle { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: 22px; color: var(--muted); padding: 0 0 12px; }
+.editor-subtitle::placeholder { color: #c6c8ca; }
+.editor-meta-row { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.editor-tags { flex: 1; border: 0; outline: 0; background: transparent; font: 14px var(--sans); color: var(--ink); }
+.editor-tags::placeholder { color: #a8abb0; }
 .editor-toolbar { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 7px 0; margin-bottom: 22px; position: sticky; top: 62px; background: var(--paper); z-index: 5; }
 .tool { width: 34px; height: 32px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: var(--ink-soft); font-size: 15px; }
 .tool:hover, .tool.is-active { background: var(--hover); color: var(--ink); }

@@ -137,10 +137,22 @@ CREATE TABLE IF NOT EXISTS stories (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   published_at INTEGER NOT NULL DEFAULT 0,
-  cover_image TEXT NOT NULL DEFAULT ''
+  cover_image TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS tags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL COLLATE NOCASE,
+  slug TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS story_tags (
+  story_id INTEGER NOT NULL,
+  tag_id INTEGER NOT NULL,
+  PRIMARY KEY (story_id, tag_id)
 );
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -150,10 +162,13 @@ CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at D
 		g_db = nil
 		return false
 	}
-	// Lightweight migration for databases created before cover_image existed.
+	// Lightweight migrations for databases created before newer columns existed.
 	alter := "ALTER TABLE stories ADD COLUMN cover_image TEXT NOT NULL DEFAULT ''"
 	csql_alter, _ := strings.clone_to_cstring(alter, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter, nil, nil, nil)
+	alter_sub := "ALTER TABLE stories ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''"
+	csql_alter_sub, _ := strings.clone_to_cstring(alter_sub, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_sub, nil, nil, nil)
 	return true
 }
 
@@ -327,6 +342,8 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name FROM stories s JOIN users u ON u.id = s.author_id `
+
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
 		id = sqlite3_column_int64(stmt, 0),
@@ -338,59 +355,251 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		updated_at = sqlite3_column_int64(stmt, 6),
 		published_at = sqlite3_column_int64(stmt, 7),
 		cover_image = stmt_col_text(stmt, 8),
-		author_username = stmt_col_text(stmt, 9),
-		author_name = stmt_col_text(stmt, 10),
+		subtitle = stmt_col_text(stmt, 9),
+		author_username = stmt_col_text(stmt, 10),
+		author_name = stmt_col_text(stmt, 11),
 	}
 }
 
-get_story :: proc(id: i64) -> (story: Story, ok: bool) {
-	if id <= 0 do return {}, false
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
-		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.id = ?1`)
-	if stmt == nil do return {}, false
-	defer _ = sqlite3_finalize(stmt)
-	_ = sqlite3_bind_int64(stmt, 1, id)
-	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
-	return story_from_row(stmt), true
-}
-
-list_published :: proc(limit := 30) -> []Story {
-	out := make([dynamic]Story, 0, 8)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
-		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' ORDER BY s.published_at DESC, s.id DESC LIMIT ?1`)
+load_story_tags :: proc(story_id: i64) -> []Tag_Ref {
+	out := make([dynamic]Tag_Ref, 0, 4)
+	stmt := db_prepare(`SELECT t.name, t.slug FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = ?1 ORDER BY st.rowid`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
-	_ = sqlite3_bind_int64(stmt, 1, i64(limit))
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
 	for sqlite3_step(stmt) == SQLITE_ROW {
-		append(&out, story_from_row(stmt))
+		append(&out, Tag_Ref{name = stmt_col_text(stmt, 0), slug = stmt_col_text(stmt, 1)})
 	}
 	return out[:]
 }
 
+attach_story_tags :: proc(story: ^Story) {
+	story.tags = load_story_tags(story.id)
+}
+
+get_story :: proc(id: i64) -> (story: Story, ok: bool) {
+	if id <= 0 do return {}, false
+	stmt := db_prepare(strings.concatenate([]string{STORY_SELECT, "WHERE s.id = ?1"}, context.allocator))
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	s := story_from_row(stmt)
+	attach_story_tags(&s)
+	return s, true
+}
+
+// Feed query with optional tag filter, full-text LIKE search and pagination.
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (out: []Story, total: int, effective_page: int) {
+	psize := page_size
+	if psize <= 0 do psize = 8
+	p := page
+	if p < 1 do p = 1
+	where_b := strings.builder_make()
+	strings.write_string(&where_b, " WHERE s.status = 'published'")
+	binds := make([dynamic]string, 0, 6)
+	tag_trim := strings.trim_space(tag_slug)
+	q_trim := strings.trim_space(query)
+	if len(tag_trim) > 0 {
+		strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
+		append(&binds, tag_trim)
+	}
+	if len(q_trim) > 0 {
+		strings.write_string(&where_b, " AND (s.title LIKE ? OR s.subtitle LIKE ? OR s.body LIKE ? OR u.display_name LIKE ?)")
+		pat := strings.concatenate([]string{"%", q_trim, "%"}, context.allocator)
+		append(&binds, pat)
+		append(&binds, pat)
+		append(&binds, pat)
+		append(&binds, pat)
+	}
+	where_sql := strings.to_string(where_b)
+
+	count_stmt := db_prepare(strings.concatenate([]string{"SELECT COUNT(*) FROM stories s JOIN users u ON u.id = s.author_id", where_sql}, context.allocator))
+	if count_stmt == nil do return nil, 0, 1
+	defer _ = sqlite3_finalize(count_stmt)
+	for b, i in binds {
+		stmt_bind_text(count_stmt, c.int(i + 1), b)
+	}
+	if sqlite3_step(count_stmt) == SQLITE_ROW do total = int(sqlite3_column_int64(count_stmt, 0))
+	pages := (total + psize - 1) / psize
+	if pages < 1 do pages = 1
+	if p > pages do p = pages
+	effective_page = p
+	offset := (p - 1) * psize
+
+	data_sql := strings.concatenate([]string{STORY_SELECT, where_sql, " ORDER BY s.published_at DESC, s.id DESC LIMIT ? OFFSET ?"}, context.allocator)
+	stmt := db_prepare(data_sql)
+	if stmt == nil do return nil, total, effective_page
+	defer _ = sqlite3_finalize(stmt)
+	for b, i in binds {
+		stmt_bind_text(stmt, c.int(i + 1), b)
+	}
+	next_idx := len(binds) + 1
+	_ = sqlite3_bind_int64(stmt, c.int(next_idx), i64(psize))
+	_ = sqlite3_bind_int64(stmt, c.int(next_idx + 1), i64(offset))
+	dyn := make([dynamic]Story, 0, psize)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&dyn, st)
+	}
+	return dyn[:], total, effective_page
+}
+
+list_published :: proc(limit := 30) -> []Story {
+	stories, _, _ := feed_query(1, limit, "", "")
+	return stories
+}
+
 list_published_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 4)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
-		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.status = 'published' AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC`)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC"}, context.allocator)
+	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	for sqlite3_step(stmt) == SQLITE_ROW {
-		append(&out, story_from_row(stmt))
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&out, st)
 	}
 	return out[:]
 }
 
 list_stories_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 8)
-	stmt := db_prepare(`SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, u.username, u.display_name
-		FROM stories s JOIN users u ON u.id = s.author_id WHERE s.author_id = ?1 ORDER BY s.updated_at DESC, s.id DESC`)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.author_id = ?1 ORDER BY s.updated_at DESC, s.id DESC"}, context.allocator)
+	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	for sqlite3_step(stmt) == SQLITE_ROW {
-		append(&out, story_from_row(stmt))
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&out, st)
 	}
 	return out[:]
+}
+
+list_tags_with_counts :: proc() -> []Tag_Info {
+	out := make([dynamic]Tag_Info, 0, 8)
+	stmt := db_prepare(`SELECT t.name, t.slug, COUNT(st.story_id) AS cnt
+		FROM tags t JOIN story_tags st ON st.tag_id = t.id JOIN stories s ON s.id = st.story_id
+		WHERE s.status = 'published'
+		GROUP BY t.id ORDER BY cnt DESC, t.name COLLATE NOCASE ASC LIMIT 24`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Tag_Info{
+			name = stmt_col_text(stmt, 0),
+			slug = stmt_col_text(stmt, 1),
+			count = int(sqlite3_column_int64(stmt, 2)),
+		})
+	}
+	return out[:]
+}
+
+normalize_tag :: proc(raw: string) -> (name, slug: string) {
+	t := strings.trim_space(raw)
+	for len(t) > 0 && t[0] == '#' do t = strings.trim_space(t[1:])
+	if len(t) == 0 do return "", ""
+	if len(t) > 24 {
+		cut := 24
+		for cut > 0 && (t[cut] & 0xC0) == 0x80 do cut -= 1
+		t = strings.trim_space(t[:cut])
+	}
+	b := strings.builder_make()
+	last_dash := false
+	for i in 0..<len(t) {
+		ch := t[i]
+		if ch >= 0x80 {
+			strings.write_byte(&b, ch)
+			last_dash = false
+		} else if ch >= 'A' && ch <= 'Z' {
+			strings.write_byte(&b, ch + 32)
+			last_dash = false
+		} else if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
+			strings.write_byte(&b, ch)
+			last_dash = false
+		} else if ch == ' ' || ch == '-' || ch == '_' || ch == '\t' {
+			if !last_dash && strings.builder_len(b) > 0 {
+				strings.write_byte(&b, '-')
+				last_dash = true
+			}
+		}
+	}
+	slug = strings.to_string(b)
+	for len(slug) > 0 && slug[len(slug) - 1] == '-' do slug = slug[:len(slug) - 1]
+	if len(slug) == 0 do return "", ""
+	return t, slug
+}
+
+ensure_tag_id :: proc(name, slug: string) -> i64 {
+	stmt := db_prepare("INSERT OR IGNORE INTO tags (name, slug) VALUES (?1, ?2)")
+	if stmt != nil {
+		stmt_bind_text(stmt, 1, name)
+		stmt_bind_text(stmt, 2, slug)
+		_ = sqlite3_step(stmt)
+		_ = sqlite3_finalize(stmt)
+	}
+	sel := db_prepare("SELECT id FROM tags WHERE slug = ?1")
+	if sel == nil do return 0
+	defer _ = sqlite3_finalize(sel)
+	stmt_bind_text(sel, 1, slug)
+	if sqlite3_step(sel) == SQLITE_ROW do return sqlite3_column_int64(sel, 0)
+	return 0
+}
+
+set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if existing.author_id != author_id do return "You can only edit your own stories."
+	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
+	if del == nil do return "Database error."
+	_ = sqlite3_bind_int64(del, 1, id)
+	_ = sqlite3_step(del)
+	_ = sqlite3_finalize(del)
+	count := 0
+	seen := make(map[string]bool)
+	defer delete(seen)
+	start := 0
+	for i := 0; i <= len(raw); i += 1 {
+		if i == len(raw) || raw[i] == ',' {
+			part := raw[start:i]
+			start = i + 1
+			name, slug := normalize_tag(part)
+			if len(slug) == 0 do continue
+			if seen[slug] do continue
+			if count >= 5 do break
+			seen[slug] = true
+			tag_id := ensure_tag_id(name, slug)
+			if tag_id <= 0 do continue
+			ins := db_prepare("INSERT OR IGNORE INTO story_tags (story_id, tag_id) VALUES (?1, ?2)")
+			if ins != nil {
+				_ = sqlite3_bind_int64(ins, 1, id)
+				_ = sqlite3_bind_int64(ins, 2, tag_id)
+				_ = sqlite3_step(ins)
+				_ = sqlite3_finalize(ins)
+				count += 1
+			}
+		}
+	}
+	return ""
+}
+
+update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if existing.author_id != author_id do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3 AND author_id = ?4")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, strings.trim_space(subtitle))
+	_ = sqlite3_bind_int64(stmt, 2, now_unix())
+	_ = sqlite3_bind_int64(stmt, 3, id)
+	_ = sqlite3_bind_int64(stmt, 4, author_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update subtitle."
+	return ""
 }
 
 create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {

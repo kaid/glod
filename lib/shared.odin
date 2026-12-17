@@ -28,6 +28,55 @@ story_path :: proc(id: i64) -> string {
 	return fmt.aprintf("/story/%d", id)
 }
 
+url_encode :: proc(s: string) -> string {
+	b := strings.builder_make()
+	hex := "0123456789ABCDEF"
+	for i in 0..<len(s) {
+		ch := s[i]
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '~'
+		if ok {
+			strings.write_byte(&b, ch)
+		} else {
+			strings.write_byte(&b, '%')
+			strings.write_byte(&b, hex[ch >> 4])
+			strings.write_byte(&b, hex[ch & 15])
+		}
+	}
+	return strings.to_string(b)
+}
+
+// Build a feed URL preserving search, tag and page parameters.
+feed_href :: proc(query := "", tag := "", page := 1) -> string {
+	b := strings.builder_make()
+	strings.write_byte(&b, '/')
+	sep := false
+	if len(query) > 0 {
+		strings.write_string(&b, "?q=")
+		strings.write_string(&b, url_encode(query))
+		sep = true
+	}
+	if len(tag) > 0 {
+		if sep {
+			strings.write_byte(&b, '&')
+		} else {
+			strings.write_byte(&b, '?')
+		}
+		strings.write_string(&b, "tag=")
+		strings.write_string(&b, url_encode(tag))
+		sep = true
+	}
+	if page > 1 {
+		if sep {
+			strings.write_byte(&b, '&')
+		} else {
+			strings.write_byte(&b, '?')
+		}
+		strings.write_string(&b, "page=")
+		strings.write_string(&b, fmt.tprintf("%d", page))
+	}
+	return strings.to_string(b)
+}
+
 User :: struct {
 	id:           i64,
 	username:     string,
@@ -42,12 +91,34 @@ Story :: struct {
 	author_username:  string,
 	author_name:      string,
 	title:            string,
+	subtitle:         string,
 	body:             string,
 	status:           string,
 	created_at:       i64,
 	updated_at:       i64,
 	published_at:     i64,
 	cover_image:      string,
+	tags:             []Tag_Ref,
+}
+
+Tag_Ref :: struct {
+	name: string,
+	slug: string,
+}
+
+Tag_Info :: struct {
+	name:  string,
+	slug:  string,
+	count: int,
+}
+
+tags_input_value :: proc(tags: []Tag_Ref) -> string {
+	b := strings.builder_make()
+	for t, i in tags {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, t.name)
+	}
+	return strings.to_string(b)
 }
 
 parse_i64 :: proc(s: string) -> (i64, bool) {

@@ -1,9 +1,16 @@
 <script lang="odin">
 import app "muninn:lib"
 
+Tag_Item :: struct {
+	name: string,
+	href: string,
+}
+
 State :: struct {
 	found:           bool,
 	title:           string,
+	subtitle:        string,
+	tags:            []Tag_Item,
 	html_body:       string,
 	author_name:     string,
 	author_href:     string,
@@ -18,6 +25,8 @@ State :: struct {
 Props :: struct {
 	found:           bool,
 	title:           string,
+	subtitle:        string,
+	tags:            []Tag_Item,
 	html_body:       string,
 	author_name:     string,
 	author_href:     string,
@@ -40,9 +49,15 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if st.status != "published" && !is_author do return Props{}, ""
 	title := st.title
 	if len(title) == 0 do title = "Untitled"
+	tags := make([]Tag_Item, len(st.tags))
+	for t, i in st.tags {
+		tags[i] = Tag_Item{name = t.name, href = app.feed_href("", t.slug, 1)}
+	}
 	return Props{
 		found       = true,
 		title       = title,
+		subtitle    = st.subtitle,
+		tags        = tags,
 		html_body   = app.story_html(st.body),
 		author_name = st.author_name,
 		author_href = fmt.tprintf("/u/%s", st.author_username),
@@ -58,6 +73,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.found = props.found
 	ctx.title = props.title
+	ctx.subtitle = props.subtitle
+	ctx.tags = props.tags
 	ctx.html_body = props.html_body
 	ctx.author_name = props.author_name
 	ctx.author_href = props.author_href
@@ -94,6 +111,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<article class="story-article">
 				<header class="story-header">
 					<h1 class="story-h1">{ctx.title}</h1>
+					{#if len(ctx.subtitle) > 0}
+						<p class="story-dek">{ctx.subtitle}</p>
+					{/if}
 					<div class="story-byline">
 						<a class="byline-author" href={ctx.author_href}>{ctx.author_name}</a>
 						<span class="meta-dot">·</span>
@@ -104,6 +124,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<a class="byline-edit" href={ctx.edit_href}>Edit</a>
 						{/if}
 					</div>
+					{#if len(ctx.tags) > 0}
+						<div class="story-tags">
+							{#each ctx.tags as tag (tag.name)}
+								<a class="story-tag" href={tag.href}><span>{tag.name}</span></a>
+							{/each}
+						</div>
+					{/if}
 				</header>
 				{#if len(ctx.cover_image) > 0}
 					<div class="story-cover"><img src={ctx.cover_image} alt="Cover image" /></div>
@@ -124,7 +151,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-cover { margin: 0 0 34px; border-radius: 14px; overflow: hidden; }
 .story-cover img { display: block; width: 100%; max-height: 520px; object-fit: cover; }
 .story-header { margin-bottom: 30px; }
-.story-h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 18px; }
+.story-h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 12px; }
+.story-dek { font-family: var(--serif); font-size: 21px; line-height: 1.45; color: var(--muted); margin: 0 0 18px; }
+.story-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.story-tag { display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 999px; background: var(--hover); color: var(--ink-soft); font-size: 13px; text-decoration: none; }
+.story-tag::before { content: "#"; opacity: .65; }
+.story-tag:hover { background: var(--accent-soft); color: var(--accent-dark); }
 .story-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .byline-author { color: var(--ink); font-weight: 600; text-decoration: none; }
 .byline-edit { margin-left: 8px; color: var(--accent-dark); font-weight: 600; text-decoration: none; font-size: 14px; }

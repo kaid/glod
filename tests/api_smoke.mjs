@@ -100,12 +100,12 @@ try {
 		`<script>alert(1)</script><img src="x" onerror="alert(1)">` +
 		`<a href="javascript:alert(1)">bad</a><a href="https://example.com">ok</a>` +
 		`<figure><img src="${upJson.url}" alt="safe"></figure><p><a href="/uploads/${path.basename(upJson.url)}">file</a></p>`;
-	let auto = await postForm('/api/autosave', { id: '', title: 'Safe Title', body: malicious, cover_image: upJson.url }, ada);
+	let auto = await postForm('/api/autosave', { id: '', title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security, Web Dev, #writing, 写作', body: malicious, cover_image: upJson.url }, ada);
 	assert.equal(auto.status, 200);
 	let autoJson = JSON.parse(auto.text);
 	assert.equal(autoJson.ok, true);
 	const storyId = autoJson.id;
-	let pub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Safe Title', body: malicious, cover_image: upJson.url }, ada);
+	let pub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security, Web Dev, #writing, 写作', body: malicious, cover_image: upJson.url }, ada);
 	assert.equal(pub.status, 303);
 	assert.equal(pub.res.headers.get('location'), `/story/${storyId}`);
 	const storyHtml = await (await fetch(base + `/story/${storyId}`)).text();
@@ -116,6 +116,13 @@ try {
 	assert(storyHtml.includes(upJson.url), 'safe uploaded image kept');
 	assert(storyHtml.includes('<strong>world</strong>'));
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
+	assert(storyHtml.includes('A safe short dek'), 'subtitle rendered');
+	assert(storyHtml.includes('href="/?tag=security"'), 'tag link rendered');
+	assert(storyHtml.includes('href="/?tag=web-dev"'), 'normalized multi-word tag slug rendered');
+	assert(storyHtml.includes('href="/?tag=writing"'), 'leading-hash tag normalized');
+	assert(storyHtml.includes('href="/?tag=%E5%86%99%E4%BD%9C"'), 'unicode tag link encoded');
+	let unicodeTag = await (await fetch(base + '/?tag=%E5%86%99%E4%BD%9C')).text();
+	assert(unicodeTag.includes('Safe Title'), 'unicode tag filter matches after query decoding');
 
 	// ---- Empty publish validation ----
 	const bob = await register('bob');
@@ -132,6 +139,41 @@ try {
 	const afterStory = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(afterStory.includes('Safe Title'));
 	assert(!afterStory.includes('Hacked'));
+
+	// ---- Tag filtering, search, subtitle and pagination ----
+	for (let i = 0; i < 8; i++) {
+		const title = i === 0 ? 'Search Needle Story' : `Extra Story ${i}`;
+		const subtitle = i === 0 ? 'Findable subtitle' : '';
+		const tags = i === 0 ? 'Life, Notes' : 'Notes';
+		const r = await postForm('/write', {
+			id: '', intent: 'publish', title, subtitle, tags,
+			body: `<p>Body number ${i} about thoughtful things.</p>`, cover_image: '',
+		}, ada);
+		assert.equal(r.status, 303, 'extra story should publish');
+	}
+	let home = await (await fetch(base + '/')).text();
+	assert(home.includes('Page 1 of 2'), 'home shows page count');
+	assert(home.includes('href="/?page=2"'), 'home shows older page link');
+	assert(!home.includes('Safe Title'), 'oldest story should be on page 2');
+	let page2 = await (await fetch(base + '/?page=2')).text();
+	assert(page2.includes('Safe Title'), 'page 2 contains oldest story');
+	assert(page2.includes('Page 2 of 2'));
+	let tagSecurity = await (await fetch(base + '/?tag=security')).text();
+	assert(tagSecurity.includes('Safe Title'));
+	assert(!tagSecurity.includes('Search Needle Story'));
+	let tagLife = await (await fetch(base + '/?tag=life')).text();
+	assert(tagLife.includes('Search Needle Story'));
+	assert(!tagLife.includes('Safe Title'));
+	let searchNeedle = await (await fetch(base + '/?q=Needle')).text();
+	assert(searchNeedle.includes('Search Needle Story'));
+	assert(searchNeedle.includes('Findable subtitle'));
+	assert(!searchNeedle.includes('Safe Title'));
+	let searchEncoded = await (await fetch(base + '/?q=Search%20Needle')).text();
+	assert(searchEncoded.includes('Search Needle Story'));
+	let searchNone = await (await fetch(base + '/?q=zzzznotfound')).text();
+	assert(searchNone.includes('No matching stories.'));
+	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
+	assert(combined.includes('Safe Title'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

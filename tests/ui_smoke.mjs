@@ -107,6 +107,10 @@ try {
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
+		const sub = document.querySelector('input[name="subtitle"]');
+		sub.value = 'Notes on building a complete story editor'; sub.dispatchEvent(new Event('input', { bubbles: true }));
+		const tags = document.querySelector('input[name="tags"]');
+		tags.value = 'Writing, Huginn'; tags.dispatchEvent(new Event('input', { bubbles: true }));
 		const c = document.querySelector('[data-editor-content]'); c.focus();
 		document.execCommand('insertText', false, 'Hello world sample');
 	})()`);
@@ -188,12 +192,33 @@ try {
 		figure: !!document.querySelector('.story-body figure img'),
 		code: !!document.querySelector('.story-body code'),
 		link: document.querySelector('.story-body a')?.getAttribute('href'),
-		strong: document.querySelector('.story-body strong')?.textContent
+		strong: document.querySelector('.story-body strong')?.textContent,
+		dek: document.querySelector('.story-dek')?.textContent,
+		tagCount: document.querySelectorAll('.story-tag').length,
+		firstTagHref: document.querySelector('.story-tag')?.getAttribute('href')
 	})`));
 	assert.equal(r.cover, true); assert.equal(r.figure, true); assert.equal(r.code, true);
 	assert.equal(r.link, 'https://example.com'); assert.equal(r.strong, 'world');
+	assert.equal(r.dek, 'Notes on building a complete story editor');
+	assert.equal(r.tagCount, 2);
+	assert.equal(r.firstTagHref, '/?tag=writing');
 	assert.deepEqual(errors, []);
 	await shot('story');
+	// Tag filter on the feed and search form.
+	await send('Page.navigate', { url: base + '/?tag=writing' });
+	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
+	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
+	const searchResult = await ev(`(() => {
+		const input = document.querySelector('.search-input');
+		const form = document.querySelector('.search-form');
+		input.value = 'Rich';
+		form.submit();
+		return true;
+	})()`);
+	assert.equal(searchResult, true);
+	await wait(`location.search.includes('q=Rich') && !!document.querySelector('.feed .story-title')`);
+	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
+	await shot('home');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}
