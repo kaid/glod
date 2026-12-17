@@ -378,6 +378,20 @@
 					}
 					return 1;
 				},
+				dom_move_children(dst, src) {
+					const d = handles[dst];
+					const s = handles[src];
+					if (!d || !s) return 0;
+					if (typeof d.appendChild === "function" && typeof s.firstChild !== "undefined") {
+						while (s.firstChild) d.appendChild(s.firstChild);
+						return 1;
+					}
+					if (Array.isArray(d.childNodes) && Array.isArray(s.childNodes)) {
+						while (s.childNodes.length > 0) d.appendChild(s.childNodes[0]);
+						return 1;
+					}
+					return 0;
+				},
 				dom_remove_child(parent, child) {
 					const p = handles[parent];
 					const c = handles[child];

@@ -472,7 +472,7 @@ noop :: proc(ctx: ^State) { _ = ctx }
 	for f in files {
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(hydrate, "render_Counter :: proc(parent: dom.DOM_Node, props: Props) -> dom.DOM_Node"))
+	expect_true(t, strings.contains(hydrate, "render_Counter :: proc(parent: dom.DOM_Node, props: Props, _slots: []dom.Slot_Node = nil) -> dom.DOM_Node"))
 	expect_true(t, strings.contains(hydrate, "setup(ctx, props)"))
 	expect_true(t, strings.contains(hydrate, `dom.create_element("div")`))
 	expect_true(t, strings.contains(hydrate, "return _root"))
@@ -520,7 +520,7 @@ test_sfc_client_render_calls_renderable_child :: proc(t: ^testing.T) {
 	hydrate := ""
 	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	expect_true(t, strings.contains(hydrate, `import counter "../counter"`))
-	expect_true(t, strings.contains(hydrate, `counter.render_Counter(_root, counter.Props{initial = "x"})`))
+	expect_true(t, strings.contains(hydrate, `counter.render_Counter(_root, counter.Props{initial = "x"}, nil)`))
 }
 
 @(test)
@@ -827,4 +827,42 @@ State :: struct { items: ^hg.Signal([]Item) }
 	expect_true(t, strings.contains(hydrate, "sig: string"))
 	expect_true(t, strings.contains(hydrate, "b.entries[_found].sig == _sig"))
 	expect_true(t, strings.contains(hydrate, "sig = strings.clone(_sig"))
+}
+
+
+@(test)
+test_sfc_slot_client_render :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { title: string }
+Props :: struct { title: string }
+setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
+</script>
+<template><div><header><slot name="header"><span>fallback</span></slot></header><slot /></div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	expect_true(t, strings.contains(hydrate, "render_Counter :: proc(parent: dom.DOM_Node, props: Props, _slots: []dom.Slot_Node = nil)"))
+	expect_true(t, strings.contains(hydrate, `dom.move_children(_n0, _slot_`))
+	expect_true(t, strings.contains(hydrate, `_slot_hit_`))
+	expect_true(t, strings.contains(hydrate, `dom.create_text("fallback")`))
+}
+
+@(test)
+test_sfc_parent_passes_slot_nodes_to_child_render :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	child := [1]sfc.Child_Descriptor{{tag = "Card", alias = "card", import_path = "../card", has_slot = true, has_render = true}}
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	opts.children = child[:]
+	src := `<script lang="odin">State :: struct {}</script><template><div><Card title="Hi"><span>body</span></Card></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	expect_true(t, strings.contains(hydrate, `dom.create_element("huginn-slot-content")`))
+	expect_true(t, strings.contains(hydrate, `card.render_Card(_root, card.Props{title = "Hi"}, _child_slots_`))
 }

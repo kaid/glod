@@ -358,8 +358,8 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 	}
 	if node.is_child {
 		if in_each && !allow_child_in_each {
-			if !(node.child_has_render && len(node.children) == 0) {
-				return "child components inside reactive {#each} require a client-renderable component without slots"
+			if !node.child_has_render {
+				return "child components inside reactive {#each} require a client-renderable component"
 			}
 		}
 		for a in node.attrs {
@@ -2554,13 +2554,53 @@ emit_build_node :: proc(
 	script: string,
 	next_each_id: ^int,
 	defs: ^strings.Builder,
+	slots_var: string = "",
 ) {
-	if node.kind == .Slot do return
+	if node.kind == .Slot && len(slots_var) == 0 do return
 	if node.is_child {
-		if !node.child_has_render || len(node.children) > 0 do return
+		if !node.child_has_render do return
 		cid := counter^
 		counter^ += 1
 		child_var := fmt.tprintf("_child_%d", cid)
+		slots_arr := ""
+		if len(node.children) > 0 {
+			slot_names_local := make([dynamic]string, context.temp_allocator)
+			for c in node.children {
+				found := false
+				for nm in slot_names_local do if nm == c.slot_name do found = true
+				if !found do append(&slot_names_local, c.slot_name)
+			}
+			slot_vars := make([dynamic]string, 0, len(slot_names_local), context.temp_allocator)
+			for nm in slot_names_local {
+				wid := counter^
+				counter^ += 1
+				wrap_var := fmt.tprintf("_slot_wrap_%d", wid)
+				append(&slot_vars, wrap_var)
+				strings.write_string(sb, "\t")
+				strings.write_string(sb, wrap_var)
+				strings.write_string(sb, " := dom.create_element(\"huginn-slot-content\")\n")
+				for c in node.children {
+					if c.slot_name != nm do continue
+					ccid := counter^
+					counter^ += 1
+					cvar := fmt.tprintf("_slot_child_%d", ccid)
+					emit_build_node(sb, c, wrap_var, cvar, items, counter, scope_attr, script, next_each_id, defs, slots_var)
+				}
+			}
+			slots_arr = fmt.tprintf("_child_slots_%d", cid)
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, slots_arr)
+			strings.write_string(sb, " := []dom.Slot_Node{")
+			for nm, ni in slot_names_local {
+				if ni > 0 do strings.write_string(sb, ", ")
+				strings.write_string(sb, "{name = ")
+				write_odin_string(sb, nm)
+				strings.write_string(sb, ", node = ")
+				strings.write_string(sb, slot_vars[ni])
+				strings.write_string(sb, "}")
+			}
+			strings.write_string(sb, "}\n")
+		}
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, child_var)
 		strings.write_string(sb, " := ")
@@ -2589,7 +2629,13 @@ emit_build_node :: proc(
 				write_odin_string(sb, a.value)
 			}
 		}
-		strings.write_string(sb, "})\n")
+		strings.write_string(sb, "}, ")
+		if len(slots_arr) > 0 {
+			strings.write_string(sb, slots_arr)
+		} else {
+			strings.write_string(sb, "nil")
+		}
+		strings.write_string(sb, ")\n")
 		for a in node.attrs {
 			if !a.event do continue
 			ev_is_ident := is_ident(a.value)
@@ -2653,6 +2699,36 @@ emit_build_node :: proc(
 	}
 	switch node.kind {
 	case .Slot:
+		if len(slots_var) == 0 || len(parent_var) == 0 do return
+		id := counter^
+		counter^ += 1
+		hit := fmt.tprintf("_slot_hit_%d", id)
+		slot_iter := fmt.tprintf("_slot_%d", id)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, hit)
+		strings.write_string(sb, " := false\n\tfor ")
+		strings.write_string(sb, slot_iter)
+		strings.write_string(sb, " in ")
+		strings.write_string(sb, slots_var)
+		strings.write_string(sb, " {\n\t\tif ")
+		strings.write_string(sb, slot_iter)
+		strings.write_string(sb, ".name == ")
+		write_odin_string(sb, node.slot_name)
+		strings.write_string(sb, " {\n\t\t\tdom.move_children(")
+		strings.write_string(sb, parent_var)
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, slot_iter)
+		strings.write_string(sb, ".node)\n\t\t\t")
+		strings.write_string(sb, hit)
+		strings.write_string(sb, " = true\n\t\t\tbreak\n\t\t}\n\t}\n\tif !")
+		strings.write_string(sb, hit)
+		strings.write_string(sb, " {\n")
+		for c in node.children {
+			child_var := fmt.tprintf("_n%d", counter^)
+			counter^ += 1
+			emit_build_node(sb, c, parent_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
+		}
+		strings.write_string(sb, "\t}\n")
 		return
 	case .Text:
 		strings.write_string(sb, "\t")
@@ -2851,7 +2927,7 @@ emit_build_node :: proc(
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, result_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, result_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
 		}
 
 	case .If:
@@ -2913,12 +2989,12 @@ emit_build_node :: proc(
 		for c in node.children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, then_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, then_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
 		}
 		for c in node.else_children {
 			child_var := fmt.tprintf("_n%d", counter^)
 			counter^ += 1
-			emit_build_node(sb, c, else_var, child_var, items, counter, scope_attr, script, next_each_id, defs)
+			emit_build_node(sb, c, else_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
 		}
 
 	case .Each:
@@ -3068,7 +3144,7 @@ emit_each_build_def :: proc(
 	}
 	strings.write_string(sb, ") -> dom.DOM_Node {\n")
 	counter := 0
-	emit_build_node(sb, item_root, "", "_root", items, &counter, scope_attr, script, next_each_id, defs)
+	emit_build_node(sb, item_root, "", "_root", items, &counter, scope_attr, script, next_each_id, defs, "")
 	strings.write_string(sb, "\treturn _root\n}\n\n")
 }
 
@@ -3218,10 +3294,12 @@ tree_needs_dynamic_child :: proc(node: ^T_Node, children: []Child_Descriptor) ->
 	_ = children
 	if node == nil do return false
 	if node.is_child {
-		if len(node.children) > 0 do return true
-		return !node.child_has_render
+		if !node.child_has_render do return true
+		for c in node.children do if tree_needs_dynamic_child(c, children) do return true
+		return false
 	}
-	if node.kind == .Slot || node.kind == .Each do return true
+	if node.kind == .Each do return true
+	if node.kind == .Slot do return false
 	for c in node.children do if tree_needs_dynamic_child(c, children) do return true
 	for c in node.else_children do if tree_needs_dynamic_child(c, children) do return true
 	return false
@@ -3419,11 +3497,11 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		}
 		strings.write_string(&sb, "render_")
 		strings.write_string(&sb, opts.component_name)
-		strings.write_string(&sb, " :: proc(parent: dom.DOM_Node, props: Props) -> dom.DOM_Node {\n")
+		strings.write_string(&sb, " :: proc(parent: dom.DOM_Node, props: Props, _slots: []dom.Slot_Node = nil) -> dom.DOM_Node {\n")
 		strings.write_string(&sb, "\tctx := new(State, hg.allocator(hg.get_env().current_scope))\n\tsetup(ctx, props)\n")
 		strings.write_string(&sb, "\t_counter := 0\n")
 		counter := 0
-		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil)
+		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil, "_slots")
 		strings.write_string(&sb, "\t_huginn_root_set(ctx, _root)\n\t_ = hg.on_cleanup(hg.get_env().current_scope, _huginn_root_clear, rawptr(ctx))\n")
 		if has_mount do strings.write_string(&sb, "\ton_mount(ctx)\n")
 		if has_destroy {
