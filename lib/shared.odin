@@ -202,6 +202,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "password_reset": return "reset password"
 	case "role_change": return "changed role"
 	case "comment_hide": return "hid comment"
+	case "comment_unhide": return "unhid comment"
 	case "story_edit": return "edited story"
 	case "story_publish": return "published story"
 	case "story_unpublish": return "unpublished story"
@@ -233,6 +234,7 @@ Comment :: struct {
 	author_name:     string,
 	body:            string,
 	created_at:      i64,
+	story_title:     string,
 }
 
 tags_input_value :: proc(tags: []Tag_Ref) -> string {

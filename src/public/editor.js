@@ -1498,6 +1498,13 @@
     }
   });
 
+  function handleNearPointer(ev, form) {
+    var h = form && dragHandles.get(form);
+    if (!h || h.style.display === 'none') return false;
+    var r = h.getBoundingClientRect();
+    return ev.clientX >= r.left - 16 && ev.clientX <= r.right + 36 && ev.clientY >= r.top - 20 && ev.clientY <= r.bottom + 80;
+  }
+
   document.addEventListener('mousemove', function (ev) {
     if (dragBlock) { onDragMove(ev); return; }
     var target = ev.target;
@@ -1505,6 +1512,8 @@
     if (target.closest('[data-drag-handle]')) return;
     var content = target.closest('[data-editor-content]');
     if (!content) {
+      var hoverForm = target.closest('form[data-editor-form]');
+      if (hoverForm && handleNearPointer(ev, hoverForm)) return;
       document.querySelectorAll('[data-drag-handle]').forEach(function (h) { h.style.display = 'none'; });
       return;
     }
@@ -1515,7 +1524,7 @@
     var block = target;
     while (block && block.parentNode !== content) block = block.parentNode;
     if (!block || block === content || block.nodeType !== 1) {
-      handle.style.display = 'none';
+      if (!handleNearPointer(ev, form)) handle.style.display = 'none';
       return;
     }
     dragHandleEl = handle;
@@ -1523,7 +1532,7 @@
     handle.setAttribute('data-block-index', String(kids.indexOf(block)));
     var rect = block.getBoundingClientRect();
     handle.style.display = 'flex';
-    handle.style.left = Math.max(4, rect.left - 32) + 'px';
+    handle.style.left = Math.max(4, rect.left - 28) + 'px';
     handle.style.top = (rect.top + 2) + 'px';
   });
 

@@ -538,6 +538,42 @@ try {
 	const bobHomeNav = await (await fetch(base + '/', { headers: { Cookie: bob } })).text();
 	assert(!/Inbox \(\d+\)/.test(bobHomeNav), 'nav unread badge should clear after mark all read');
 
+	// ---- Comment moderation page: staff list, hide/unhide, permissions ----
+	let commentsAnon = await fetch(base + '/admin/comments', { redirect: 'manual' });
+	assert.equal(commentsAnon.status, 303);
+	assert.equal(commentsAnon.headers.get('location'), '/login');
+	let carolComments = await fetch(base + '/admin/comments', { headers: { Cookie: carol }, redirect: 'manual' });
+	assert.equal(carolComments.status, 303);
+	assert.equal(carolComments.headers.get('location'), '/');
+	let adminComments = await fetch(base + '/admin/comments', { headers: { Cookie: ada } });
+	assert.equal(adminComments.status, 200);
+	let adminCommentsHtml = await adminComments.text();
+	assert(adminCommentsHtml.includes('Notify bob comment probe'));
+	assert(adminCommentsHtml.includes('Visible'));
+	assert(adminCommentsHtml.includes('Hide'));
+	let modHide = await postForm('/admin/comments', { comment_id: bobCommentId, intent: 'hide' }, ada);
+	assert.equal(modHide.status, 303);
+	assert.equal(modHide.res.headers.get('location'), '/admin/comments');
+	const storyAfterModHide = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(!storyAfterModHide.includes('Notify bob comment probe'), 'hidden comment should disappear from story');
+	let adminCommentsHidden = await (await fetch(base + '/admin/comments', { headers: { Cookie: ada } })).text();
+	assert(adminCommentsHidden.includes('Notify bob comment probe'));
+	assert(adminCommentsHidden.includes('Hidden'));
+	assert(adminCommentsHidden.includes('Unhide'));
+	assert(adminCommentsHidden.includes('is-hidden-comment'));
+	let modUnhide = await postForm('/admin/comments', { comment_id: bobCommentId, intent: 'unhide' }, ada);
+	assert.equal(modUnhide.status, 303);
+	assert.equal(modUnhide.res.headers.get('location'), '/admin/comments');
+	const storyAfterModUnhide = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(storyAfterModUnhide.includes('Notify bob comment probe'), 'unhidden comment should return to story');
+	let adminCommentsVisible = await (await fetch(base + '/admin/comments', { headers: { Cookie: ada } })).text();
+	assert(adminCommentsVisible.includes('Notify bob comment probe'));
+	assert(adminCommentsVisible.includes('Visible'));
+	// carol cannot invoke moderation action directly either (staff gate).
+	let carolMod = await postForm('/admin/comments', { comment_id: bobCommentId, intent: 'hide' }, carol);
+	assert.equal(carolMod.status, 303);
+	assert.equal(carolMod.res.headers.get('location'), '/');
+
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');
 	const orphan = path.join(uploadsDir, 'orphan.png');

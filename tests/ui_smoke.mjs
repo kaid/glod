@@ -278,6 +278,15 @@ try {
 		return true;
 	})()`); await sleep(40);
 	assert.equal(await ev(`document.querySelector('[data-drag-handle]')?.style.display`), 'flex', 'drag handle should appear on hover');
+	const handleGutter = await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const f = c.closest('form[data-editor-form]');
+		const h = document.querySelector('[data-drag-handle]');
+		const hr = h.getBoundingClientRect();
+		f.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: hr.right + 10, clientY: hr.top + 10 }));
+		return h.style.display;
+	})()`);
+	assert.equal(handleGutter, 'flex', 'drag handle should stay visible while moving across the gutter to the handle');
 	const dragged = await ev(`(() => {
 		const c = document.querySelector('[data-editor-content]');
 		const handle = document.querySelector('[data-drag-handle]');
@@ -465,6 +474,9 @@ try {
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	await send('Page.navigate', { url: base + '/admin/audit' });
 	await wait(`!!document.querySelector('.audit-row')`);
+	await send('Page.navigate', { url: base + '/admin/comments' });
+	await wait(`!!document.querySelector('.comment-row') && !!document.querySelector('.comment-row .status-badge')`);
+	await shot('moderation');
 
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });

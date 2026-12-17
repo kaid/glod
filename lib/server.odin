@@ -922,6 +922,59 @@ hide_comment :: proc(comment_id, actor_id: i64) -> string {
 	return ""
 }
 
+unhide_comment :: proc(comment_id, actor_id: i64) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	stmt := db_prepare("SELECT story_id, author_id FROM comments WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, comment_id)
+	if sqlite3_step(stmt) != SQLITE_ROW {
+		_ = sqlite3_finalize(stmt)
+		return "Comment not found."
+	}
+	story_id := sqlite3_column_int64(stmt, 0)
+	author_id := sqlite3_column_int64(stmt, 1)
+	_ = sqlite3_finalize(stmt)
+	if actor_id != author_id {
+		u, ok := find_user_by_id(actor_id)
+		if !ok || !is_staff_role(u.role) do return "You can only unhide your own comments."
+	}
+	_ = story_id
+	up := db_prepare("UPDATE comments SET hidden = 0 WHERE id = ?1")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, comment_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not unhide comment."
+	record_audit(actor_id, "comment_unhide", "comment", comment_id, fmt.tprintf("story #%d", story_id))
+	return ""
+}
+
+list_all_comments :: proc(limit := 200) -> []Comment {
+	out := make([dynamic]Comment, 0, 32)
+	lim := limit
+	if lim <= 0 do lim = 200
+	sql := fmt.aprintf(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id, c.hidden, COALESCE(s.title, 'Untitled story')
+		FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN stories s ON s.id = c.story_id
+		ORDER BY c.created_at DESC, c.id DESC LIMIT %d`, lim)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Comment{
+			id = sqlite3_column_int64(stmt, 0),
+			story_id = sqlite3_column_int64(stmt, 1),
+			author_id = sqlite3_column_int64(stmt, 2),
+			body = stmt_col_text(stmt, 3),
+			created_at = sqlite3_column_int64(stmt, 4),
+			author_username = stmt_col_text(stmt, 5),
+			author_name = stmt_col_text(stmt, 6),
+			parent_id = sqlite3_column_int64(stmt, 7),
+			hidden = sqlite3_column_int64(stmt, 8) != 0,
+			story_title = stmt_col_text(stmt, 9),
+		})
+	}
+	return out[:]
+}
+
 list_users :: proc() -> []User {
 	out := make([dynamic]User, 0, 16)
 	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users ORDER BY created_at ASC, id ASC")

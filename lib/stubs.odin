@@ -64,3 +64,5 @@ list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = u
 unread_notification_count :: proc(user_id: i64) -> int { _ = user_id; return 0 }
 mark_notification_read :: proc(user_id, notification_id: i64) -> string { _ = user_id; _ = notification_id; return "unavailable in wasm" }
 mark_all_notifications_read :: proc(user_id: i64) -> string { _ = user_id; return "unavailable in wasm" }
+unhide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
+list_all_comments :: proc(limit := 200) -> []Comment { _ = limit; return nil }
