@@ -42,6 +42,66 @@ foreign sqlite {
 g_db: ^SQLite3
 g_db_ready: bool
 
+g_runtime_ready: bool
+
+// Lazy runtime init called from middleware before any session access. Defaults
+// the framework's file-backed session store so logins survive server restarts;
+// override with MUNINN_SESSION_FILE or HUGINN_SESSION_FILE.
+ensure_runtime :: proc() {
+	if g_runtime_ready do return
+	g_runtime_ready = true
+	if len(os.get_env("HUGINN_SESSION_FILE", context.allocator)) == 0 {
+		path := os.get_env("MUNINN_SESSION_FILE", context.allocator)
+		if len(path) == 0 do path = "muninn_sessions.tsv"
+		_ = os.set_env("HUGINN_SESSION_FILE", path)
+	}
+	prune_orphan_uploads(86400)
+}
+
+parse_positive_int :: proc(s: string) -> i64 {
+	v := i64(0)
+	if len(s) == 0 do return 0
+	for i in 0..<len(s) {
+		c := s[i]
+		if c < '0' || c > '9' do return 0
+		v = v * 10 + i64(c - '0')
+	}
+	return v
+}
+
+// Remove uploaded files older than max_age_seconds that are not referenced by
+// any story body or cover_image. Called lazily once per server process.
+prune_orphan_uploads :: proc(max_age_seconds := 86400) {
+	dir := uploads_dir()
+	if !os.exists(dir) do return
+	if !db_ensure() do return
+	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+	if derr != nil do return
+	defer os.file_info_slice_delete(entries, context.allocator)
+
+	used := strings.builder_make()
+	stmt := db_prepare("SELECT body, cover_image FROM stories")
+	if stmt != nil {
+		defer _ = sqlite3_finalize(stmt)
+		for sqlite3_step(stmt) == SQLITE_ROW {
+			strings.write_string(&used, stmt_col_text(stmt, 0))
+			strings.write_byte(&used, '\n')
+			strings.write_string(&used, stmt_col_text(stmt, 1))
+			strings.write_byte(&used, '\n')
+		}
+	}
+	used_text := strings.to_string(used)
+	now := time.time_to_unix(time.now())
+	for e in entries {
+		if e.type == .Directory do continue
+		if !valid_upload_name(e.name) do continue
+		age := now - time.time_to_unix(e.modification_time)
+		if age < i64(max_age_seconds) do continue
+		if strings.contains(used_text, e.name) do continue
+		_ = os.remove(e.fullpath)
+	}
+}
+
 db_last_error :: proc() -> string {
 	if g_db == nil do return "database unavailable"
 	return string(sqlite3_errmsg(g_db))

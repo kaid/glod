@@ -1,0 +1,155 @@
+// Backend/API smoke test for Muninn: sessions across restarts, uploads, CSRF,
+// rich HTML sanitization, publish validation and multi-user ownership.
+// Usage: node tests/api_smoke.mjs [server_bin]
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert';
+
+const serverBin = path.resolve(process.argv[2] || './build/app');
+const port = 18260 + Math.floor(Math.random() * 40);
+const base = `http://127.0.0.1:${port}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'muninn-api-smoke-'));
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+let server = null;
+
+function startServer() {
+	server = spawn(serverBin, [String(port)], { cwd: tmp, env: { ...process.env }, stdio: 'ignore' });
+}
+async function stopServer() {
+	if (!server) return;
+	server.kill('SIGKILL');
+	await new Promise(r => setTimeout(r, 150));
+	server = null;
+}
+async function waitServer() {
+	for (let i = 0; i < 80; i++) {
+		try { if ((await fetch(base + '/')).ok) return; } catch {}
+		await new Promise(r => setTimeout(r, 100));
+	}
+	throw new Error('server did not start');
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function cookieOf(res) {
+	const list = typeof res.headers.getSetCookie === 'function'
+		? res.headers.getSetCookie()
+		: [res.headers.get('set-cookie') || ''];
+	const raw = list.find(x => x && x.includes('muninn_session=')) || '';
+	const m = /muninn_session=([^;]+)/.exec(raw);
+	return m ? `muninn_session=${m[1]}` : '';
+}
+async function postForm(urlPath, fields, cookie = '', extraHeaders = {}) {
+	const body = new URLSearchParams();
+	for (const [k, v] of Object.entries(fields)) body.append(k, v);
+	const res = await fetch(base + urlPath, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}), ...extraHeaders },
+		body: body.toString(),
+		redirect: 'manual',
+	});
+	return { res, status: res.status, text: await res.text(), cookie: cookieOf(res) };
+}
+async function register(name) {
+	const r = await postForm('/register', { username: name, display_name: name.charAt(0).toUpperCase() + name.slice(1), password: 'secret12' });
+	assert.equal(r.status, 303, 'register should redirect');
+	assert.equal(r.res.headers.get('location'), '/write');
+	assert(r.cookie, 'register should set session cookie');
+	return r.cookie;
+}
+
+try {
+	// ---- Sessions persist across restart in the default temp cwd ----
+	startServer();
+	await waitServer();
+	let ada = await register('ada');
+	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
+	let rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(rw.status, 200);
+	await stopServer();
+	startServer();
+	await waitServer();
+	rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(rw.status, 200, 'session should survive server restart');
+
+	// ---- Upload auth / validation / serving / traversal ----
+	let up = await fetch(base + '/api/uploads', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png });
+	assert.equal(up.status, 401);
+	up = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: png });
+	assert.equal(up.status, 200);
+	const upJson = await up.json();
+	assert.equal(upJson.ok, true);
+	assert.match(upJson.url, /^\/uploads\/[0-9a-f]+\.png$/);
+	const imgRes = await fetch(base + upJson.url);
+	assert.equal(imgRes.status, 200);
+	assert.equal(imgRes.headers.get('content-type'), 'image/png');
+	assert.match(imgRes.headers.get('cache-control') || '', /immutable/);
+	assert.deepEqual(Buffer.from(await imgRes.arrayBuffer()), png);
+	let bad = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: 'not an image' });
+	assert.equal(bad.status, 400);
+	let trav = await fetch(base + '/uploads/..%2Fmuninn.db');
+	assert.equal(trav.status, 404);
+
+	// ---- CSRF blocks cross-origin POST ----
+	let csrf = await postForm('/api/autosave', { id: '', title: 'x', body: 'x' }, ada, { Origin: 'http://evil.example' });
+	assert.equal(csrf.status, 403);
+	assert.match(csrf.text, /cross-site request forbidden/);
+
+	// ---- Rich HTML sanitization on autosave + publish ----
+	const malicious = `<h2>Safe Title</h2><p>Hello <strong>world</strong></p>` +
+		`<script>alert(1)</script><img src="x" onerror="alert(1)">` +
+		`<a href="javascript:alert(1)">bad</a><a href="https://example.com">ok</a>` +
+		`<figure><img src="${upJson.url}" alt="safe"></figure><p><a href="/uploads/${path.basename(upJson.url)}">file</a></p>`;
+	let auto = await postForm('/api/autosave', { id: '', title: 'Safe Title', body: malicious, cover_image: upJson.url }, ada);
+	assert.equal(auto.status, 200);
+	let autoJson = JSON.parse(auto.text);
+	assert.equal(autoJson.ok, true);
+	const storyId = autoJson.id;
+	let pub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Safe Title', body: malicious, cover_image: upJson.url }, ada);
+	assert.equal(pub.status, 303);
+	assert.equal(pub.res.headers.get('location'), `/story/${storyId}`);
+	const storyHtml = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(!storyHtml.includes('<script>alert'), 'script must be stripped');
+	assert(!storyHtml.includes('onerror'), 'event attributes must be stripped');
+	assert(!storyHtml.includes('javascript:alert'), 'javascript URL must be stripped');
+	assert(storyHtml.includes('href="https://example.com"'), 'safe link kept');
+	assert(storyHtml.includes(upJson.url), 'safe uploaded image kept');
+	assert(storyHtml.includes('<strong>world</strong>'));
+	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
+
+	// ---- Empty publish validation ----
+	const bob = await register('bob');
+	let empty = await postForm('/write', { id: '', intent: 'publish', title: 'Only title', body: '<p><br></p>', cover_image: '' }, bob);
+	assert.equal(empty.status, 400);
+	assert.match(empty.text, /Write something before publishing/);
+
+	// ---- Multi-user ownership isolation ----
+	let bobAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
+	assert.equal(bobAuto.status, 400);
+	assert.match(bobAuto.text, /only edit your own stories/);
+	let bobPub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
+	assert.equal(bobPub.status, 400);
+	const afterStory = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(afterStory.includes('Safe Title'));
+	assert(!afterStory.includes('Hacked'));
+
+	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
+	const uploadsDir = path.join(tmp, 'uploads');
+	const orphan = path.join(uploadsDir, 'orphan.png');
+	fs.writeFileSync(orphan, png);
+	const old = new Date(Date.now() - 3 * 24 * 3600 * 1000);
+	fs.utimesSync(orphan, old, old);
+	const referenced = path.join(uploadsDir, path.basename(upJson.url));
+	assert(fs.existsSync(referenced));
+	await stopServer();
+	startServer();
+	await waitServer();
+	assert(!fs.existsSync(orphan), 'old unreferenced upload should be pruned');
+	assert(fs.existsSync(referenced), 'referenced upload must be kept');
+
+	await stopServer();
+	console.log('api smoke: OK');
+} finally {
+	await stopServer();
+	fs.rmSync(tmp, { recursive: true, force: true });
+}

@@ -5,6 +5,7 @@ import app "muninn:lib"
 import server "huginn:server"
 
 before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+	app.ensure_runtime()
 	if !server.guard_same_origin(req, res) do return true
 
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {

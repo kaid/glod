@@ -18,7 +18,7 @@ const tiny = path.join(tmp, 'tiny.png');
 fs.writeFileSync(tiny, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 const server = spawn(serverBin, [String(serverPort)], {
-	env: { ...process.env, MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads') },
+	env: { ...process.env, MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads'), MUNINN_SESSION_FILE: path.join(tmp, 'sessions.tsv') },
 	stdio: 'ignore',
 });
 const browser = spawn(helium, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${cdpPort}`,
@@ -87,13 +87,22 @@ try {
 	await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
 	await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 	await send('Page.navigate', { url: base + '/register' });
-	await wait(`!!document.querySelector('#reg-username')`); await sleep(1500);
-	await ev(`(() => {
-		const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
-		set('#reg-display', 'Ada Lovelace'); set('#reg-username', 'ada'); set('#reg-password', 'secret12');
-		document.querySelector('.auth-form button[type=submit]').click();
-	})()`);
-	await wait(`location.pathname === '/write' && !!document.querySelector('[data-editor-content][data-editor-ready="1"]')`);
+	await wait(`!!document.querySelector('#reg-username')`); await sleep(1200);
+	let registered = false;
+	for (let attempt = 0; attempt < 3 && !registered; attempt++) {
+		await ev(`(() => {
+			const set = (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+			set('#reg-display', 'Ada Lovelace'); set('#reg-username', 'ada${attempt}'); set('#reg-password', 'secret12');
+			document.querySelector('.auth-form button[type=submit]').click();
+		})()`);
+		try {
+			await wait(`location.pathname === '/write' && !!document.querySelector('[data-editor-content][data-editor-ready="1"]')`, 3000);
+			registered = true;
+		} catch (err) {
+			if (attempt === 2) throw err;
+			await wait(`!!document.querySelector('#reg-username')`, 3000); await sleep(800);
+		}
+	}
 	await sleep(400);
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
