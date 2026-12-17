@@ -15,4 +15,6 @@ test_load_request_params_and_query :: proc(t: ^testing.T) {
 	testing.expect_value(t, hg.load_query(&req, "tab"), "comments")
 	testing.expect_value(t, hg.load_query(&req, "sort"), "new")
 	testing.expect_value(t, hg.load_query(&req, "nope"), "")
+	encoded := hg.Load_Request{query = "q=Search%20Needle+here&empty=1"}
+	testing.expect_value(t, hg.load_query(&encoded, "q"), "Search Needle here")
 }

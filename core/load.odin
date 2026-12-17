@@ -50,6 +50,40 @@ load_form_value :: proc(req: ^Load_Request, field: string) -> (value: string, ok
 	return load_local_ok(req, key)
 }
 
+hex_value :: proc(ch: u8) -> (int, bool) {
+	if ch >= '0' && ch <= '9' do return int(ch - '0'), true
+	if ch >= 'a' && ch <= 'f' do return int(ch - 'a') + 10, true
+	if ch >= 'A' && ch <= 'F' do return int(ch - 'A') + 10, true
+	return 0, false
+}
+
+decode_query_component :: proc(s: string) -> string {
+	if len(s) == 0 do return ""
+	b := strings.builder_make()
+	i := 0
+	for i < len(s) {
+		ch := s[i]
+		if ch == '+' {
+			strings.write_byte(&b, ' ')
+			i += 1
+		} else if ch == '%' && i + 2 < len(s) {
+			hi, hok := hex_value(s[i + 1])
+			lo, lok := hex_value(s[i + 2])
+			if hok && lok {
+				strings.write_byte(&b, u8(hi * 16 + lo))
+				i += 3
+			} else {
+				strings.write_byte(&b, ch)
+				i += 1
+			}
+		} else {
+			strings.write_byte(&b, ch)
+			i += 1
+		}
+	}
+	return strings.to_string(b)
+}
+
 load_query :: proc(req: ^Load_Request, name: string) -> string {
 	if req == nil || len(req.query) == 0 do return ""
 	q := req.query
@@ -68,7 +102,7 @@ load_query :: proc(req: ^Load_Request, name: string) -> string {
 			}
 			key := eq >= 0 ? part[:eq] : part
 			val := eq >= 0 ? part[eq + 1:] : ""
-			if key == name do return val
+			if decode_query_component(key) == name do return decode_query_component(val)
 		}
 		i += 1
 	}
