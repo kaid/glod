@@ -81,7 +81,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.edit_href = props.edit_href
 	ctx.error = props.error
 	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
-	ctx.restore_action = fmt.tprintf("/revisions/%s", props.story_id_raw)
+	ctx.restore_action = fmt.tprintf("/story/%s/revisions", props.story_id_raw)
 }
 
 @(form_action)
