@@ -341,6 +341,23 @@ dir_is_ancestor :: proc(anc, dir: string) -> bool {
 
 // Route group directories like "(marketing)" organize layouts/code without
 // contributing a URL segment.
+// Convert one route directory/file segment to a URL pattern segment:
+// [id] -> :id, [...slug] -> *slug, [[lang]] -> ?lang.
+write_url_segment :: proc(b: ^strings.Builder, part: string) {
+	if len(part) >= 5 && part[:2] == "[[" && part[len(part) - 2:] == "]]" {
+		strings.write_byte(b, '?')
+		strings.write_string(b, part[2:len(part) - 2])
+	} else if len(part) >= 6 && part[:4] == "[..." && part[len(part) - 1] == ']' {
+		strings.write_byte(b, '*')
+		strings.write_string(b, part[4:len(part) - 1])
+	} else if len(part) >= 3 && part[0] == '[' && part[len(part) - 1] == ']' {
+		strings.write_byte(b, ':')
+		strings.write_string(b, part[1:len(part) - 1])
+	} else {
+		strings.write_string(b, part)
+	}
+}
+
 url_rel_dir :: proc(rel_dir: string) -> string {
 	if len(rel_dir) == 0 do return ""
 	parts := strings.split(rel_dir, "/", context.temp_allocator)
@@ -350,7 +367,7 @@ url_rel_dir :: proc(rel_dir: string) -> string {
 		if len(part) == 0 do continue
 		if len(part) >= 3 && part[0] == '(' && part[len(part) - 1] == ')' do continue
 		if !first do strings.write_byte(&b, '/')
-		strings.write_string(&b, part)
+		write_url_segment(&b, part)
 		first = false
 	}
 	return strings.to_string(b)
