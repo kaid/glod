@@ -624,6 +624,10 @@
 			if (typeof exports.huginn_hydrate === "function") {
 				ok = exports.huginn_hydrate(root, namePtr, nameBytes.length, propsPtr, props.length, scopeKind);
 			}
+			// Expose hydration state for tests, debugging and progressive enhancement.
+			if (typeof el.setAttribute === "function") {
+				el.setAttribute("data-huginn-hydrated", ok ? "1" : "0");
+			}
 			free(namePtr, nameBytes.length);
 			free(propsPtr, props.length);
 			return ok;
