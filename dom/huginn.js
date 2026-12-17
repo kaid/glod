@@ -10,6 +10,15 @@
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder();
 	const ISLAND_TAG = "huginn-island";
+	const SVG_NS = "http://www.w3.org/2000/svg";
+	// Elements that must be created in the SVG namespace, otherwise they render as
+	// inert HTMLUnknownElements (e.g. icons built inside {#each} blocks).
+	const SVG_TAGS = new Set([
+		"svg", "g", "defs", "symbol", "use", "path", "rect", "circle", "ellipse",
+		"line", "polyline", "polygon", "text", "tspan", "title", "desc",
+		"linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern",
+		"marker", "image", "foreignObject",
+	]);
 
 	function b64ToBytes(b64) {
 		if (!b64) return new Uint8Array(0);
@@ -315,9 +324,16 @@
 					el.style.display = visible ? "contents" : "none";
 				},
 				dom_create_element(tagPtr, tagLen) {
-					if (!documentRef || typeof documentRef.createElement !== "function") return 0;
-					const tag = readString(tagPtr, tagLen);
-					return register(documentRef.createElement(tag));
+					if (!documentRef) return 0;
+					const raw = readString(tagPtr, tagLen);
+					const tag = raw.toLowerCase();
+					if (SVG_TAGS.has(raw) || SVG_TAGS.has(tag)) {
+						if (typeof documentRef.createElementNS === "function") {
+							return register(documentRef.createElementNS(SVG_NS, raw));
+						}
+					}
+					if (typeof documentRef.createElement !== "function") return 0;
+					return register(documentRef.createElement(raw));
 				},
 				dom_create_text(ptr, len) {
 					if (!documentRef || typeof documentRef.createTextNode !== "function") return 0;
