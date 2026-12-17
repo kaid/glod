@@ -44,6 +44,30 @@
 		const netControllers = new Map();
 		const eventListeners = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 		let exports = null;
+		let wasmLoading = null;
+		const interactive = Array.isArray(opts.interactive) ? new Set(opts.interactive) : null;
+
+		function isInteractiveName(name) {
+			return !interactive || interactive.has(name);
+		}
+
+		function dispatchIslandEvent(el, type, detail) {
+			if (!el || typeof el.dispatchEvent !== "function") return;
+			if (typeof CustomEvent === "function") {
+				try { el.dispatchEvent(new CustomEvent(type, { bubbles: true, detail: detail || {} })); } catch (err) {}
+			}
+		}
+
+		function needsWasmNow() {
+			if (!interactive) return true;
+			if (!documentRef || typeof documentRef.querySelectorAll !== "function") return false;
+			const islands = documentRef.querySelectorAll(ISLAND_TAG);
+			for (let i = 0; i < islands.length; i++) {
+				const name = islands[i].getAttribute("name") || islands[i].getAttribute("data-name") || "";
+				if (interactive.has(name)) return true;
+			}
+			return false;
+		}
 
 		function register(node) {
 			if (!node) return 0;
@@ -585,20 +609,33 @@
 			},
 		};
 
-		let bytes;
-		if (typeof wasm === "string") {
-			const response = await fetch(wasm);
-			bytes = await response.arrayBuffer();
-		} else if (wasm instanceof ArrayBuffer) {
-			bytes = wasm;
-		} else if (ArrayBuffer.isView(wasm)) {
-			bytes = wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength);
-		} else {
-			throw new TypeError("load: wasm must be a URL string, ArrayBuffer, or typed array");
+		async function loadWasmBytes() {
+			let bytes;
+			if (typeof wasm === "string") {
+				const response = await fetch(wasm);
+				if (!response.ok) throw new Error("failed to load wasm: HTTP " + response.status);
+				bytes = await response.arrayBuffer();
+			} else if (wasm instanceof ArrayBuffer) {
+				bytes = wasm;
+			} else if (ArrayBuffer.isView(wasm)) {
+				bytes = wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength);
+			} else {
+				throw new TypeError("load: wasm must be a URL string, ArrayBuffer, or typed array");
+			}
+			const instantiated = await WebAssembly.instantiate(bytes, imports);
+			exports = instantiated.instance.exports;
+			if (exports._start) exports._start();
 		}
 
-		const instantiated = await WebAssembly.instantiate(bytes, imports);
-		exports = instantiated.instance.exports;
+		async function ensureWasm() {
+			if (exports) return true;
+			if (wasmLoading) return wasmLoading;
+			wasmLoading = loadWasmBytes().catch((err) => {
+				wasmLoading = null;
+				throw err;
+			});
+			return wasmLoading;
+		}
 
 		function alloc(bytes) {
 			if (!bytes || bytes.length === 0) return 0;
@@ -630,23 +667,71 @@
 
 		function hydrateElement(el) {
 			const name = el.getAttribute("name") || el.getAttribute("data-name") || "";
+			if (!isInteractiveName(name)) {
+				if (typeof el.setAttribute === "function") el.setAttribute("data-huginn-hydrated", "static");
+				return 0;
+			}
+			if (!exports) {
+				hydrateLater(el);
+				return 0;
+			}
 			const props = b64ToBytes(el.getAttribute("data-props") || "");
 			const nameBytes = encoder.encode(name);
+			dispatchIslandEvent(el, "huginn:hydrate", { name });
 			const namePtr = alloc(nameBytes);
 			const propsPtr = alloc(props);
 			const root = register(el);
 			const scopeKind = islandScopeKind(el);
 			let ok = 0;
-			if (typeof exports.huginn_hydrate === "function") {
-				ok = exports.huginn_hydrate(root, namePtr, nameBytes.length, propsPtr, props.length, scopeKind);
+			try {
+				if (typeof exports.huginn_hydrate === "function") {
+					ok = exports.huginn_hydrate(root, namePtr, nameBytes.length, propsPtr, props.length, scopeKind);
+				}
+			} catch (err) {
+				if (typeof console !== "undefined" && console.error) console.error("Huginn hydrate failed:", err);
 			}
 			// Expose hydration state for tests, debugging and progressive enhancement.
 			if (typeof el.setAttribute === "function") {
-				el.setAttribute("data-huginn-hydrated", ok ? "1" : "0");
+				el.setAttribute("data-huginn-hydrated", ok ? "1" : "error");
 			}
 			free(namePtr, nameBytes.length);
 			free(propsPtr, props.length);
+			if (ok) {
+				dispatchIslandEvent(el, "huginn:hydrated", { name });
+			} else {
+				if (typeof console !== "undefined" && console.warn) console.warn("Huginn: island did not hydrate:", name || "(unnamed)");
+				dispatchIslandEvent(el, "huginn:hydration-error", { name });
+			}
 			return ok;
+		}
+
+		function hydrateLater(el) {
+			if (!el || el.__huginnPending) return;
+			el.__huginnPending = true;
+			if (typeof el.setAttribute === "function") el.setAttribute("data-huginn-hydrated", "pending");
+			ensureWasm().then(() => {
+				el.__huginnPending = false;
+				if (el.isConnected === false) return;
+				if (el.getAttribute("data-huginn-hydrated") === "pending") hydrateElement(el);
+			}).catch((err) => {
+				el.__huginnPending = false;
+				if (typeof el.setAttribute === "function") el.setAttribute("data-huginn-hydrated", "error");
+				if (typeof console !== "undefined" && console.warn) console.warn("Huginn: wasm load failed:", err);
+				dispatchIslandEvent(el, "huginn:hydration-error", { name: el.getAttribute("name") || "", error: String((err && err.message) || err) });
+			});
+		}
+
+		function notifyDestroy(root) {
+			if (!root || root.nodeType !== 1) return;
+			const islands = [];
+			if (String(root.tagName || "").toLowerCase() === ISLAND_TAG) islands.push(root);
+			if (typeof root.querySelectorAll === "function") {
+				const nested = root.querySelectorAll(ISLAND_TAG);
+				for (let i = 0; i < nested.length; i++) islands.push(nested[i]);
+			}
+			for (let i = 0; i < islands.length; i++) {
+				dispatchIslandEvent(islands[i], "huginn:destroy", { name: islands[i].getAttribute("name") || "" });
+			}
 		}
 
 		function hydrateAll() {
@@ -664,10 +749,6 @@
 				const islands = rootEl.querySelectorAll(ISLAND_TAG);
 				for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
 			}
-		}
-
-		if (exports._start) {
-			exports._start();
 		}
 
 		const pageCache = new Map();
@@ -967,6 +1048,7 @@
 			const newRoute = findRouteIsland(newDoc.body);
 			if (!oldRoute || !newRoute) return false;
 			if ((oldRoute.getAttribute("name") || "") !== (newRoute.getAttribute("name") || "")) return false;
+			notifyDestroy(oldRoute);
 			clearEventListeners(oldRoute);
 			if (exports && typeof exports.huginn_reset_route === "function") {
 				exports.huginn_reset_route();
@@ -1000,6 +1082,7 @@
 				stripScripts(imported);
 				const oldParent = preserved.oldRoute.parentNode;
 				if (!oldParent) throw new Error("old route island has no parent");
+				notifyDestroy(preserved.oldRoute);
 				releaseNode(preserved.oldRoute);
 				oldParent.replaceChild(imported, preserved.oldRoute);
 				if (newDoc.title && documentRef) documentRef.title = newDoc.title;
@@ -1009,6 +1092,7 @@
 				if (exports && typeof exports.huginn_reset_page === "function") {
 					exports.huginn_reset_page();
 				}
+				if (documentRef.body) notifyDestroy(documentRef.body);
 				if (documentRef.body) releaseNode(documentRef.body);
 				stripScripts(newDoc.body);
 				if (documentRef.body) documentRef.body.innerHTML = newDoc.body.innerHTML || "";
@@ -1226,11 +1310,21 @@
 				});
 			}
 		}
-		if (opts.auto !== false && documentRef) {
-			if (documentRef.readyState === "loading") {
-				documentRef.addEventListener("DOMContentLoaded", hydrateAll);
+		function autoHydrate() {
+			if (needsWasmNow()) {
+				ensureWasm().then(() => hydrateAll()).catch((err) => {
+					if (typeof console !== "undefined" && console.warn) console.warn("Huginn: wasm load failed:", err);
+					dispatchIslandEvent(documentRef && documentRef.body, "huginn:hydration-error", { error: String((err && err.message) || err) });
+				});
 			} else {
 				hydrateAll();
+			}
+		}
+		if (opts.auto !== false && documentRef) {
+			if (documentRef.readyState === "loading") {
+				documentRef.addEventListener("DOMContentLoaded", autoHydrate);
+			} else {
+				autoHydrate();
 			}
 		}
 		installRouter();
@@ -1258,6 +1352,7 @@
 
 		return {
 			exports,
+			ensureWasm,
 			handles,
 			hydrateElement,
 			hydrateAll,
