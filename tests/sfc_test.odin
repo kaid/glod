@@ -580,11 +580,19 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 	expect_true(t, len(bad_files) == 0)
 	expect_true(t, strings.contains(bad_err, "client-renderable component"))
 
-	// Events on child components are rejected.
-	bad_event := `<script lang="odin">State :: struct{}</script><template><div><Counter initial={1} @click={inc} /></div></template>`
-	ev_files, ev_err := sfc.compile(bad_event, bad_opts)
-	expect_true(t, len(ev_files) == 0)
-	expect_true(t, strings.contains(ev_err, "events on child components"))
+	// Events on child components are bound on the child island/root (bubbled DOM events).
+	child_event := `<script lang="odin">State :: struct{}</script><template><div><Counter initial={1} @click={inc} /></div></template>`
+	ev_files, ev_err := sfc.compile(child_event, bad_opts)
+	testing.expect_value(t, ev_err, "")
+	ev_hydrate := ""
+	ev_ssr := ""
+	for f in ev_files {
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do ev_hydrate = f.content
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ev_ssr = f.content
+	}
+	expect_true(t, strings.contains(ev_hydrate, `dom.on_event(_e0, "click", proc(data: rawptr) { inc(cast(^State)data) }, rawptr(ctx))`))
+	expect_true(t, !strings.contains(ev_ssr, "click ="))
+	free_files(ev_files)
 }
 
 @(test)

@@ -363,7 +363,7 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 			}
 		}
 		for a in node.attrs {
-			if a.event do return "events on child components are not supported yet"
+			if a.event do continue
 			if !is_ident(a.name) do return "invalid child component prop name"
 		}
 		if len(node.children) > 0 {
@@ -1479,6 +1479,11 @@ collect_bindings :: proc(
 		return
 	}
 	if node.is_child {
+		for a in node.attrs {
+			if a.event {
+				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
+			}
+		}
 		if len(node.children) > 0 {
 			// Group slot content by slot name and enter each named <huginn-slot>.
 			for child, ci in node.children {
@@ -1624,8 +1629,11 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, " := ")
 	strings.write_string(sb, alias)
 	strings.write_string(sb, ".Props{")
-	for a, i in node.attrs {
-		if i > 0 do strings.write_string(sb, ", ")
+	_first_attr := true
+	for a in node.attrs {
+		if a.event do continue
+		if !_first_attr do strings.write_string(sb, ", ")
+		_first_attr = false
 		strings.write_string(sb, a.name)
 		strings.write_string(sb, " = ")
 		if a.is_dynamic {
@@ -2550,7 +2558,12 @@ emit_build_node :: proc(
 	if node.kind == .Slot do return
 	if node.is_child {
 		if !node.child_has_render || len(node.children) > 0 do return
-		strings.write_string(sb, "\t_ = ")
+		cid := counter^
+		counter^ += 1
+		child_var := fmt.tprintf("_child_%d", cid)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, child_var)
+		strings.write_string(sb, " := ")
 		strings.write_string(sb, node.child_alias)
 		strings.write_string(sb, ".render_")
 		strings.write_string(sb, node.tag)
@@ -2563,9 +2576,11 @@ emit_build_node :: proc(
 		strings.write_string(sb, ", ")
 		strings.write_string(sb, node.child_alias)
 		strings.write_string(sb, ".Props{")
-		for a, i in node.attrs {
+		first_prop := true
+		for a in node.attrs {
 			if a.event do continue
-			if i > 0 do strings.write_string(sb, ", ")
+			if !first_prop do strings.write_string(sb, ", ")
+			first_prop = false
 			strings.write_string(sb, a.name)
 			strings.write_string(sb, " = ")
 			if a.is_dynamic {
@@ -2575,6 +2590,65 @@ emit_build_node :: proc(
 			}
 		}
 		strings.write_string(sb, "})\n")
+		for a in node.attrs {
+			if !a.event do continue
+			ev_is_ident := is_ident(a.value)
+			arity := ev_is_ident ? handler_param_count(script, a.value) : 0
+			if ev_is_ident && arity < 2 {
+				strings.write_string(sb, "\tdom.on_event(")
+				strings.write_string(sb, child_var)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, a.name)
+				strings.write_string(sb, ", proc(data: rawptr) { ")
+				strings.write_string(sb, a.value)
+				strings.write_string(sb, "(cast(^State)data) }, rawptr(ctx)")
+				append_event_flags(sb, a.prevent, a.stop)
+				strings.write_string(sb, ")\n")
+			} else {
+				id := counter^
+				counter^ += 1
+				tyname := fmt.tprintf("_EvChildItem_%d", id)
+				cbname := fmt.tprintf("_evchilditem_%d_cb", id)
+				dname := fmt.tprintf("_evchildd_%d", id)
+				strings.write_string(sb, "\t")
+				strings.write_string(sb, tyname)
+				strings.write_string(sb, " :: struct { ")
+				emit_items_struct_fields(sb, items)
+				strings.write_string(sb, "node: dom.DOM_Node }\n\t")
+				strings.write_string(sb, cbname)
+				strings.write_string(sb, " :: proc(data: rawptr) { d := cast(^")
+				strings.write_string(sb, tyname)
+				strings.write_string(sb, ")data; ")
+				if uses_input_value(a.value) {
+					strings.write_string(sb, "_buf: [512]u8; _raw := dom.get_value(d.node, _buf[:]); _val := strings.clone(_raw, hg.allocator(hg.get_env().current_scope)); ")
+				}
+				if uses_input_checked(a.value) {
+					strings.write_string(sb, "_checked := dom.is_checked(d.node); ")
+				}
+				strings.write_string(sb, rewrite_event_expr(a.value, items, "d"))
+				strings.write_string(sb, " }\n\t")
+				strings.write_string(sb, dname)
+				strings.write_string(sb, " := new(")
+				strings.write_string(sb, tyname)
+				strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+				strings.write_string(sb, dname)
+				strings.write_string(sb, "^ = {")
+				emit_items_init_fields(sb, items)
+				strings.write_string(sb, "node = ")
+				strings.write_string(sb, child_var)
+				strings.write_string(sb, "}\n\tdom.on_event(")
+				strings.write_string(sb, child_var)
+				strings.write_string(sb, ", ")
+				write_odin_string(sb, a.name)
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, cbname)
+				strings.write_string(sb, ", rawptr(")
+				strings.write_string(sb, dname)
+				strings.write_string(sb, ")")
+				append_event_flags(sb, a.prevent, a.stop)
+				strings.write_string(sb, ")\n")
+			}
+		}
 		return
 	}
 	switch node.kind {
