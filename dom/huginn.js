@@ -46,6 +46,37 @@
 		let exports = null;
 		let wasmLoading = null;
 		const interactive = Array.isArray(opts.interactive) ? new Set(opts.interactive) : null;
+		const islandRegistry = new Map();
+
+		function registryAdd(name, el) {
+			if (!name || !el) return;
+			let list = islandRegistry.get(name);
+			if (!list) { list = []; islandRegistry.set(name, list); }
+			if (list.indexOf(el) < 0) list.push(el);
+		}
+
+		function registryRemove(el) {
+			for (const [name, list] of islandRegistry) {
+				const idx = list.indexOf(el);
+				if (idx >= 0) list.splice(idx, 1);
+			}
+		}
+
+		function islandsNamed(name) {
+			const live = [];
+			const seen = new Set();
+			if (documentRef && typeof documentRef.querySelectorAll === "function") {
+				const safe = String(name || "").replace(/"/g, '\\"');
+				for (const el of documentRef.querySelectorAll('huginn-island[name="' + safe + '"]')) {
+					seen.add(el); live.push(el); registryAdd(name, el);
+				}
+			}
+			const cached = islandRegistry.get(name) || [];
+			for (const el of cached) {
+				if (el && el.isConnected !== false && !seen.has(el)) live.push(el);
+			}
+			return live;
+		}
 
 		function isInteractiveName(name) {
 			return !interactive || interactive.has(name);
@@ -718,6 +749,7 @@
 
 		function hydrateElement(el) {
 			const name = el.getAttribute("name") || el.getAttribute("data-name") || "";
+			registryAdd(name, el);
 			if (!isInteractiveName(name)) {
 				if (typeof el.setAttribute === "function") el.setAttribute("data-huginn-hydrated", "static");
 				return 0;
@@ -1038,10 +1070,10 @@
 			}
 		}
 
-		function patchIsland(name, html) {
+		function patchIsland(name, html, index = 0) {
 			if (!documentRef || !documentRef.body) return false;
-			const safeName = name ? String(name).replace(/"/g, '\\"') : "";
-			let target = name ? documentRef.querySelector('huginn-island[name="' + safeName + '"]') : null;
+			const matches = islandsNamed(name);
+			let target = matches[index || 0] || matches[0] || null;
 			if (!target) target = documentRef.querySelector("huginn-island[data-huginn-route]");
 			if (!target) return false;
 			const doc = typeof html === "string" ? parseHTMLDoc(html) : html;
@@ -1050,16 +1082,22 @@
 			if (!src || src.nodeType !== 1) return false;
 			const next = typeof documentRef.importNode === "function" ? documentRef.importNode(src, true) : src.cloneNode(true);
 			stripScripts(next);
+			registryRemove(target);
 			notifyDestroy(target);
 			clearEventListeners(target);
 			releaseNode(target);
 			if (target.parentNode) target.parentNode.replaceChild(next, target);
+			registryAdd(next.getAttribute("name") || name, next);
 			hydrateSubtree(next);
+			if (typeof next.dispatchEvent === "function" && typeof CustomEvent === "function") {
+				try { next.dispatchEvent(new CustomEvent("huginn:patched", { bubbles: true, detail: { name: next.getAttribute("name") || name } })); } catch (err) {}
+			}
 			return true;
 		}
 
 		function destroyIsland(el) {
 			if (!el || el.nodeType !== 1) return;
+			registryRemove(el);
 			notifyDestroy(el);
 			clearEventListeners(el);
 			releaseNode(el);
@@ -1508,6 +1546,7 @@
 		global.Huginn.hydrateIsland = hydrateElement;
 		global.Huginn.destroyIsland = destroyIsland;
 		global.Huginn.patchIsland = patchIsland;
+		global.Huginn.islands = islandsNamed;
 		return {
 			exports,
 			ensureWasm,
@@ -1515,6 +1554,7 @@
 			hydrateElement,
 			destroyIsland,
 			patchIsland,
+			islandsNamed,
 			hydrateAll,
 			register,
 			navigate,
