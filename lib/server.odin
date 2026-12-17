@@ -150,6 +150,21 @@ CREATE TABLE IF NOT EXISTS story_tags (
   tag_id INTEGER NOT NULL,
   PRIMARY KEY (story_id, tag_id)
 );
+CREATE TABLE IF NOT EXISTS claps (
+  story_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (story_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL,
+  author_id INTEGER NOT NULL,
+  parent_id INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
@@ -600,6 +615,97 @@ update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	_ = sqlite3_bind_int64(stmt, 4, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update subtitle."
 	return ""
+}
+
+comment_count :: proc(story_id: i64) -> int {
+	stmt := db_prepare("SELECT COUNT(*) FROM comments WHERE story_id = ?1")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	return 0
+}
+
+list_comments :: proc(story_id: i64) -> []Comment {
+	out := make([dynamic]Comment, 0, 4)
+	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name
+		FROM comments c JOIN users u ON u.id = c.author_id WHERE c.story_id = ?1 ORDER BY c.created_at ASC, c.id ASC`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Comment{
+			id = sqlite3_column_int64(stmt, 0),
+			story_id = sqlite3_column_int64(stmt, 1),
+			author_id = sqlite3_column_int64(stmt, 2),
+			body = stmt_col_text(stmt, 3),
+			created_at = sqlite3_column_int64(stmt, 4),
+			author_username = stmt_col_text(stmt, 5),
+			author_name = stmt_col_text(stmt, 6),
+		})
+	}
+	return out[:]
+}
+
+create_comment :: proc(story_id, author_id: i64, body: string) -> (i64, string) {
+	if author_id <= 0 do return 0, "Not signed in."
+	st, found := get_story(story_id)
+	if !found || st.status != "published" do return 0, "Story not found."
+	text := strings.trim_space(body)
+	if len(text) == 0 do return 0, "Write a response first."
+	if len(text) > 2000 do return 0, "Response is too long (max 2000 characters)."
+	stmt := db_prepare("INSERT INTO comments (story_id, author_id, parent_id, body, created_at) VALUES (?1, ?2, 0, ?3, ?4)")
+	if stmt == nil do return 0, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, author_id)
+	stmt_bind_text(stmt, 3, text)
+	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not post response."
+	return sqlite3_last_insert_rowid(g_db), ""
+}
+
+clap_total :: proc(story_id: i64) -> int {
+	stmt := db_prepare("SELECT COALESCE(SUM(count), 0) FROM claps WHERE story_id = ?1")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	return 0
+}
+
+clap_mine :: proc(story_id, user_id: i64) -> int {
+	if user_id <= 0 do return 0
+	stmt := db_prepare("SELECT count FROM claps WHERE story_id = ?1 AND user_id = ?2")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, user_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	return 0
+}
+
+add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) {
+	if user_id <= 0 do return 0, 0, "Not signed in."
+	st, found := get_story(story_id)
+	if !found || st.status != "published" do return 0, 0, "Story not found."
+	cnt := count
+	if cnt < 1 do cnt = 1
+	if cnt > CLAP_MAX do cnt = CLAP_MAX
+	existing := clap_mine(story_id, user_id)
+	allowed := cnt
+	if existing + allowed > CLAP_MAX do allowed = CLAP_MAX - existing
+	if allowed > 0 {
+		new_count := existing + allowed
+		stmt := db_prepare("INSERT OR REPLACE INTO claps (story_id, user_id, count) VALUES (?1, ?2, ?3)")
+		if stmt == nil do return 0, 0, "Database error."
+		defer _ = sqlite3_finalize(stmt)
+		_ = sqlite3_bind_int64(stmt, 1, story_id)
+		_ = sqlite3_bind_int64(stmt, 2, user_id)
+		_ = sqlite3_bind_int64(stmt, 3, i64(new_count))
+		if sqlite3_step(stmt) != SQLITE_DONE do return 0, 0, "Could not save clap."
+	}
+	return clap_total(story_id), clap_mine(story_id, user_id), ""
 }
 
 create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {

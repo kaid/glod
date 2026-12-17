@@ -140,6 +140,45 @@ try {
 	assert(afterStory.includes('Safe Title'));
 	assert(!afterStory.includes('Hacked'));
 
+	// ---- Claps: auth, totals, per-user mine, max 50 ----
+	let clapUnauth = await postForm('/api/claps', { story_id: String(storyId), count: '1' });
+	assert.equal(clapUnauth.status, 401);
+	let clapA = await postForm('/api/claps', { story_id: String(storyId), count: '5' }, ada);
+	assert.equal(clapA.status, 200);
+	let clapAj = JSON.parse(clapA.text);
+	assert.deepEqual(clapAj, { ok: true, total: 5, mine: 5, max: 50 });
+	let clapA2 = await postForm('/api/claps', { story_id: String(storyId), count: '60' }, ada);
+	assert.equal(clapA2.status, 200);
+	let clapAj2 = JSON.parse(clapA2.text);
+	assert.equal(clapAj2.total, 50);
+	assert.equal(clapAj2.mine, 50);
+	let clapB = await postForm('/api/claps', { story_id: String(storyId), count: '3' }, bob);
+	assert.equal(clapB.status, 200);
+	let clapBj = JSON.parse(clapB.text);
+	assert.equal(clapBj.total, 53);
+	assert.equal(clapBj.mine, 3);
+	let clapMissing = await postForm('/api/claps', { story_id: '99999', count: '1' }, ada);
+	assert.equal(clapMissing.status, 400);
+
+	// ---- Comments: auth, create, escaped render, validation ----
+	let commentUnauth = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'hello' });
+	assert.equal(commentUnauth.status, 303);
+	assert.equal(commentUnauth.res.headers.get('location'), '/login');
+	let commentAda = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: '<script>alert(1)</script> thoughtful response' }, ada);
+	assert.equal(commentAda.status, 303);
+	assert.equal(commentAda.res.headers.get('location'), `/story/${storyId}`);
+	let commentBob = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'Bob says hello' }, bob);
+	assert.equal(commentBob.status, 303);
+	let commentEmpty = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: '   ' }, ada);
+	assert.equal(commentEmpty.status, 400);
+	assert.match(commentEmpty.text, /Write a response first/);
+	const commented = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(commented.includes('Responses (2)'));
+	assert(commented.includes('Bob says hello'));
+	assert(commented.includes('&lt;script&gt;alert(1)&lt;/script&gt; thoughtful response'));
+	assert(!commented.includes('<script>alert(1)</script> thoughtful response'));
+	assert(commented.includes('data-clap-total="1">53<'), 'story page renders clap total');
+
 	// ---- Tag filtering, search, subtitle and pagination ----
 	for (let i = 0; i < 8; i++) {
 		const title = i === 0 ? 'Search Needle Story' : `Extra Story ${i}`;

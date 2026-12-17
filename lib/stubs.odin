@@ -23,3 +23,9 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (s
 list_tags_with_counts :: proc() -> []Tag_Info { return nil }
 set_story_tags :: proc(id, author_id: i64, raw: string) -> string { _ = id; _ = author_id; _ = raw; return "unavailable in wasm" }
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string { _ = id; _ = author_id; _ = subtitle; return "unavailable in wasm" }
+comment_count :: proc(story_id: i64) -> int { _ = story_id; return 0 }
+list_comments :: proc(story_id: i64) -> []Comment { _ = story_id; return nil }
+create_comment :: proc(story_id, author_id: i64, body: string) -> (i64, string) { _ = story_id; _ = author_id; _ = body; return 0, "unavailable in wasm" }
+clap_total :: proc(story_id: i64) -> int { _ = story_id; return 0 }
+clap_mine :: proc(story_id, user_id: i64) -> int { _ = story_id; _ = user_id; return 0 }
+add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) { _ = story_id; _ = user_id; _ = count; return 0, 0, "unavailable in wasm" }

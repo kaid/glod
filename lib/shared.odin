@@ -7,6 +7,7 @@ import "core:time"
 
 SESSION_COOKIE :: "muninn_session"
 SESSION_MAX_AGE :: 604800
+CLAP_MAX :: 50
 
 i64_string :: proc(v: i64) -> string {
 	return fmt.aprintf("%d", v)
@@ -110,6 +111,16 @@ Tag_Info :: struct {
 	name:  string,
 	slug:  string,
 	count: int,
+}
+
+Comment :: struct {
+	id:              i64,
+	story_id:        i64,
+	author_id:       i64,
+	author_username: string,
+	author_name:     string,
+	body:            string,
+	created_at:      i64,
 }
 
 tags_input_value :: proc(tags: []Tag_Ref) -> string {

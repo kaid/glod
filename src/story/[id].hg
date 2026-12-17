@@ -6,6 +6,14 @@ Tag_Item :: struct {
 	href: string,
 }
 
+Comment_Item :: struct {
+	id:          i64,
+	author_name: string,
+	author_href: string,
+	body:        string,
+	date:        string,
+}
+
 State :: struct {
 	found:           bool,
 	title:           string,
@@ -20,6 +28,17 @@ State :: struct {
 	is_author:       bool,
 	edit_href:       string,
 	cover_image:     string,
+	story_id_raw:    string,
+	comment_action:  string,
+	can_comment:     bool,
+	can_clap:        bool,
+	clap_total_text: string,
+	clap_mine_text:  string,
+	comments:        []Comment_Item,
+	comments_empty:  bool,
+	comments_heading: string,
+	comment_draft:   string,
+	error:           string,
 }
 
 Props :: struct {
@@ -36,6 +55,17 @@ Props :: struct {
 	is_author:       bool,
 	edit_href:       string,
 	cover_image:     string,
+	story_id_raw:    string,
+	comment_action:  string,
+	can_comment:     bool,
+	can_clap:        bool,
+	clap_total_text: string,
+	clap_mine_text:  string,
+	comments:        []Comment_Item,
+	comments_empty:  bool,
+	comments_heading: string,
+	comment_draft:   string,
+	error:           string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -53,21 +83,67 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	for t, i in st.tags {
 		tags[i] = Tag_Item{name = t.name, href = app.feed_href("", t.slug, 1)}
 	}
+	comments_raw := app.list_comments(id)
+	comments := make([]Comment_Item, len(comments_raw))
+	for c, i in comments_raw {
+		comments[i] = Comment_Item{
+			id          = c.id,
+			author_name = c.author_name,
+			author_href = fmt.tprintf("/u/%s", c.author_username),
+			body        = c.body,
+			date        = app.format_date(c.created_at),
+		}
+	}
+	clap_total := app.clap_total(id)
+	mine_count := app.clap_mine(id, uid)
+	draft := st.status != "published"
+	comment_draft := ""
+	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
 	return Props{
-		found       = true,
-		title       = title,
-		subtitle    = st.subtitle,
-		tags        = tags,
-		html_body   = app.story_html(st.body),
-		author_name = st.author_name,
-		author_href = fmt.tprintf("/u/%s", st.author_username),
-		date        = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
-		read_time   = fmt.tprintf("%d min read", app.reading_time(st.body)),
-		draft       = st.status != "published",
-		is_author   = is_author,
-		edit_href   = app.write_path(st.id),
-		cover_image = st.cover_image,
+		found            = true,
+		title            = title,
+		subtitle         = st.subtitle,
+		tags             = tags,
+		html_body        = app.story_html(st.body),
+		author_name      = st.author_name,
+		author_href      = fmt.tprintf("/u/%s", st.author_username),
+		date             = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
+		read_time        = fmt.tprintf("%d min read", app.reading_time(st.body)),
+		draft            = draft,
+		is_author        = is_author,
+		edit_href        = app.write_path(st.id),
+		cover_image      = st.cover_image,
+		story_id_raw     = fmt.tprintf("%d", st.id),
+		comment_action   = fmt.tprintf("/story/%d", st.id),
+		can_comment      = uid > 0 && !draft,
+		can_clap         = uid > 0 && !draft,
+		clap_total_text  = fmt.tprintf("%d", clap_total),
+		clap_mine_text   = fmt.tprintf("%d", mine_count),
+		comments         = comments,
+		comments_empty   = len(comments) == 0,
+		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
+		comment_draft    = comment_draft,
+		error            = hg.load_form_error(req),
 	}, ""
+}
+
+@(form_action)
+comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	body := hg.form_get(&fd, "body")
+	_, err := app.create_comment(sid, uid, body)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 1)
+		values[0] = server.Form_Value{name = "body", value = body}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = app.story_path(sid)}
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -84,11 +160,24 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_author = props.is_author
 	ctx.edit_href = props.edit_href
 	ctx.cover_image = props.cover_image
+	ctx.story_id_raw = props.story_id_raw
+	ctx.comment_action = props.comment_action
+	ctx.can_comment = props.can_comment
+	ctx.can_clap = props.can_clap
+	ctx.clap_total_text = props.clap_total_text
+	ctx.clap_mine_text = props.clap_mine_text
+	ctx.comments = props.comments
+	ctx.comments_empty = props.comments_empty
+	ctx.comments_heading = props.comments_heading
+	ctx.comment_draft = props.comment_draft
+	ctx.error = props.error
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	if !ctx.found do return hg.Head{title = "Story not found — Muninn"}
-	return hg.Head{title = fmt.tprintf("%s — Muninn", ctx.title), description = "A story on Muninn."}
+	desc := "A story on Muninn."
+	if len(ctx.subtitle) > 0 do desc = ctx.subtitle
+	return hg.Head{title = fmt.tprintf("%s — Muninn", ctx.title), description = desc}
 }
 </script>
 <template>
@@ -136,6 +225,53 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="story-cover"><img src={ctx.cover_image} alt="Cover image" /></div>
 				{/if}
 				<div class="story-body">{@html ctx.html_body}</div>
+				{#if !ctx.draft}
+					<div class="story-react">
+						{#if ctx.can_clap}
+							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
+								<span class="clap-icon">👏</span>
+								<span class="clap-label">Clap</span>
+							</button>
+						{:else}
+							<a class="clap-btn" href="/login" aria-label="Sign in to clap">
+								<span class="clap-icon">👏</span>
+								<span class="clap-label">Clap</span>
+							</a>
+						{/if}
+						<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
+						<span class="clap-hint">up to 50 claps</span>
+					</div>
+					<section class="comments" id="comments">
+						<h2 class="comments-heading">{ctx.comments_heading}</h2>
+						{#if len(ctx.error) > 0}
+							<div class="comment-error">{ctx.error}</div>
+						{/if}
+						{#if ctx.can_comment}
+							<form class="comment-form" method="POST" action={ctx.comment_action}>
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required" value={ctx.comment_draft}></textarea>
+								<div class="comment-actions">
+									<button class="comment-submit" type="submit">Respond</button>
+								</div>
+							</form>
+						{:else}
+							<p class="comment-signin"><a href="/login">Sign in</a> to respond.</p>
+						{/if}
+						{#if ctx.comments_empty}
+							<p class="comment-empty">No responses yet. Start the conversation.</p>
+						{/if}
+						{#each ctx.comments as comment (comment.id)}
+							<article class="comment-item">
+								<div class="comment-meta">
+									<a class="comment-author" href={comment.author_href}>{comment.author_name}</a>
+									<span class="meta-dot">·</span>
+									<span class="comment-date">{comment.date}</span>
+								</div>
+								<p class="comment-body">{comment.body}</p>
+							</article>
+						{/each}
+					</section>
+				{/if}
 				<footer class="story-end">
 					<div class="end-line"></div>
 					<Button label="More stories on Muninn" href="/" variant="ghost" />
@@ -153,14 +289,40 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-header { margin-bottom: 30px; }
 .story-h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 5vw, 50px); line-height: 1.12; letter-spacing: -0.03em; margin: 0 0 12px; }
 .story-dek { font-family: var(--serif); font-size: 21px; line-height: 1.45; color: var(--muted); margin: 0 0 18px; }
+.story-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.byline-author { color: var(--ink); font-weight: 600; text-decoration: none; }
+.byline-edit { margin-left: 8px; color: var(--accent-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
 .story-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .story-tag { display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 999px; background: var(--hover); color: var(--ink-soft); font-size: 13px; text-decoration: none; }
 .story-tag::before { content: "#"; opacity: .65; }
 .story-tag:hover { background: var(--accent-soft); color: var(--accent-dark); }
-.story-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.byline-author { color: var(--ink); font-weight: 600; text-decoration: none; }
-.byline-edit { margin-left: 8px; color: var(--accent-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
 .story-body { font-family: var(--serif); font-size: 20px; line-height: 1.75; color: #242424; }
+.story-react { display: flex; align-items: center; gap: 14px; margin-top: 42px; padding: 22px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.clap-btn { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 9px 18px; font: 700 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; text-decoration: none; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; transition: transform .08s ease, box-shadow .08s ease; }
+.clap-btn:hover { background: var(--accent-soft); }
+.clap-btn.is-clapping { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+.clap-btn.is-clapped { background: var(--accent-soft); }
+.clap-btn.is-maxed { opacity: .72; cursor: default; }
+.clap-icon { font-size: 16px; line-height: 1; }
+.clap-count { font-family: var(--serif); font-size: 20px; font-weight: 700; color: var(--ink); }
+.clap-hint { color: var(--muted); font-size: 12px; }
+.comments { margin-top: 38px; }
+.comments-heading { font-family: var(--serif); font-size: 26px; margin: 0 0 18px; letter-spacing: -0.02em; }
+.comment-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 26px; }
+.comment-input { width: 100%; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; padding: 12px 14px; font: 16px/1.55 var(--sans); color: var(--ink); resize: vertical; outline: none; }
+.comment-input:focus { border-color: var(--accent); }
+.comment-actions { display: flex; justify-content: flex-end; }
+.comment-submit { border: 2px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 999px; padding: 9px 18px; font: 700 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.comment-submit:hover { background: var(--ink-soft); }
+.comment-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.comment-signin { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+.comment-signin a { color: var(--accent-dark); font-weight: 600; }
+.comment-empty { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.comment-item { border-top: 1px solid var(--line); padding: 18px 0; }
+.comment-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.comment-author { font-weight: 600; color: var(--ink); text-decoration: none; }
+.comment-date { font-size: 13px; color: var(--muted); }
+.comment-body { margin: 0; font-size: 16px; line-height: 1.6; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-end { margin-top: 56px; }
 .end-line { width: 48px; height: 3px; background: var(--ink); margin-bottom: 22px; }
 .not-found { text-align: center; padding: 80px 0; }

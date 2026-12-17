@@ -202,6 +202,25 @@ try {
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
 	assert.equal(r.firstTagHref, '/?tag=writing');
+
+	// Claps: click batching updates the counter via /api/claps.
+	await ev(`(() => {
+		const b = document.querySelector('[data-clap-button]');
+		b.click(); b.click(); b.click();
+	})()`);
+	await wait(`document.querySelector('.clap-count')?.textContent === '3'`);
+	await sleep(650);
+	assert.equal(await ev(`document.querySelector('.clap-count').textContent`), '3');
+	assert.equal(await ev(`document.querySelector('[data-clap-button]').getAttribute('data-clap-mine')`), '3');
+
+	// Comments: submit the same-page form action and morph in the new response.
+	await ev(`(() => {
+		const t = document.querySelector('.comment-input');
+		t.value = 'Loved this piece!'; t.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.comment-submit').click();
+	})()`);
+	await wait(`document.querySelector('.comments-heading')?.textContent === 'Responses (1)' && Array.from(document.querySelectorAll('.comment-body')).some(e => e.textContent === 'Loved this piece!')`, 8000);
+	assert.equal(await ev(`document.querySelector('.comment-author')?.textContent`), 'Ada Lovelace');
 	assert.deepEqual(errors, []);
 	await shot('story');
 	// Tag filter on the feed and search form.

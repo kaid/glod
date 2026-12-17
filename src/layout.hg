@@ -58,6 +58,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<span>Built with Huginn</span>
 		</footer>
 		<script src="/editor.js"></script>
+		<script src="/interactions.js"></script>
 	</div>
 </template>
 <style>
