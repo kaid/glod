@@ -62,3 +62,10 @@ render_layout_island :: proc(sb: ^strings.Builder, name: string, props: []u8, in
 render_route_island :: proc(sb: ^strings.Builder, name: string, props: []u8, inner_html: string) {
 	_render_island_marker(sb, name, props, inner_html, `data-huginn-route="1"`)
 }
+
+// Base64 helper used by streaming SSR patch scripts.
+encode_base64 :: proc(data: []u8) -> string {
+	encoded, err := base64.encode(data, allocator = context.allocator)
+	if err != nil do return ""
+	return encoded
+}
