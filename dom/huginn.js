@@ -734,20 +734,94 @@
 			}
 		}
 
+		const hydrationQueue = [];
+		let hydrationFlushScheduled = false;
+
+		function islandInViewport(el) {
+			if (!el || typeof el.getBoundingClientRect !== "function") return true;
+			try {
+				const rect = el.getBoundingClientRect();
+				const height = (windowRef && windowRef.innerHeight) || 800;
+				return rect.bottom >= -120 && rect.top <= height + 200;
+			} catch (err) {
+				return true;
+			}
+		}
+
+		function hydrateWhenIdle(el) {
+			if (!el || hydrationQueue.indexOf(el) >= 0) return;
+			hydrationQueue.push(el);
+			if (hydrationFlushScheduled) return;
+			hydrationFlushScheduled = true;
+			const flush = () => {
+				hydrationFlushScheduled = false;
+				// Bounded batches keep long pages responsive between island hydrations.
+				for (let i = 0; i < 2 && hydrationQueue.length > 0; i++) {
+					const next = hydrationQueue.shift();
+					if (next && next.isConnected !== false) hydrateElement(next);
+				}
+				if (hydrationQueue.length > 0) hydrateWhenIdleNext();
+			};
+			hydrationWhenIdleNext(flush);
+		}
+
+		function hydrationWhenIdleNext(flush) {
+			if (typeof requestIdleCallback === "function") {
+				requestIdleCallback(flush || (() => { hydrationFlushScheduled = false; if (hydrationQueue.length) hydrateWhenIdle(hydrationQueue.shift()); }), { timeout: 200 });
+			} else {
+				setTimeout(flush || (() => { hydrationFlushScheduled = false; if (hydrationQueue.length) hydrateWhenIdle(hydrationQueue.shift()); }), 16);
+			}
+		}
+
+		function scheduleHydration(el) {
+			if (!el || el.nodeType !== 1) return;
+			const name = el.getAttribute("name") || el.getAttribute("data-name") || "";
+			if (!isInteractiveName(name)) {
+				hydrateElement(el);
+				return;
+			}
+			const state = el.getAttribute("data-huginn-hydrated");
+			if (state === "1" || state === "pending" || state === "error") return;
+			if (islandInViewport(el)) {
+				hydrateElement(el);
+				return;
+			}
+			if (!el.__huginnObserved && typeof IntersectionObserver === "function") {
+				el.__huginnObserved = true;
+				try {
+					const io = new IntersectionObserver((entries) => {
+						for (let i = 0; i < entries.length; i++) {
+							if (entries[i].isIntersecting) {
+								io.disconnect();
+								el.__huginnObserved = false;
+								hydrateElement(el);
+								break;
+							}
+						}
+					}, { rootMargin: "200px" });
+					io.observe(el);
+					return;
+				} catch (err) {
+					el.__huginnObserved = false;
+				}
+			}
+			hydrateWhenIdle(el);
+		}
+
 		function hydrateAll() {
 			if (!documentRef) return;
 			const islands = documentRef.querySelectorAll(ISLAND_TAG);
-			for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
+			for (let i = 0; i < islands.length; i++) scheduleHydration(islands[i]);
 		}
 
 		function hydrateSubtree(rootEl) {
 			if (!rootEl || rootEl.nodeType !== 1) return;
 			if (String(rootEl.tagName || "").toLowerCase() === ISLAND_TAG) {
-				hydrateElement(rootEl);
+				scheduleHydration(rootEl);
 			}
 			if (typeof rootEl.querySelectorAll === "function") {
 				const islands = rootEl.querySelectorAll(ISLAND_TAG);
-				for (let i = 0; i < islands.length; i++) hydrateElement(islands[i]);
+				for (let i = 0; i < islands.length; i++) scheduleHydration(islands[i]);
 			}
 		}
 
