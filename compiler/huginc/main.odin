@@ -1379,7 +1379,9 @@ parse_port :: proc(s: string) -> int {
 main :: proc() {
 	port := 8085
 	if len(os.args) > 1 do port = parse_port(os.args[1])
-	app := App{net = driver_native.nbio_net_capability()}
+	// SSR resource fetches use the blocking native capability so setup() observes
+	// completed resources during synchronous/progressive server rendering.
+	app := App{net = driver_native.net_capability()}
 	server.action_table_init(&app.table)
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
