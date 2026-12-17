@@ -182,7 +182,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1">
 			<input type="hidden" name="id" id="story-id-field" value={ctx.story_id} />
 			<div class="editor-topbar">
-				<a class="editor-back icon-button" href="/me"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Stories</span></a>
+				<a class="editor-back icon-button" href="/me"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
@@ -204,20 +204,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
 			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
 			<div class="editor-cover is-hidden" data-cover-preview="1"></div>
-			<div class="editor-toolbar" data-toolbar="1">
-				<button class="tool" type="button" data-md="bold" title="Bold" aria-label="Bold"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bold"></use></svg></button>
-				<button class="tool" type="button" data-md="italic" title="Italic" aria-label="Italic"><svg class="icon" aria-hidden="true"><use href="/icons.svg#italic"></use></svg></button>
-				<button class="tool" type="button" data-md="h2" title="Heading" aria-label="Heading"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg></button>
-				<button class="tool" type="button" data-md="h3" title="Subheading" aria-label="Subheading"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading3"></use></svg></button>
-				<button class="tool" type="button" data-md="quote" title="Quote" aria-label="Quote"><svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"></use></svg></button>
-				<button class="tool" type="button" data-md="code" title="Code block" aria-label="Code block"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code-block"></use></svg></button>
-				<button class="tool" type="button" data-md="link" title="Link" aria-label="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
-				<button class="tool" type="button" data-md="image" title="Image" aria-label="Image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image"></use></svg></button>
-				<button class="tool" type="button" data-md="ul" title="Bullet list" aria-label="Bullet list"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg></button>
-				<button class="tool" type="button" data-md="ol" title="Numbered list" aria-label="Numbered list"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-ordered"></use></svg></button>
-				<button class="tool" type="button" data-md="hr" title="Divider" aria-label="Divider"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"></use></svg></button>
-				<span class="tool-hint">Rich text · Markdown shortcuts</span>
-			</div>
 			<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
 			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
 			<div class="slash-menu is-hidden" data-slash-menu="1">
@@ -242,9 +228,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-link-remove="1">Remove</button>
 			</div>
 			<div class="image-toolbar is-hidden" data-image-toolbar="1">
-				<button type="button" data-img-action="alt"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg> Alt</button>
-				<button type="button" data-img-action="replace"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg> Replace</button>
-				<button type="button" data-img-action="remove"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg> Remove</button>
+				<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>Alt</span></button>
+				<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>Replace</span></button>
+				<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>Remove</span></button>
 			</div>
 			<div class="editor-footer">
 				{#if ctx.published}
@@ -271,12 +257,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .editor-tags { flex: 1; border: 0; outline: 0; background: transparent; font: 14px var(--sans); color: var(--ink); }
 .editor-tags::placeholder { color: #a8abb0; }
-.editor-toolbar { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 7px 0; margin-bottom: 22px; position: sticky; top: 62px; background: var(--paper); z-index: 5; }
-.tool { width: 34px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: var(--ink-soft); font-size: 15px; }
-.tool:hover, .tool.is-active { background: var(--hover); color: var(--ink); }
-.tool-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
 .editor-source { display: none; }
-.editor-wysiwyg { width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
+.editor-wysiwyg { margin-top: 18px; width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
 .editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
 .editor-wysiwyg p { margin: 0 0 18px; }
 .editor-wysiwyg h2 { font-family: var(--serif); font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 26px 0 12px; font-weight: 700; }
@@ -302,7 +284,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .slash-item:hover, .slash-item.is-active { background: var(--hover); }
 .selection-toolbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
 .selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
-.selection-toolbar button:hover { background: rgba(255,255,255,.14); }
+.selection-toolbar button:hover, .selection-toolbar button.is-active { background: rgba(255,255,255,.26); color: #fff; }
 .link-popover { position: fixed; z-index: 61; display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 10px; background: #111827; color: #fff; box-shadow: 0 12px 34px rgba(0,0,0,.24); }
 .link-input { width: 230px; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; background: rgba(255,255,255,.08); color: #fff; font: 13px var(--sans); padding: 7px 8px; outline: none; }
 .link-input::placeholder { color: rgba(255,255,255,.55); }
@@ -313,5 +295,5 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .image-toolbar button:hover { background: rgba(255,255,255,.16); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
-@media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } .tool-hint { display: none; } }
+@media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
 </style>

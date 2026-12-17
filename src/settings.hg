@@ -8,6 +8,7 @@ State :: struct {
 	username:       string,
 	handle_text:    string,
 	error:          string,
+	saved:          bool,
 	has_avatar:     bool,
 	initial:        string,
 	label_class:    string,
@@ -26,6 +27,7 @@ Props :: struct {
 	username:       string,
 	handle_text:    string,
 	error:          string,
+	saved:          bool,
 	has_avatar:     bool,
 	initial:        string,
 	joined_text:    string,
@@ -52,6 +54,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		username     = user.username,
 		handle_text  = fmt.tprintf("@%s", user.username),
 		error        = hg.load_form_error(req),
+		saved        = hg.load_query(req, "saved") == "1",
 		has_avatar   = len(avatar) > 0,
 		initial      = app.initial_of(display_name),
 		joined_text  = fmt.tprintf("Joined %s", app.format_date(user.created_at)),
@@ -66,6 +69,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.username = props.username
 	ctx.handle_text = props.handle_text
 	ctx.error = props.error
+	ctx.saved = props.saved
 	ctx.has_avatar = props.has_avatar
 	ctx.initial = props.initial
 	ctx.joined_text = props.joined_text
@@ -95,7 +99,7 @@ settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		values[2] = server.Form_Value{name = "avatar", value = avatar}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
-	return server.Form_Result{redirect = "/settings"}
+	return server.Form_Result{redirect = "/settings?saved=1"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -113,6 +117,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="settings-error" role="alert">{ctx.error}</div>
 		{/if}
+		{#if ctx.saved}
+			<div class="settings-saved" role="status">Profile saved.</div>
+		{/if}
 		<form class="settings-form" method="POST" action="/settings">
 			<section class="settings-card">
 				<h2 class="settings-section">Profile photo</h2>
@@ -127,8 +134,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="avatar-controls">
 						<input type="hidden" name="avatar" value={ctx.avatar} data-avatar-value="1" />
 						<input class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
-						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg><span>Upload photo</span></button>
-						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#x"></use></svg><span>Remove</span></button>
+						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><Icon name="upload" size="sm" /><span>Upload photo</span></button>
+						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><Icon name="x" size="sm" /><span>Remove</span></button>
 						<p class="avatar-hint">PNG, JPEG, WebP or GIF, up to 5MB.</p>
 					</div>
 				</div>
@@ -153,6 +160,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .settings-head { margin-bottom: 26px; }
 .settings-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
 .settings-sub { margin: 0; color: var(--muted); }
+.settings-saved { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-form { display: flex; flex-direction: column; gap: 18px; }
 .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px; }

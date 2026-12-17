@@ -131,9 +131,11 @@ try {
 		document.execCommand('insertText', false, 'Hello world sample');
 	})()`);
 	await sleep(150);
-	// Icon sprite: toolbar/selection buttons use inline SVG symbols from /icons.svg.
-	assert.equal(await ev(`document.querySelector('[data-md="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
-	assert.equal(await ev(`document.querySelector('[data-md="h3"] use')?.getAttribute('href')`), '/icons.svg#heading3');
+	// Icon sprite: selection toolbar and components use inline SVG symbols from /icons.svg.
+	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
+	assert.equal(await ev(`document.querySelector('.nav-link[href="/settings"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
+	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
 	assert.equal(sprite.status, 200);
 	assert.match(sprite.headers.get('content-type') || '', /image\/svg\+xml/);
@@ -151,6 +153,49 @@ try {
 	await select('Hello');
 	await click('[data-sel="code"]');
 	assert(await ev(`!!document.querySelector('[data-editor-content] code')`), 'inline code not created');
+
+	// Toggles: pressing the same format twice must remove it again.
+	const hasBold = `!!Array.from(document.querySelectorAll('[data-editor-content] strong, [data-editor-content] b')).find(e => e.textContent === 'world')`;
+	await select('world');
+	await click('[data-sel="bold"]');
+	assert.equal(await ev(hasBold), false, 'bold toggle off failed');
+	await click('[data-sel="bold"]');
+	assert.equal(await ev(hasBold), true, 'bold toggle on failed');
+
+	const hasSampleCode = `!!Array.from(document.querySelectorAll('[data-editor-content] code')).find(e => e.textContent === 'sample')`;
+	await select('sample');
+	await click('[data-sel="code"]');
+	assert.equal(await ev(hasSampleCode), true, 'inline code wrap failed');
+	await click('[data-sel="code"]');
+	assert.equal(await ev(hasSampleCode), false, 'inline code toggle off failed');
+
+	const press = (key, code, mods) => ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		c.focus();
+		c.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ key, code, bubbles: true, cancelable: true, ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, ...mods })}));
+		return true;
+	})()`);
+	const blockTag = `document.querySelector('[data-editor-content]').firstElementChild.tagName`;
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = c.querySelector('p');
+		if (!p) return false;
+		const r = document.createRange();
+		const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+		const node = walker.nextNode();
+		if (node && node.nodeValue.length > 0) { r.setStart(node, Math.min(1, node.nodeValue.length)); r.collapse(true); }
+		else { r.selectNodeContents(p); r.collapse(true); }
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+		return true;
+	})()`);
+	await press('7', 'Digit7', { shiftKey: true });
+	assert.equal(await ev(blockTag), 'UL', 'list toggle on failed');
+	await press('7', 'Digit7', { shiftKey: true });
+	assert.equal(await ev(blockTag), 'P', 'list toggle off failed');
+	await press('2', 'Digit2', { altKey: true });
+	assert.equal(await ev(blockTag), 'H2', 'heading toggle on failed');
+	await press('2', 'Digit2', { altKey: true });
+	assert.equal(await ev(blockTag), 'P', 'heading toggle off failed');
 
 	// Markdown input shortcuts + slash-menu filtering/keyboard selection.
 	await ev(`(() => {
@@ -274,9 +319,18 @@ try {
 		bio.value = 'Writing about compilers and stories.'; bio.dispatchEvent(new Event('input', { bubbles: true }));
 		document.querySelector('form[action="/settings"] button[type=submit]').click();
 	})()`);
-	await wait(`location.pathname === '/settings' && document.querySelector('input[name="display_name"]')?.value === 'Ada L.'`);
-	await send('Page.navigate', { url: base + '/u/ada' });
-	await wait(`document.querySelector('.profile-name')?.textContent === 'Ada L.'`);
+	await wait(`location.pathname === '/settings' && !!document.querySelector('.settings-saved')`, 10000);
+	// Headless Chromium can restart a navigation; retry once if the first attempt races.
+	for (let attempt = 0; attempt < 3; attempt++) {
+		await send('Page.navigate', { url: base + '/u/ada' });
+		try {
+			await wait(`location.pathname === '/u/ada' && document.querySelector('.profile-name')?.textContent === 'Ada L.'`, 6000);
+			break;
+		} catch (err) {
+			if (attempt === 2) throw err;
+			await sleep(500);
+		}
+	}
 	assert.equal(await ev(`document.querySelector('.profile-bio')?.textContent`), 'Writing about compilers and stories.');
 	await shot('profile');
 

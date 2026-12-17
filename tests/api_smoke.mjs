@@ -187,7 +187,9 @@ try {
 	assert.equal(settingsAnon.headers.get('location'), '/login');
 	let profileSave = await postForm('/settings', { display_name: 'Ada L.', bio: 'Writing about compilers and stories.', avatar: upJson.url }, ada);
 	assert.equal(profileSave.status, 303);
-	assert.equal(profileSave.res.headers.get('location'), '/settings');
+	assert.equal(profileSave.res.headers.get('location'), '/settings?saved=1');
+	let savedPage = await (await fetch(base + '/settings?saved=1', { headers: { Cookie: ada } })).text();
+	assert(savedPage.includes('Profile saved.'));
 	let profilePage = await (await fetch(base + '/u/ada')).text();
 	assert(profilePage.includes('Ada L.'));
 	assert(profilePage.includes('Writing about compilers and stories.'));

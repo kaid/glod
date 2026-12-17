@@ -181,37 +181,159 @@
     sel.addRange(range);
   }
 
+  function findAncestorWithin(node, content, tags) {
+    var n = node;
+    while (n && n !== content) {
+      if (n.nodeType === 1 && tags.indexOf(n.tagName) >= 0) return n;
+      n = n.parentNode;
+    }
+    return null;
+  }
+
+  function unwrapNode(el) {
+    var parent = el && el.parentNode;
+    if (!parent) return null;
+    while (el.firstChild) parent.insertBefore(el.firstChild, el);
+    parent.removeChild(el);
+    if (parent.normalize) parent.normalize();
+    return parent;
+  }
+
+  function afterFormat(form) {
+    hideSlashMenu(form);
+    updateToolbarState(form);
+    syncSource(form);
+    setStatus(form, 'Unsaved changes');
+    scheduleAutosave(form);
+  }
+
+  // Turn the list item into a paragraph, keeping sibling items in their own lists.
+  function convertListItemToParagraph(li) {
+    var list = li.parentElement;
+    if (!list) return null;
+    var parent = list.parentNode;
+    var p = document.createElement('p');
+    while (li.firstChild) p.appendChild(li.firstChild);
+    if (!p.firstChild) p.appendChild(document.createElement('br'));
+    var parts = [];
+    if (li.previousElementSibling) {
+      var before = document.createElement(list.tagName.toLowerCase());
+      if (list.getAttribute('class')) before.setAttribute('class', list.getAttribute('class'));
+      while (li.previousSibling) before.insertBefore(li.previousSibling, before.firstChild);
+      parts.push(before);
+    }
+    parts.push(p);
+    if (li.nextElementSibling) {
+      var after = document.createElement(list.tagName.toLowerCase());
+      if (list.getAttribute('class')) after.setAttribute('class', list.getAttribute('class'));
+      while (li.nextSibling) after.appendChild(li.nextSibling);
+      parts.push(after);
+    }
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < parts.length; i++) frag.appendChild(parts[i]);
+    parent.replaceChild(frag, list);
+    placeCaretAtEnd(p);
+    return p;
+  }
+
   function toggleList(form, content, ordered) {
     var block = getCurrentBlock(content);
     if (!block) return;
+    var want = ordered ? 'OL' : 'UL';
     var li = block.tagName === 'LI' ? block : null;
     var list = li ? li.parentElement : null;
     if (list && (list.tagName === 'UL' || list.tagName === 'OL')) {
-      var want = ordered ? 'OL' : 'UL';
       if (list.tagName === want) {
-        var p = document.createElement('p');
-        p.innerHTML = li.innerHTML || '<br>';
-        list.parentNode.insertBefore(p, list);
-        li.remove();
-        if (!list.querySelector('li')) list.remove();
-        placeCaretAtEnd(p);
+        convertListItemToParagraph(li);
       } else {
-        var nextList = document.createElement(want);
-        while (list.firstChild) nextList.appendChild(list.firstChild);
-        list.parentNode.replaceChild(nextList, list);
-        var current = nextList.querySelector('li');
+        var swapped = document.createElement(want.toLowerCase());
+        while (list.firstChild) swapped.appendChild(list.firstChild);
+        list.parentNode.replaceChild(swapped, list);
+        var current = swapped.querySelector('li');
         if (current) placeCaretAtEnd(current);
       }
       return;
     }
-    var target = block;
+    if (block.tagName === 'UL' || block.tagName === 'OL') {
+      var item = block.querySelector('li');
+      if (!item) return;
+      li = item;
+      list = block;
+    }
+    var target = li || block;
     if (target.tagName === 'UL' || target.tagName === 'OL') target = target.querySelector('li') || target;
-    var listEl = document.createElement(ordered ? 'ol' : 'ul');
-    var item = document.createElement('li');
-    item.innerHTML = target.innerHTML || '<br>';
-    listEl.appendChild(item);
+    var listEl = document.createElement(want.toLowerCase());
+    var newItem = document.createElement('li');
+    while (target.firstChild) newItem.appendChild(target.firstChild);
+    if (!newItem.firstChild) newItem.appendChild(document.createElement('br'));
+    listEl.appendChild(newItem);
     target.parentNode.replaceChild(listEl, target);
-    placeCaretAtEnd(item);
+    placeCaretAtEnd(newItem);
+  }
+
+  var BLOCK_TAGS = { h2: 'H2', h3: 'H3', quote: 'BLOCKQUOTE', code: 'PRE', p: 'P' };
+
+  function setBlockTag(block, tagName) {
+    if (!block || !block.parentNode) return null;
+    var el = document.createElement(tagName.toLowerCase());
+    while (block.firstChild) el.appendChild(block.firstChild);
+    if (!el.firstChild) el.appendChild(document.createElement('br'));
+    if (tagName === 'PRE') {
+      var text = el.textContent || '';
+      el.textContent = text;
+    }
+    block.parentNode.replaceChild(el, block);
+    placeCaretAtEnd(el);
+    return el;
+  }
+
+  function toggleBlock(form, kind) {
+    var content = form.querySelector('[data-editor-content]');
+    if (!content) return;
+    content.focus();
+    var block = getCurrentBlock(content);
+    if (!block) return;
+    var want = BLOCK_TAGS[kind];
+    if (!want) return;
+    if (block.tagName === 'LI') block = convertListItemToParagraph(block);
+    if (!block) return;
+    if (block.tagName === 'UL' || block.tagName === 'OL') {
+      var first = block.querySelector('li');
+      if (!first) return;
+      block = convertListItemToParagraph(first);
+      if (!block) return;
+    }
+    var inner = block;
+    if (block.tagName === 'BLOCKQUOTE' && block.children.length === 1) inner = block.children[0];
+    var target = inner.tagName === want ? 'P' : want;
+    var made = setBlockTag(inner, target);
+    if (made && block.tagName === 'BLOCKQUOTE' && inner !== block && !block.textContent.trim() && !block.querySelector('img, hr, pre')) {
+      block.parentNode.replaceChild(made, block);
+    }
+    afterFormat(form);
+  }
+
+  function insertDivider(form) {
+    var content = form.querySelector('[data-editor-content]');
+    if (!content) return;
+    content.focus();
+    var block = getCurrentBlock(content);
+    var hr = document.createElement('hr');
+    var p = document.createElement('p');
+    p.appendChild(document.createElement('br'));
+    if (block && block.parentNode) {
+      if (block.tagName === 'P' && !block.textContent.trim() && !block.querySelector('img, br, hr')) {
+        block.parentNode.replaceChild(hr, block);
+      } else {
+        block.parentNode.insertBefore(hr, block.nextSibling);
+      }
+      hr.parentNode.insertBefore(p, hr.nextSibling);
+    } else {
+      content.appendChild(hr);
+      content.appendChild(p);
+    }
+    placeCaret(p, 0);
+    afterFormat(form);
   }
 
   function isCaretAtEnd(block) {
@@ -312,28 +434,48 @@
     if (popover) popover.classList.add('is-hidden');
   }
 
-  function wrapInlineCode(form) {
+  function toggleInline(form, kind) {
     var content = form.querySelector('[data-editor-content]');
     if (!content) return;
+    content.focus();
     var sel = window.getSelection && window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-    var text = sel.toString();
+    if (!sel || sel.rangeCount === 0) return;
     var range = sel.getRangeAt(0);
-    try {
-      var codeEl = document.createElement('code');
-      codeEl.textContent = text;
-      range.deleteContents();
-      range.insertNode(codeEl);
-      range.setStartAfter(codeEl);
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-    } catch (e) {
-      document.execCommand('insertHTML', false, '<code>' + escapeHtml(text) + '</code>');
+    if (kind === 'bold' || kind === 'italic') {
+      try { document.execCommand(kind, false, null); } catch (e) {}
+      afterFormat(form);
+      return;
     }
-    syncSource(form);
-    setStatus(form, 'Unsaved changes');
-    scheduleAutosave(form);
+    if (sel.isCollapsed) {
+      var empty = document.createElement('code');
+      empty.appendChild(document.createTextNode('\u200b'));
+      range.insertNode(empty);
+      var caret = document.createRange();
+      caret.setStart(empty.firstChild, 1);
+      caret.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(caret);
+      afterFormat(form);
+      return;
+    }
+    var startNode = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode;
+    var endNode = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentNode;
+    var startAnc = findAncestorWithin(startNode, content, ['CODE']);
+    var endAnc = findAncestorWithin(endNode, content, ['CODE']);
+    if (startAnc && endAnc && (startAnc === endAnc || startAnc.contains(endAnc))) {
+      unwrapNode(startAnc);
+    } else {
+      var frag = range.extractContents();
+      var codeEl = document.createElement('code');
+      codeEl.appendChild(frag);
+      if (!codeEl.firstChild) codeEl.textContent = '\u200b';
+      range.insertNode(codeEl);
+      var keep = document.createRange();
+      keep.selectNodeContents(codeEl);
+      sel.removeAllRanges();
+      sel.addRange(keep);
+    }
+    afterFormat(form);
   }
 
   async function uploadImageFile(file) {
@@ -398,25 +540,22 @@
   function updateToolbarState(form) {
     var content = form.querySelector('[data-editor-content]');
     if (!content) return;
-    var state = { bold: false, italic: false, h2: false, h3: false, quote: false, code: false, ul: false, ol: false };
+    var state = { bold: false, italic: false, code: false };
     try {
       state.bold = document.queryCommandState('bold');
       state.italic = document.queryCommandState('italic');
     } catch (e) {}
-    var block = getCurrentBlock(content);
-    if (block) {
-      var tag = block.tagName;
-      state.h2 = tag === 'H2';
-      state.h3 = tag === 'H3';
-      state.quote = tag === 'BLOCKQUOTE';
-      state.code = tag === 'PRE';
-      var list = block.closest ? block.closest('ul, ol') : null;
-      state.ul = !!list && list.tagName === 'UL';
-      state.ol = !!list && list.tagName === 'OL';
+    var sel = window.getSelection && window.getSelection();
+    if (sel && sel.rangeCount) {
+      var node = sel.anchorNode;
+      if (node && node.nodeType === 3) node = node.parentNode;
+      state.code = !!findAncestorWithin(node, content, ['CODE']);
     }
-    form.querySelectorAll('.tool[data-md]').forEach(function (btn) {
-      var kind = btn.getAttribute('data-md');
-      if (kind in state) btn.classList.toggle('is-active', !!state[kind]);
+    form.querySelectorAll('[data-sel]').forEach(function (btn) {
+      var kind = btn.getAttribute('data-sel');
+      if (kind === 'bold' || kind === 'italic' || kind === 'code') {
+        btn.classList.toggle('is-active', !!state[kind]);
+      }
     });
   }
 
@@ -551,64 +690,19 @@
   }
 
   function formatEditor(form, kind) {
-    var content = form.querySelector('[data-editor-content]');
-    if (!content) return;
-    content.focus();
-    var block = getCurrentBlock(content);
-    try {
-      if (kind === 'bold') {
-        document.execCommand('bold', false, null);
-      } else if (kind === 'italic') {
-        document.execCommand('italic', false, null);
-      } else if (kind === 'h2') {
-        if (block && block.tagName === 'H2') document.execCommand('formatBlock', false, 'p');
-        else document.execCommand('formatBlock', false, 'h2');
-      } else if (kind === 'h3') {
-        if (block && block.tagName === 'H3') document.execCommand('formatBlock', false, 'p');
-        else document.execCommand('formatBlock', false, 'h3');
-      } else if (kind === 'p') {
-        document.execCommand('formatBlock', false, 'p');
-      } else if (kind === 'quote') {
-        if (block && block.tagName === 'BLOCKQUOTE') document.execCommand('formatBlock', false, 'p');
-        else document.execCommand('formatBlock', false, 'blockquote');
-      } else if (kind === 'code') {
-        if (block && block.tagName === 'PRE') document.execCommand('formatBlock', false, 'p');
-        else document.execCommand('formatBlock', false, 'pre');
-      } else if (kind === 'ul') {
-        toggleList(form, content, false);
-      } else if (kind === 'ol') {
-        toggleList(form, content, true);
-      } else if (kind === 'hr') {
-        var cur = getCurrentBlock(content);
-        if (cur && cur.parentNode) {
-          var hr = document.createElement('hr');
-          var afterP = document.createElement('p');
-          afterP.innerHTML = '<br>';
-          cur.parentNode.insertBefore(hr, cur.nextSibling);
-          cur.parentNode.insertBefore(afterP, hr.nextSibling);
-          placeCaret(afterP, 0);
-        }
-      } else if (kind === 'link') {
-        var sel = window.getSelection();
-        var text = sel && sel.rangeCount ? sel.toString().trim() : '';
-        var url = window.prompt('Link URL (https://…)', 'https://');
-        if (url && safeUrl(url)) {
-          if (text) {
-            document.execCommand('createLink', false, url.trim());
-          } else {
-            var label = window.prompt('Link text', url.trim());
-            if (label) {
-              document.execCommand('insertHTML', false, '<a href="' + escapeHtml(url.trim()) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>');
-            }
-          }
-        }
-      }
-    } catch (err) {}
-    hideSlashMenu(form);
-    updateToolbarState(form);
-    syncSource(form);
-    setStatus(form, 'Unsaved changes');
-    scheduleAutosave(form);
+    if (!form.querySelector('[data-editor-content]')) return;
+    if (kind === 'bold' || kind === 'italic') { toggleInline(form, kind); return; }
+    if (kind === 'inline-code') { toggleInline(form, 'code'); return; }
+    if (kind === 'ul' || kind === 'ol') {
+      var content = form.querySelector('[data-editor-content]');
+      content.focus();
+      toggleList(form, content, kind === 'ol');
+      afterFormat(form);
+      return;
+    }
+    if (kind === 'link') { openLinkPopover(form); return; }
+    if (kind === 'hr') { insertDivider(form); return; }
+    if (kind in BLOCK_TAGS) { toggleBlock(form, kind); return; }
   }
 
   function applySlash(form, kind) {
@@ -750,7 +844,7 @@
       var sfm = selBtn.closest('form[data-editor-form]');
       if (!sfm) return;
       var skind = selBtn.getAttribute('data-sel');
-      if (skind === 'code') wrapInlineCode(sfm);
+      if (skind === 'code') toggleInline(sfm, 'code');
       else if (skind === 'link') openLinkPopover(sfm);
       else formatEditor(sfm, skind);
       return;
