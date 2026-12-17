@@ -688,6 +688,94 @@ respond_html_stream :: proc(req: ^Request, res: ^Response, html: string, status:
 	res.stream_release = html_stream_release
 }
 
+Deferred_Html_State :: struct {
+	inner_user:    rawptr,
+	inner_next:    Stream_Next,
+	inner_release: proc(user: rawptr, allocator: mem.Allocator),
+	gzip:          bool,
+	inner_done:    bool,
+	buf:           [dynamic]u8,
+}
+
+deferred_html_next :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
+	st := cast(^Deferred_Html_State)user
+	if st == nil do return nil, true, false
+	if st.inner_done do return nil, true, false
+	raw, inner_done, inner_failed := st.inner_next(st.inner_user, allocator)
+	if inner_failed do return nil, true, true
+	if inner_done do st.inner_done = true
+	if len(raw) == 0 {
+		if inner_done do return nil, true, false
+		return nil, false, false
+	}
+	if !st.gzip {
+		return raw, false, false
+	}
+	clear(&st.buf)
+	if err := deflate.compress_gzip_to_dynamic(&st.buf, raw, .Default, {}, allocator); err != nil {
+		return nil, true, true
+	}
+	return st.buf[:], false, false
+}
+
+deferred_html_release :: proc(user: rawptr, allocator: mem.Allocator) {
+	st := cast(^Deferred_Html_State)user
+	if st == nil do return
+	delete(st.buf)
+	if st.inner_release != nil do st.inner_release(st.inner_user, allocator)
+	free(st, allocator)
+}
+
+// Progressive HTML streaming: send `prefix` immediately, then pump raw HTML chunks
+// from `next`/`state` (each gzip-compressed as a gzip member when negotiated).
+respond_html_stream_deferred :: proc(
+	req: ^Request,
+	res: ^Response,
+	prefix: string,
+	status: int,
+	headers: []Header,
+	state: rawptr,
+	next: Stream_Next,
+	release: proc(user: rawptr, allocator: mem.Allocator),
+) {
+	allocator := res.allocator
+	if allocator.procedure == nil do allocator = context.allocator
+	gzipped := accepts_gzip(req.headers)
+	res.status = status
+	res.headers = headers
+	if gzipped {
+		set_header(res, "Content-Encoding", "gzip")
+		set_header(res, "Vary", "Accept-Encoding")
+	}
+	initial: []u8 = nil
+	if len(prefix) > 0 {
+		raw := transmute([]u8)prefix
+		if gzipped {
+			buf := make([dynamic]u8, 0, len(raw) / 2 + 64, allocator)
+			err := deflate.compress_gzip_to_dynamic(&buf, raw, .Default, {}, allocator)
+			if err == nil && len(buf) > 0 {
+				initial = make([]u8, len(buf), allocator)
+				copy(initial, buf[:])
+			}
+			delete(buf)
+		} else {
+			initial = make([]u8, len(raw), allocator)
+			copy(initial, raw)
+		}
+	}
+	wrapper := new(Deferred_Html_State, allocator)
+	wrapper.inner_user = state
+	wrapper.inner_next = next
+	wrapper.inner_release = release
+	wrapper.gzip = gzipped
+	res.stream = true
+	res.keep_request_scope = true
+	res.body = initial
+	res.stream_next = deferred_html_next
+	res.stream_user = rawptr(wrapper)
+	res.stream_release = deferred_html_release
+}
+
 serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, is_head: bool) {
 	status := res.status
 	if status == 0 do status = 200

@@ -160,3 +160,45 @@ test_streaming_keep_request_scope_until_done :: proc(t: ^testing.T) {
 	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
 	testing.expect_value(t, state.leaves, 1)
 }
+
+Deferred_Test_State :: struct {
+	step: int,
+}
+
+deferred_test_next :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
+	_ = allocator
+	st := cast(^Deferred_Test_State)user
+	if st.step == 0 {
+		st.step = 1
+		return transmute([]u8)string("route-body"), true, false
+	}
+	return nil, true, false
+}
+
+deferred_test_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	st := cast(^Deferred_Test_State)user
+	st.step = 0
+	server.respond_html_stream_deferred(req, res, "<html><head></head><body>", 200, html_stream_test_headers[:], rawptr(st), deferred_test_next, nil)
+}
+
+@(test)
+test_deferred_html_stream_prefix_and_body :: proc(t: ^testing.T) {
+	state := Deferred_Test_State{}
+	conn: server.Connection
+	server.conn_init(&conn, context.allocator, deferred_test_handler, rawptr(&state))
+	defer server.conn_destroy(&conn)
+	testing.expect(t, server.conn_feed(&conn, transmute([]u8)string("GET / HTTP/1.1\r\nHost: x\r\n\r\n")))
+	out := string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "<html><head></head><body>"))
+	testing.expect(t, !strings.contains(out, "route-body"))
+	n := len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	out = string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "route-body"))
+	n = len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	out = string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "0\r\n\r\n"))
+}
