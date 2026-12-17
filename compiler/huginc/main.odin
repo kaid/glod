@@ -21,6 +21,7 @@ package main
 
 import minify "../minify"
 import "core:fmt"
+import "core:compress/deflate"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
@@ -597,11 +598,20 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 		write_odin_string(&ssr, strings.concatenate([]string{"../", ep.pkg}))
 		strings.write_string(&ssr, "\n")
 	}
+	// Ensure the precompressed wasm asset exists for #load at generation time; a
+	// production build overwrites it with the real gzip stream before compiling
+	// the native binary, while dev keeps a harmless placeholder.
+	wasm_gz_path := join_path(out_dir, "app.wasm.gz")
+	if !os.exists(wasm_gz_path) {
+		_ = os.write_entire_file(wasm_gz_path, []u8{0})
+	}
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
 	js_load_path := embed_import_path(dom_import, "huginn.js")
 	write_odin_string(&ssr, js_load_path)
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM :: #load(")
 	write_odin_string(&ssr, "../app.wasm")
+	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM_GZ :: #load(")
+	write_odin_string(&ssr, "../app.wasm.gz")
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS :: ")
 	if has_runes {
 		strings.write_string(&ssr, "#load(")
@@ -653,6 +663,7 @@ App :: struct {
 html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
 js_headers := [1]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}}
 wasm_headers := [1]server.Header{{name = "Content-Type", value = "application/wasm"}}
+wasm_gz_headers := [3]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Content-Encoding", value = "gzip"}, {name = "Vary", value = "Accept-Encoding"}}
 
 @(private="file")
 _app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {
@@ -1062,6 +1073,12 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		return
 	}
 	if req.path == "/app.wasm" {
+		if !HUGINN_DEV && server.accepts_gzip(req.headers) {
+			res.status = 200
+			res.headers = wasm_gz_headers[:]
+			res.body = _EMBED_WASM_GZ
+			return
+		}
 		res.status = 200
 		res.headers = wasm_headers[:]
 		res.body = _EMBED_WASM
@@ -2453,6 +2470,7 @@ build_project :: proc(
 	for f in extra_flags do append(&cmd_wasm, f)
 	if !run_cmd(cmd_wasm[:]) do return false
 	if g_minify && !strip_wasm_in_place(wasm_path) do return false
+	if !dev && !precompress_wasm_in_place(wasm_path) do return false
 
 	cmd_native := make([dynamic]string, context.allocator)
 	defer delete(cmd_native)
@@ -2510,6 +2528,31 @@ strip_wasm_in_place :: proc(path: string) -> bool {
 	if len(mined) == len(data) do return true
 	if werr := os.write_entire_file(path, mined); werr != nil {
 		fmt.eprintfln("huginc: cannot write minified wasm %s: %v", path, werr)
+		return false
+	}
+	return true
+}
+
+// Precompress the built wasm module for production; the generated app embeds the
+// gzip bytes and serves them directly when the client accepts gzip.
+precompress_wasm_in_place :: proc(path: string) -> bool {
+	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil {
+		fmt.eprintfln("huginc: cannot read %s for gzip: %v", path, err)
+		return false
+	}
+	defer delete(data, context.allocator)
+	buf := make([dynamic]u8, 0, len(data) / 2 + 64, context.allocator)
+	defer delete(buf)
+	gerr := deflate.compress_gzip_to_dynamic(&buf, data, .Default, {}, context.allocator)
+	if gerr != nil {
+		fmt.eprintfln("huginc: gzip compression failed for %s", path)
+		return false
+	}
+	gz_path := strings.concatenate([]string{path, ".gz"}, context.allocator)
+	defer delete(gz_path, context.allocator)
+	if werr := os.write_entire_file(gz_path, buf[:]); werr != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", gz_path, werr)
 		return false
 	}
 	return true
