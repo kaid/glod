@@ -278,10 +278,14 @@ native_pump_stream :: proc(sc: ^Native_Conn) {
 	// producer runs (handlers can set Response.keep_request_scope).
 	prev_allocator := context.allocator
 	prev_user_ptr := context.user_ptr
+	pump_allocator := prev_allocator
+	pump_user_ptr := prev_user_ptr
 	if sc.req.active && sc.req.scope != nil {
-		context.allocator = core.allocator(sc.req.scope)
-		context.user_ptr = rawptr(&sc.env)
+		pump_allocator = core.allocator(sc.req.scope)
+		pump_user_ptr = rawptr(&sc.env)
 	}
+	context.allocator = pump_allocator
+	context.user_ptr = pump_user_ptr
 	// Pull one chunk at a time; the next write completion pumps again.
 	ok := server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
 	context.allocator = prev_allocator
