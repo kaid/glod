@@ -90,6 +90,7 @@ Project_Comp :: struct {
 	has_title:       bool,
 	has_page_head:   bool,
 	has_form_action: bool,
+	interactive:     bool,
 }
 
 Project_Source :: struct {
@@ -1353,6 +1354,7 @@ main :: proc() {
 	write_odin_string(&wasm, prefix_import(djs))
 	strings.write_string(&wasm, "\n")
 	for c in comps {
+		if !c.interactive do continue
 		strings.write_string(&wasm, "import c_")
 		strings.write_string(&wasm, c.stem)
 		strings.write_string(&wasm, " ")
@@ -1446,6 +1448,7 @@ huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, 
 	switch name {
 `)
 	for c in comps {
+		if !c.interactive do continue
 		strings.write_string(&wasm, "\tcase ")
 		write_odin_string(&wasm, c.name)
 		strings.write_string(&wasm, ":\n\t\tprops := c_")
@@ -2166,6 +2169,29 @@ run_init :: proc(args: []string) -> bool {
 	return true
 }
 
+// A component needs wasm hydration only if it uses reactive state, two-way
+// bindings or event handlers. Purely static islands are SSR-only; removing their
+// generated hydrate code from app_wasm avoids shipping dead JS-side code.
+component_is_interactive :: proc(src: string) -> bool {
+	if strings.contains(src, "create_signal") || strings.contains(src, "Signal") do return true
+	if strings.contains(src, "create_resource") || strings.contains(src, "Resource") do return true
+	if strings.contains(src, "bind:") do return true
+	if strings.contains(src, "@(server_action)") do return true
+	for i in 0..<len(src) {
+		if src[i] != '@' do continue
+		if i + 1 < len(src) && src[i + 1] == '(' do continue
+		j := i + 1
+		for j < len(src) {
+			c := src[j]
+			ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ':'
+			if !ok do break
+			j += 1
+		}
+		if j > i + 1 && j + 1 < len(src) && src[j] == '=' && src[j + 1] == '{' do return true
+	}
+	return false
+}
+
 run_project :: proc(args: []string) -> bool {
 	if len(args) < 6 {
 		fmt.eprintln("usage: huginc project <src_dir> <out_dir> <core_import> <dom_import> [driver_js_import] [--components <dir>]...")
@@ -2324,6 +2350,7 @@ run_project :: proc(args: []string) -> bool {
 				mc.has_title = strings.contains(string(src), "head_title :: proc")
 				mc.has_page_head = strings.contains(string(src), "page_head :: proc")
 				mc.has_form_action = strings.contains(string(src), "@(form_action)")
+				mc.interactive = component_is_interactive(string(src))
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{
