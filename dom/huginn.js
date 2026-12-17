@@ -1040,8 +1040,9 @@
 
 		function patchIsland(name, html) {
 			if (!documentRef || !documentRef.body) return false;
-			const target = documentRef.querySelector("huginn-island[data-huginn-route]")
-				|| (name ? documentRef.querySelector("huginn-island[name='" + String(name).replace(/'/g, "\\'") + "']") : null);
+			const safeName = name ? String(name).replace(/"/g, '\\"') : "";
+			let target = name ? documentRef.querySelector('huginn-island[name="' + safeName + '"]') : null;
+			if (!target) target = documentRef.querySelector("huginn-island[data-huginn-route]");
 			if (!target) return false;
 			const doc = typeof html === "string" ? parseHTMLDoc(html) : html;
 			if (!doc || !doc.body) return false;

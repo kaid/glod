@@ -69,3 +69,17 @@ encode_base64 :: proc(data: []u8) -> string {
 	if err != nil do return ""
 	return encoded
 }
+
+// Build an inline script that applies an island patch chunk. The island name and
+// HTML are base64-encoded so arbitrary markup/quotes cannot break the script.
+island_patch_script :: proc(name: string, island_html: string) -> string {
+	name_enc := encode_base64(transmute([]u8)name)
+	html_enc := encode_base64(transmute([]u8)island_html)
+	b := strings.builder_make()
+	strings.write_string(&b, "<script>(function(){var n=atob('")
+	strings.write_string(&b, name_enc)
+	strings.write_string(&b, "'),h=atob('")
+	strings.write_string(&b, html_enc)
+	strings.write_string(&b, "');if(window.Huginn&&Huginn.patchIsland){Huginn.patchIsland(n,h)}else{var el=document.querySelector('huginn-island[data-huginn-route]');if(el)el.outerHTML=h}})();</script>")
+	return strings.to_string(b)
+}
