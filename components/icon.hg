@@ -1,0 +1,54 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+Props :: struct {
+	name:        string,
+	size:        string,
+	extra_class: string,
+	label:       string,
+	sprite:      string,
+}
+
+State :: struct {
+	href:        string,
+	class:       string,
+	role:        string,
+	aria_label:  string,
+	aria_hidden: string,
+	has_label:   bool,
+	label:       string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	name := props.name
+	if len(name) == 0 do name = "dot"
+	sprite := props.sprite
+	if len(sprite) == 0 do sprite = "/icons.svg"
+	href_b := strings.builder_make()
+	strings.write_string(&href_b, sprite)
+	if sprite[len(sprite) - 1] != '#' do strings.write_byte(&href_b, '#')
+	strings.write_string(&href_b, name)
+	cls := strings.builder_make()
+	strings.write_string(&cls, "icon")
+	switch props.size {
+	case "sm", "small":
+		strings.write_string(&cls, " icon-sm")
+	case "lg", "large":
+		strings.write_string(&cls, " icon-lg")
+	}
+	if extra := props.extra_class; len(extra) > 0 {
+		strings.write_byte(&cls, ' ')
+		strings.write_string(&cls, extra)
+	}
+	ctx.href = strings.to_string(href_b)
+	ctx.class = strings.to_string(cls)
+	ctx.label = props.label
+	ctx.has_label = len(ctx.label) > 0
+	ctx.aria_label = ctx.label
+	ctx.role = ctx.has_label ? "img" : ""
+	ctx.aria_hidden = ctx.has_label ? "false" : "true"
+}
+</script>
+<template>
+	<svg class={ctx.class} role={ctx.role} aria-label={ctx.aria_label} aria-hidden={ctx.aria_hidden} focusable="false"><use href={ctx.href}></use></svg>
+</template>
