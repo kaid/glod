@@ -92,3 +92,28 @@ test_streaming_producer_chunks_and_termination :: proc(t: ^testing.T) {
 	testing.expect(t, server.conn_finished(&conn))
 	testing.expect(t, !server.conn_stream_pump(&conn, context.allocator))
 }
+
+html_stream_test_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
+
+html_stream_test_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	_ = user
+	server.respond_html_stream(req, res, "<html><head><title>x</title></head><body>hello body</body></html>", 200, html_stream_test_headers[:])
+}
+
+@(test)
+test_html_stream_emits_head_before_body :: proc(t: ^testing.T) {
+	conn: server.Connection
+	server.conn_init(&conn, context.allocator, html_stream_test_handler, nil)
+	defer server.conn_destroy(&conn)
+	testing.expect(t, server.conn_feed(&conn, transmute([]u8)string("GET / HTTP/1.1\r\nHost: x\r\n\r\n")))
+	out := string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "Transfer-Encoding: chunked"))
+	testing.expect(t, strings.contains(out, "</head>"))
+	testing.expect(t, !strings.contains(out, "hello body"))
+	n := len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	out = string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "hello body"))
+	testing.expect(t, strings.contains(out, "0\r\n\r\n"))
+}

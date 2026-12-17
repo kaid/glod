@@ -651,6 +651,20 @@ respond_html_stream :: proc(req: ^Request, res: ^Response, html: string, status:
 		set_header(res, "Content-Encoding", "gzip")
 		set_header(res, "Vary", "Accept-Encoding")
 	}
+	// Emit a small first chunk synchronously (head for identity HTML, 4KB for
+	// gzip) so the transport can write it before pumping the remaining body.
+	if !gzipped {
+		if idx := strings.index(html, "</head>"); idx >= 0 {
+			cut := idx + len("</head>")
+			if cut > 0 && cut <= len(out_bytes) {
+				state.pos = cut
+				res.body = out_bytes[:cut]
+			}
+		}
+	} else if len(out_bytes) > 4096 {
+		state.pos = 4096
+		res.body = out_bytes[:4096]
+	}
 	res.stream = true
 	res.stream_next = html_stream_next
 	res.stream_user = rawptr(state)
