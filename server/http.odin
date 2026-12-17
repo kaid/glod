@@ -19,6 +19,11 @@ Header :: struct {
 	value: string,
 }
 
+// Incremental streaming producer used with Response.stream. The producer returns
+// the next chunk (borrowed until the next call), whether the stream is finished,
+// and whether an error occurred. Returned chunks are framed by the HTTP core.
+Stream_Next :: #type proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool)
+
 Method :: enum {
 	Unknown,
 	GET,
@@ -57,6 +62,9 @@ Response :: struct {
 	// Set by the HTTP core after content-encoding negotiation.
 	gzip: bool,
 	vary_encoding: bool,
+	// Optional incremental producer for finite chunked streaming responses.
+	stream_next: Stream_Next,
+	stream_user: rawptr,
 }
 
 Handler :: #type proc(user: rawptr, req: ^Request, res: ^Response)
@@ -81,6 +89,10 @@ Connection :: struct {
 	headers:      [dynamic]Header,
 	state:        Conn_State,
 	streaming:    bool,
+	stream_finite: bool,
+	stream_next:  Stream_Next,
+	stream_user:  rawptr,
+	stream_done:  bool,
 	compress:     bool,
 	handler:      Handler,
 	handler_user: rawptr,
@@ -158,6 +170,39 @@ conn_finished :: proc(conn: ^Connection) -> bool {
 
 conn_is_closed :: proc(conn: ^Connection) -> bool {
 	return conn.state == .Closed
+}
+
+conn_is_streaming :: proc(conn: ^Connection) -> bool {
+	return conn.streaming && !conn.stream_done
+}
+
+// Pull one chunk from a finite streaming producer and frame it into out_buf.
+// Returns true when the connection has pending output (or state changed) and the
+// adapter should flush; false when there is no producer work to do.
+conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> bool {
+	if conn == nil || !conn.streaming || conn.stream_done || conn.stream_next == nil do return false
+	chunk, done, failed := conn.stream_next(conn.stream_user, allocator)
+	if failed {
+		conn.stream_done = true
+		conn.streaming = false
+		conn.state = .Closed
+		return true
+	}
+	if len(chunk) > 0 {
+		append_hex(&conn.out_buf, len(chunk))
+		append_str(&conn.out_buf, "\r\n")
+		append(&conn.out_buf, ..chunk)
+		append_str(&conn.out_buf, "\r\n")
+	}
+	if done {
+		append_str(&conn.out_buf, "0\r\n\r\n")
+		conn.stream_done = true
+		conn.streaming = false
+		if conn.stream_finite {
+			conn.state = .Closed
+		}
+	}
+	return true
 }
 
 // -------------------------------------------------------------- parsing -
@@ -555,11 +600,11 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 		append_str(&conn.out_buf, "Vary: Accept-Encoding\r\n")
 	}
 	if res.stream {
-		// Chunked streaming: send the initial body as one chunk and keep the
-		// connection open waiting for more chunks (SSE, logs, ...). We never emit
-		// the terminating zero-length chunk; the peer closes the socket.
+		// Chunked streaming. With stream_next the core pumps finite chunks and emits
+		// the terminating zero chunk; without it the connection stays open (SSE).
+		finite := res.stream_next != nil
 		append_str(&conn.out_buf, "Transfer-Encoding: chunked\r\n")
-		append_str(&conn.out_buf, "Connection: keep-alive\r\n\r\n")
+		append_str(&conn.out_buf, finite ? "Connection: close\r\n\r\n" : "Connection: keep-alive\r\n\r\n")
 		body_allowed := !is_head && status != 204 && status != 304
 		if body_allowed && len(res.body) > 0 {
 			append_hex(&conn.out_buf, len(res.body))
@@ -568,6 +613,10 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 			append_str(&conn.out_buf, "\r\n")
 		}
 		conn.streaming = true
+		conn.stream_finite = finite
+		conn.stream_next = res.stream_next
+		conn.stream_user = res.stream_user
+		conn.stream_done = false
 		return
 	}
 

@@ -1,5 +1,6 @@
 package tests
 
+import "core:mem"
 import "core:strings"
 import "core:testing"
 import server "../server"
@@ -36,4 +37,58 @@ test_streaming_sse_response :: proc(t: ^testing.T) {
 	server.conn_eof(&conn)
 	testing.expect(t, server.conn_is_closed(&conn))
 	testing.expect(t, server.conn_finished(&conn))
+}
+
+Stream_Test_State :: struct {
+	step: int,
+}
+
+stream_chunk_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	_ = req
+	res.stream = true
+	res.stream_user = user
+	res.stream_next = proc(ud: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {
+		_ = allocator
+		st := cast(^Stream_Test_State)ud
+		if st.step == 0 {
+			st.step += 1
+			return transmute([]u8)string("one"), false, false
+		}
+		if st.step == 1 {
+			st.step += 1
+			return transmute([]u8)string("two"), true, false
+		}
+		return nil, true, false
+	}
+}
+
+@(test)
+test_streaming_producer_chunks_and_termination :: proc(t: ^testing.T) {
+	state := Stream_Test_State{}
+	conn: server.Connection
+	server.conn_init(&conn, context.allocator, stream_chunk_handler, rawptr(&state))
+	defer server.conn_destroy(&conn)
+	testing.expect(t, server.conn_feed(&conn, transmute([]u8)string("GET /stream HTTP/1.1\r\nHost: x\r\n\r\n")))
+	out := string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "Transfer-Encoding: chunked"))
+	testing.expect(t, strings.contains(out, "Connection: close"))
+	testing.expect(t, !strings.contains(out, "3\r\none"))
+	n := len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_is_streaming(&conn))
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	out = string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "3\r\none\r\n"))
+	testing.expect(t, !server.conn_is_closed(&conn))
+	n = len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_stream_pump(&conn, context.allocator))
+	out = string(server.conn_pending_output(&conn))
+	testing.expect(t, strings.contains(out, "3\r\ntwo\r\n"))
+	testing.expect(t, strings.contains(out, "0\r\n\r\n"))
+	testing.expect(t, server.conn_is_closed(&conn))
+	n = len(server.conn_pending_output(&conn))
+	server.conn_consume_output(&conn, n)
+	testing.expect(t, server.conn_finished(&conn))
+	testing.expect(t, !server.conn_stream_pump(&conn, context.allocator))
 }

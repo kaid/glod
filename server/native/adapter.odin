@@ -262,9 +262,21 @@ native_on_read_done :: proc(sc: ^Native_Conn, res: i32) {
 	}
 
 	native_flush_output(sc)
+	if !sc.done && !sc.write_in_flight {
+		native_pump_stream(sc)
+	}
 
 	if !sc.done && !server.conn_is_closed(&sc.conn) {
 		native_submit_recv(sc)
+	}
+}
+
+native_pump_stream :: proc(sc: ^Native_Conn) {
+	if sc == nil || sc.done || sc.write_in_flight do return
+	if !server.conn_is_streaming(&sc.conn) do return
+	// Pull one chunk at a time; the next write completion pumps again.
+	if server.conn_stream_pump(&sc.conn, sc.adapter.allocator) {
+		native_flush_output(sc)
 	}
 }
 
@@ -275,6 +287,9 @@ native_on_write_done :: proc(sc: ^Native_Conn, res: i32) {
 	}
 	clear(&sc.send_buf)
 	native_flush_output(sc)
+	if !sc.done && !sc.write_in_flight {
+		native_pump_stream(sc)
+	}
 }
 
 native_free_conn :: proc(sc: ^Native_Conn) {
