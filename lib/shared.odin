@@ -51,34 +51,37 @@ url_encode :: proc(s: string) -> string {
 	return strings.to_string(b)
 }
 
-// Build a feed URL preserving search, tag and page parameters.
-feed_href :: proc(query := "", tag := "", page := 1) -> string {
+// Build a feed URL preserving search, tag, page, author and sort parameters.
+feed_href :: proc(query := "", tag := "", page := 1, author := "", sort := "") -> string {
 	b := strings.builder_make()
 	strings.write_byte(&b, '/')
 	sep := false
-	if len(query) > 0 {
-		strings.write_string(&b, "?q=")
-		strings.write_string(&b, url_encode(query))
-		sep = true
+	add_query :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ do strings.write_byte(b, '&')
+		else do strings.write_byte(b, '?')
+		strings.write_string(b, key)
+		strings.write_string(b, url_encode(value))
+		sep^ = true
 	}
-	if len(tag) > 0 {
-		if sep {
-			strings.write_byte(&b, '&')
-		} else {
-			strings.write_byte(&b, '?')
+	if len(query) > 0 do add_query(&b, &sep, "q=", query)
+	if len(tag) > 0 do add_query(&b, &sep, "tag=", tag)
+	if len(author) > 0 do add_query(&b, &sep, "author=", author)
+	if len(sort) > 0 do add_query(&b, &sep, "sort=", sort)
+	if page > 1 do add_query(&b, &sep, "page=", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
+xml_escape :: proc(s: string) -> string {
+	b := strings.builder_make()
+	for i in 0..<len(s) {
+		switch s[i] {
+		case '&': strings.write_string(&b, "&amp;")
+		case '<': strings.write_string(&b, "&lt;")
+		case '>': strings.write_string(&b, "&gt;")
+		case '"': strings.write_string(&b, "&quot;")
+		case '\'': strings.write_string(&b, "&#39;")
+		case: strings.write_byte(&b, s[i])
 		}
-		strings.write_string(&b, "tag=")
-		strings.write_string(&b, url_encode(tag))
-		sep = true
-	}
-	if page > 1 {
-		if sep {
-			strings.write_byte(&b, '&')
-		} else {
-			strings.write_byte(&b, '?')
-		}
-		strings.write_string(&b, "page=")
-		strings.write_string(&b, fmt.tprintf("%d", page))
 	}
 	return strings.to_string(b)
 }

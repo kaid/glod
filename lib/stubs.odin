@@ -25,7 +25,7 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) { _ =
 update_story_content :: proc(id, author_id: i64, title, body: string) -> string { _ = id; _ = author_id; _ = title; _ = body; return "unavailable in wasm" }
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) { _ = id; _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
 unpublish_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
-feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (stories: []Story, total: int, effective_page: int) { _ = page; _ = page_size; _ = tag_slug; _ = query; return nil, 0, 1 }
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "") -> (stories: []Story, total: int, effective_page: int) { _ = page; _ = page_size; _ = tag_slug; _ = query; _ = author; _ = sort; return nil, 0, 1 }
 list_tags_with_counts :: proc() -> []Tag_Info { return nil }
 set_story_tags :: proc(id, author_id: i64, raw: string) -> string { _ = id; _ = author_id; _ = raw; return "unavailable in wasm" }
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string { _ = id; _ = author_id; _ = subtitle; return "unavailable in wasm" }
@@ -66,3 +66,6 @@ mark_notification_read :: proc(user_id, notification_id: i64) -> string { _ = us
 mark_all_notifications_read :: proc(user_id: i64) -> string { _ = user_id; return "unavailable in wasm" }
 unhide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
 list_all_comments :: proc(limit := 200) -> []Comment { _ = limit; return nil }
+is_bookmarked :: proc(user_id, story_id: i64) -> bool { _ = user_id; _ = story_id; return false }
+toggle_bookmark :: proc(user_id, story_id: i64) -> (saved: bool, err: string) { _ = user_id; _ = story_id; return false, "unavailable in wasm" }
+list_bookmarks :: proc(user_id: i64) -> []Story { _ = user_id; return nil }

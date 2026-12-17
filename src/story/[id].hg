@@ -66,6 +66,9 @@ State :: struct {
 	comment_action:  string,
 	can_comment:     bool,
 	can_clap:        bool,
+	can_bookmark:    bool,
+	bookmarked:      bool,
+	bookmark_label:  string,
 	clap_total_text: string,
 	clap_mine_text:  string,
 	comments:        []Comment_Item,
@@ -95,6 +98,9 @@ Props :: struct {
 	comment_action:  string,
 	can_comment:     bool,
 	can_clap:        bool,
+	can_bookmark:    bool,
+	bookmarked:      bool,
+	bookmark_label:  string,
 	clap_total_text: string,
 	clap_mine_text:  string,
 	comments:        []Comment_Item,
@@ -132,6 +138,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	clap_total := app.clap_total(id)
 	mine_count := app.clap_mine(id, uid)
+	bookmarked := uid > 0 && app.is_bookmarked(uid, id)
 	draft := st.status != "published"
 	comment_draft := ""
 	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
@@ -156,6 +163,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comment_action   = fmt.tprintf("/story/%d", st.id),
 		can_comment      = uid > 0 && !draft,
 		can_clap         = uid > 0 && !draft,
+		can_bookmark     = uid > 0 && !draft,
+		bookmarked       = bookmarked,
+		bookmark_label   = bookmarked ? "Saved" : "Bookmark",
 		clap_total_text  = fmt.tprintf("%d", clap_total),
 		clap_mine_text   = fmt.tprintf("%d", mine_count),
 		comments         = comments,
@@ -177,6 +187,11 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
 	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
 	intent := hg.form_get(&fd, "intent")
+	if intent == "bookmark" {
+		_, berr := app.toggle_bookmark(uid, sid)
+		if len(berr) > 0 do return server.Form_Result{status = 400, message = berr}
+		return server.Form_Result{redirect = app.story_path(sid)}
+	}
 	if intent == "hide" {
 		cid, _ := app.parse_i64(hg.form_get(&fd, "comment_id"))
 		herr := app.hide_comment(cid, uid)
@@ -213,6 +228,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.comment_action = props.comment_action
 	ctx.can_comment = props.can_comment
 	ctx.can_clap = props.can_clap
+	ctx.can_bookmark = props.can_bookmark
+	ctx.bookmarked = props.bookmarked
+	ctx.bookmark_label = props.bookmark_label
 	ctx.clap_total_text = props.clap_total_text
 	ctx.clap_mine_text = props.clap_mine_text
 	ctx.comments = props.comments
@@ -290,6 +308,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{/if}
 						<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
 						<span class="clap-hint">up to 50 claps</span>
+						{#if ctx.can_bookmark}
+							<form class="bookmark-form" method="POST" action={ctx.comment_action}>
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="intent" value="bookmark" />
+								<button class="bookmark-btn" type="submit">{ctx.bookmark_label}</button>
+							</form>
+						{:else}
+							<a class="bookmark-link" href="/login">Bookmark</a>
+						{/if}
 					</div>
 					<section class="comments" id="comments">
 						<h2 class="comments-heading">{ctx.comments_heading}</h2>
@@ -381,6 +408,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .clap-btn .icon { width: 18px; height: 18px; }
 .clap-count { font-family: var(--serif); font-size: 20px; font-weight: 700; color: var(--ink); }
 .clap-hint { color: var(--muted); font-size: 12px; }
+.bookmark-form { margin: 0 0 0 auto; display: inline-flex; }
+.bookmark-btn, .bookmark-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 600 13px var(--sans); text-decoration: none; cursor: pointer; }
+.bookmark-btn:hover, .bookmark-link:hover { background: var(--hover); }
 .comments { margin-top: 38px; }
 .comments-heading { font-family: var(--serif); font-size: 26px; margin: 0 0 18px; letter-spacing: -0.02em; }
 .comment-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 26px; }

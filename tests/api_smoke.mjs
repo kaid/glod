@@ -69,7 +69,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 4);
+	assert.equal(healthJson.schema, 5);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -341,6 +341,13 @@ try {
 	assert(searchNone.includes('No matching stories.'));
 	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
 	assert(combined.includes('Safe Title'));
+	let authorFilter = await (await fetch(base + '/?author=ada')).text();
+	assert(authorFilter.includes('Search Needle Story'));
+	let authorPage2 = await (await fetch(base + '/?author=ada&page=2')).text();
+	assert(authorPage2.includes('Safe Title'));
+	let sortPopular = await (await fetch(base + '/?sort=popular')).text();
+	assert(sortPopular.includes('Popular stories'));
+	assert(sortPopular.includes('sort-link is-active'));
 
 	// ---- Roles, admin pages, comment moderation ----
 	let adminHome = await fetch(base + '/admin', { headers: { Cookie: ada }, redirect: 'manual' });
@@ -576,6 +583,40 @@ try {
 	let carolMod = await postForm('/admin/comments', { comment_id: bobCommentId, intent: 'hide' }, carol);
 	assert.equal(carolMod.status, 303);
 	assert.equal(carolMod.res.headers.get('location'), '/');
+
+	// ---- Bookmarks, RSS feed and sitemap ----
+	let bookmarkAnon = await fetch(base + '/bookmarks', { redirect: 'manual' });
+	assert.equal(bookmarkAnon.status, 303);
+	assert.equal(bookmarkAnon.headers.get('location'), '/login');
+	let bookmarkAdd = await postForm(`/story/${reviewStoryId}`, { story_id: String(reviewStoryId), intent: 'bookmark' }, carol);
+	assert.equal(bookmarkAdd.status, 303);
+	assert.equal(bookmarkAdd.res.headers.get('location'), `/story/${reviewStoryId}`);
+	const bookmarkedStory = await (await fetch(base + `/story/${reviewStoryId}`, { headers: { Cookie: carol } })).text();
+	assert(bookmarkedStory.includes('Saved'));
+	const bookmarksPage = await (await fetch(base + '/bookmarks', { headers: { Cookie: carol } })).text();
+	assert(bookmarksPage.includes('Saved stories'));
+	assert(bookmarksPage.includes('Review Me'));
+	let bookmarkRemove = await postForm(`/story/${reviewStoryId}`, { story_id: String(reviewStoryId), intent: 'bookmark' }, carol);
+	assert.equal(bookmarkRemove.status, 303);
+	const bookmarksAfter = await (await fetch(base + '/bookmarks', { headers: { Cookie: carol } })).text();
+	assert(!bookmarksAfter.includes('Review Me'));
+	let feedXml = await fetch(base + '/feed.xml');
+	assert.equal(feedXml.status, 200);
+	assert.match(feedXml.headers.get('content-type') || '', /application\/rss\+xml/);
+	let feedText = await feedXml.text();
+	assert(feedText.includes('<rss version="2.0">'));
+	assert(feedText.includes('<title>Muninn</title>'));
+	assert(feedText.includes('<item><title>'));
+	assert(feedText.includes('/story/'));
+	let feedPost = await postForm('/feed.xml', { probe: '1' });
+	assert.equal(feedPost.status, 405);
+	let sitemapXml = await fetch(base + '/sitemap.xml');
+	assert.equal(sitemapXml.status, 200);
+	assert.match(sitemapXml.headers.get('content-type') || '', /application\/xml/);
+	let sitemapText = await sitemapXml.text();
+	assert(sitemapText.includes('<urlset'));
+	assert(sitemapText.includes('<loc>'));
+	assert(sitemapText.includes('/story/'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

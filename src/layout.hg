@@ -66,6 +66,7 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a class="nav-link" href="/me">Your stories</a>
 						<a class="nav-link" href="/media">Media</a>
 						<a class="nav-link" href="/notifications">{ctx.inbox_label}</a>
+						<a class="nav-link" href="/bookmarks">Saved</a>
 						{#if ctx.is_staff}
 							<a class="nav-link" href="/admin">Admin</a>
 						{/if}
@@ -85,7 +86,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<main class="site-main"><slot /></main>
 		<footer class="site-footer">
 			<span>{ctx.footer_text}</span>
-			<span>Built with Huginn</span>
+			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
 		</footer>
 		<script src="/editor.js"></script>
 		<script src="/interactions.js"></script>

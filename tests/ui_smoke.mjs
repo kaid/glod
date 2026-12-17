@@ -342,6 +342,7 @@ try {
 	await shot('editor');
 	await click('button[value="publish"]');
 	await wait(`location.pathname === '/story/1' && !!document.querySelector('.story-cover img') && !!document.querySelector('.story-body figure img')`);
+	assert(await ev(`!!document.querySelector('.bookmark-btn')`), 'story page should render bookmark button');
 	await sleep(400);
 	const r = JSON.parse(await ev(`JSON.stringify({
 		cover: !!document.querySelector('.story-cover img'),
@@ -468,6 +469,11 @@ try {
 	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Restore').click()`);
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
+
+	// Saved stories page.
+	await send('Page.navigate', { url: base + '/bookmarks' });
+	await wait(`!!document.querySelector('.bookmarks-wrap') && document.querySelector('.bookmarks-title')?.textContent === 'Saved stories'`);
+	assert(await ev(`!!document.querySelector('.bookmarks-wrap')`), 'bookmarks page should render');
 
 	// Notifications inbox.
 	await send('Page.navigate', { url: base + '/notifications' });

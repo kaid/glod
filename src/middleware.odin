@@ -30,7 +30,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	}
 	role := server.get_local(req, "role")
 	admin_path := strings.has_prefix(req.path, "/admin")
-	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me") || strings.equal_fold(req.path, "/settings") || strings.equal_fold(req.path, "/media") || strings.equal_fold(req.path, "/notifications") || admin_path
+	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/me") || strings.equal_fold(req.path, "/settings") || strings.equal_fold(req.path, "/media") || strings.equal_fold(req.path, "/notifications") || strings.equal_fold(req.path, "/bookmarks") || admin_path
 	if needs_auth && !logged_in {
 		server.respond_redirect(res, "/login")
 		return true

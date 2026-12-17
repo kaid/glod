@@ -211,6 +211,13 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id INTEGER NOT NULL,
+  story_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, story_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(user_id, created_at DESC, story_id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
@@ -261,7 +268,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 4
+CURRENT_SCHEMA_VERSION :: 5
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -635,7 +642,7 @@ fts_match_query :: proc(raw: string) -> string {
 }
 
 // Feed query with optional tag filter, full-text LIKE search and pagination.
-feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (out: []Story, total: int, effective_page: int) {
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "") -> (out: []Story, total: int, effective_page: int) {
 	psize := page_size
 	if psize <= 0 do psize = 8
 	p := page
@@ -645,9 +652,14 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (o
 	binds := make([dynamic]string, 0, 6)
 	tag_trim := strings.trim_space(tag_slug)
 	q_trim := strings.trim_space(query)
+	author_trim := strings.trim_space(author)
 	if len(tag_trim) > 0 {
 		strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
 		append(&binds, tag_trim)
+	}
+	if len(author_trim) > 0 {
+		strings.write_string(&where_b, " AND u.username = ? COLLATE NOCASE")
+		append(&binds, author_trim)
 	}
 	fts_match := ""
 	if len(q_trim) > 0 {
@@ -679,7 +691,11 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "") -> (o
 	effective_page = p
 	offset := (p - 1) * psize
 
-	data_sql := strings.concatenate([]string{STORY_SELECT, where_sql, " ORDER BY s.published_at DESC, s.id DESC LIMIT ? OFFSET ?"}, context.allocator)
+	order_sql := " ORDER BY s.published_at DESC, s.id DESC"
+	if strings.equal_fold(strings.trim_space(sort), "popular") {
+		order_sql = " ORDER BY (SELECT COALESCE(SUM(count), 0) FROM claps WHERE story_id = s.id) DESC, s.published_at DESC, s.id DESC"
+	}
+	data_sql := strings.concatenate([]string{STORY_SELECT, where_sql, order_sql, " LIMIT ? OFFSET ?"}, context.allocator)
 	stmt := db_prepare(data_sql)
 	if stmt == nil do return nil, total, effective_page
 	defer _ = sqlite3_finalize(stmt)
@@ -1624,6 +1640,128 @@ mark_all_notifications_read :: proc(user_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 2, user_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update notifications."
 	return ""
+}
+
+is_bookmarked :: proc(user_id, story_id: i64) -> bool {
+	if user_id <= 0 || story_id <= 0 do return false
+	stmt := db_prepare("SELECT COUNT(*) FROM bookmarks WHERE user_id = ?1 AND story_id = ?2")
+	if stmt == nil do return false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	_ = sqlite3_bind_int64(stmt, 2, story_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0) > 0
+	return false
+}
+
+toggle_bookmark :: proc(user_id, story_id: i64) -> (saved: bool, err: string) {
+	if user_id <= 0 do return false, "Not signed in."
+	st, ok := get_story(story_id)
+	if !ok || st.status != "published" do return false, "Story not found."
+	if is_bookmarked(user_id, story_id) {
+		stmt := db_prepare("DELETE FROM bookmarks WHERE user_id = ?1 AND story_id = ?2")
+		if stmt == nil do return false, "Database error."
+		defer _ = sqlite3_finalize(stmt)
+		_ = sqlite3_bind_int64(stmt, 1, user_id)
+		_ = sqlite3_bind_int64(stmt, 2, story_id)
+		if sqlite3_step(stmt) != SQLITE_DONE do return false, "Could not update bookmark."
+		return false, ""
+	}
+	stmt := db_prepare("INSERT OR REPLACE INTO bookmarks (user_id, story_id, created_at) VALUES (?1, ?2, ?3)")
+	if stmt == nil do return false, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	_ = sqlite3_bind_int64(stmt, 2, story_id)
+	_ = sqlite3_bind_int64(stmt, 3, now_unix())
+	if sqlite3_step(stmt) != SQLITE_DONE do return false, "Could not update bookmark."
+	return true, ""
+}
+
+list_bookmarks :: proc(user_id: i64) -> []Story {
+	out := make([dynamic]Story, 0, 8)
+	if user_id <= 0 do return out[:]
+	sql := strings.concatenate([]string{STORY_SELECT, "JOIN bookmarks b ON b.story_id = s.id WHERE b.user_id = ?1 AND s.status = 'published' AND s.deleted_at = 0 ORDER BY b.created_at DESC, b.story_id DESC LIMIT 100"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&out, st)
+	}
+	return out[:]
+}
+
+rss_date :: proc(ts: i64) -> string {
+	if ts <= 0 do return ""
+	t := time.Time{_nsec = ts * 1_000_000_000}
+	dt, ok := time.time_to_datetime(t)
+	if !ok do return ""
+	return fmt.aprintf("%04d-%02d-%02dT%02d:%02d:%02dZ", int(dt.year), int(dt.month), int(dt.day), int(dt.hour), int(dt.minute), int(dt.second))
+}
+
+site_url :: proc(path: string) -> string {
+	base := strings.trim_right(base_url(), "/")
+	if len(base) == 0 do return path
+	return strings.concatenate([]string{base, path}, context.allocator)
+}
+
+build_rss_feed :: proc() -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, `<?xml version="1.0" encoding="UTF-8"?>`)
+	strings.write_string(&b, "\n<rss version=\"2.0\"><channel>")
+	strings.write_string(&b, "<title>")
+	strings.write_string(&b, xml_escape(site_name()))
+	strings.write_string(&b, "</title><link>")
+	strings.write_string(&b, xml_escape(site_url("/")))
+	strings.write_string(&b, "</link><description>")
+	strings.write_string(&b, xml_escape(strings.concatenate([]string{site_name(), " — stories worth reading."}, context.allocator)))
+	strings.write_string(&b, "</description>")
+	stories := list_published(30)
+	for s in stories {
+		title := len(s.title) > 0 ? s.title : "Untitled"
+		link := site_url(strings.concatenate([]string{"/story/", fmt.tprintf("%d", s.id)}, context.allocator))
+		strings.write_string(&b, "<item><title>")
+		strings.write_string(&b, xml_escape(title))
+		strings.write_string(&b, "</title><link>")
+		strings.write_string(&b, xml_escape(link))
+		strings.write_string(&b, "</link><guid>")
+		strings.write_string(&b, xml_escape(link))
+		strings.write_string(&b, "</guid><description>")
+		desc := len(s.subtitle) > 0 ? s.subtitle : excerpt(s.body, 240)
+		strings.write_string(&b, xml_escape(desc))
+		strings.write_string(&b, "</description><pubDate>")
+		strings.write_string(&b, xml_escape(rss_date(s.published_at)))
+		strings.write_string(&b, "</pubDate></item>")
+	}
+	strings.write_string(&b, "</channel></rss>\n")
+	return strings.to_string(b)
+}
+
+build_sitemap :: proc() -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, `<?xml version="1.0" encoding="UTF-8"?>`)
+	strings.write_string(&b, "\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">")
+	add_url :: proc(b: ^strings.Builder, loc: string, lastmod: string) {
+		strings.write_string(b, "<url><loc>")
+		strings.write_string(b, xml_escape(loc))
+		strings.write_string(b, "</loc>")
+		if len(lastmod) > 0 {
+			strings.write_string(b, "<lastmod>")
+			strings.write_string(b, xml_escape(lastmod))
+			strings.write_string(b, "</lastmod>")
+		}
+		strings.write_string(b, "</url>")
+	}
+	add_url(&b, site_url("/"), "")
+	stories := list_published(200)
+	for s in stories {
+		add_url(&b, site_url(strings.concatenate([]string{"/story/", fmt.tprintf("%d", s.id)}, context.allocator)), format_date(s.updated_at))
+		u := strings.concatenate([]string{"/u/", s.author_username}, context.allocator)
+		_ = u
+	}
+	strings.write_string(&b, "</urlset>\n")
+	return strings.to_string(b)
 }
 
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
