@@ -357,7 +357,11 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 		return ""
 	}
 	if node.is_child {
-		if in_each && !allow_child_in_each do return "child components inside {#each} are not supported yet"
+		if in_each && !allow_child_in_each {
+			if !(node.child_has_render && len(node.children) == 0) {
+				return "child components inside reactive {#each} require a client-renderable component without slots"
+			}
+		}
 		for a in node.attrs {
 			if a.event do return "events on child components are not supported yet"
 			if !is_ident(a.name) do return "invalid child component prop name"

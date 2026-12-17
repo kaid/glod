@@ -559,13 +559,26 @@ setup :: proc(ctx: ^State, props: Props) { ctx.base = hg.create_signal(int(props
 	expect_true(t, strings.contains(good_ssr, `strings.write_string(sb, "<huginn-island name=\"Counter\"")`))
 	free_files(good_files)
 
-	// Child inside a reactive {#each} is still rejected.
+	// Child inside a reactive {#each} is allowed when the child has a client render.
+	renderable_child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter", has_render = true}}
+	good_reactive := `<script lang="odin">State :: struct { items: ^hg.Signal([]int) }</script><template><ul>{#each hg.get(ctx.items) as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
+	good_r_opts := opts
+	good_r_opts.children = renderable_child[:]
+	good_r_files, good_r_err := sfc.compile(good_reactive, good_r_opts)
+	testing.expect_value(t, good_r_err, "")
+	good_r_hydrate := ""
+	for f in good_r_files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do good_r_hydrate = f.content
+	expect_true(t, strings.contains(good_r_hydrate, "counter.render_Counter("))
+	expect_true(t, strings.contains(good_r_hydrate, `import counter "../counter"`))
+	free_files(good_r_files)
+
+	// Child without a client render is still rejected inside reactive {#each}.
 	bad_each := `<script lang="odin">State :: struct { items: ^hg.Signal([]int) }</script><template><ul>{#each hg.get(ctx.items) as item}<li><Counter initial={1} /></li>{/each}</ul></template>`
 	bad_opts := opts
 	bad_opts.children = child[:]
 	bad_files, bad_err := sfc.compile(bad_each, bad_opts)
 	expect_true(t, len(bad_files) == 0)
-	expect_true(t, strings.contains(bad_err, "child components inside {#each}"))
+	expect_true(t, strings.contains(bad_err, "client-renderable component"))
 
 	// Events on child components are rejected.
 	bad_event := `<script lang="odin">State :: struct{}</script><template><div><Counter initial={1} @click={inc} /></div></template>`
