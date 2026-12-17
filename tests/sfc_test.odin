@@ -478,6 +478,7 @@ noop :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(hydrate, "return _root"))
 	expect_true(t, strings.contains(hydrate, "_huginn_root_set(ctx, _root)"))
 	expect_true(t, strings.contains(hydrate, "emit :: proc(ctx: ^State, name: string, detail: string = \"\")"))
+	expect_true(t, strings.contains(hydrate, "event_detail :: proc() -> string"))
 	events_file := ""
 	for f in files do if strings.has_suffix(f.name, "_events.gen.odin") do events_file = f.content
 	expect_true(t, strings.contains(events_file, "#+build !js"))

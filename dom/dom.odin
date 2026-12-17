@@ -224,6 +224,20 @@ on_event :: proc(
 
 // Called from JS when an event fires. Restores the app's implicit context
 // before invoking the registered Odin callback.
+g_event_detail_ptr: [^]u8
+g_event_detail_len: i32
+
+@(export)
+huginn_event_detail :: proc(ptr: [^]u8, len: i32) {
+	g_event_detail_ptr = ptr
+	g_event_detail_len = len
+}
+
+event_detail :: proc() -> string {
+	if g_event_detail_ptr == nil || g_event_detail_len <= 0 do return ""
+	return string(g_event_detail_ptr[:g_event_detail_len])
+}
+
 @(export)
 huginn_event :: proc(id: u32) {
 	context = runtime.default_context()

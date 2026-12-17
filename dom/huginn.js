@@ -574,7 +574,23 @@
 					const listener = function (ev) {
 						if (prevent && ev && typeof ev.preventDefault === "function") ev.preventDefault();
 						if (stop && ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+						let dptr = 0, dlen = 0;
+						try {
+							const detail = (ev && ev.detail !== undefined && ev.detail !== null) ? String(ev.detail) : "";
+							if (detail && exports && typeof exports.huginn_alloc === "function") {
+								const bytes = encoder.encode(detail);
+								dptr = exports.huginn_alloc(bytes.length);
+								writeBytes(dptr, bytes);
+								dlen = bytes.length;
+							}
+							if (exports && typeof exports.huginn_event_detail === "function") {
+								exports.huginn_event_detail(dptr, dlen);
+							}
+						} catch (err) {}
 						invokeEvent(callbackId);
+						if (dptr && exports && typeof exports.huginn_free === "function") {
+							exports.huginn_free(dptr, dlen);
+						}
 					};
 					el.addEventListener(name, listener);
 					if (eventListeners) {

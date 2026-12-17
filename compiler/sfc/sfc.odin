@@ -3306,6 +3306,9 @@ emit :: proc(ctx: ^State, name: string, detail: string = "") {
 	root := _huginn_root_get(ctx)
 	if root != 0 do dom.dispatch_event(root, name, detail)
 }
+event_detail :: proc() -> string {
+	return dom.event_detail()
+}
 
 `)
 	defs := strings.builder_make()
@@ -3748,7 +3751,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	events_sb := strings.builder_make()
 	strings.write_string(&events_sb, "#+build !js\npackage ")
 	strings.write_string(&events_sb, opts.package_name)
-	strings.write_string(&events_sb, "\n\nemit :: proc(ctx: ^State, name: string, detail: string = \"\") {\n\t_ = ctx\n\t_ = name\n\t_ = detail\n}\n")
+	strings.write_string(&events_sb, "\n\nemit :: proc(ctx: ^State, name: string, detail: string = \"\") {\n\t_ = ctx\n\t_ = name\n\t_ = detail\n}\n\nevent_detail :: proc() -> string { return \"\" }\n")
 	out[4] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_events.gen.odin"}),
 		content = strings.to_string(events_sb),
