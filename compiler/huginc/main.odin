@@ -19,6 +19,7 @@
 //       examples/sfc_compose/gen ../../../core ../../../dom ../../../drivers/js
 package main
 
+import minify "../minify"
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
@@ -111,6 +112,11 @@ strip_server_odin :: proc(name: string) -> string {
 	return name
 }
 
+// Build-time asset minification (JS/CSS/SVG/WASM/PNG/JPEG). Disabled for dev builds.
+g_minify: bool = true
+// Drop generated code/CSS for components unreachable from routes, layouts and errors.
+g_tree_shake: bool = true
+
 Project_Asset :: struct {
 	url:          string,
 	content_type: string,
@@ -193,8 +199,14 @@ collect_public_assets :: proc(
 				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
 				os.exit(1)
 			}
+			emitted := data
+			mined_owned := false
+			if g_minify {
+				emitted = minify.asset(e.name, data, allocator)
+				mined_owned = true
+			}
 			hash := u64(1469598103934665603)
-			for b in data {
+			for b in emitted {
 				hash ~= u64(b)
 				hash *= 1099511628211
 			}
@@ -206,10 +218,11 @@ collect_public_assets :: proc(
 				load_path    = load_path,
 				etag         = etag,
 			})
-			if werr := os.write_entire_file(dst, data); werr != nil {
+			if werr := os.write_entire_file(dst, emitted); werr != nil {
 				fmt.eprintfln("huginc: cannot write %s: %v", dst, werr)
 				os.exit(1)
 			}
+			if mined_owned do delete(emitted, allocator)
 			delete(data, allocator)
 		}
 	}
@@ -526,12 +539,21 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	driver_native_base := sibling_package_from(core_import, "drivers/native")
 	djs := len(driver_js_import) > 0 ? driver_js_import : sibling_package_from(core_import, "drivers/js")
 	runes_path := join_path(out_dir, "runes.css")
+	runes_embed := "../runes.css"
 	has_runes := os.exists(runes_path)
 	runes_etag := ""
 	if has_runes {
 		if data, rerr := os.read_entire_file(runes_path, context.allocator); rerr == nil {
+			emitted := data
+			if g_minify {
+				text := string(data)
+				mined := minify.css(text, context.allocator)
+				emitted = transmute([]u8)mined
+				runes_embed = "../runes.min.css"
+				_ = os.write_entire_file(join_path(out_dir, "runes.min.css"), emitted)
+			}
 			h := u64(1469598103934665603)
-			for b in data {
+			for b in emitted {
 				h ~= u64(b)
 				h *= 1099511628211
 			}
@@ -582,7 +604,9 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	write_odin_string(&ssr, "../app.wasm")
 	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS :: ")
 	if has_runes {
-		strings.write_string(&ssr, "#load(\"../runes.css\")")
+		strings.write_string(&ssr, "#load(")
+		write_odin_string(&ssr, runes_embed)
+		strings.write_string(&ssr, ")")
 	} else {
 		strings.write_string(&ssr, "\"\"")
 	}
@@ -1449,6 +1473,63 @@ config_unquote :: proc(raw: string) -> string {
 	return v
 }
 
+
+// Tree shaking: keep only components reachable from routes, layouts and error
+// pages. Unreferenced components (unused library widgets, demo leftovers) get no
+// generated code and no CSS at all.
+component_tag_used :: proc(text, name: string, allocator := context.allocator) -> bool {
+	if len(name) == 0 do return false
+	needle := strings.concatenate([]string{"<", name}, allocator)
+	defer delete(needle, allocator)
+	pos := 0
+	for pos < len(text) {
+		idx := strings.index(text[pos:], needle)
+		if idx < 0 do return false
+		after := pos + idx + len(needle)
+		if after >= len(text) do return true
+		next := text[after]
+		if next == '>' || next == '/' || next == ' ' || next == '\n' || next == '\r' || next == '\t' do return true
+		pos = after
+	}
+	return false
+}
+
+prune_unreachable_components :: proc(comps: ^[dynamic]Project_Comp) {
+	if len(comps) <= 1 do return
+	reachable := make(map[string]bool)
+	defer delete(reachable)
+	for c in comps {
+		if c.is_route || c.is_layout || c.is_error do reachable[c.stem] = true
+	}
+	changed := true
+	for changed {
+		changed = false
+		for c in comps {
+			if !reachable[c.stem] do continue
+			data, err := os.read_entire_file(c.file, context.allocator)
+			if err != nil do continue
+			text := string(data)
+			for other in comps {
+				if reachable[other.stem] do continue
+				if component_tag_used(text, other.name) {
+					reachable[other.stem] = true
+					changed = true
+				}
+			}
+			delete(data)
+		}
+	}
+	kept := make([dynamic]Project_Comp, 0, len(comps))
+	for c in comps {
+		if reachable[c.stem] do append(&kept, c)
+	}
+	dropped := len(comps) - len(kept)
+	if dropped > 0 {
+		fmt.printfln("huginc: tree-shook %d unreachable component(s)", dropped)
+	}
+	comps^ = kept
+}
+
 load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bool) {
 	cfg = Project_Config{
 		dir        = absolute_path(project_dir),
@@ -1684,6 +1765,14 @@ parse_project_cli :: proc(args: []string, allow_port: bool) -> (opts: Project_CL
 	have_dir := false
 	for i := 2; i < len(args); i += 1 {
 		a := args[i]
+		if a == "--no-minify" {
+			g_minify = false
+			continue
+		}
+		if a == "--no-tree-shake" {
+			g_tree_shake = false
+			continue
+		}
 		if a == "--sdk" {
 			if i + 1 >= len(args) {
 				fmt.eprintln("huginc: --sdk requires a directory")
@@ -2113,6 +2202,10 @@ run_project :: proc(args: []string) -> bool {
 		}
 	}
 
+	if g_tree_shake {
+		prune_unreachable_components(&comps)
+	}
+
 	for c, ci in comps {
 		data, rerr := os.read_entire_file(c.file, context.allocator)
 		if rerr == nil {
@@ -2148,6 +2241,7 @@ run_project :: proc(args: []string) -> bool {
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{
+			minify          = g_minify,
 			component_name  = c.name,
 			file_stem       = c.stem,
 			package_name    = c.stem,
@@ -2345,6 +2439,7 @@ build_project :: proc(
 	append(&cmd_wasm, "odin", "build", app_dir, "-target:js_wasm32", strings.concatenate([]string{"-out:", wasm_path}, context.allocator))
 	for f in extra_flags do append(&cmd_wasm, f)
 	if !run_cmd(cmd_wasm[:]) do return false
+	if g_minify && !strip_wasm_in_place(wasm_path) do return false
 
 	cmd_native := make([dynamic]string, context.allocator)
 	defer delete(cmd_native)
@@ -2389,6 +2484,21 @@ run_build :: proc(args: []string) {
 	}
 	wasm_path := join_path(out_dir, "app.wasm")
 	fmt.printfln("built single binary %s (embedded %s)", out_bin, wasm_path)
+}
+
+// Drop WebAssembly custom sections (debug names, tool metadata) in place.
+strip_wasm_in_place :: proc(path: string) -> bool {
+	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil do return false
+	defer delete(data, context.allocator)
+	mined := minify.wasm_bytes(data, context.allocator)
+	defer delete(mined, context.allocator)
+	if len(mined) == len(data) do return true
+	if werr := os.write_entire_file(path, mined); werr != nil {
+		fmt.eprintfln("huginc: cannot write minified wasm %s: %v", path, werr)
+		return false
+	}
+	return true
 }
 
 fnv_mix :: proc(h: u64, data: []u8) -> u64 {
@@ -2483,6 +2593,7 @@ run_dev_loop :: proc(
 	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string,
 ) {
 	seq := 1
+	g_minify = false
 	token := fmt.tprintf("dev-%d", seq)
 	_ = os.set_env("HUGINN_BUILD_ID", token)
 	_ = os.set_env("HUGINN_DEV_MODE", "full")
@@ -2611,6 +2722,7 @@ main :: proc() {
 	defer delete(src)
 
 	files, err := sfc.compile(string(src), sfc.Compile_Options{
+		minify         = g_minify,
 		component_name = component_name,
 		file_stem      = stem,
 		package_name   = package_name,

@@ -18,6 +18,7 @@
 //   <name>_hydrate.gen.odin   #+build js   hydrate_<Name>(root, ctx)
 package sfc
 
+import minify "../minify"
 import "core:fmt"
 import "core:strings"
 
@@ -38,6 +39,7 @@ Compile_Options :: struct {
 	children:         []Child_Descriptor,
 	is_layout:        bool,
 	user_imports:     string,
+	minify:           bool, // minify scoped CSS in style_*.gen.odin
 }
 
 Generated_File :: struct {
@@ -3399,7 +3401,12 @@ gen_style_file :: proc(comp: Component, scope_attr: string, opts: Compile_Option
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc() -> string {\n\treturn ")
 	scoped_css := scope_css(comp.style, scope_attr)
-	write_odin_string(&sb, scoped_css)
+	mined_css := scoped_css
+	if opts.minify {
+		mined_css = minify.css(scoped_css)
+	}
+	write_odin_string(&sb, mined_css)
+	if opts.minify do delete(mined_css)
 	delete(scoped_css)
 	strings.write_string(&sb, "\n}\n")
 	return strings.to_string(sb)
