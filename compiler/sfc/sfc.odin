@@ -3297,6 +3297,13 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 	}
 
 	if can_render {
+		has_mount := script_defines_proc(comp.script, "on_mount")
+		has_destroy := script_defines_proc(comp.script, "on_destroy")
+		if has_destroy {
+			strings.write_string(&sb, "@(private=\"file\")\n_render_destroy_")
+			strings.write_string(&sb, opts.component_name)
+			strings.write_string(&sb, " :: proc(data: rawptr) { on_destroy(cast(^State)data) }\n\n")
+		}
 		strings.write_string(&sb, "render_")
 		strings.write_string(&sb, opts.component_name)
 		strings.write_string(&sb, " :: proc(parent: dom.DOM_Node, props: Props) -> dom.DOM_Node {\n")
@@ -3304,6 +3311,12 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\t_counter := 0\n")
 		counter := 0
 		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil)
+		if has_mount do strings.write_string(&sb, "\ton_mount(ctx)\n")
+		if has_destroy {
+			strings.write_string(&sb, "\t_ = hg.on_cleanup(hg.get_env().current_scope, _render_destroy_")
+			strings.write_string(&sb, opts.component_name)
+			strings.write_string(&sb, ", rawptr(ctx))\n")
+		}
 		strings.write_string(&sb, "\treturn _root\n}\n\n")
 	}
 	strings.write_string(&sb, "hydrate_")
@@ -3516,6 +3529,13 @@ extract_script_imports :: proc(script: string) -> string {
 		i = j < len(script) ? j + 1 : j
 	}
 	return strings.to_string(b)
+}
+
+script_defines_proc :: proc(script, name: string) -> bool {
+	needle := strings.concatenate([]string{name, " :: proc"}, context.temp_allocator)
+	if strings.contains(script, needle) do return true
+	needle2 := strings.concatenate([]string{name, "::proc"}, context.temp_allocator)
+	return strings.contains(script, needle2)
 }
 
 component_has_reactive :: proc(script, template: string) -> bool {

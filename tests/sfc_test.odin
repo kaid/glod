@@ -479,6 +479,26 @@ noop :: proc(ctx: ^State) { _ = ctx }
 }
 
 @(test)
+test_sfc_client_render_lifecycle_hooks :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { label: string }
+Props :: struct { label: string }
+setup :: proc(ctx: ^State, props: Props) { ctx.label = props.label }
+on_mount :: proc(ctx: ^State) { _ = ctx }
+on_destroy :: proc(ctx: ^State) { _ = ctx }
+</script>
+<template><div>{ctx.label}</div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	expect_true(t, strings.contains(hydrate, "_render_destroy_Counter :: proc(data: rawptr)"))
+	expect_true(t, strings.contains(hydrate, "on_mount(ctx)"))
+	expect_true(t, strings.contains(hydrate, "hg.on_cleanup(hg.get_env().current_scope, _render_destroy_Counter, rawptr(ctx))"))
+}
+
+@(test)
 test_sfc_client_render_calls_renderable_child :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter", has_render = true}}
