@@ -91,6 +91,8 @@ Project_Comp :: struct {
 	has_page_head:   bool,
 	has_form_action: bool,
 	interactive:     bool,
+	has_on_mount:    bool,
+	has_on_destroy:  bool,
 }
 
 Project_Source :: struct {
@@ -1379,12 +1381,28 @@ main :: proc() {
 		write_odin_string(&wasm, strings.concatenate([]string{"../", c.stem}))
 		strings.write_string(&wasm, "\n")
 	}
+	for c in comps {
+		if !c.interactive || !c.has_on_destroy do continue
+		strings.write_string(&wasm, "\n@(private=\"file\")\n_destroy_c_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, " :: proc(p: rawptr) {\n\tc_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".on_destroy(cast(^c_")
+		strings.write_string(&wasm, c.stem)
+		strings.write_string(&wasm, ".State)p)\n}\n")
+	}
 	strings.write_string(&wasm, `
 g_env:          hg.Runtime_Env
 g_layout_scope: ^hg.Scope
 g_route_scope:  ^hg.Scope
 g_net:          hg.Net_Capability
 g_ready:        bool
+Lifecycle_Entry :: struct {
+	ctx: rawptr,
+	fn:  proc(rawptr),
+}
+g_route_lifecycle:  [dynamic]Lifecycle_Entry
+g_layout_lifecycle: [dynamic]Lifecycle_Entry
 
 runtime_init :: proc() {
 	if g_ready do return
@@ -1396,6 +1414,10 @@ runtime_init :: proc() {
 }
 
 reset_all_scopes :: proc() {
+	for i := len(g_route_lifecycle) - 1; i >= 0; i -= 1 do g_route_lifecycle[i].fn(g_route_lifecycle[i].ctx)
+	clear(&g_route_lifecycle)
+	for i := len(g_layout_lifecycle) - 1; i >= 0; i -= 1 do g_layout_lifecycle[i].fn(g_layout_lifecycle[i].ctx)
+	clear(&g_layout_lifecycle)
 	if g_layout_scope != nil do hg.destroy_scope(g_layout_scope)
 	if g_route_scope != nil do hg.destroy_scope(g_route_scope)
 	g_layout_scope = hg.create_scope(nil, context.allocator)
@@ -1404,6 +1426,8 @@ reset_all_scopes :: proc() {
 }
 
 reset_route_scope :: proc() {
+	for i := len(g_route_lifecycle) - 1; i >= 0; i -= 1 do g_route_lifecycle[i].fn(g_route_lifecycle[i].ctx)
+	clear(&g_route_lifecycle)
 	if g_route_scope != nil do hg.destroy_scope(g_route_scope)
 	g_route_scope = hg.create_scope(nil, context.allocator)
 	g_env.current_scope = g_route_scope
@@ -1479,7 +1503,18 @@ huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, 
 		strings.write_string(&wasm, c.stem)
 		strings.write_string(&wasm, ".hydrate_")
 		strings.write_string(&wasm, c.name)
-		strings.write_string(&wasm, "(dom.DOM_Node(root), ctx)\n\t\treturn 1\n")
+		strings.write_string(&wasm, "(dom.DOM_Node(root), ctx)\n")
+		if c.has_on_mount {
+			strings.write_string(&wasm, "\t\tc_")
+			strings.write_string(&wasm, c.stem)
+			strings.write_string(&wasm, ".on_mount(ctx)\n")
+		}
+		if c.has_on_destroy {
+			strings.write_string(&wasm, "\t\t_entry := Lifecycle_Entry{ctx = rawptr(ctx), fn = _destroy_c_")
+			strings.write_string(&wasm, c.stem)
+			strings.write_string(&wasm, "}\n\t\tif layout_flag != 0 {\n\t\t\tappend(&g_layout_lifecycle, _entry)\n\t\t} else {\n\t\t\tappend(&g_route_lifecycle, _entry)\n\t\t}\n")
+		}
+		strings.write_string(&wasm, "\t\treturn 1\n")
 	}
 	strings.write_string(&wasm, `}
 	return 0
@@ -2195,6 +2230,7 @@ component_is_interactive :: proc(src: string) -> bool {
 	if strings.contains(src, "create_resource") || strings.contains(src, "Resource") do return true
 	if strings.contains(src, "bind:") do return true
 	if strings.contains(src, "@(server_action)") do return true
+	if strings.contains(src, "on_mount") || strings.contains(src, "on_destroy") do return true
 	for i in 0..<len(src) {
 		if src[i] != '@' do continue
 		if i + 1 < len(src) && src[i + 1] == '(' do continue
@@ -2369,6 +2405,8 @@ run_project :: proc(args: []string) -> bool {
 				mc.has_page_head = strings.contains(string(src), "page_head :: proc")
 				mc.has_form_action = strings.contains(string(src), "@(form_action)")
 				mc.interactive = component_is_interactive(string(src))
+				mc.has_on_mount = strings.contains(string(src), "on_mount :: proc") || strings.contains(string(src), "on_mount::proc")
+				mc.has_on_destroy = strings.contains(string(src), "on_destroy :: proc") || strings.contains(string(src), "on_destroy::proc")
 			}
 		}
 		files, err := sfc.compile(string(src), sfc.Compile_Options{
