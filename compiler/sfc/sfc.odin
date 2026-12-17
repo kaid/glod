@@ -3278,6 +3278,36 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	strings.builder_destroy(&all_exprs)
 	strings.write_byte(&sb, '\n')
 
+	strings.write_string(&sb, `@(private="file")
+_Huginn_Root :: struct { ctx: ^State, root: dom.DOM_Node }
+_huginn_roots: [dynamic]_Huginn_Root
+_huginn_root_set :: proc(ctx: ^State, root: dom.DOM_Node) {
+	for &e in _huginn_roots {
+		if e.ctx == ctx { e.root = root; return }
+	}
+	append(&_huginn_roots, _Huginn_Root{ctx = ctx, root = root})
+}
+_huginn_root_get :: proc(ctx: ^State) -> dom.DOM_Node {
+	for e in _huginn_roots {
+		if e.ctx == ctx do return e.root
+	}
+	return dom.DOM_Node(0)
+}
+_huginn_root_clear :: proc(data: rawptr) {
+	ctx := cast(^State)data
+	for i := 0; i < len(_huginn_roots); i += 1 {
+		if _huginn_roots[i].ctx == ctx {
+			ordered_remove(&_huginn_roots, i)
+			return
+		}
+	}
+}
+emit :: proc(ctx: ^State, name: string, detail: string = "") {
+	root := _huginn_root_get(ctx)
+	if root != 0 do dom.dispatch_event(root, name, detail)
+}
+
+`)
 	defs := strings.builder_make()
 	if need_form_value {
 		strings.write_string(&sb, `@(private="file")
@@ -3391,6 +3421,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\t_counter := 0\n")
 		counter := 0
 		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil)
+		strings.write_string(&sb, "\t_huginn_root_set(ctx, _root)\n\t_ = hg.on_cleanup(hg.get_env().current_scope, _huginn_root_clear, rawptr(ctx))\n")
 		if has_mount do strings.write_string(&sb, "\ton_mount(ctx)\n")
 		if has_destroy {
 			strings.write_string(&sb, "\t_ = hg.on_cleanup(hg.get_env().current_scope, _render_destroy_")
@@ -3402,7 +3433,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 	strings.write_string(&sb, "hydrate_")
 	strings.write_string(&sb, opts.component_name)
 	strings.write_string(&sb, " :: proc(root: dom.DOM_Node, ctx: ^State) {\n")
-	strings.write_string(&sb, "\t_ = ctx\n")
+	strings.write_string(&sb, "\t_ = ctx\n\t_huginn_root_set(ctx, root)\n\t_ = hg.on_cleanup(hg.get_env().current_scope, _huginn_root_clear, rawptr(ctx))\n")
 
 	for t, i in texts {
 		node_var := fmt.tprintf("_n%d", i)
@@ -3694,7 +3725,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	collect_bindings(root, &path, &texts, &events, &attrs, &ifs, &eachs, &slot_names)
 	delete(path)
 
-	count := 4
+	count := 5
 	if len(actions) > 0 do count += 1
 	if has_form_action do count += 1
 	out := make([]Generated_File, count)
@@ -3714,7 +3745,15 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 		name    = strings.concatenate([]string{opts.file_stem, "_style.gen.odin"}),
 		content = gen_style_file(comp, scope_attr, opts),
 	}
-	file_idx := 4
+	events_sb := strings.builder_make()
+	strings.write_string(&events_sb, "#+build !js\npackage ")
+	strings.write_string(&events_sb, opts.package_name)
+	strings.write_string(&events_sb, "\n\nemit :: proc(ctx: ^State, name: string, detail: string = \"\") {\n\t_ = ctx\n\t_ = name\n\t_ = detail\n}\n")
+	out[4] = Generated_File{
+		name    = strings.concatenate([]string{opts.file_stem, "_events.gen.odin"}),
+		content = strings.to_string(events_sb),
+	}
+	file_idx := 5
 	if len(actions) > 0 {
 		if len(opts.driver_js_import) == 0 {
 			for f in out[:3] do delete(f.name)

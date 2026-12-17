@@ -54,7 +54,7 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	files, err := sfc.compile(SFC_SOURCE, SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 4)
+	testing.expect_value(t, len(files), 5)
 
 	script := ""
 	ssr := ""
@@ -132,7 +132,7 @@ test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
 	files, err := sfc.compile(string(src), SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 5)
+	testing.expect_value(t, len(files), 6)
 
 }
 
@@ -209,7 +209,7 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	nested := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>{#each ctx.sub as sub}<b title={item}>{sub}</b>{/each}</li>{/each}</ul></template>`
 	nested_files, nested_err := sfc.compile(nested, SFC_OPTS)
 	testing.expect_value(t, nested_err, "")
-	testing.expect_value(t, len(nested_files), 4)
+	testing.expect_value(t, len(nested_files), 5)
 	nested_ssr, nested_hy := "", ""
 	for f in nested_files {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do nested_ssr = f.content
@@ -293,7 +293,7 @@ submit :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	files, err := sfc.compile(src, SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 5)
+	testing.expect_value(t, len(files), 6)
 	script, form := "", ""
 	for f in files {
 		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
@@ -414,7 +414,7 @@ done :: proc(user: rawptr, res: i64, err: string) {
 	files, err := sfc.compile(src, SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
-	testing.expect_value(t, len(files), 5)
+	testing.expect_value(t, len(files), 6)
 	script := ""
 	actions := ""
 	for f in files {
@@ -476,6 +476,12 @@ noop :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(hydrate, "setup(ctx, props)"))
 	expect_true(t, strings.contains(hydrate, `dom.create_element("div")`))
 	expect_true(t, strings.contains(hydrate, "return _root"))
+	expect_true(t, strings.contains(hydrate, "_huginn_root_set(ctx, _root)"))
+	expect_true(t, strings.contains(hydrate, "emit :: proc(ctx: ^State, name: string, detail: string = \"\")"))
+	events_file := ""
+	for f in files do if strings.has_suffix(f.name, "_events.gen.odin") do events_file = f.content
+	expect_true(t, strings.contains(events_file, "#+build !js"))
+	expect_true(t, strings.contains(events_file, "emit :: proc(ctx: ^State"))
 }
 
 @(test)

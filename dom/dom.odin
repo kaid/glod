@@ -35,6 +35,7 @@ foreign env {
 	dom_reorder_children :: proc(parent: u32, ids: [^]u32, len: i32) ---
 	dom_clear_children :: proc(parent: u32) ---
 	dom_add_event    :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, callback_id: u32, flags: u32) ---
+	dom_dispatch_event :: proc(node: u32, ev_ptr: [^]u8, ev_len: i32, detail_ptr: [^]u8, detail_len: i32) ---
 }
 
 first_child :: proc(node: DOM_Node) -> DOM_Node {
@@ -245,4 +246,10 @@ child_at :: proc(parent: DOM_Node, index: int) -> DOM_Node {
 		i += 1
 	}
 	return node
+}
+
+dispatch_event :: proc(node: DOM_Node, event: string, detail: string = "") {
+	name_ptr := raw_data(event)
+	detail_ptr := raw_data(detail)
+	dom_dispatch_event(u32(node), name_ptr, i32(len(event)), detail_ptr, i32(len(detail)))
 }

@@ -553,6 +553,18 @@
 							finishError(String((err && err.message) || err || "rpc failed"));
 						});
 				},
+				dom_dispatch_event(node, evPtr, evLen, detailPtr, detailLen) {
+					const el = handles[node];
+					if (!el || typeof el.dispatchEvent !== "function") return;
+					const name = readString(evPtr, evLen);
+					const detail = readString(detailPtr, detailLen);
+					try {
+						const ev = typeof CustomEvent === "function"
+							? new CustomEvent(name, { bubbles: true, detail })
+							: { type: name, detail, bubbles: true };
+						el.dispatchEvent(ev);
+					} catch (err) {}
+				},
 				dom_add_event(node, evPtr, evLen, callbackId, flags) {
 					const el = handles[node];
 					if (!el || typeof el.addEventListener !== "function") return;
