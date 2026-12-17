@@ -311,7 +311,7 @@ try {
 
 	// Settings: edit display name + bio, then check the profile page.
 	await send('Page.navigate', { url: base + '/settings' });
-	await wait(`!!document.querySelector('form[action="/settings"] input[name="display_name"]')`);
+	await wait(`!!document.querySelector('form[action="/settings"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
 		name.value = 'Ada L.'; name.dispatchEvent(new Event('input', { bubbles: true }));

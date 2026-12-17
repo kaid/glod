@@ -6,6 +6,7 @@ import "core:crypto"
 import "core:crypto/pbkdf2"
 import "core:crypto/hash"
 import "core:os"
+import "core:runtime"
 import "core:strings"
 import "core:time"
 
@@ -740,6 +741,90 @@ list_all_stories :: proc() -> []Story {
 		append(&out, story_from_row(stmt))
 	}
 	return out[:]
+}
+
+change_password :: proc(user_id: i64, current, new_password: string) -> string {
+	if user_id <= 0 do return "Not signed in."
+	if len(new_password) < 6 do return "New password must be at least 6 characters."
+	stmt := db_prepare("SELECT password_hash FROM users WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	if sqlite3_step(stmt) != SQLITE_ROW {
+		_ = sqlite3_finalize(stmt)
+		return "Account not found."
+	}
+	record := stmt_col_text(stmt, 0)
+	_ = sqlite3_finalize(stmt)
+	if !verify_password(current, record) do return "Current password is incorrect."
+	up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, make_password_record(new_password))
+	_ = sqlite3_bind_int64(up, 2, user_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update password."
+	return ""
+}
+
+admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_admin_role(actor.role) do return "Only admins can reset passwords."
+	if len(new_password) < 6 do return "New password must be at least 6 characters."
+	if _, tok := find_user_by_id(target_id); !tok do return "User not found."
+	up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, make_password_record(new_password))
+	_ = sqlite3_bind_int64(up, 2, target_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not reset password."
+	return ""
+}
+
+Rate_Entry :: struct {
+	count:    int,
+	reset_at: i64,
+}
+
+g_rate: map[string]Rate_Entry
+
+rate_limited :: proc(key: string, limit: int, window: i64) -> bool {
+	now := now_unix()
+	if g_rate == nil do g_rate = make(map[string]Rate_Entry, runtime.heap_allocator())
+	e, ok := g_rate[key]
+	if !ok || now >= e.reset_at {
+		g_rate[key] = Rate_Entry{count = 1, reset_at = now + window}
+		return false
+	}
+	e.count += 1
+	g_rate[key] = e
+	return e.count > limit
+}
+
+rate_clear :: proc(key: string) {
+	if g_rate != nil do delete_key(&g_rate, key)
+}
+
+login_rate_limited :: proc(username: string) -> bool {
+	u := strings.to_lower(strings.trim_space(username), runtime.heap_allocator())
+	key := strings.concatenate([]string{"login:", u}, runtime.heap_allocator())
+	return rate_limited(key, 10, 60)
+}
+
+clear_login_rate :: proc(username: string) {
+	u := strings.to_lower(strings.trim_space(username), runtime.heap_allocator())
+	key := strings.concatenate([]string{"login:", u}, runtime.heap_allocator())
+	rate_clear(key)
+}
+
+register_rate_limited :: proc(username: string) -> bool {
+	u := strings.to_lower(strings.trim_space(username), runtime.heap_allocator())
+	key := strings.concatenate([]string{"register:", u}, runtime.heap_allocator())
+	return rate_limited(key, 5, 60)
+}
+
+clear_register_rate :: proc(username: string) {
+	u := strings.to_lower(strings.trim_space(username), runtime.heap_allocator())
+	key := strings.concatenate([]string{"register:", u}, runtime.heap_allocator())
+	rate_clear(key)
 }
 
 update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string {

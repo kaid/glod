@@ -88,6 +88,13 @@ settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
+	if hg.form_get(&fd, "intent") == "password" {
+		current := hg.form_get(&fd, "current_password")
+		new_password := hg.form_get(&fd, "new_password")
+		perr := app.change_password(uid, current, new_password)
+		if len(perr) > 0 do return server.Form_Result{status = 400, message = perr}
+		return server.Form_Result{redirect = "/settings?saved=1"}
+	}
 	display_name := hg.form_get(&fd, "display_name")
 	bio := hg.form_get(&fd, "bio")
 	avatar := hg.form_get(&fd, "avatar")
@@ -151,6 +158,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="settings-actions">
 				<button class={ctx.submit_class} type="submit">Save changes</button>
 				<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
+			</div>
+		</form>
+		<form class="settings-form" method="POST" action="/settings">
+			<input type="hidden" name="intent" value="password" />
+			<section class="settings-card">
+				<h2 class="settings-section">Password</h2>
+				<label class={ctx.label_class} for="settings-current">Current password</label>
+				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
+				<label class={ctx.label_class} for="settings-new">New password</label>
+				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+			</section>
+			<div class="settings-actions">
+				<button class={ctx.submit_class} type="submit">Update password</button>
 			</div>
 		</form>
 	</div>

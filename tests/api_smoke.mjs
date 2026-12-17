@@ -325,7 +325,7 @@ try {
 	assert(!afterHide.includes('Bob says hello'), 'hidden comment should not render');
 	assert(afterHide.includes('thoughtful response'));
 
-	const ids = [...adminUsers.matchAll(/name="user_id" value="(\d+)"/g)].map(m => Number(m[1]));
+	const ids = [...new Set([...adminUsers.matchAll(/name="user_id" value="(\d+)"/g)].map(m => Number(m[1])))];
 	assert(ids.length >= 2);
 	const bobId = ids[1];
 	let bobPromote = await postForm('/admin/users', { user_id: String(bobId), role: 'editor' }, bob);
@@ -341,6 +341,50 @@ try {
 	let lastAdmin = await postForm('/admin/users', { user_id: '1', role: 'author' }, ada);
 	assert.equal(lastAdmin.status, 400);
 	assert.match(lastAdmin.text, /Cannot remove the last admin/);
+
+	// ---- Account security: password change, admin reset, auth rate limiting ----
+	let wrongCurrent = await postForm('/settings', { intent: 'password', current_password: 'wrongpass', new_password: 'newpass12' }, bob);
+	assert.equal(wrongCurrent.status, 400);
+	assert.match(wrongCurrent.text, /Current password is incorrect/);
+	let shortPassword = await postForm('/settings', { intent: 'password', current_password: 'secret12', new_password: '123' }, bob);
+	assert.equal(shortPassword.status, 400);
+	assert.match(shortPassword.text, /at least 6 characters/);
+	let changed = await postForm('/settings', { intent: 'password', current_password: 'secret12', new_password: 'newpass12' }, bob);
+	assert.equal(changed.status, 303);
+	assert.equal(changed.res.headers.get('location'), '/settings?saved=1');
+	let oldLogin = await postForm('/login', { username: 'bob', password: 'secret12' });
+	assert.equal(oldLogin.status, 400, 'old password should fail');
+	let newLogin = await postForm('/login', { username: 'bob', password: 'newpass12' });
+	assert.equal(newLogin.status, 303, 'new password should sign in');
+	assert(newLogin.cookie);
+	let resetShort = await postForm('/admin/users', { user_id: String(bobId), intent: 'reset_password', new_password: '123' }, ada);
+	assert.equal(resetShort.status, 400);
+	assert.match(resetShort.text, /at least 6 characters/);
+	let resetOk = await postForm('/admin/users', { user_id: String(bobId), intent: 'reset_password', new_password: 'reset123' }, ada);
+	assert.equal(resetOk.status, 303);
+	assert.equal(resetOk.res.headers.get('location'), '/admin/users');
+	let resetLogin = await postForm('/login', { username: 'bob', password: 'reset123' });
+	assert.equal(resetLogin.status, 303, 'admin-reset password should sign in');
+	let limited = false;
+	for (let i = 0; i < 12; i++) {
+		let r = await postForm('/login', { username: 'rate_limit_probe', password: 'wrong' });
+		if (r.status === 429) {
+			limited = true;
+			assert.match(r.text, /Too many sign-in attempts/);
+			break;
+		}
+	}
+	assert(limited, 'login should be rate limited after repeated failures');
+	let regLimited = false;
+	for (let i = 0; i < 7; i++) {
+		let r = await postForm('/register', { username: 'reg_limit_probe', display_name: 'Probe', password: '123' });
+		if (r.status === 429) {
+			regLimited = true;
+			assert.match(r.text, /Too many registration attempts/);
+			break;
+		}
+	}
+	assert(regLimited, 'registration should be rate limited');
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

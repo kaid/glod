@@ -57,6 +57,12 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 	fd := hg.parse_form(req.body)
 	target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
 	if !tok || target_id <= 0 do return server.Form_Result{status = 400, message = "User not found."}
+	if hg.form_get(&fd, "intent") == "reset_password" {
+		new_password := hg.form_get(&fd, "new_password")
+		rerr := app.admin_reset_password(uid, target_id, new_password)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
+		return server.Form_Result{redirect = "/admin/users"}
+	}
 	role := hg.form_get(&fd, "role")
 	err := app.set_user_role(uid, target_id, role)
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
@@ -89,6 +95,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<button class="role-btn" type="submit" name="role" value="editor">editor</button>
 						<button class="role-btn" type="submit" name="role" value="admin">admin</button>
 					</form>
+					<form class="reset-form" method="POST" action="/admin/users">
+						<input type="hidden" name="user_id" value={item.id_raw} />
+						<input type="hidden" name="intent" value="reset_password" />
+						<input class="reset-input" type="password" name="new_password" placeholder="New password" autocomplete="new-password" />
+						<button class="role-btn" type="submit">Reset</button>
+					</form>
 				</article>
 			{/each}
 		</div>
@@ -106,7 +118,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .role-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px; background: var(--hover); color: var(--ink-soft); }
 .role-admin { background: #fff1d6; color: #7a4b00; }
 .role-editor { background: #e8f0ff; color: #1d4ed8; }
-.role-form { display: flex; gap: 6px; margin: 0; }
+.role-form, .reset-form { display: flex; gap: 6px; margin: 0; align-items: center; }
+.reset-input { width: 130px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; font-size: 12px; background: var(--paper); }
 .role-btn { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 8px; padding: 6px 9px; font-size: 12px; cursor: pointer; }
 .role-btn:hover { background: var(--hover); }
 </style>
