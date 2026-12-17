@@ -3035,7 +3035,7 @@ emit_keyed_each_defs :: proc(
 
 	strings.write_string(out, "@(private=\"file\")\n")
 	strings.write_string(out, entry)
-	strings.write_string(out, " :: struct {\n\tkey: string,\n\tnode: dom.DOM_Node,\n\tchild: ^hg.Scope,\n}\n\n")
+	strings.write_string(out, " :: struct {\n\tkey: string,\n\tsig: string,\n\tnode: dom.DOM_Node,\n\tchild: ^hg.Scope,\n}\n\n")
 	strings.write_string(out, "@(private=\"file\")\n")
 	strings.write_string(out, name)
 	strings.write_string(out, " :: struct {\n\tctx: ^State,\n\twrapper: dom.DOM_Node,\n\tscope: ^hg.Scope,\n\tentries: [dynamic]")
@@ -3065,7 +3065,9 @@ emit_keyed_each_defs :: proc(
 	strings.write_string(out, list_expr_rewritten)
 	strings.write_string(out, " {\n\t\t_key := fmt.tprintf(\"%v\", ")
 	strings.write_string(out, key_expr_rewritten)
-	strings.write_string(out, ")\n\t\t_found := -1\n\t\tfor _old, _oi in b.entries {\n\t\t\tif _old.key == _key {\n\t\t\t\t_used := false\n\t\t\t\tfor _ne in _next {\n\t\t\t\t\tif _ne.node == _old.node {\n\t\t\t\t\t\t_used = true\n\t\t\t\t\t\tbreak\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif !_used {\n\t\t\t\t\t_found = _oi\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif _found >= 0 {\n\t\t\tappend(&_next, b.entries[_found])\n\t\t} else {\n\t\t\t_sc := hg.create_scope(b.scope, context.allocator)\n\t\t\t_env.current_scope = _sc\n\t\t\t_node := ")
+	strings.write_string(out, ")\n\t\t_sig := fmt.tprintf(\"%v\", ")
+	strings.write_string(out, item_name)
+	strings.write_string(out, ")\n\t\t_found := -1\n\t\tfor _old, _oi in b.entries {\n\t\t\tif _old.key == _key {\n\t\t\t\t_used := false\n\t\t\t\tfor _ne in _next {\n\t\t\t\t\tif _ne.node == _old.node {\n\t\t\t\t\t\t_used = true\n\t\t\t\t\t\tbreak\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif !_used {\n\t\t\t\t\t_found = _oi\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif _found >= 0 && b.entries[_found].sig == _sig {\n\t\t\tappend(&_next, b.entries[_found])\n\t\t} else {\n\t\t\t_sc := hg.create_scope(b.scope, context.allocator)\n\t\t\t_env.current_scope = _sc\n\t\t\t_node := ")
 	strings.write_string(out, build)
 	strings.write_string(out, "(b.ctx")
 	for _, i in ancestor_items {
@@ -3075,7 +3077,7 @@ emit_keyed_each_defs :: proc(
 	strings.write_string(out, item_name)
 	strings.write_string(out, ")\n\t\t\t_env.current_scope = _prev\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t\tappend(&_next, ")
 	strings.write_string(out, entry)
-	strings.write_string(out, "{key = strings.clone(_key, hg.allocator(_sc)), node = _node, child = _sc})\n\t\t}\n\t}\n")
+	strings.write_string(out, "{key = strings.clone(_key, hg.allocator(_sc)), sig = strings.clone(_sig, hg.allocator(_sc)), node = _node, child = _sc})\n\t\t}\n\t}\n")
 	strings.write_string(out, "\tfor _old in b.entries {\n\t\t_kept := false\n\t\tfor _ne in _next {\n\t\t\tif _ne.node == _old.node {\n\t\t\t\t_kept = true\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tif !_kept {\n\t\t\tdom.remove_child(b.wrapper, _old.node)\n\t\t\thg.destroy_scope(_old.child)\n\t\t}\n\t}\n")
 	strings.write_string(out, "\t_ids := make([dynamic]u32, context.allocator)\n\tdefer delete(_ids)\n\tfor _ne in _next do append(&_ids, u32(_ne.node))\n\tdom.reorder_children(b.wrapper, _ids[:])\n")
 	strings.write_string(out, "\tdelete(b.entries)\n\tb.entries = _next\n}\n\n")

@@ -795,3 +795,21 @@ save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result 
 	expect_true(t, strings.contains(script, `import app "probe:lib"`))
 	expect_true(t, strings.contains(form, `import app "probe:lib"`))
 }
+
+
+@(test)
+test_sfc_keyed_each_rebuilds_on_item_change :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+Item :: struct { id: i64, label: string }
+State :: struct { items: ^hg.Signal([]Item) }
+</script>
+<template><ul>{#each hg.get(ctx.items) as item (item.id)}<li>{item.label}</li>{/each}</ul></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	hydrate := ""
+	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	expect_true(t, strings.contains(hydrate, "sig: string"))
+	expect_true(t, strings.contains(hydrate, "b.entries[_found].sig == _sig"))
+	expect_true(t, strings.contains(hydrate, "sig = strings.clone(_sig"))
+}
