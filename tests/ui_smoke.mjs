@@ -165,7 +165,41 @@ try {
 	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	assert.equal(await ev(`document.querySelector('#command-dialog [data-andvari-command-input]').value`), '', 'closing command palette should reset its query');
 	await ev(`document.querySelector('.nav-command-trigger').click()`); await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
+	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
 	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
+	// Fallback dialog path (no showModal): open attr, Tab wrap, Escape close, focus restore.
+	const fallbackOpened = await ev(`(() => {
+		const dialog = document.getElementById('command-dialog');
+		const trigger = document.querySelector('.nav-command-trigger');
+		dialog.showModal = undefined;
+		trigger.focus();
+		trigger.click();
+		return dialog.open === true || dialog.hasAttribute('open');
+	})()`);
+	assert.equal(fallbackOpened, true, 'fallback dialog should open without showModal');
+	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
+	const tabTrap = await ev(`(() => {
+		const dialog = document.getElementById('command-dialog');
+		const list = Array.from(dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(el => el.getClientRects().length > 0);
+		if (list.length < 2) return false;
+		window.__andvariTrapFirst = list[0];
+		window.__andvariTrapLast = list[list.length - 1];
+		window.__andvariTrapLast.focus();
+		window.__andvariTrapLast.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+		if (document.activeElement !== window.__andvariTrapFirst) return false;
+		window.__andvariTrapFirst.focus();
+		window.__andvariTrapFirst.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+		return document.activeElement === window.__andvariTrapLast;
+	})()`);
+	assert.equal(tabTrap, true, 'fallback dialog Tab should wrap between first and last focusable elements');
+	await ev(`(() => {
+		const dialog = document.getElementById('command-dialog');
+		window.__andvariTrapFirst.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		delete dialog.showModal;
+		delete window.__andvariTrapFirst; delete window.__andvariTrapLast;
+	})()`);
+	await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
+	await wait(`document.activeElement === document.querySelector('.nav-command-trigger')`, 2000);
 	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
