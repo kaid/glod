@@ -1623,6 +1623,7 @@ Project_Config :: struct {
 	runes_bin:      string,
 	runes_content:  string,
 	runes_theme:    string,
+	runes_safelist: string,
 	component_paths: string,
 	collections:    string,
 	sdk:            string,
@@ -1748,6 +1749,7 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		runes_bin       = "",
 		runes_content   = "",
 		runes_theme     = "",
+		runes_safelist  = "",
 		component_paths = "",
 		collections     = "",
 		port           = 8085,
@@ -1813,6 +1815,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			if section == "runes" {
 				cfg.runes_theme = strings.clone(val, context.allocator)
 			}
+		case "safelist":
+			if section == "runes" {
+				cfg.runes_safelist = strings.clone(val, context.allocator)
+			}
 		case "component_paths":
 			cfg.component_paths = strings.clone(val, context.allocator)
 		case "collections":
@@ -1860,6 +1866,21 @@ resolve_runes_theme :: proc(cfg: Project_Config) -> string {
 	if len(cfg.runes_theme) == 0 do return ""
 	if filepath.is_abs(cfg.runes_theme) do return cfg.runes_theme
 	return path_under(cfg.dir, cfg.runes_theme)
+}
+
+resolve_runes_safelist :: proc(cfg: Project_Config) -> string {
+	if len(cfg.runes_safelist) == 0 do return ""
+	parts := strings.split(cfg.runes_safelist, ",", context.allocator)
+	defer delete(parts)
+	b := strings.builder_make()
+	for part in parts {
+		f := strings.trim_space(part)
+		if len(f) == 0 do continue
+		resolved := path_under(cfg.dir, f)
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, resolved)
+	}
+	return strings.to_string(b)
 }
 
 resolve_path_list :: proc(cfg: Project_Config, raw: string) -> string {
@@ -1922,7 +1943,7 @@ resolve_runes_content :: proc(cfg: Project_Config) -> string {
 	return strings.to_string(b)
 }
 
-run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: string) -> bool {
+run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: string, safelist_paths := "") -> bool {
 	if !os.exists(out_dir) {
 		if err := os.make_directory_all(out_dir); err != nil {
 			fmt.eprintfln("huginc: cannot create %s: %v", out_dir, err)
@@ -1941,6 +1962,12 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: 
 	append(&cmd, "--out", join_path(out_dir, "runes.css"))
 	append(&cmd, "--unlayered-utilities")
 	if len(theme_path) > 0 do append(&cmd, "--theme", theme_path)
+	if len(safelist_paths) > 0 {
+		for sf in strings.split(safelist_paths, ",", context.allocator) {
+			f := strings.trim_space(sf)
+			if len(f) > 0 do append(&cmd, "--safelist", f)
+		}
+	}
 	return run_cmd(cmd[:])
 }
 
@@ -1956,7 +1983,7 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 		app_dir = path_under(cfg.dir, app_path)
 	}
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg))
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg))
 }
 
 Project_CLI :: struct {
@@ -2622,9 +2649,10 @@ build_project :: proc(
 	component_paths := "",
 	extra_collections := "",
 	runes_theme := "",
+	runes_safelist := "",
 ) -> bool {
 	if len(runes_bin) > 0 {
-		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content, runes_theme) do return false
+		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content, runes_theme, runes_safelist) do return false
 	}
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
@@ -2871,7 +2899,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string,
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string, runes_safelist := "",
 ) {
 	seq := 1
 	g_minify = false
@@ -2883,7 +2911,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -2901,7 +2929,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -2938,7 +2966,7 @@ run_dev :: proc(args: []string) {
 			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 			app_dir = path_under(cfg.dir, app_path)
 		}
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg))
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg))
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {
