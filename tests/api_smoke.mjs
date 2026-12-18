@@ -638,13 +638,16 @@ try {
 	assert(generalGet.includes('name="site_name"') && generalGet.includes('value="Muninn"'));
 	assert(generalGet.includes('name="site_tagline"') && generalGet.includes('name="site_description"'));
 	assert(generalGet.includes('name="comments_enabled"'), 'general settings should expose the comments toggle');
+	assert(generalGet.includes('name="prefetch_enabled"'), 'general settings should expose the link prefetch toggle');
 	assert(generalGet.includes('name="registration_mode"'), 'general settings should expose registration modes');
 	assert(generalGet.includes('value="open" selected'), 'open registration should be the default mode');
 	let advancedGet = await (await fetch(base + '/admin/settings/advanced', { headers: { Cookie: ada } })).text();
 	assert(advancedGet.includes('Runtime &amp; storage'));
 	assert(advancedGet.includes('filesystem'));
 	assert(advancedGet.includes('/healthz'));
-	let saveSite = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', registration_mode: 'invite' }, ada);
+	const prefetchOnHome = await (await fetch(base + '/')).text();
+	assert(prefetchOnHome.includes('data-huginn-prefetch="on"'), 'link prefetch should default on');
+	let saveSite = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'invite' }, ada);
 	assert.equal(saveSite.status, 303);
 	assert.equal(saveSite.res.headers.get('location'), '/admin/settings/general?saved=1');
 	// Invite-only registration: requires a single-use admin invite code; revoke works too.
@@ -707,7 +710,7 @@ try {
 	}
 	assert(sawInvite429, 'repeated invalid invite codes should be rate limited');
 	// Closed registration hides the form and rejects accounts.
-	let closeReg = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', registration_mode: 'closed' }, ada);
+	let closeReg = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'closed' }, ada);
 	assert.equal(closeReg.status, 303);
 	const closedRegHtml = await (await fetch(base + '/register')).text();
 	assert(closedRegHtml.includes('Registration is closed'), 'closed mode should explain registration is closed');
@@ -743,7 +746,7 @@ try {
 	let saveSiteBadUrl = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'ftp://bad' }, ada);
 	assert.equal(saveSiteBadUrl.status, 400);
 	assert.match(saveSiteBadUrl.text, /Base URL must start with http/);
-	let restoreSite = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);
+	let restoreSite = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(restoreSite.status, 303);
 	const restoredLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
 	assert(restoredLoginHtml.includes('Create an account'), 'open mode login should restore the plain signup link');
@@ -1478,7 +1481,7 @@ try {
 	// ---- Global comments toggle hides UI and rejects new responses ----
 	const enabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(/<huginn-if style="display:contents"><section[^>]*class="comments"/.test(enabledStoryHtml), 'comments section should be visible while enabled');
-	let disableComments = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', registration_mode: 'open' }, ada);
+	let disableComments = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(disableComments.status, 303);
 	const disabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(/<huginn-if style="display:none"><section[^>]*class="comments"/.test(disabledStoryHtml), 'disabled comments should hide the comments section');
@@ -1492,10 +1495,21 @@ try {
 	assert.match(blockedComment.text, /Comments are disabled/);
 	const stillDisabled = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(!stillDisabled.includes('Should not post while disabled'), 'disabled comments must not persist new responses');
-	let reenableComments = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);
+	let reenableComments = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(reenableComments.status, 303);
 	const reenabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(/<huginn-if style="display:contents"><section[^>]*class="comments"/.test(reenabledStoryHtml), 'comments should reappear once re-enabled');
+
+	// ---- Link prefetch control (SSR marker read by Huginn.load) ----
+	let disablePrefetch = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);
+	assert.equal(disablePrefetch.status, 303);
+	const prefetchOffHome = await (await fetch(base + '/')).text();
+	assert(prefetchOffHome.includes('data-huginn-prefetch="off"'), 'disabled prefetch should emit data-huginn-prefetch=off');
+	assert(!prefetchOffHome.includes('data-huginn-prefetch="on"'), 'disabled prefetch should not emit on');
+	let enablePrefetch = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open' }, ada);
+	assert.equal(enablePrefetch.status, 303);
+	const prefetchOnAgainHome = await (await fetch(base + '/')).text();
+	assert(prefetchOnAgainHome.includes('data-huginn-prefetch="on"'), 'prefetch should re-enable from settings');
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');
@@ -1507,13 +1521,16 @@ try {
 	assert(fs.existsSync(referenced));
 	await stopServer();
 	process.env.MUNINN_SITE_NAME = 'Muninn Test Site';
+	process.env.MUNINN_PREFETCH_ENABLED = '0';
 	startServer();
 	await waitServer();
 	const customHome = await (await fetch(base + '/')).text();
 	assert(customHome.includes('Muninn Test Site'), 'MUNINN_SITE_NAME should override the site brand');
+	assert(customHome.includes('data-huginn-prefetch="off"'), 'MUNINN_PREFETCH_ENABLED=0 should disable prefetch');
 	const customHealth = await (await fetch(base + '/healthz')).json();
 	assert.equal(customHealth.site, 'Muninn Test Site');
 	delete process.env.MUNINN_SITE_NAME;
+	delete process.env.MUNINN_PREFETCH_ENABLED;
 	assert(!fs.existsSync(orphan), 'old unreferenced upload should be pruned');
 	assert(fs.existsSync(referenced), 'referenced upload must be kept');
 

@@ -741,6 +741,8 @@ try {
 	assert(await ev(`!!document.querySelector('.admin-settings-form #admin-site-tagline') && !!document.querySelector('.admin-settings-form #admin-site-description')`), 'general settings should expose tagline and description');
 	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').value === 'open'`), 'general settings should expose registration mode');
 	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]'); return !!cb && cb.checked; })()`), 'comments should be enabled by default');
+	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]'); return !!cb && cb.checked; })()`), 'link prefetch should be enabled by default');
+	assert(await ev(`document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'on'`), 'SSR root should expose prefetch on');
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'General'`), 'General settings should be active in settings nav');
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings"]')`), 'Workspace sidebar should mark Settings active');
 	await ev(`(() => {
@@ -790,7 +792,7 @@ try {
 		document.querySelector('#admin-registration-mode').value = 'invite';
 		document.querySelector('.admin-settings-form button[type="submit"]').click();
 	})()`);
-	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'invite'`, 5000);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'invite'`, 5000);
 	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
 	await goto(base + '/login');
 	await wait(`!!document.querySelector('.auth-card')`);
@@ -806,7 +808,7 @@ try {
 		document.querySelector('#admin-registration-mode').value = 'closed';
 		document.querySelector('.admin-settings-form button[type="submit"]').click();
 	})()`);
-	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'closed'`, 5000);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'closed'`, 5000);
 	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
 	await goto(base + '/login');
 	await wait(`!!document.querySelector('.auth-card')`);
@@ -823,7 +825,38 @@ try {
 		document.querySelector('#admin-registration-mode').value = 'open';
 		document.querySelector('.admin-settings-form button[type="submit"]').click();
 	})()`);
-	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'open'`, 5000);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'open'`, 5000);
+	// Link prefetch toggle actually controls router hover fetches.
+	await goto(base + '/admin/settings/general');
+	await wait(`document.readyState === 'complete' && !!document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')`);
+	await ev(`(() => {
+		const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]');
+		cb.checked = false;
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')?.checked === false && document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'off'`, 5000);
+	assert(await ev(`document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'off'`), 'SSR root should expose prefetch off');
+	await goto(base + '/');
+	await wait(`!!document.querySelector('.site-header a[href="/write"]')`, 5000);
+	const prefetchOffEntries = await ev(`(async () => {
+		const a = document.querySelector('.site-header a[href="/write"]');
+		a.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+		await new Promise(r => setTimeout(r, 350));
+		return performance.getEntriesByType('resource').filter(e => { try { return new URL(e.name).pathname === '/write'; } catch { return false; } }).length;
+	})()`);
+	assert.equal(prefetchOffEntries, 0, 'disabled prefetch must not fetch links on hover');
+	await goto(base + '/admin/settings/general');
+	await wait(`!!document.querySelector('#admin-registration-mode')`);
+	await ev(`(() => {
+		const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]');
+		cb.checked = true;
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')?.checked === true && document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'on'`, 5000);
+	await goto(base + '/');
+	await wait(`!!document.querySelector('.site-header a[href="/write"]')`, 5000);
+	await ev(`document.querySelector('.site-header a[href="/write"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+	await wait(`performance.getEntriesByType('resource').some(e => { try { return new URL(e.name).pathname === '/write'; } catch { return false; } })`, 5000);
 	await goto(base + '/admin/settings/advanced');
 	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');

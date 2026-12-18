@@ -6,6 +6,7 @@ State :: struct {
 	site_tagline: string,
 	site_description: string,
 	comments_enabled: bool,
+	prefetch_enabled: bool,
 	registration_mode: string,
 	reg_open: bool,
 	reg_invite: bool,
@@ -21,6 +22,7 @@ Props :: struct {
 	site_tagline: string,
 	site_description: string,
 	comments_enabled: bool,
+	prefetch_enabled: bool,
 	registration_mode: string,
 	reg_open: bool,
 	reg_invite: bool,
@@ -37,6 +39,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	site_tagline := app.site_tagline()
 	site_description := app.site_description()
 	comments_enabled := app.comments_enabled()
+	prefetch_enabled := app.prefetch_enabled()
 	registration_mode := app.registration_mode()
 	base_url := app.base_url()
 	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
@@ -44,12 +47,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "site_description"); has do site_description = v
 	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
 	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "prefetch_enabled"); has do prefetch_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
 	return Props{
 		site_name = site_name,
 		site_tagline = site_tagline,
 		site_description = site_description,
 		comments_enabled = comments_enabled,
+		prefetch_enabled = prefetch_enabled,
 		registration_mode = registration_mode,
 		base_url = base_url,
 		error = hg.load_form_error(req),
@@ -62,6 +67,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.site_tagline = props.site_tagline
 	ctx.site_description = props.site_description
 	ctx.comments_enabled = props.comments_enabled
+	ctx.prefetch_enabled = props.prefetch_enabled
 	ctx.registration_mode = props.registration_mode
 	ctx.reg_open = props.registration_mode == "open"
 	ctx.reg_invite = props.registration_mode == "invite"
@@ -84,16 +90,18 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	site_tagline := hg.form_get(&fd, "site_tagline")
 	site_description := hg.form_get(&fd, "site_description")
 	comments_enabled := hg.form_get(&fd, "comments_enabled") == "1"
+	prefetch_enabled := hg.form_get(&fd, "prefetch_enabled") == "1"
 	registration_mode := hg.form_get(&fd, "registration_mode")
-	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, registration_mode)
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, prefetch_enabled, registration_mode)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 6)
+		values := make([]server.Form_Value, 7)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
 		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
 		values[3] = server.Form_Value{name = "site_description", value = site_description}
 		values[4] = server.Form_Value{name = "comments_enabled", value = comments_enabled ? "1" : "0"}
 		values[5] = server.Form_Value{name = "registration_mode", value = registration_mode}
+		values[6] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/admin/settings/general?saved=1"}
@@ -155,6 +163,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</label>
 					<input type="hidden" name="comments_enabled" value="0" />
 					<p class="admin-settings-hint">When disabled, comments and report controls are hidden on story pages and new responses are rejected.</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-toggle">
+						<input type="checkbox" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled} />
+						<span>Prefetch links on hover</span>
+					</label>
+					<input type="hidden" name="prefetch_enabled" value="0" />
+					<p class="admin-settings-hint">When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.</p>
 				</div>
 				<div class="admin-settings-actions">
 					<button class={ctx.submit_class} type="submit">Save changes</button>

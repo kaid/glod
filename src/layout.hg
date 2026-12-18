@@ -14,6 +14,7 @@ State :: struct {
 	main_class:    string,
 	can_register:  bool,
 	signup_label:  string,
+	prefetch_attr: string,
 }
 
 Props :: struct {
@@ -28,6 +29,7 @@ Props :: struct {
 	admin_shell:  bool,
 	can_register: bool,
 	signup_label: string,
+	prefetch_enabled: bool,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -58,6 +60,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		admin_shell  = admin_shell,
 		can_register = can_register,
 		signup_label = signup_label,
+		prefetch_enabled = app.prefetch_enabled(),
 	}, ""
 }
 
@@ -75,10 +78,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.main_class = props.admin_shell ? "admin-main" : "site-main"
 	ctx.can_register = props.can_register
 	ctx.signup_label = props.signup_label
+	ctx.prefetch_attr = props.prefetch_enabled ? "on" : "off"
 }
 </script>
 <template>
-	<div class={ctx.theme_class}>
+	<div class={ctx.theme_class} data-huginn-prefetch={ctx.prefetch_attr}>
 		{#if !ctx.admin_shell}
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">

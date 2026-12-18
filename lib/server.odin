@@ -2812,7 +2812,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled: bool, registration_mode: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -2836,6 +2836,7 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	cfg.site_tagline = tagline
 	cfg.site_description = desc
 	cfg.comments_enabled = comments_enabled
+	cfg.prefetch_enabled = prefetch_enabled
 	mode := strings.to_lower(strings.trim_space(registration_mode), context.allocator)
 	if mode != "open" && mode != "invite" && mode != "closed" do return "Choose a valid registration mode."
 	cfg.registration_mode = mode
