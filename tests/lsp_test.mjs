@@ -143,6 +143,33 @@ setup :: proc(ctx: ^State, props: Props) {
 		assert.equal(d.source, 'odin');
 		assert.match(d.message, /bad_symbol/);
 		assert.equal(d.range.start.line, 6, 'fallback diagnostic line mapped to .hg');
+
+		// Template completions: state fields in expressions and tags after '<'.
+		const tplUri = 'file://' + path.join(app, 'src', 'tpl.hg');
+		const tplSource = `<script lang="odin">
+State :: struct { title: string }
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
+</script>
+<template>
+  <div>{ctx.title}</div>
+  <div></div>
+</template>`;
+		client.notify('textDocument/didOpen', { textDocument: { uri: tplUri, languageId: 'html', version: 1, text: tplSource } });
+		const exprComp = await client.request('textDocument/completion', { textDocument: { uri: tplUri }, position: { line: 6, character: 8 } });
+		assert(exprComp.result.items.some((i) => i.label === 'ctx.title'), 'template expression completion should suggest State fields');
+		const tagComp = await client.request('textDocument/completion', { textDocument: { uri: tplUri }, position: { line: 7, character: 3 } });
+		assert(tagComp.result.items.some((i) => i.label === 'div'), 'template tag completion should suggest HTML tags');
+
+		// Local template diagnostics (unsupported binding).
+		const badUri = 'file://' + path.join(app, 'src', 'badbind.hg');
+		const badSource = `<script lang="odin">
+State :: struct { x: string }
+</script>
+<template><div><span bind:foo="x">x</span></div></template>`;
+		client.notify('textDocument/didOpen', { textDocument: { uri: badUri, languageId: 'html', version: 1, text: badSource } });
+		const badDiag = await client.waitFor(() => client.notes.find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === badUri && n.params.diagnostics.some((d) => d.source === 'huginn' && /unsupported binding/.test(d.message))), 'template diagnostic');
+		assert(badDiag, 'unsupported bind diagnostic expected');
 		await client.close();
 	}
 
@@ -207,6 +234,23 @@ save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result 
 		const changed = entries.filter((m) => m.method === 'textDocument/didChange').at(-1);
 		assert(changed && changed.params.textDocument.uri.endsWith('script.odin'));
 		assert(changed.params.contentChanges[0].text.includes('name: string'));
+
+		// Template completion bypasses OLS in proxy mode; template diagnostics merge into OLS diagnostics.
+		const tplProxyUri = 'file://' + path.join(app, 'src', 'tplproxy.hg');
+		const tplProxySource = `<script lang="odin">
+State :: struct { title: string }
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
+</script>
+<template><div bind:foo="x"><span>{ctx.title}</span></div></template>`;
+		client.notify('textDocument/didOpen', { textDocument: { uri: tplProxyUri, languageId: 'html', version: 1, text: tplProxySource } });
+		const proxyMerged = await client.waitFor(() => client.notes.find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === tplProxyUri && n.params.diagnostics.some((d) => d.source === 'huginn')), 'merged proxy diagnostics');
+		assert(proxyMerged.params.diagnostics.some((d) => d.source === 'fake-ols'), 'OLS diagnostics should still be present');
+		const proxyLines = tplProxySource.split('\n');
+		const proxyLine = proxyLines.findIndex((l) => l.includes('{ctx.title}'));
+		const proxyChar = proxyLines[proxyLine].indexOf('{') + 1;
+		const proxyComp = await client.request('textDocument/completion', { textDocument: { uri: tplProxyUri }, position: { line: proxyLine, character: proxyChar } });
+		assert(proxyComp.result.items.some((i) => i.label === 'ctx.title'), 'proxy template completion should be served locally');
 		await client.close();
 	}
 	console.log('lsp test: OK');

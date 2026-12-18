@@ -196,6 +196,7 @@ LSP_Doc :: struct {
 	virtual_text:      string,
 	prelude_lines:     int,
 	content_start_line: int,
+	script_end_line:   int,
 	version:           int,
 	has_script:        bool,
 }
@@ -214,6 +215,7 @@ build_virtual_doc :: proc(state: ^LSP_State, original_uri, source: string, versi
 	}
 	doc.has_script = true
 	doc.content_start_line = content_start_line
+	doc.script_end_line = content_start_line + count_newlines_str(raw)
 	rel := doc.original_path
 	prefix := strings.concatenate([]string{state.cfg.dir, "/"}, context.allocator)
 	if strings.has_prefix(rel, prefix) do rel = rel[len(prefix):]
@@ -389,6 +391,323 @@ lsp_parse_message :: proc(body: string) -> (root: json.Object, ok: bool) {
 }
 
 // ---------------------------------------------------------------------------
+// Template completions + local template diagnostics
+// ---------------------------------------------------------------------------
+
+lsp_completion_item :: proc(label: string, kind: int, detail := "", insert_text := "") -> json.Value {
+	o := make(json.Object, 4)
+	o["label"] = json.String(label)
+	o["kind"] = json.Integer(kind)
+	if len(detail) > 0 do o["detail"] = json.String(detail)
+	if len(insert_text) > 0 do o["insertText"] = json.String(insert_text)
+	return json.Value(o)
+}
+
+lsp_send_completion :: proc(id: json.Value, items: [dynamic]json.Value) {
+	obj := make(json.Object, 2)
+	obj["isIncomplete"] = json.Boolean(false)
+	arr := make([dynamic]json.Value, len(items), context.allocator)
+	for it, i in items do arr[i] = it
+	obj["items"] = json.Value(json.Array(arr))
+	lsp_send_result(id, json.Value(obj))
+}
+
+doc_line_bounds :: proc(source: string, line: int) -> (start, end: int) {
+	start = 0
+	cur := 0
+	i := 0
+	for i < len(source) && cur < line {
+		if source[i] == '\n' {
+			cur += 1
+			start = i + 1
+		}
+		i += 1
+	}
+	end = start
+	for end < len(source) && source[end] != '\n' do end += 1
+	return
+}
+
+doc_line_prefix :: proc(source: string, line, character: int) -> (string, int) {
+	start, end := doc_line_bounds(source, line)
+	col := clamp(character, 0, end - start)
+	return source[start:start + col], start
+}
+
+doc_in_script :: proc(doc: ^LSP_Doc, line: int) -> bool {
+	if doc == nil || !doc.has_script do return false
+	return line >= doc.content_start_line && line <= doc.script_end_line
+}
+
+state_field_names :: proc(source: string) -> []string {
+	out := make([dynamic]string, 0, 8)
+	raw, start_line, ok := script_bounds(source)
+	if !ok do return out[:]
+	lines, _ := strings.split_lines(raw)
+	in_state := false
+	parse_state_fields_inline :: proc(text: string, out: ^[dynamic]string) {
+		for part in strings.split(text, ",", context.temp_allocator) {
+			p := strings.trim_space(part)
+			if len(p) == 0 do continue
+			colon := strings.index_byte(p, ':')
+			if colon <= 0 do continue
+			name := strings.trim_space(p[:colon])
+			if len(name) > 0 && !strings.has_prefix(name, "//") do append(out, name)
+		}
+	}
+	for line in lines {
+		t := strings.trim_space(line)
+		if !in_state {
+			if strings.has_prefix(t, "State :: struct") {
+				open := strings.index_byte(t, '{')
+				close := strings.last_index_byte(t, '}')
+				if open >= 0 && close > open {
+					parse_state_fields_inline(t[open+1:close], &out)
+					break
+				}
+				in_state = true
+			}
+			continue
+		}
+		if t == "}" || strings.has_prefix(t, "}") do break
+		colon := strings.index_byte(t, ':')
+		if colon <= 0 do continue
+		name := strings.trim_space(t[:colon])
+		if len(name) == 0 do continue
+		if strings.has_prefix(name, "//") do continue
+		append(&out, name)
+	}
+	_ = start_line
+	return out[:]
+}
+
+collect_project_tags :: proc(state: ^LSP_State) -> []string {
+	out := make([dynamic]string, 0, 12)
+	add_dir :: proc(dir: string, out: ^[dynamic]string) {
+		if len(dir) == 0 || !os.exists(dir) do return
+		entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+		if derr != nil do return
+		defer os.file_info_slice_delete(entries, context.allocator)
+		for e in entries {
+			if e.type == .Directory {
+				sub := strings.concatenate([]string{dir, "/", e.name}, context.allocator)
+				add_dir(sub, out)
+				delete(sub)
+				continue
+			}
+			if !strings.has_suffix(e.name, ".hg") do continue
+			name := e.name[:len(e.name) - 3]
+			if name == "layout" || name == "error" || name == "index" do continue
+			clean := strings.trim_left(name, "_")
+			if len(clean) == 0 do continue
+			cc := strings.builder_make()
+			upper_next := true
+			for i in 0..<len(clean) {
+				c := clean[i]
+				if c == '_' || c == '-' || c == '/' {
+					upper_next = true
+					continue
+				}
+				if upper_next && c >= 'a' && c <= 'z' do c = c - 'a' + 'A'
+				upper_next = false
+				strings.write_byte(&cc, c)
+			}
+			tag := strings.to_string(cc)
+			dup := false
+			for x in out^ do if x == tag { dup = true; break }
+			if !dup do append(out, tag)
+		}
+	}
+	add_dir(state.cfg.src, &out)
+	if len(state.cfg.component_paths) > 0 {
+		for rel in strings.split(state.cfg.component_paths, ",", context.temp_allocator) {
+			r := strings.trim_space(rel)
+			if len(r) == 0 do continue
+			add_dir(path_under(state.cfg.dir, r), &out)
+		}
+	}
+	return out[:]
+}
+
+html_tag_names := []string{
+	"div", "span", "p", "h1", "h2", "h3", "h4", "a", "img", "button", "form", "input",
+	"textarea", "select", "label", "section", "article", "header", "footer", "main",
+	"nav", "aside", "ul", "ol", "li", "strong", "em", "code", "pre", "blockquote",
+	"figure", "figcaption", "hr", "br", "table", "thead", "tbody", "tr", "td", "th",
+	"slot", "huginn-raw", "video", "audio", "source",
+}
+
+template_completions :: proc(state: ^LSP_State, doc: ^LSP_Doc, line, character: int) -> [dynamic]json.Value {
+	items := make([dynamic]json.Value, 0, 32)
+	if doc == nil do return items
+	prefix, _ := doc_line_prefix(doc.source, line, character)
+	if len(prefix) == 0 {
+		append(&items, lsp_completion_item("{#if}", 14, "if block", "{#if cond}"))
+		append(&items, lsp_completion_item("{#each}", 14, "each block", "{#each items as item}"))
+		return items
+	}
+	// Determine the current token and context on this line.
+	last_lt := strings.last_index_byte(prefix, '<')
+	last_gt := strings.last_index_byte(prefix, '>')
+	last_lbrace := strings.last_index_byte(prefix, '{')
+	last_rbrace := strings.last_index_byte(prefix, '}')
+	last_quote := strings.last_index_byte(prefix, '"')
+	token_start := 0
+	for i := len(prefix) - 1; i >= 0; i -= 1 {
+		c := prefix[i]
+		if c == ' ' || c == '\t' || c == '<' || c == '>' || c == '{' || c == '}' || c == '"' || c == '=' || c == ':' || c == '/' || c == '@' || c == '(' || c == ',' {
+			token_start = i + 1
+			break
+		}
+	}
+	token := prefix[token_start:]
+	tok_lower := strings.to_lower(token, context.temp_allocator)
+	matches_token :: proc(label, tok_lower: string) -> bool {
+		if len(tok_lower) == 0 do return true
+		return strings.contains(strings.to_lower(label, context.temp_allocator), tok_lower)
+	}
+	// Inside an unclosed { ... } expression or directive.
+	if last_lbrace >= 0 && last_lbrace > last_rbrace && last_lbrace > last_gt {
+		brace_part := prefix[last_lbrace+1:]
+		_ = brace_part
+		if strings.has_prefix(prefix[last_lbrace:], "{/") {
+			closers := [4]string{"if}", "each}", "await}", "slot}"}
+			for d in closers {
+				lbl := fmt.aprintf("{/%s", d)
+				if matches_token(lbl, tok_lower) do append(&items, lsp_completion_item(lbl, 14))
+			}
+			return items
+		}
+		if strings.has_prefix(prefix[last_lbrace:], "{:") {
+			branches := [4]string{":else}", ":else if cond}", ":then}", ":catch err}"}
+			for d in branches {
+				lbl := fmt.aprintf("{%s", d)
+				if matches_token(lbl, tok_lower) do append(&items, lsp_completion_item(lbl, 14))
+			}
+			return items
+		}
+		if strings.has_prefix(prefix[last_lbrace:], "{@") {
+			if matches_token("{@html}", tok_lower) do append(&items, lsp_completion_item("{@html}", 14, "raw HTML", "{@html expr}"))
+			return items
+		}
+		if strings.has_prefix(prefix[last_lbrace:], "{#") {
+			def_labels := [3]string{"{#if}", "{#each}", "{#await}"}
+			def_inserts := [3]string{"{#if cond}", "{#each items as item}", "{#await promise}"}
+			for i in 0..<3 {
+				if matches_token(def_labels[i], tok_lower) do append(&items, lsp_completion_item(def_labels[i], 14, "directive", def_inserts[i]))
+			}
+			return items
+		}
+		// ctx expression completions.
+		for field in state_field_names(doc.source) {
+			lbl := fmt.aprintf("ctx.%s", field)
+			if matches_token(lbl, tok_lower) do append(&items, lsp_completion_item(lbl, 5, "state field"))
+		}
+		if matches_token("{#if}", tok_lower) do append(&items, lsp_completion_item("{#if}", 14, "directive", "{#if cond}"))
+		if matches_token("{#each}", tok_lower) do append(&items, lsp_completion_item("{#each}", 14, "directive", "{#each items as item}"))
+		if matches_token("{@html}", tok_lower) do append(&items, lsp_completion_item("{@html}", 14, "raw html", "{@html expr}"))
+		return items
+	}
+	// Inside an HTML tag (after < but before >).
+	if last_lt > last_gt {
+		tag_body := prefix[last_lt+1:]
+		// Closing tag or just '<'
+		if strings.has_prefix(tag_body, "/") {
+			return items
+		}
+		has_space := false
+		for i in 0..<len(tag_body) do if tag_body[i] == ' ' || tag_body[i] == '\t' || tag_body[i] == '\n' do has_space = true
+		if !has_space {
+			// Tag name completion (prefix token includes after <)
+			for tag in html_tag_names {
+				if matches_token(tag, tok_lower) do append(&items, lsp_completion_item(tag, 7, "HTML tag"))
+			}
+			for tag in collect_project_tags(state) {
+				if matches_token(tag, tok_lower) do append(&items, lsp_completion_item(tag, 7, "component"))
+			}
+			// Also allow directives right after <
+			return items
+		}
+		// Attribute completion.
+		attrs := []string{"class", "id", "href", "src", "alt", "title", "name", "value", "placeholder", "type", "disabled", "checked", "required", "aria-label", "data-", "bind:value", "bind:checked", "@click", "@input", "@submit", "@change", "slot"}
+		for a in attrs {
+			if matches_token(a, tok_lower) do append(&items, lsp_completion_item(a, 10, "attribute"))
+		}
+		return items
+	}
+	// Outside tag/braces: suggestions for starting an expression or tag.
+	if matches_token("<", tok_lower) do append(&items, lsp_completion_item("<", 14, "element", "<"))
+	append(&items, lsp_completion_item("{#if}", 14, "if block", "{#if cond}"))
+	append(&items, lsp_completion_item("{#each}", 14, "each block", "{#each items as item}"))
+	append(&items, lsp_completion_item("{#await}", 14, "await block", "{#await promise}"))
+	return items
+}
+
+
+collect_template_diagnostics :: proc(doc: ^LSP_Doc) -> [dynamic]json.Value {
+	diags := make([dynamic]json.Value)
+	if doc == nil do return diags
+	// Template tag/directive parse diagnostics via SFC parser.
+	comp, serr := sfc.split_component(doc.source)
+	if len(serr) > 0 do return diags
+	root, terr := sfc.parse_template(comp.template)
+	if root != nil do sfc.destroy_tree(root)
+	if len(terr) > 0 {
+		line := 0
+		if idx := strings.index(doc.source, "<template"); idx >= 0 do line = count_newlines_str(doc.source[:idx])
+		append(&diags, make_lsp_diagnostic(line, 0, 1, terr, "huginn"))
+	}
+	// Check unsupported bind: attributes and unknown {#directive} names.
+	raw, content_start, has_script := script_bounds(doc.source)
+	scan := doc.source
+	base_line := 0
+	if has_script {
+		// Start scanning after the script close.
+		close_idx := strings.index(doc.source, "</script>")
+		if close_idx >= 0 {
+			base_line = count_newlines_str(doc.source[:close_idx])
+			scan = doc.source[close_idx + len("</script>"):]
+		}
+	}
+	_ = raw
+	_ = content_start
+	line_no := base_line
+	i := 0
+	for i < len(scan) {
+		c := scan[i]
+		if c == '\n' { line_no += 1; i += 1; continue }
+		if c == 'b' && (i == 0 || !is_ident_byte(scan[i-1])) && i + 5 <= len(scan) && scan[i:i+5] == "bind:" {
+			j := i + 5
+			name_start := j
+			for j < len(scan) && (is_ident_byte(scan[j]) || scan[j] == '-') do j += 1
+			attr := scan[name_start:j]
+			if len(attr) > 0 && attr != "value" && attr != "checked" && attr != "group" {
+				append(&diags, make_lsp_diagnostic(line_no, i, 2, fmt.aprintf("unsupported binding: bind:%s", attr), "huginn"))
+			}
+			i = j
+			continue
+		}
+		if c == '{' && i + 1 < len(scan) && scan[i+1] == '#' {
+			j := i + 2
+			name_start := j
+			for j < len(scan) && is_ident_byte(scan[j]) do j += 1
+			name := scan[name_start:j]
+			if len(name) > 0 && name != "if" && name != "each" && name != "await" {
+				append(&diags, make_lsp_diagnostic(line_no, i, 1, fmt.aprintf("unknown template block: {#%s}", name), "huginn"))
+			}
+			i = j
+			continue
+		}
+		i += 1
+	}
+	return diags
+}
+
+is_ident_byte :: proc(c: u8) -> bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+// ---------------------------------------------------------------------------
 // Diagnostics (fallback local checks + OLS mapping)
 // ---------------------------------------------------------------------------
 
@@ -472,21 +791,13 @@ lsp_parse_odin_output :: proc(doc: ^LSP_Doc, output: string, diags: ^[dynamic]js
 }
 
 collect_local_diagnostics :: proc(state: ^LSP_State, doc: ^LSP_Doc) -> [dynamic]json.Value {
-	diags := make([dynamic]json.Value)
+	diags := collect_template_diagnostics(doc)
 	comp, serr := sfc.split_component(doc.source)
 	if len(serr) > 0 {
 		append(&diags, make_lsp_diagnostic(0, 0, 1, serr, "huginn"))
 		return diags
 	}
-	root, terr := sfc.parse_template(comp.template)
-	if root != nil do sfc.destroy_tree(root)
-	if len(terr) > 0 {
-		line := 0
-		if idx := strings.index(doc.source, "<template"); idx >= 0 {
-			line = count_newlines_str(doc.source[:idx])
-		}
-		append(&diags, make_lsp_diagnostic(line, 0, 1, terr, "huginn"))
-	}
+	_ = comp
 	if !state.has_backend && doc.has_script {
 		cmd := make([dynamic]string, context.allocator)
 		defer delete(cmd)
@@ -772,7 +1083,13 @@ lsp_handle_backend_message :: proc(state: ^LSP_State, body: string) {
 					sync.mutex_unlock(&state.mutex)
 					if doc != nil {
 						ctx := LSP_Rewrite_Ctx{original_uri = original_uri, virtual_uri = uri, delta = delta}
-						root["params"] = lsp_rewrite_value(json.Value(params), ctx, true)
+						params_rewritten, _ := lsp_rewrite_value(json.Value(params), ctx, true).(json.Object)
+						if arr, has_diags := params_rewritten["diagnostics"].(json.Array); has_diags {
+							local_tpl := collect_template_diagnostics(doc)
+							for d in local_tpl do append(&arr, d)
+							params_rewritten["diagnostics"] = json.Value(arr)
+						}
+						root["params"] = json.Value(params_rewritten)
 						out := lsp_json_object_string(root)
 						if len(out) > 0 do lsp_send_client(out)
 						return
@@ -1030,6 +1347,28 @@ lsp_handle_client_message :: proc(state: ^LSP_State, body: string) -> (should_ex
 
 	// Requests (must have an id).
 	if has_id {
+		if method == "textDocument/completion" {
+			if has_params {
+				if td, tdok := params["textDocument"].(json.Object); tdok {
+					if uri, uok := json_get_string(td, "uri"); uok && strings.has_suffix(uri, ".hg") {
+						doc := lsp_state_get_doc_by_uri(state, uri)
+						if doc != nil {
+							pos_obj, pok := params["position"].(json.Object)
+							line, ch := 0, 0
+							if pok {
+								line, _ = json_get_int(pos_obj, "line")
+								ch, _ = json_get_int(pos_obj, "character")
+							}
+							if !doc_in_script(doc, line) || !doc.has_script {
+								items := template_completions(state, doc, line, ch)
+								lsp_send_completion(idv, items)
+								return false
+							}
+						}
+					}
+				}
+			}
+		}
 		if !state.has_backend {
 			lsp_send_local_result(method, idv)
 			return false
