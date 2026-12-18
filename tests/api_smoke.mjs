@@ -106,7 +106,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 10);
+	assert.equal(healthJson.schema, 11);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -533,6 +533,27 @@ try {
 	assert.match(bulkInvalid.text, /Story not found/);
 	let bulkUnassign = await postForm(`/story/${storyId}/team`, { story_id: String(storyId), intent: 'unassign_editor' }, ada);
 	assert.equal(bulkUnassign.status, 303);
+	let saveViewEmpty = await postForm('/admin/stories', { intent: 'save_view', view_name: '   ', view_href: '/admin/stories?status=published' }, ada);
+	assert.equal(saveViewEmpty.status, 400);
+	assert.match(saveViewEmpty.text, /Name the view first/);
+	let saveViewBadHref = await postForm('/admin/stories', { intent: 'save_view', view_name: 'Bad', view_href: '/elsewhere' }, ada);
+	assert.equal(saveViewBadHref.status, 400);
+	assert.match(saveViewBadHref.text, /Invalid view link/);
+	let saveView = await postForm('/admin/stories', { intent: 'save_view', view_name: 'Published Writing', view_href: '/admin/stories?status=published&tag=writing' }, ada);
+	assert.equal(saveView.status, 303);
+	assert.equal(saveView.res.headers.get('location'), '/admin/stories?status=published&tag=writing&view_saved=1');
+	const savedViewPage = await (await fetch(base + '/admin/stories?status=published&tag=writing&view_saved=1', { headers: { Cookie: ada } })).text();
+	assert(savedViewPage.includes('Published Writing'), 'saved view link should render');
+	assert(savedViewPage.includes('Filter view saved.'), 'saved view flash should render');
+	assert(savedViewPage.includes('Safe Title'), 'saved view filters should apply');
+	const savedViewIdMatch = /name="view_id" value="(\d+)"/.exec(savedViewPage);
+	assert(savedViewIdMatch, 'saved view id should render');
+	let deleteView = await postForm('/admin/stories', { intent: 'delete_view', view_id: savedViewIdMatch[1], return_href: '/admin/stories?status=published' }, ada);
+	assert.equal(deleteView.status, 303);
+	assert.equal(deleteView.res.headers.get('location'), '/admin/stories?status=published&view_deleted=1');
+	const deletedViewPage = await (await fetch(base + '/admin/stories?status=published&view_deleted=1', { headers: { Cookie: ada } })).text();
+	assert(deletedViewPage.includes('Saved view removed.'));
+	assert(!deletedViewPage.includes('Published Writing'), 'deleted saved view should disappear');
 
 	// ---- Admin workspace settings hub ----
 	const settingsHub = await fetch(base + '/admin/settings', { headers: { Cookie: ada } });

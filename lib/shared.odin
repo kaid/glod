@@ -108,12 +108,31 @@ Runtime_Summary :: struct {
 	max_upload:      string,
 }
 
+Story_View :: struct {
+	id:   i64,
+	name: string,
+	href: string,
+}
+
 Admin_Story_Filter :: struct {
 	status: string,
 	author: string,
 	tag:    string,
 	q:      string,
 	sort:   string,
+}
+
+admin_append_query :: proc(href, query: string) -> string {
+	h := strings.trim_space(href)
+	if h != "/admin/stories" && !strings.has_prefix(h, "/admin/stories?") do h = "/admin/stories"
+	sep := byte('?')
+	for i in 0..<len(h) {
+		if h[i] == '?' {
+			sep = '&'
+			break
+		}
+	}
+	return strings.concatenate([]string{h, string([]byte{sep}), query}, context.allocator)
 }
 
 admin_bulk_redirect :: proc(count: int) -> string {

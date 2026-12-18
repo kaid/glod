@@ -754,6 +754,22 @@ try {
 	await ev(`document.querySelector('[data-bulk-form] button[value="bulk_assign_me"]').click()`);
 	await wait(`location.search.includes('bulk=done') && location.search.includes('count=1') && !!document.querySelector('.admin-flash')`, 6000);
 	assert(await ev(`document.querySelector('.admin-flash').textContent.includes('Updated 1 selected story')`), 'bulk action should show flash confirmation');
+	// Saved views: save current filters, reopen from clean list, delete.
+	await send('Page.navigate', { url: base + '/admin/stories?q=Rich&tag=writing' });
+	await wait(`location.search.includes('q=Rich') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2 && !!document.querySelector('.saved-view-form input[name="view_name"]')`, 5000);
+	await ev(`(() => {
+		const name = document.querySelector('.saved-view-form input[name="view_name"]');
+		name.value = 'Rich Writing'; name.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.saved-view-save').click();
+	})()`);
+	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing' && document.querySelector('.admin-flash')?.textContent.includes('Filter view saved')`, 6000);
+	await shot('admin_saved_views');
+	await send('Page.navigate', { url: base + '/admin/stories' });
+	await wait(`!location.search && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing'`, 5000);
+	await ev(`document.querySelector('.saved-view-link').click()`);
+	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
+	await ev(`document.querySelector('.saved-view-item .saved-view-delete-btn').click()`);
+	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.admin-flash')?.textContent.includes('Saved view removed')`, 6000);
 	await send('Page.navigate', { url: base + '/admin/audit' });
 	await wait(`!!document.querySelector('.audit-row')`);
 	await send('Page.navigate', { url: base + '/admin/comments' });

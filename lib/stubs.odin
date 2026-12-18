@@ -52,6 +52,9 @@ admin_stats :: proc() -> (users, stories, published, comments: int) { return 0, 
 list_all_stories :: proc() -> []Story { return nil }
 list_all_stories_filtered :: proc(status: string) -> []Story { _ = status; return nil }
 list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story { _ = filter; return nil }
+list_story_views :: proc(user_id: i64) -> []Story_View { _ = user_id; return nil }
+save_story_view :: proc(user_id: i64, name, href: string) -> string { _ = user_id; _ = name; _ = href; return "unavailable in wasm" }
+delete_story_view :: proc(user_id, view_id: i64) -> string { _ = user_id; _ = view_id; return "unavailable in wasm" }
 update_site_settings :: proc(actor_id: i64, site_name, base_url: string) -> string { _ = actor_id; _ = site_name; _ = base_url; return "unavailable in wasm" }
 runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB"} }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }

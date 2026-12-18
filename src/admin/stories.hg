@@ -17,6 +17,12 @@ Story_Item :: struct {
 	unassigned: bool,
 }
 
+View_Item :: struct {
+	id_raw: string,
+	name:   string,
+	href:   string,
+}
+
 State :: struct {
 	items:        []Story_Item,
 	empty:        bool,
@@ -36,6 +42,9 @@ State :: struct {
 	clear_q_href:      string,
 	flash_text:   string,
 	error:        string,
+	views:        []View_Item,
+	has_views:    bool,
+	current_href: string,
 }
 
 Props :: struct {
@@ -55,6 +64,9 @@ Props :: struct {
 	clear_q_href:      string,
 	flash_text:   string,
 	error:        string,
+	views:        []View_Item,
+	has_views:    bool,
+	current_href: string,
 }
 
 valid_admin_status :: proc(raw: string) -> string {
@@ -140,10 +152,20 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		}
 	}
 	has_filters := len(status_filter) > 0 || len(author) > 0 || len(tag) > 0 || len(q) > 0
+	views_raw := app.list_story_views(uid)
+	views := make([]View_Item, len(views_raw))
+	for v, i in views_raw {
+		views[i] = View_Item{id_raw = app.i64_string(v.id), name = v.name, href = v.href}
+	}
+	current_href := app.admin_stories_href(status_filter, author, tag, q, sort)
 	flash := ""
 	if hg.load_query(req, "bulk") == "done" {
 		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	} else if hg.load_query(req, "view_deleted") == "1" {
+		flash = "Saved view removed."
+	} else if hg.load_query(req, "view_saved") == "1" {
+		flash = "Filter view saved."
 	}
 	return Props{
 		items = items,
@@ -162,6 +184,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		clear_q_href = app.admin_stories_href(status_filter, author, tag, "", sort),
 		flash_text = flash,
 		error = hg.load_form_error(req),
+		views = views,
+		has_views = len(views) > 0,
+		current_href = current_href,
 	}, ""
 }
 
@@ -183,6 +208,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.clear_q_href = props.clear_q_href
 	ctx.flash_text = props.flash_text
 	ctx.error = props.error
+	ctx.views = props.views
+	ctx.has_views = props.has_views
+	ctx.current_href = props.current_href
 	ctx.empty_message = ctx.has_filters ? "No stories match these filters." : "No stories yet."
 }
 
@@ -196,6 +224,20 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	if intent == "save_view" {
+		href := hg.form_get(&fd, "view_href")
+		verr := app.save_story_view(uid, hg.form_get(&fd, "view_name"), href)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		return server.Form_Result{redirect = app.admin_append_query(href, "view_saved=1")}
+	}
+	if intent == "delete_view" {
+		vid, vok := app.parse_i64(hg.form_get(&fd, "view_id"))
+		if !vok || vid <= 0 do return server.Form_Result{status = 400, message = "Saved view not found."}
+		verr := app.delete_story_view(uid, vid)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		ret := hg.form_get(&fd, "return_href")
+		return server.Form_Result{redirect = app.admin_append_query(ret, "view_deleted=1")}
+	}
 	if len(intent) >= 5 && intent[:5] == "bulk_" {
 		ids_raw := hg.form_get(&fd, "story_ids")
 		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one story."}
@@ -307,6 +349,34 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 			</div>
 		{/if}
+		<section class="saved-views" aria-label="Saved views">
+			<div class="saved-views-head">
+				<h2 class="saved-views-title">Saved views</h2>
+				<span class="saved-views-hint">Reusable filter shortcuts</span>
+			</div>
+			{#if ctx.has_views}
+				<div class="saved-views-list">
+					{#each ctx.views as v (v.id_raw)}
+						<div class="saved-view-item">
+							<a class="saved-view-link" href={v.href}>{v.name}</a>
+							<form class="saved-view-delete" method="POST" action="/admin/stories">
+								<input type="hidden" name="intent" value="delete_view" />
+								<input type="hidden" name="view_id" value={v.id_raw} />
+								<input type="hidden" name="return_href" value={ctx.current_href} />
+								<button class="saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+							</form>
+						</div>
+					{/each}
+				</div>
+			{/if}
+			<form class="saved-view-form" method="POST" action="/admin/stories">
+				<input type="hidden" name="intent" value="save_view" />
+				<input type="hidden" name="view_href" value={ctx.current_href} />
+				<Label text="Save view name" for_id="admin-view-name" extra_class="sr-only" />
+				<Input id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="saved-view-input" />
+				<button class="saved-view-save" type="submit">Save view</button>
+			</form>
+		</section>
 		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1">
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<div class="bulk-toolbar">
@@ -381,6 +451,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-filter-submit:hover { background: var(--hover); }
 .admin-filter-clear { font-size: 13px; color: var(--text-muted); }
 .admin-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.saved-views { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+.saved-views-head { display: flex; align-items: baseline; gap: 8px; }
+.saved-views-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+.saved-views-hint { font-size: 12px; color: var(--text-muted); }
+.saved-views-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.saved-view-item { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); overflow: hidden; }
+.saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
+.saved-view-link:hover { color: var(--accent-dark); }
+.saved-view-delete { margin: 0; display: inline-flex; }
+.saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
+.saved-view-delete-btn:hover { color: var(--danger); }
+.saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.saved-view-input { width: 220px; height: 32px; font-size: 12px; }
+.saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.saved-view-save:hover { background: var(--hover); }
 .admin-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
 .admin-filter-chip:hover { background: var(--hover); color: var(--ink); }
 .admin-filter-chip strong { font-weight: 600; color: var(--ink); }

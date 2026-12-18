@@ -263,6 +263,15 @@ CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at A
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
+CREATE TABLE IF NOT EXISTS story_views (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	href TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	UNIQUE(user_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_story_views_user ON story_views(user_id, name);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -321,7 +330,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 10
+CURRENT_SCHEMA_VERSION :: 11
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -1277,6 +1286,55 @@ list_all_stories_filtered :: proc(status: string) -> []Story {
 
 list_all_stories :: proc() -> []Story {
 	return list_all_stories_filtered("")
+}
+
+list_story_views :: proc(user_id: i64) -> []Story_View {
+	out := make([dynamic]Story_View, 0, 8)
+	if user_id <= 0 do return out[:]
+	stmt := db_prepare("SELECT id, name, href FROM story_views WHERE user_id = ?1 ORDER BY name COLLATE NOCASE ASC, id ASC")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Story_View{
+			id = sqlite3_column_int64(stmt, 0),
+			name = stmt_col_text(stmt, 1),
+			href = stmt_col_text(stmt, 2),
+		})
+	}
+	return out[:]
+}
+
+save_story_view :: proc(user_id: i64, name, href: string) -> string {
+	if user_id <= 0 do return "Not signed in."
+	nm := strings.trim_space(name)
+	if len(nm) == 0 do return "Name the view first."
+	if len(nm) > 40 do return "View name is too long (max 40 characters)."
+	h := strings.trim_space(href)
+	if h != "/admin/stories" && !strings.has_prefix(h, "/admin/stories?") do return "Invalid view link."
+	if len(h) > 600 do return "View link is too long."
+	stmt := db_prepare("INSERT INTO story_views (user_id, name, href, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, name) DO UPDATE SET href = excluded.href, created_at = excluded.created_at")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	stmt_bind_text(stmt, 2, nm)
+	stmt_bind_text(stmt, 3, h)
+	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save view."
+	return ""
+}
+
+delete_story_view :: proc(user_id, view_id: i64) -> string {
+	if user_id <= 0 do return "Not signed in."
+	if view_id <= 0 do return "Saved view not found."
+	stmt := db_prepare("DELETE FROM story_views WHERE id = ?1 AND user_id = ?2")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, view_id)
+	_ = sqlite3_bind_int64(stmt, 2, user_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete view."
+	if sqlite3_changes(g_db) == 0 do return "Saved view not found."
+	return ""
 }
 
 change_password :: proc(user_id: i64, current, new_password: string) -> string {
