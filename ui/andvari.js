@@ -398,6 +398,8 @@
     var opener = ev.target && ev.target.closest ? ev.target.closest('[data-dialog-open]') : null;
     if (opener) {
       ev.preventDefault();
+      var ownerMenu = opener.closest ? opener.closest('[data-andvari-dropdown]') : null;
+      if (ownerMenu) ownerMenu.removeAttribute('open');
       openDialog(opener.getAttribute('data-dialog-open'), opener);
       return;
     }
