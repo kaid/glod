@@ -121,6 +121,25 @@ try {
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /default-src 'self'/);
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
 	assert.match(homeHeaders.headers.get('permissions-policy') || '', /camera=\(\)/);
+	// Static runtime assets carry ETags and support conditional 304 responses.
+	const jsRes = await fetch(base + '/huginn.js');
+	assert.equal(jsRes.status, 200);
+	assert.match(jsRes.headers.get('cache-control') || '', /no-cache/);
+	const jsEtag = jsRes.headers.get('etag');
+	assert(jsEtag, 'huginn.js should emit an ETag');
+	await jsRes.text();
+	const jsCached = await fetch(base + '/huginn.js', { headers: { 'If-None-Match': jsEtag } });
+	assert.equal(jsCached.status, 304, 'unchanged huginn.js should revalidate with 304');
+	assert.equal(jsCached.headers.get('etag'), jsEtag);
+	const wasmRes = await fetch(base + '/app.wasm', { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(wasmRes.status, 200);
+	assert.match(wasmRes.headers.get('cache-control') || '', /no-cache/);
+	const wasmEtag = wasmRes.headers.get('etag');
+	assert(wasmEtag, 'app.wasm should emit an ETag');
+	await wasmRes.arrayBuffer();
+	const wasmCached = await fetch(base + '/app.wasm', { headers: { 'Accept-Encoding': 'gzip', 'If-None-Match': wasmEtag } });
+	assert.equal(wasmCached.status, 304, 'unchanged app.wasm should revalidate with 304');
+	assert.equal(wasmCached.headers.get('etag'), wasmEtag);
 	// Setup gate + first-run wizard.
 	let gate = await fetch(base + '/login', { redirect: 'manual' });
 	assert.equal(gate.status, 303);
@@ -275,6 +294,10 @@ try {
 	const bigPrefix = path.basename(bigJson.url).slice(0, 8);
 	const bigMediaSearch = await (await fetch(base + '/media?q=' + encodeURIComponent(bigPrefix), { headers: { Cookie: ada } })).text();
 	assert(bigMediaSearch.includes('3 variants'), 'media library should report generated variants');
+	const bigThumb = path.basename(bigJson.variants.thumb);
+	assert(bigMediaSearch.includes(`src="/uploads/${bigThumb}"`), 'media library should load the small thumbnail as the default src');
+	assert(bigMediaSearch.includes('_thumb.png 320w') && bigMediaSearch.includes('_medium.png 640w'), 'media thumbnails should offer responsive srcset variants');
+	assert(bigMediaSearch.includes('loading="lazy"') && bigMediaSearch.includes('decoding="async"'), 'media thumbnails should lazy-load asynchronously');
 	let mediaAnon = await fetch(base + '/media', { redirect: 'manual' });
 	assert.equal(mediaAnon.status, 303);
 	assert.equal(mediaAnon.headers.get('location'), '/login');
@@ -1304,6 +1327,9 @@ try {
 	assert(variantHtml.includes('_medium.png 640w'));
 	assert(variantHtml.includes('_large.png 1280w'));
 	assert(variantHtml.includes('sizes="(min-width: 760px) 720px, 100vw"'));
+	assert(/<img[^>]*alt="wide"[^>]*loading="lazy"/.test(variantHtml), 'story body images should lazy-load offscreen');
+	assert(variantHtml.includes('decoding="async"'), 'story images should decode asynchronously');
+	assert(variantHtml.includes('fetchpriority="high"'), 'story cover should load with high priority');
 	const mediaRefs = await (await fetch(base + '/media?q=Blue%20cover', { headers: { Cookie: ada } })).text();
 	assert(/Used in \d+ place/.test(mediaRefs));
 	assert(mediaRefs.includes('Admin Edited Title'));

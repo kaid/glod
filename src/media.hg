@@ -10,6 +10,8 @@ Media_Item :: struct {
 	name:        string,
 	name_short:  string,
 	url:         string,
+	thumb_url:   string,
+	srcset:      string,
 	details:     string,
 	alt:         string,
 	caption:     string,
@@ -99,10 +101,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		for u, ui in f.uses {
 			uses[ui] = Use_Item{label = u.label, href = u.href}
 		}
+		thumb_url := f.url
+		if v, vok := app.variant_url(f.url, "thumb"); vok do thumb_url = v
 		items[i] = Media_Item{
 			name = f.name,
 			name_short = short,
 			url = f.url,
+			thumb_url = thumb_url,
+			srcset = app.image_srcset(f.url),
 			details = details,
 			alt = f.alt,
 			caption = f.caption,
@@ -227,7 +233,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#each ctx.items as item (item.name)}
 				<article class="media-card">
 					<div class="media-thumb">
-						<img src={item.url} alt="Uploaded image" loading="lazy" />
+						<img src={item.thumb_url} srcset={item.srcset} sizes="(min-width: 1024px) 220px, (min-width: 640px) 30vw, 45vw" alt="Uploaded image" loading="lazy" decoding="async" />
 					</div>
 					<div class="media-info">
 						<span class="media-name" title={item.name}>{item.name_short}</span>

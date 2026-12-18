@@ -344,7 +344,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 				</header>
 				{#if len(ctx.cover_image) > 0}
-					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" /></div>
+					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
 				{/if}
 				<div class="story-body">{@html ctx.html_body}</div>
 				{#if !ctx.draft}

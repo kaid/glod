@@ -133,7 +133,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="avatar-row">
 					<div class="avatar-preview" data-avatar-preview="1">
 						{#if ctx.has_avatar}
-							<img class="avatar-img" src={ctx.avatar} alt="Your avatar" />
+							<img class="avatar-img" src={ctx.avatar} alt="Your avatar" decoding="async" />
 						{:else}
 							<span class="avatar-initial">{ctx.initial}</span>
 						{/if}

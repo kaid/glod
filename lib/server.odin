@@ -3366,19 +3366,26 @@ enhance_img_srcset :: proc(html: string, sizes := "100vw") -> string {
 				if q := strings.index_byte(tag[start:], '"'); q >= 0 do src = tag[start:start + q]
 			}
 			srcset := image_srcset(src)
+			extra := strings.builder_make()
 			if len(srcset) > 0 && !strings.contains(tag, "srcset=") {
+				strings.write_string(&extra, " srcset=\"")
+				strings.write_string(&extra, srcset)
+				strings.write_string(&extra, "\" sizes=\"")
+				strings.write_string(&extra, sizes)
+				strings.write_string(&extra, "\"")
+			}
+			if !strings.contains(tag, "loading=") do strings.write_string(&extra, " loading=\"lazy\"")
+			if !strings.contains(tag, "decoding=") do strings.write_string(&extra, " decoding=\"async\"")
+			if strings.builder_len(extra) > 0 {
 				close_idx := len(tag) - 1
 				if strings.has_suffix(tag, "/>") do close_idx = len(tag) - 2
 				strings.write_string(&b, tag[:close_idx])
-				strings.write_string(&b, " srcset=\"")
-				strings.write_string(&b, srcset)
-				strings.write_string(&b, "\" sizes=\"")
-				strings.write_string(&b, sizes)
-				strings.write_string(&b, "\"")
+				strings.write_string(&b, strings.to_string(extra))
 				strings.write_string(&b, tag[close_idx:])
 			} else {
 				strings.write_string(&b, tag)
 			}
+			strings.builder_destroy(&extra)
 			i += end + 1
 			continue
 		}
