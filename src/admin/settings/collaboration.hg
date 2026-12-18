@@ -78,12 +78,12 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 		new_password := hg.form_get(&fd, "new_password")
 		rerr := app.admin_reset_password(uid, target_id, new_password)
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
-		return server.Form_Result{redirect = "/admin/users"}
+		return server.Form_Result{redirect = "/admin/settings/collaboration"}
 	}
 	role := hg.form_get(&fd, "role")
 	err := app.set_user_role(uid, target_id, role)
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/admin/users"}
+	return server.Form_Result{redirect = "/admin/settings/collaboration"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -151,7 +151,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">Role & access</h3>
 							<p class="user-sheet-desc">{item.role_desc}</p>
-							<form class="role-form" method="POST" action="/admin/users">
+							<form class="role-form" method="POST" action="/admin/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<button class="role-btn" type="submit" name="role" value="author">Author</button>
 								<button class="role-btn" type="submit" name="role" value="editor">Editor</button>
@@ -162,7 +162,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">Reset password</h3>
 							<p class="user-sheet-desc">Set a new temporary password for this person. They can change it later in account settings.</p>
-							<form class="reset-form" method="POST" action="/admin/users">
+							<form class="reset-form" method="POST" action="/admin/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
 								<input class="reset-input" type="password" name="new_password" placeholder="New password (min 6)" autocomplete="new-password" required="true" />

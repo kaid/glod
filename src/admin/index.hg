@@ -49,7 +49,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</div>
 		<div class="admin-links">
 			<a class="admin-link" href="/admin/stories">Manage stories →</a>
-			<a class="admin-link" href="/admin/users">Manage users →</a>
+			<a class="admin-link" href="/admin/settings/collaboration">Staff & roles →</a>
 			<a class="admin-link" href="/admin/comments">Moderate comments →</a>
 			<a class="admin-link" href="/admin/reports">Review reports →</a>
 			<a class="admin-link" href="/admin/audit">Audit log →</a>
@@ -60,7 +60,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<Command placeholder="Jump to admin page…" empty_text="No matching admin page.">
 				<div data-command-group="1" class="py-1">
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/stories">Stories moderation <span class="ml-auto text-xs text-muted-foreground">/admin/stories</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/users">Users and roles <span class="ml-auto text-xs text-muted-foreground">/admin/users</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/collaboration">Staff & roles <span class="ml-auto text-xs text-muted-foreground">/admin/settings/collaboration</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/admin/comments</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/admin/reports</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>

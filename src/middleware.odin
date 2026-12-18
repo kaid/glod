@@ -56,7 +56,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			server.respond_redirect(res, "/")
 			return true
 		}
-		if (strings.equal_fold(req.path, "/admin/users") || strings.has_prefix(req.path, "/admin/settings")) && !app.is_admin_role(role) {
+		if (strings.has_prefix(req.path, "/admin/settings")) && !app.is_admin_role(role) {
 			server.respond_redirect(res, "/admin")
 			return true
 		}

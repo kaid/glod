@@ -630,10 +630,10 @@ try {
 	const commandFiltered = await ev(`(() => {
 		const wrap = document.querySelector('.admin-command-wrap');
 		const input = wrap.querySelector('[data-andvari-command-input]');
-		input.value = 'users';
+		input.value = 'staff';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		const visible = Array.from(wrap.querySelectorAll('[data-command-item]')).filter(el => el.style.display !== 'none');
-		const result = visible.length === 1 && visible[0].textContent.includes('Users');
+		const result = visible.length === 1 && visible[0].textContent.includes('Staff & roles');
 		input.value = '';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		return result;
@@ -678,8 +678,10 @@ try {
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
 	assert(await ev(`!!document.querySelector('.admin-ops-link[href="/healthz"]')`), 'advanced settings should link health check');
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'Advanced'`), 'Advanced settings should be active in settings nav');
-	await send('Page.navigate', { url: base + '/admin/users' });
+	await send('Page.navigate', { url: base + '/admin/settings/collaboration' });
 	await wait(`!!document.querySelector('.user-row') && !!document.querySelector('.permission-card')`);
+	assert.equal(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent`), 'Collaboration', 'settings nav should mark Collaboration active');
+	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings/collaboration"]')`), 'workspace nav should mark Collaboration active');
 	assert.equal(await ev(`document.querySelector('.role-admin')?.textContent`), 'admin', 'first user should be admin');
 	assert.equal(await ev(`document.querySelectorAll('.permission-col').length`), 3, 'role matrix should list admin/editor/author');
 	assert(await ev(`document.querySelector('.permission-card').textContent.includes('Run the publication') && document.querySelector('.permission-card').textContent.includes('Shape the editorial desk')`), 'role matrix should explain capabilities');

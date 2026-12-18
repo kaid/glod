@@ -57,10 +57,10 @@ setup :: proc(ctx: ^State, props: Props) {
 		ctx.comments_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/reports") {
 		ctx.reports_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/settings/collaboration") {
+		ctx.users_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/settings") {
 		ctx.settings_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/users") {
-		ctx.users_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/audit") {
 		ctx.audit_class = "admin-nav-link is-active"
 	}
@@ -85,7 +85,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Workspace</h2>
 					<a class={ctx.settings_class} href="/admin/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
-					<a class={ctx.users_class} href="/admin/users"><Icon name="user" size="sm" /><span>Collaboration</span></a>
+					<a class={ctx.users_class} href="/admin/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
 					<a class={ctx.audit_class} href="/admin/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
 				</div>
 			</nav>
@@ -122,7 +122,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<a class={ctx.comments_class} href="/admin/comments">Comments</a>
 				<a class={ctx.reports_class} href="/admin/reports">Reported comments</a>
 				<a class={ctx.settings_class} href="/admin/settings">Settings</a>
-				<a class={ctx.users_class} href="/admin/users">Collaboration</a>
+				<a class={ctx.users_class} href="/admin/settings/collaboration">Collaboration</a>
 				<a class={ctx.audit_class} href="/admin/audit">Audit log</a>
 			</nav>
 		</Sheet>
