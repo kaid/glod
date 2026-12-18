@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert';
+import zlib from 'node:zlib';
 
 const serverBin = path.resolve(process.argv[2] || './build/app');
 const port = 18260 + Math.floor(Math.random() * 40);
@@ -50,6 +51,42 @@ async function postForm(urlPath, fields, cookie = '', extraHeaders = {}) {
 	});
 	return { res, status: res.status, text: await res.text(), cookie: cookieOf(res) };
 }
+
+function crc32(buf) {
+	let c = 0xffffffff;
+	for (let i = 0; i < buf.length; i++) {
+		c ^= buf[i];
+		for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+	}
+	return (c ^ 0xffffffff) >>> 0;
+}
+function makePng(w, h) {
+	const row = Buffer.alloc(1 + w * 4);
+	row[0] = 0;
+	for (let x = 0; x < w; x++) {
+		row[1 + x * 4] = 40;
+		row[1 + x * 4 + 1] = 120;
+		row[1 + x * 4 + 2] = 200;
+		row[1 + x * 4 + 3] = 255;
+	}
+	const raw = Buffer.alloc((1 + w * 4) * h);
+	for (let y = 0; y < h; y++) row.copy(raw, y * row.length);
+	const chunk = (type, data) => {
+		const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+		const body = Buffer.concat([Buffer.from(type), data]);
+		const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+		return Buffer.concat([len, body, crc]);
+	};
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+	return Buffer.concat([
+		Buffer.from([137,80,78,71,13,10,26,10]),
+		chunk('IHDR', ihdr),
+		chunk('IDAT', zlib.deflateSync(raw)),
+		chunk('IEND', Buffer.alloc(0)),
+	]);
+}
+
 async function register(name) {
 	const r = await postForm('/register', { username: name, display_name: name.charAt(0).toUpperCase() + name.slice(1), password: 'secret12' });
 	assert.equal(r.status, 303, 'register should redirect');
@@ -107,6 +144,25 @@ try {
 	let trav = await fetch(base + '/uploads/..%2Fmuninn.db');
 	assert.equal(trav.status, 404);
 
+	// ---- Image variants / thumbnails ----
+	const bigPng = makePng(1600, 900);
+	let bigUp = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: bigPng });
+	assert.equal(bigUp.status, 200);
+	const bigJson = await bigUp.json();
+	assert.equal(bigJson.ok, true);
+	assert.equal(bigJson.width, 1600);
+	assert.equal(bigJson.height, 900);
+	assert.match(bigJson.variants?.thumb || '', /_thumb\.png$/);
+	assert.match(bigJson.variants?.medium || '', /_medium\.png$/);
+	assert.match(bigJson.variants?.large || '', /_large\.png$/);
+	for (const [label, vurl] of Object.entries(bigJson.variants)) {
+		const vr = await fetch(base + vurl);
+		assert.equal(vr.status, 200, `variant ${label} should be served`);
+		assert.equal(vr.headers.get('content-type'), 'image/png');
+		const vb = Buffer.from(await vr.arrayBuffer());
+		assert.equal(vb[0], 0x89, 'variant should be PNG');
+	}
+
 	// ---- CSRF blocks cross-origin POST ----
 	let csrf = await postForm('/api/autosave', { id: '', title: 'x', body: 'x' }, ada, { Origin: 'http://evil.example' });
 	assert.equal(csrf.status, 403);
@@ -151,6 +207,7 @@ try {
 	let mediaHtml = await mediaPage.text();
 	assert(mediaHtml.includes(unusedName));
 	assert(mediaHtml.includes('Unused'));
+	assert(mediaHtml.includes('3 variants'), 'media library should report generated variants');
 	let mediaAnon = await fetch(base + '/media', { redirect: 'manual' });
 	assert.equal(mediaAnon.status, 303);
 	assert.equal(mediaAnon.headers.get('location'), '/login');
@@ -164,6 +221,13 @@ try {
 	assert.equal((await fetch(base + unusedUrl)).status, 404, 'unused upload should be deleted');
 	mediaHtml = await (await fetch(base + '/media', { headers: { Cookie: ada } })).text();
 	assert(!mediaHtml.includes(unusedName));
+	let bigUnusedUp = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: bigPng });
+	const bigUnusedJson = await bigUnusedUp.json();
+	const bigUnusedName = path.basename(bigUnusedJson.url);
+	const thumbUrl = bigUnusedJson.variants.thumb;
+	const bigDel = await postForm('/media', { name: bigUnusedName }, ada);
+	assert.equal(bigDel.status, 303);
+	assert.equal((await fetch(base + thumbUrl)).status, 404, 'deleting original should delete variants');
 
 	// ---- Empty publish validation ----
 	const bob = await register('bob');
@@ -687,6 +751,19 @@ try {
 	let davePreview = await postForm('/me', { id: String(shareDraftId), filter: 'drafts', intent: 'preview_link' }, dave);
 	assert.equal(davePreview.status, 400);
 	assert.match(davePreview.text, /only edit your own stories/);
+
+	// ---- Responsive image srcset in story HTML/cover ----
+	let variantStory = await postForm('/write', {
+		id: '', intent: 'publish', title: 'Variant Story', subtitle: 'Responsive images',
+		tags: 'media', body: `<figure><img src="${bigJson.url}" alt="wide"></figure><p>Wide image body</p>`, cover_image: bigJson.url,
+	}, ada);
+	assert.equal(variantStory.status, 303);
+	const variantStoryId = Number(/story\/(\d+)/.exec(variantStory.res.headers.get('location') || '')[1]);
+	const variantHtml = await (await fetch(base + `/story/${variantStoryId}`)).text();
+	assert(variantHtml.includes('_thumb.png 320w'));
+	assert(variantHtml.includes('_medium.png 640w'));
+	assert(variantHtml.includes('_large.png 1280w'));
+	assert(variantHtml.includes('sizes="(min-width: 760px) 720px, 100vw"'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

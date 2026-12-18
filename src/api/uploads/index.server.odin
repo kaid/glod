@@ -33,11 +33,11 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 400, `{"ok":false,"error":"unsupported image format (use png, jpg, webp, or gif)"}`)
 		return
 	}
-	url, err := app.save_upload(req.body, ext)
+	result, err := app.save_upload(req.body, ext)
 	if len(err) > 0 {
 		msg := app.json_escape(err)
 		server.respond_json(res, 500, strings.concatenate([]string{`{"ok":false,"error":"`, msg, `"}`}, context.allocator))
 		return
 	}
-	server.respond_json(res, 200, strings.concatenate([]string{`{"ok":true,"url":"`, app.json_escape(url), `"}`}, context.allocator))
+	server.respond_json(res, 200, app.upload_result_json(result))
 }

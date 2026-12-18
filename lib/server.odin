@@ -10,6 +10,7 @@ import "core:os"
 import "base:runtime"
 import "core:strings"
 import "core:time"
+import stbi "vendor:stb/image"
 
 SQLite3 :: struct {}
 SQLite3_Stmt :: struct {}
@@ -98,7 +99,9 @@ prune_orphan_uploads :: proc(max_age_seconds := 86400) {
 		if !valid_upload_name(e.name) do continue
 		age := now - time.time_to_unix(e.modification_time)
 		if age < i64(max_age_seconds) do continue
-		if strings.contains(used_text, e.name) do continue
+		ref_name := e.name
+		if base, _, is_var := is_variant_file(e.name); is_var do ref_name = base
+		if strings.contains(used_text, ref_name) do continue
 		_ = os.remove(e.fullpath)
 	}
 }
@@ -2133,18 +2136,199 @@ detect_image :: proc(data: []u8) -> (ext, mime: string, ok: bool) {
 	return "", "", false
 }
 
-save_upload :: proc(data: []u8, ext: string) -> (url, err: string) {
-	if len(data) == 0 do return "", "empty image"
+UPLOAD_VARIANT_DEF :: struct {
+	label: string,
+	width: int,
+}
+
+UPLOAD_VARIANT_DEFS := [3]UPLOAD_VARIANT_DEF{
+	{label = "thumb", width = 320},
+	{label = "medium", width = 640},
+	{label = "large", width = 1280},
+}
+
+variant_file_name :: proc(name, label: string) -> (string, bool) {
+	dot := -1
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			dot = i
+			break
+		}
+	}
+	if dot <= 0 do return "", false
+	ext := strings.to_lower(name[dot + 1:], context.allocator)
+	if ext != "png" && ext != "jpg" && ext != "jpeg" do return "", false
+	return fmt.tprintf("%s_%s%s", name[:dot], label, name[dot:]), true
+}
+
+is_variant_file :: proc(name: string) -> (base: string, label: string, ok: bool) {
+	dot := -1
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			dot = i
+			break
+		}
+	}
+	if dot <= 0 do return "", "", false
+	ext := name[dot:]
+	stem := name[:dot]
+	for def in UPLOAD_VARIANT_DEFS {
+		suffix := strings.concatenate([]string{"_", def.label}, context.allocator)
+		if strings.has_suffix(stem, suffix) {
+			return strings.concatenate([]string{stem[:len(stem) - len(suffix)], ext}, context.allocator), def.label, true
+		}
+	}
+	return "", "", false
+}
+
+variant_count :: proc(name: string) -> int {
+	dir := uploads_dir()
+	n := 0
+	for def in UPLOAD_VARIANT_DEFS {
+		if vname, ok := variant_file_name(name, def.label); ok {
+			if os.exists(upload_join(dir, vname)) do n += 1
+		}
+	}
+	return n
+}
+
+variant_url :: proc(url, label: string) -> (string, bool) {
+	if !strings.has_prefix(url, "/uploads/") do return "", false
+	name := url[len("/uploads/"):]
+	if !valid_upload_name(name) do return "", false
+	vname, ok := variant_file_name(name, label)
+	if !ok do return "", false
+	if !os.exists(upload_join(uploads_dir(), vname)) do return "", false
+	return strings.concatenate([]string{"/uploads/", vname}, context.allocator), true
+}
+
+image_srcset :: proc(url: string) -> string {
+	b := strings.builder_make()
+	for def in UPLOAD_VARIANT_DEFS {
+		vurl, ok := variant_url(url, def.label)
+		if !ok do continue
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, vurl)
+		strings.write_byte(&b, ' ')
+		fmt.sbprintf(&b, "%dw", def.width)
+	}
+	return strings.to_string(b)
+}
+
+enhance_img_srcset :: proc(html: string, sizes := "100vw") -> string {
+	if !strings.contains(html, "<img") do return html
+	b := strings.builder_make()
+	i := 0
+	for i < len(html) {
+		if html[i] == '<' && i + 4 <= len(html) && html[i:i+4] == "<img" {
+			end := strings.index_byte(html[i:], '>')
+			if end < 0 {
+				strings.write_string(&b, html[i:])
+				break
+			}
+			tag := html[i:i + end + 1]
+			src := ""
+			if src_idx := strings.index(tag, "src=\""); src_idx >= 0 {
+				start := src_idx + 5
+				if q := strings.index_byte(tag[start:], '"'); q >= 0 do src = tag[start:start + q]
+			}
+			srcset := image_srcset(src)
+			if len(srcset) > 0 && !strings.contains(tag, "srcset=") {
+				close_idx := len(tag) - 1
+				if strings.has_suffix(tag, "/>") do close_idx = len(tag) - 2
+				strings.write_string(&b, tag[:close_idx])
+				strings.write_string(&b, " srcset=\"")
+				strings.write_string(&b, srcset)
+				strings.write_string(&b, "\" sizes=\"")
+				strings.write_string(&b, sizes)
+				strings.write_string(&b, "\"")
+				strings.write_string(&b, tag[close_idx:])
+			} else {
+				strings.write_string(&b, tag)
+			}
+			i += end + 1
+			continue
+		}
+		strings.write_byte(&b, html[i])
+		i += 1
+	}
+	return strings.to_string(b)
+}
+
+save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: string) {
+	if len(data) == 0 do return {}, "empty image"
 	dir := uploads_dir()
 	if !os.exists(dir) {
-		if mk := os.make_directory_all(dir); mk != nil do return "", "cannot create uploads directory"
+		if mk := os.make_directory_all(dir); mk != nil do return {}, "cannot create uploads directory"
 	}
 	rnd: [16]u8
 	crypto.rand_bytes(rnd[:])
 	name := strings.concatenate([]string{hex_encode(rnd[:]), ".", ext}, context.allocator)
 	path := upload_join(dir, name)
-	if werr := os.write_entire_file(path, data); werr != nil do return "", "cannot save uploaded image"
-	return strings.concatenate([]string{"/uploads/", name}, context.allocator), ""
+	if werr := os.write_entire_file(path, data); werr != nil do return {}, "cannot save uploaded image"
+	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
+
+	ext_lower := strings.to_lower(ext)
+	w, h, ch: i32
+	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
+	if pixels != nil {
+		defer stbi.image_free(pixels)
+		if w > 0 && h > 0 {
+			result.width = int(w)
+			result.height = int(h)
+		}
+		if (ext_lower == "png" || ext_lower == "jpg" || ext_lower == "jpeg") && w > 0 && h > 0 {
+			variants := make([dynamic]Upload_Variant, 0, 3)
+			for def in UPLOAD_VARIANT_DEFS {
+				if def.width >= int(w) do continue
+				out_w := def.width
+				out_h := int((i64(h) * i64(out_w) + i64(w) - 1) / i64(w))
+				if out_h < 1 do out_h = 1
+				out := make([]u8, out_w * out_h * 4)
+				rp := stbi.resize_uint8_srgb(pixels, i64(w), i64(h), 0, raw_data(out), i64(out_w), i64(out_h), 0, .RGBA)
+				if rp != nil {
+					if vname, ok := variant_file_name(name, def.label); ok {
+						vpath := upload_join(dir, vname)
+						cpath := strings.clone_to_cstring(vpath, context.allocator)
+						ok_write: i32
+						if ext_lower == "png" {
+							ok_write = stbi.write_png(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 0)
+						} else {
+							ok_write = stbi.write_jpg(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 82)
+						}
+						delete(cpath, context.allocator)
+						if ok_write == 1 {
+							append(&variants, Upload_Variant{label = def.label, url = strings.concatenate([]string{"/uploads/", vname}, context.allocator)})
+						}
+					}
+				}
+				delete(out)
+			}
+			result.variants = variants[:]
+		}
+	}
+	return result, ""
+}
+
+upload_result_json :: proc(result: Upload_Result) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, `{"ok":true,"url":"`)
+	strings.write_string(&b, json_escape(result.url))
+	strings.write_string(&b, `","width":`)
+	strings.write_string(&b, i64_string(i64(result.width)))
+	strings.write_string(&b, `,"height":`)
+	strings.write_string(&b, i64_string(i64(result.height)))
+	strings.write_string(&b, `,"variants":{`)
+	for v, i in result.variants {
+		if i > 0 do strings.write_byte(&b, ',')
+		strings.write_byte(&b, '"')
+		strings.write_string(&b, json_escape(v.label))
+		strings.write_string(&b, `":"`)
+		strings.write_string(&b, json_escape(v.url))
+		strings.write_byte(&b, '"')
+	}
+	strings.write_string(&b, `}}`)
+	return strings.to_string(b)
 }
 
 upload_ext :: proc(name: string) -> string {
@@ -2214,6 +2398,7 @@ list_media :: proc() -> []Media_File {
 	for e in entries {
 		if e.type == .Directory do continue
 		if !valid_upload_name(e.name) do continue
+		if _, _, is_var := is_variant_file(e.name); is_var do continue
 		ext := upload_ext(e.name)
 		if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
 		used := upload_in_use(e.name)
@@ -2224,6 +2409,7 @@ list_media :: proc() -> []Media_File {
 			size_text = format_bytes(i64(e.size)),
 			date_text = format_date(time.time_to_unix(e.modification_time)),
 			used = used,
+			variants = variant_count(e.name),
 		})
 	}
 	// Newest first (name includes random hex; sort by date is handled in template if needed)
@@ -2233,11 +2419,18 @@ list_media :: proc() -> []Media_File {
 delete_media :: proc(actor_id: i64, name: string) -> string {
 	if actor_id <= 0 do return "Not signed in."
 	if !valid_upload_name(name) do return "Image not found."
+	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
 	dir := uploads_dir()
 	path := upload_join(dir, name)
 	if !os.exists(path) do return "Image not found."
 	if upload_in_use(name) do return "Image is still in use."
 	if rerr := os.remove(path); rerr != nil do return "Could not delete image."
+	for def in UPLOAD_VARIANT_DEFS {
+		if vname, ok := variant_file_name(name, def.label); ok {
+			vpath := upload_join(dir, vname)
+			if os.exists(vpath) do _ = os.remove(vpath)
+		}
+	}
 	record_audit(actor_id, "media_delete", "upload", 0, name)
 	return ""
 }

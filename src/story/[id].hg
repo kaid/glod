@@ -63,6 +63,7 @@ State :: struct {
 	is_author:       bool,
 	edit_href:       string,
 	cover_image:     string,
+	cover_srcset:    string,
 	story_id_raw:    string,
 	comment_action:  string,
 	can_comment:     bool,
@@ -96,6 +97,7 @@ Props :: struct {
 	is_author:       bool,
 	edit_href:       string,
 	cover_image:     string,
+	cover_srcset:    string,
 	story_id_raw:    string,
 	comment_action:  string,
 	can_comment:     bool,
@@ -163,7 +165,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		title            = title,
 		subtitle         = st.subtitle,
 		tags             = tags,
-		html_body        = app.story_html(st.body),
+		html_body        = app.enhance_img_srcset(app.story_html(st.body), "(min-width: 760px) 720px, 100vw"),
+		cover_srcset     = app.image_srcset(st.cover_image),
 		author_name      = st.author_name,
 		author_href      = fmt.tprintf("/u/%s", st.author_username),
 		date             = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
@@ -246,6 +249,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_author = props.is_author
 	ctx.edit_href = props.edit_href
 	ctx.cover_image = props.cover_image
+	ctx.cover_srcset = props.cover_srcset
 	ctx.story_id_raw = props.story_id_raw
 	ctx.comment_action = props.comment_action
 	ctx.can_comment = props.can_comment
@@ -315,7 +319,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 				</header>
 				{#if len(ctx.cover_image) > 0}
-					<div class="story-cover"><img src={ctx.cover_image} alt="Cover image" /></div>
+					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" /></div>
 				{/if}
 				<div class="story-body">{@html ctx.html_body}</div>
 				{#if !ctx.draft}

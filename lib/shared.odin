@@ -165,6 +165,19 @@ Media_File :: struct {
 	size_text:  string,
 	date_text:  string,
 	used:       bool,
+	variants:   int,
+}
+
+Upload_Variant :: struct {
+	label: string,
+	url:   string,
+}
+
+Upload_Result :: struct {
+	url:      string,
+	width:    int,
+	height:   int,
+	variants: []Upload_Variant,
 }
 
 format_bytes :: proc(n: i64) -> string {

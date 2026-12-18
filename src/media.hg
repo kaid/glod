@@ -44,11 +44,13 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			status = "In use"
 			status_class = "media-status media-status-used"
 		}
+		details := fmt.tprintf("%s · %s", f.size_text, f.date_text)
+		if f.variants > 0 do details = fmt.tprintf("%s · %d variants", details, f.variants)
 		items[i] = Media_Item{
 			name = f.name,
 			name_short = short,
 			url = f.url,
-			details = fmt.tprintf("%s · %s", f.size_text, f.date_text),
+			details = details,
 			status = status,
 			status_class = status_class,
 			can_delete = !f.used,
