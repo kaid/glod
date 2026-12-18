@@ -43,6 +43,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		} else if s.status == "review" {
 			label = "In review"
 			cls = "status-badge status-review"
+		} else if s.status == "scheduled" {
+			label = "Scheduled"
+			cls = "status-badge status-scheduled"
 		}
 		assigned := app.assigned_editor_name(s.id)
 		assigned_label := "Unassigned"
@@ -159,6 +162,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .status-draft { background: var(--hover); color: var(--ink-soft); }
 .status-published { background: var(--accent-soft); color: var(--accent-dark); }
 .status-review { background: #fff1d6; color: #7a4b00; }
+.status-scheduled { background: #e8f0ff; color: #1d4ed8; }
 .story-inline-form { display: inline-flex; margin: 0; }
 .story-btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }

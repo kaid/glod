@@ -11,6 +11,9 @@ State :: struct {
 	published: bool,
 	show_review: bool,
 	awaiting_review: bool,
+	is_scheduled: bool,
+	scheduled_value: string,
+	scheduled_label: string,
 	history_href: string,
 	notes_href: string,
 	team_href: string,
@@ -33,6 +36,7 @@ Props :: struct {
 	status:      string,
 	error:       string,
 	cover_image: string,
+	scheduled_value: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -64,6 +68,15 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "tags"); has do tags_text = v
 	if v, has := hg.load_form_value(req, "body"); has do body = app.editor_html(v)
 	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
+	scheduled_value := ""
+	if len(story_id) > 0 {
+		if sid2, sok2 := app.parse_i64(story_id); sok2 {
+			if st2, f2 := app.get_story(sid2); f2 && st2.scheduled_at > 0 {
+				scheduled_value = app.format_datetime_local(st2.scheduled_at)
+			}
+		}
+	}
+	if v, has := hg.load_form_value(req, "scheduled_at"); has do scheduled_value = v
 	return Props{
 		story_id = story_id,
 		title    = title,
@@ -73,6 +86,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		status      = status,
 		error       = hg.load_form_error(req),
 		cover_image = cover_image,
+		scheduled_value = scheduled_value,
 	}, ""
 }
 
@@ -85,12 +99,19 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.story_id = props.story_id
 	ctx.published = props.status == "published"
 	ctx.awaiting_review = props.status == "review"
-	ctx.show_review = props.status != "published" && props.status != "review"
+	ctx.is_scheduled = props.status == "scheduled"
+	ctx.show_review = props.status == "draft"
+	ctx.scheduled_value = props.scheduled_value
+	if ctx.is_scheduled {
+		if st, ok := app.get_story(app.parse_i64_or_zero(props.story_id)); ok && st.scheduled_at > 0 {
+			ctx.scheduled_label = fmt.tprintf("Scheduled for %s", app.format_datetime_utc(st.scheduled_at))
+		}
+	}
 	ctx.history_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/revisions", props.story_id) : "/me"
 	ctx.notes_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/notes", props.story_id) : "/me"
 	ctx.team_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/team", props.story_id) : "/me"
 	ctx.meta = fmt.tprintf("%d words · %d min read", app.word_count(props.body), app.reading_time(props.body))
-	ctx.save_note = props.status == "published" ? "Published" : (props.status == "review" ? "Awaiting review" : "Draft")
+	ctx.save_note = props.status == "published" ? "Published" : (props.status == "review" ? "Awaiting review" : (props.status == "scheduled" ? "Scheduled" : "Draft"))
 	ctx.form_action = len(props.story_id) > 0 ? app.write_path(app.parse_i64_or_zero(props.story_id)) : "/write"
 	ctx.btn_ghost = app.button_classes_by_name("ghost", "sm", "")
 	ctx.btn_primary = app.button_classes_by_name("default", "sm", "")
@@ -113,7 +134,57 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	tags_raw := hg.form_get(&fd, "tags")
 	body := app.editor_html(hg.form_get(&fd, "body"))
 	cover_image := hg.form_get(&fd, "cover_image")
+	scheduled_raw := hg.form_get(&fd, "scheduled_at")
 	sid, _ := app.parse_i64(id_raw)
+	if intent == "unschedule" {
+		if sid > 0 {
+			cerr := app.cancel_scheduled_story(sid, uid)
+			if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
+		}
+		return server.Form_Result{redirect = app.write_path(sid)}
+	}
+	if intent == "schedule" {
+		ts, tok := app.parse_datetime_local(scheduled_raw)
+		if !tok {
+			values := make([]server.Form_Value, 6)
+			values[0] = server.Form_Value{name = "title", value = title}
+			values[1] = server.Form_Value{name = "body", value = body}
+			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+			values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+			values[4] = server.Form_Value{name = "tags", value = tags_raw}
+			values[5] = server.Form_Value{name = "scheduled_at", value = scheduled_raw}
+			return server.Form_Result{status = 400, message = "Choose a valid publish time.", values = values}
+		}
+		if sid > 0 {
+			if existing, eok := app.get_story(sid); eok && existing.status == "published" {
+				return server.Form_Result{status = 400, message = "Unpublish the story before scheduling."}
+			}
+		}
+		target := sid
+		if target <= 0 {
+			new_id, cerr := app.create_draft(uid, title, body)
+			if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
+			target = new_id
+		} else {
+			uerr := app.update_story_content(target, uid, title, body)
+			if len(uerr) > 0 do return server.Form_Result{status = 400, message = uerr}
+		}
+		_ = app.update_story_cover(target, uid, cover_image)
+		_ = app.update_story_subtitle(target, uid, subtitle)
+		_ = app.set_story_tags(target, uid, tags_raw)
+		serr := app.schedule_story(target, uid, ts)
+		if len(serr) > 0 {
+			values := make([]server.Form_Value, 6)
+			values[0] = server.Form_Value{name = "title", value = title}
+			values[1] = server.Form_Value{name = "body", value = body}
+			values[2] = server.Form_Value{name = "cover_image", value = cover_image}
+			values[3] = server.Form_Value{name = "subtitle", value = subtitle}
+			values[4] = server.Form_Value{name = "tags", value = tags_raw}
+			values[5] = server.Form_Value{name = "scheduled_at", value = scheduled_raw}
+			return server.Form_Result{status = 400, message = serr, values = values}
+		}
+		return server.Form_Result{redirect = app.write_path(target)}
+	}
 	if intent == "unpublish" {
 		if sid > 0 {
 			err := app.unpublish_story(sid, uid)
@@ -297,6 +368,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 				<span class="editor-hint">Autosaves as a draft while you write.</span>
 			</div>
+			<div class="editor-schedule-row">
+				<label class="editor-tags-label" for="editor-schedule">Schedule</label>
+				<input class="editor-schedule-input" id="editor-schedule" type="datetime-local" name="scheduled_at" value={ctx.scheduled_value} />
+				<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
+				{#if ctx.is_scheduled}
+					<button class={ctx.btn_ghost} type="submit" name="intent" value="unschedule">Unschedule</button>
+					<span class="editor-status">{ctx.scheduled_label}</span>
+				{/if}
+			</div>
 		</form>
 	</div>
 </template>
@@ -354,6 +434,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .image-toolbar button { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: 600 12px var(--sans); padding: 6px 9px; cursor: pointer; }
 .image-toolbar button:hover { background: rgba(255,255,255,.16); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
+.editor-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.editor-schedule-input { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 9px; font: 13px var(--sans); background: #fff; color: var(--ink); }
 .editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
 </style>

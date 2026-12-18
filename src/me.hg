@@ -59,6 +59,7 @@ valid_filter :: proc(raw: string) -> string {
 	switch raw {
 	case "drafts", "draft": return "drafts"
 	case "review": return "review"
+	case "scheduled": return "scheduled"
 	case "published": return "published"
 	case "trash": return "trash"
 	}
@@ -74,7 +75,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !found do return {}, "Account not found."
 	filter := valid_filter(hg.load_query(req, "filter"))
 	stories := app.list_stories_filtered(uid, filter)
-	total, drafts, review, published, trash := app.story_counts(uid)
+	total, drafts, review, scheduled, published, trash := app.story_counts(uid)
 	_ = total
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
@@ -83,6 +84,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_trash := filter == "trash"
 		label := "Draft"
 		if s.status == "review" do label = "In review"
+		if s.status == "scheduled" do label = "Scheduled"
 		if s.status == "published" do label = "Published"
 		if is_trash do label = "In trash"
 		badge_tone := "bg-accent text-accent-foreground uppercase"
@@ -108,16 +110,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			owner_text   = s.author_id != uid ? fmt.tprintf("by %s", s.author_name) : "",
 		}
 	}
-	tabs := make([]Tab, 5)
+	tabs := make([]Tab, 6)
 	Tab_Def :: struct {
 		label: string,
 		key:   string,
 		count: int,
 	}
-	tab_defs := [5]Tab_Def{
+	tab_defs := [6]Tab_Def{
 		{label = "All", key = "all", count = total},
 		{label = "Drafts", key = "drafts", count = drafts},
 		{label = "Review", key = "review", count = review},
+		{label = "Scheduled", key = "scheduled", count = scheduled},
 		{label = "Published", key = "published", count = published},
 		{label = "Trash", key = "trash", count = trash},
 	}
@@ -139,6 +142,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	} else if filter == "review" {
 		empty_title = "Nothing in review."
 		empty_text = "Submit a draft when it is ready for an editor to review."
+	} else if filter == "scheduled" {
+		empty_title = "Nothing scheduled."
+		empty_text = "Set a publish time from the editor to schedule a draft."
 	} else if filter == "published" {
 		empty_title = "Nothing published yet."
 		empty_text = "Publish a draft when it is ready for readers."

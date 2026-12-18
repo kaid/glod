@@ -448,7 +448,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.editor-actions a[href*="/revisions"]')?.getAttribute('href')`), `/story/${savedId}/revisions`, 'history link should point at nested revision route');
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
-	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 5);
+	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
 	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Preview link')`), 'draft rows should expose preview link action');
 	const trashClicked = await ev(`(() => {

@@ -16,7 +16,7 @@ list_published :: proc(limit := 30) -> []Story { _ = limit; return nil }
 list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = author_id; _ = filter; return nil }
-story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0 }
+story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0, 0 }
 trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 purge_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
@@ -86,3 +86,6 @@ get_story_revision :: proc(story_id, revision_id: i64) -> (rev: Story_Revision, 
 list_story_notes :: proc(story_id: i64) -> []Story_Note { _ = story_id; return nil }
 add_story_note :: proc(story_id, author_id, parent_id: i64, body: string) -> (id: i64, err: string) { _ = story_id; _ = author_id; _ = parent_id; _ = body; return 0, "unavailable in wasm" }
 set_story_note_resolved :: proc(note_id, actor_id: i64, resolved: bool) -> string { _ = note_id; _ = actor_id; _ = resolved; return "unavailable in wasm" }
+schedule_story :: proc(story_id, actor_id, scheduled_at: i64) -> string { _ = story_id; _ = actor_id; _ = scheduled_at; return "unavailable in wasm" }
+cancel_scheduled_story :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
+publish_due_stories :: proc() {}

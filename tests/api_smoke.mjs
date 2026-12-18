@@ -106,7 +106,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 8);
+	assert.equal(healthJson.schema, 9);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -872,6 +872,39 @@ try {
 	assert(auditTeam.includes('removed a co-author'));
 	assert(auditTeam.includes('assigned an editor'));
 	assert(auditTeam.includes('unassigned an editor'));
+
+	// ---- Scheduled publishing state machine ----
+	let schedDraft = await postForm('/write', { id: '', intent: 'save', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '' }, carol);
+	assert.equal(schedDraft.status, 303);
+	const schedId = Number(/id=(\d+)/.exec(schedDraft.res.headers.get('location') || '')[1]);
+	let schedPast = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: '2020-01-01T00:00' }, carol);
+	assert.equal(schedPast.status, 400);
+	assert.match(schedPast.text, /future/);
+	const futureLocal = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 16);
+	let schedSet = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
+	assert.equal(schedSet.status, 303);
+	assert.equal(schedSet.res.headers.get('location'), `/write?id=${schedId}`);
+	const scheduledLib = await (await fetch(base + '/me?filter=scheduled', { headers: { Cookie: carol } })).text();
+	assert(scheduledLib.includes('Scheduled Story'));
+	const homeBeforeDue = await (await fetch(base + '/')).text();
+	assert(!homeBeforeDue.includes('Scheduled Story'), 'scheduled story should not be published before due time');
+	let schedCancel = await postForm('/write', { id: String(schedId), intent: 'unschedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
+	assert.equal(schedCancel.status, 303);
+	const draftAfterCancel = await (await fetch(base + '/me?filter=drafts', { headers: { Cookie: carol } })).text();
+	assert(draftAfterCancel.includes('Scheduled Story'));
+	const soonLocal = new Date(Date.now() + 1000).toISOString().slice(0, 19);
+	let schedSoon = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: soonLocal }, carol);
+	assert.equal(schedSoon.status, 303);
+	await sleep(1400);
+	await fetch(base + '/');
+	const schedPublic = await fetch(base + `/story/${schedId}`);
+	assert.equal(schedPublic.status, 200);
+	const schedHtml = await schedPublic.text();
+	assert(schedHtml.includes('Scheduled Story'));
+	assert(schedHtml.includes('Queued body'));
+	const scheduledAudit = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
+	assert(scheduledAudit.includes('scheduled story'));
+	assert(scheduledAudit.includes('unscheduled story'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

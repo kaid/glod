@@ -147,7 +147,9 @@ CREATE TABLE IF NOT EXISTS stories (
   subtitle TEXT NOT NULL DEFAULT '',
   deleted_at INTEGER NOT NULL DEFAULT 0,
   preview_token TEXT NOT NULL DEFAULT '',
-  assigned_editor_id INTEGER NOT NULL DEFAULT 0
+  assigned_editor_id INTEGER NOT NULL DEFAULT 0,
+  scheduled_at INTEGER NOT NULL DEFAULT 0,
+  pre_schedule_status TEXT NOT NULL DEFAULT 'draft'
 );
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -291,6 +293,12 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_assigned := "ALTER TABLE stories ADD COLUMN assigned_editor_id INTEGER NOT NULL DEFAULT 0"
 	csql_alter_assigned, _ := strings.clone_to_cstring(alter_assigned, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_assigned, nil, nil, nil)
+	alter_scheduled := "ALTER TABLE stories ADD COLUMN scheduled_at INTEGER NOT NULL DEFAULT 0"
+	csql_alter_scheduled, _ := strings.clone_to_cstring(alter_scheduled, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_scheduled, nil, nil, nil)
+	alter_pre_status := "ALTER TABLE stories ADD COLUMN pre_schedule_status TEXT NOT NULL DEFAULT 'draft'"
+	csql_alter_pre_status, _ := strings.clone_to_cstring(alter_pre_status, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_pre_status, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -309,7 +317,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 8
+CURRENT_SCHEMA_VERSION :: 9
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -543,7 +551,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
-STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status FROM stories s JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -561,6 +569,8 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		author_name = stmt_col_text(stmt, 11),
 		preview_token = stmt_col_text(stmt, 12),
 		assigned_editor_id = sqlite3_column_int64(stmt, 13),
+		scheduled_at = sqlite3_column_int64(stmt, 14),
+		pre_schedule_status = stmt_col_text(stmt, 15),
 	}
 }
 
@@ -923,6 +933,8 @@ story_filter_where :: proc(filter: string) -> (clause: string, ok: bool) {
 		return " AND s.status = 'published' AND s.deleted_at = 0", true
 	case "review":
 		return " AND s.status = 'review' AND s.deleted_at = 0", true
+	case "scheduled":
+		return " AND s.status = 'scheduled' AND s.deleted_at = 0", true
 	case "trash", "deleted":
 		return " AND s.deleted_at > 0", true
 	}
@@ -945,15 +957,16 @@ list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
 	return out[:]
 }
 
-story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: int) {
+story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) {
 	stmt := db_prepare(`SELECT
 		SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'review' THEN 1 ELSE 0 END),
+		SUM(CASE WHEN deleted_at = 0 AND status = 'scheduled' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at > 0 THEN 1 ELSE 0 END)
 		FROM stories WHERE (author_id = ?1 OR EXISTS (SELECT 1 FROM story_collaborators sc WHERE sc.story_id = stories.id AND sc.user_id = ?1))`)
-	if stmt == nil do return 0, 0, 0, 0, 0
+	if stmt == nil do return 0, 0, 0, 0, 0, 0
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	if sqlite3_step(stmt) == SQLITE_ROW {
@@ -961,9 +974,10 @@ story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: 
 			int(sqlite3_column_int64(stmt, 1)),
 			int(sqlite3_column_int64(stmt, 2)),
 			int(sqlite3_column_int64(stmt, 3)),
-			int(sqlite3_column_int64(stmt, 4))
+			int(sqlite3_column_int64(stmt, 4)),
+			int(sqlite3_column_int64(stmt, 5))
 	}
-	return 0, 0, 0, 0, 0
+	return 0, 0, 0, 0, 0, 0
 }
 
 story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) {
@@ -982,7 +996,7 @@ trash_story :: proc(id, author_id: i64) -> string {
 	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	if deleted do return "Story is already in trash."
 	if status == "published" do return "Unpublish the story before moving it to trash."
-	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at = 0")
+	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?2 AND deleted_at = 0")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	now := now_unix()
@@ -1649,7 +1663,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
 	record_revision(id, author_id, "before publish")
-	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4 WHERE id = ?5")
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?5")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(title))
@@ -1668,7 +1682,7 @@ unpublish_story :: proc(id, author_id: i64) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
-	stmt := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2")
+	stmt := db_prepare("UPDATE stories SET status = 'draft', scheduled_at = 0, pre_schedule_status = 'draft', updated_at = ?1 WHERE id = ?2")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, now_unix())
@@ -2164,6 +2178,86 @@ set_story_note_resolved :: proc(note_id, actor_id: i64, resolved: bool) -> strin
 	return ""
 }
 
+schedule_story :: proc(story_id, actor_id, scheduled_at: i64) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
+	if st.status == "published" do return "Unpublish the story before scheduling."
+	if len(strings.trim_space(st.title)) == 0 do return "Add a title before scheduling."
+	if !body_has_content(st.body) do return "Write something before scheduling."
+	if scheduled_at <= now_unix() do return "Publish time must be in the future."
+	prev := st.pre_schedule_status
+	if st.status != "scheduled" {
+		prev = st.status
+	}
+	if len(prev) == 0 || prev == "scheduled" do prev = "draft"
+	up := db_prepare("UPDATE stories SET status = 'scheduled', scheduled_at = ?1, pre_schedule_status = ?2, updated_at = ?3 WHERE id = ?4")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, scheduled_at)
+	stmt_bind_text(up, 2, prev)
+	_ = sqlite3_bind_int64(up, 3, now_unix())
+	_ = sqlite3_bind_int64(up, 4, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not schedule story."
+	sync_story_fts(story_id)
+	record_audit(actor_id, "story_schedule", "story", story_id, fmt.tprintf("at %d", scheduled_at))
+	return ""
+}
+
+cancel_scheduled_story :: proc(story_id, actor_id: i64) -> string {
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
+	if st.status != "scheduled" do return "Story is not scheduled."
+	target := st.pre_schedule_status
+	if target != "review" && target != "draft" do target = "draft"
+	up := db_prepare("UPDATE stories SET status = ?1, scheduled_at = 0, pre_schedule_status = 'draft', updated_at = ?2 WHERE id = ?3")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, target)
+	_ = sqlite3_bind_int64(up, 2, now_unix())
+	_ = sqlite3_bind_int64(up, 3, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not cancel schedule."
+	sync_story_fts(story_id)
+	record_audit(actor_id, "story_unschedule", "story", story_id)
+	return ""
+}
+
+publish_due_stories :: proc() {
+	if !db_ensure() do return
+	now := now_unix()
+	ids := make([dynamic]i64, 0, 4)
+	defer delete(ids)
+	owners := make([dynamic]i64, 0, 4)
+	defer delete(owners)
+	stmt := db_prepare("SELECT id, author_id FROM stories WHERE status = 'scheduled' AND scheduled_at > 0 AND scheduled_at <= ?1 AND deleted_at = 0")
+	if stmt != nil {
+		_ = sqlite3_bind_int64(stmt, 1, now)
+		for sqlite3_step(stmt) == SQLITE_ROW {
+			append(&ids, sqlite3_column_int64(stmt, 0))
+			append(&owners, sqlite3_column_int64(stmt, 1))
+		}
+		_ = sqlite3_finalize(stmt)
+	}
+	for id, i in ids {
+		scheduled_at := i64(0)
+		if st, ok := get_story(id); ok do scheduled_at = st.scheduled_at
+		record_revision(id, owners[i], "before scheduled publish")
+		pub_at := scheduled_at > 0 ? scheduled_at : now
+		up := db_prepare("UPDATE stories SET status = 'published', published_at = ?1, scheduled_at = 0, pre_schedule_status = 'draft', updated_at = ?2 WHERE id = ?3 AND status = 'scheduled'")
+		if up == nil do continue
+		_ = sqlite3_bind_int64(up, 1, pub_at)
+		_ = sqlite3_bind_int64(up, 2, now)
+		_ = sqlite3_bind_int64(up, 3, id)
+		if sqlite3_step(up) == SQLITE_DONE {
+			sync_story_fts(id)
+			record_audit(owners[i], "story_publish", "story", id, "scheduled")
+		}
+		_ = sqlite3_finalize(up)
+	}
+}
+
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
 	stmt := db_prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
 	if stmt == nil do return
@@ -2316,7 +2410,7 @@ approve_story :: proc(story_id, actor_id: i64) -> string {
 	if !body_has_content(st.body) do return "Write something before publishing."
 	pub := st.published_at
 	if pub == 0 do pub = now_unix()
-	up := db_prepare("UPDATE stories SET status = 'published', published_at = ?1, updated_at = ?2 WHERE id = ?3")
+	up := db_prepare("UPDATE stories SET status = 'published', published_at = ?1, updated_at = ?2, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?3")
 	if up == nil do return "Database error."
 	defer _ = sqlite3_finalize(up)
 	_ = sqlite3_bind_int64(up, 1, pub)

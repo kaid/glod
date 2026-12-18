@@ -124,6 +124,8 @@ Story :: struct {
 	tags:             []Tag_Ref,
 	preview_token:    string,
 	assigned_editor_id: i64,
+	scheduled_at:     i64,
+	pre_schedule_status: string,
 	title_html:       string,
 	excerpt_html:     string,
 }
@@ -276,6 +278,8 @@ audit_action_label :: proc(action: string) -> string {
 	case "comment_unhide": return "unhid comment"
 	case "story_edit": return "edited story"
 	case "story_publish": return "published story"
+	case "story_schedule": return "scheduled story"
+	case "story_unschedule": return "unscheduled story"
 	case "story_unpublish": return "unpublished story"
 	case "story_trash": return "trashed story"
 	case "story_restore": return "restored story"
@@ -1075,4 +1079,52 @@ diff_text_lines :: proc(old_text, new_text: string) -> []Diff_Line {
 		j += 1
 	}
 	return out[:]
+}
+
+
+// ---------------------------------------------------------------------------
+// datetime-local parsing / formatting (UTC, accepts optional seconds)
+// ---------------------------------------------------------------------------
+
+parse_datetime_local :: proc(s: string) -> (i64, bool) {
+	t := strings.trim_space(s)
+	if len(t) < 16 do return 0, false
+	if t[4] != '-' || t[7] != '-' || (t[10] != 'T' && t[10] != ' ') || t[13] != ':' do return 0, false
+	parse_num :: proc(text: string) -> (int, bool) {
+		v := 0
+		for i in 0..<len(text) {
+			c := text[i]
+			if c < '0' || c > '9' do return 0, false
+			v = v * 10 + int(c - '0')
+		}
+		return v, true
+	}
+	year, yok := parse_num(t[0:4]); month, mok := parse_num(t[5:7]); day, dok := parse_num(t[8:10])
+	hour, hok := parse_num(t[11:13]); minute, miok := parse_num(t[14:16])
+	if !yok || !mok || !dok || !hok || !miok do return 0, false
+	second := 0
+	if len(t) >= 19 && t[16] == ':' {
+		sec, sok := parse_num(t[17:19]); if !sok do return 0, false
+		second = sec
+	}
+	if month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59 do return 0, false
+	tm, ok := time.components_to_time(year, month, day, hour, minute, second)
+	if !ok do return 0, false
+	return i64(tm._nsec / 1_000_000_000), true
+}
+
+format_datetime_local :: proc(ts: i64) -> string {
+	if ts <= 0 do return ""
+	t := time.Time{_nsec = ts * 1_000_000_000}
+	dt, ok := time.time_to_datetime(t)
+	if !ok do return ""
+	return fmt.aprintf("%04d-%02d-%02dT%02d:%02d", int(dt.year), int(dt.month), int(dt.day), int(dt.hour), int(dt.minute))
+}
+
+format_datetime_utc :: proc(ts: i64) -> string {
+	if ts <= 0 do return ""
+	t := time.Time{_nsec = ts * 1_000_000_000}
+	dt, ok := time.time_to_datetime(t)
+	if !ok do return ""
+	return fmt.aprintf("%s %02d:%02d UTC", format_date(ts), int(dt.hour), int(dt.minute))
 }
