@@ -839,6 +839,15 @@ try {
 	await shot('admin_story_actions');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 	await wait(`document.querySelector('.story-actions-menu')?.open === false`, 3000);
+	await goto(base + '/admin/tags');
+	await wait(`!!document.querySelector('.tag-row') && !!document.querySelector('.tag-search-form')`);
+	assert(await ev(`document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/tags"]')`), 'workspace nav should mark Tags active');
+	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]')`), 'tag rows should expose rename and merge controls');
+	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
+	await wait(`location.search.includes('q=Writing') && !!document.querySelector('.tag-row') && document.body.textContent.toLowerCase().includes('writing')`, 5000);
+	await ev(`document.querySelector('.tag-search-clear').click()`);
+	await wait(`location.pathname === '/admin/tags' && !location.search && !!document.querySelector('.tag-row')`, 5000);
+	await shot('admin_tags');
 	await goto(base + '/admin/audit');
 	await wait(`!!document.querySelector('.audit-row') && !!document.querySelector('.audit-filter-form')`);
 	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter')`), 'audit filters should render');

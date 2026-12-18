@@ -15,6 +15,7 @@ State :: struct {
 	users_class:     string,
 	audit_class:     string,
 	media_class:     string,
+	tags_class:      string,
 }
 
 Props :: struct {
@@ -48,11 +49,14 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.users_class = "admin-nav-link"
 	ctx.audit_class = "admin-nav-link"
 	ctx.media_class = "admin-nav-link"
+	ctx.tags_class = "admin-nav-link"
 	p := props.path
 	if p == "/admin" || p == "/admin/" {
 		ctx.overview_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/stories") {
 		ctx.stories_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/tags") {
+		ctx.tags_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/media") {
 		ctx.media_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/comments") {
@@ -83,6 +87,7 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={ctx.comments_class} href="/admin/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
 					<a class={ctx.reports_class} href="/admin/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
 					<a class={ctx.media_class} href="/admin/media"><Icon name="image" size="sm" /><span>Media library</span></a>
+					<a class={ctx.tags_class} href="/admin/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
 				</div>
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Workspace</h2>
@@ -123,6 +128,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<a class={ctx.stories_class} href="/admin/stories">Stories</a>
 				<a class={ctx.comments_class} href="/admin/comments">Comments</a>
 				<a class={ctx.reports_class} href="/admin/reports">Reported comments</a>
+				<a class={ctx.tags_class} href="/admin/tags">Tags</a>
 				<a class={ctx.settings_class} href="/admin/settings">Settings</a>
 				<a class={ctx.users_class} href="/admin/settings/collaboration">Collaboration</a>
 				<a class={ctx.audit_class} href="/admin/audit">Audit log</a>

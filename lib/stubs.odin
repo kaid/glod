@@ -73,6 +73,10 @@ list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
 list_audit_query :: proc(filter: Audit_Filter) -> ([]Audit_Entry, int) { _ = filter; return nil, 0 }
 list_audit_action_values :: proc() -> []string { return nil }
 list_audit_target_values :: proc() -> []string { return nil }
+list_admin_tags :: proc(query := "") -> []Admin_Tag { _ = query; return nil }
+rename_tag :: proc(tag_id, actor_id: i64, new_name: string) -> string { _ = tag_id; _ = actor_id; _ = new_name; return "unavailable in wasm" }
+merge_tags :: proc(source_id, target_id, actor_id: i64) -> string { _ = source_id; _ = target_id; _ = actor_id; return "unavailable in wasm" }
+delete_tag :: proc(tag_id, actor_id: i64) -> string { _ = tag_id; _ = actor_id; return "unavailable in wasm" }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
 base_url :: proc() -> string { return "" }

@@ -1589,6 +1589,133 @@ list_tags_with_counts :: proc() -> []Tag_Info {
 	return out[:]
 }
 
+list_admin_tags :: proc(query := "") -> []Admin_Tag {
+	out := make([dynamic]Admin_Tag, 0, 16)
+	q := strings.trim_space(query)
+	stmt := db_prepare(`SELECT t.id, t.name, t.slug, COUNT(st.story_id) AS cnt
+		FROM tags t
+		LEFT JOIN story_tags st ON st.tag_id = t.id
+		WHERE (?1 = '' OR t.name LIKE ?2 OR t.slug LIKE ?2)
+		GROUP BY t.id
+		ORDER BY cnt DESC, t.name COLLATE NOCASE ASC, t.id ASC
+		LIMIT 200`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, q)
+	pat := fmt.tprintf("%%%s%%", q)
+	stmt_bind_text(stmt, 2, pat)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Admin_Tag{
+			id = sqlite3_column_int64(stmt, 0),
+			name = stmt_col_text(stmt, 1),
+			slug = stmt_col_text(stmt, 2),
+			count = int(sqlite3_column_int64(stmt, 3)),
+		})
+	}
+	return out[:]
+}
+
+tag_by_id :: proc(tag_id: i64) -> (Admin_Tag, bool) {
+	if tag_id <= 0 do return {}, false
+	stmt := db_prepare("SELECT t.id, t.name, t.slug, COUNT(st.story_id) FROM tags t LEFT JOIN story_tags st ON st.tag_id = t.id WHERE t.id = ?1 GROUP BY t.id")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, tag_id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return Admin_Tag{
+		id = sqlite3_column_int64(stmt, 0),
+		name = stmt_col_text(stmt, 1),
+		slug = stmt_col_text(stmt, 2),
+		count = int(sqlite3_column_int64(stmt, 3)),
+	}, true
+}
+
+rename_tag :: proc(tag_id, actor_id: i64, new_name: string) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only staff can manage tags."
+	tag, ok := tag_by_id(tag_id)
+	if !ok do return "Tag not found."
+	name, slug := normalize_tag(new_name)
+	if len(slug) == 0 do return "Tag name is required."
+	conflict := db_prepare("SELECT id FROM tags WHERE slug = ?1 AND id != ?2")
+	if conflict != nil {
+		stmt_bind_text(conflict, 1, slug)
+		_ = sqlite3_bind_int64(conflict, 2, tag_id)
+		if sqlite3_step(conflict) == SQLITE_ROW {
+			_ = sqlite3_finalize(conflict)
+			return "A tag with that URL already exists."
+		}
+		_ = sqlite3_finalize(conflict)
+	}
+	up := db_prepare("UPDATE tags SET name = ?1, slug = ?2 WHERE id = ?3")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, name)
+	stmt_bind_text(up, 2, slug)
+	_ = sqlite3_bind_int64(up, 3, tag_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not rename tag."
+	record_audit(actor_id, "tag_rename", "tag", tag_id, strings.concatenate([]string{tag.slug, " -> ", slug}, context.allocator))
+	return ""
+}
+
+merge_tags :: proc(source_id, target_id, actor_id: i64) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only staff can manage tags."
+	if source_id <= 0 || target_id <= 0 do return "Choose a tag to merge into."
+	if source_id == target_id do return "Choose a different target tag."
+	source, sok := tag_by_id(source_id)
+	if !sok do return "Tag not found."
+	target, tok := tag_by_id(target_id)
+	if !tok do return "Target tag not found."
+	if !db_begin() do return "Database error."
+	ins := db_prepare("INSERT OR IGNORE INTO story_tags (story_id, tag_id) SELECT story_id, ?1 FROM story_tags WHERE tag_id = ?2")
+	if ins == nil { db_rollback(); return "Database error." }
+	_ = sqlite3_bind_int64(ins, 1, target_id)
+	_ = sqlite3_bind_int64(ins, 2, source_id)
+	if sqlite3_step(ins) != SQLITE_DONE {
+		_ = sqlite3_finalize(ins)
+		db_rollback()
+		return "Could not merge tag."
+	}
+	_ = sqlite3_finalize(ins)
+	del_links := db_prepare("DELETE FROM story_tags WHERE tag_id = ?1")
+	if del_links != nil {
+		_ = sqlite3_bind_int64(del_links, 1, source_id)
+		_ = sqlite3_step(del_links)
+		_ = sqlite3_finalize(del_links)
+	}
+	del_tag := db_prepare("DELETE FROM tags WHERE id = ?1")
+	if del_tag == nil { db_rollback(); return "Database error." }
+	_ = sqlite3_bind_int64(del_tag, 1, source_id)
+	if sqlite3_step(del_tag) != SQLITE_DONE {
+		_ = sqlite3_finalize(del_tag)
+		db_rollback()
+		return "Could not merge tag."
+	}
+	_ = sqlite3_finalize(del_tag)
+	if !db_commit() {
+		db_rollback()
+		return "Could not merge tag."
+	}
+	record_audit(actor_id, "tag_merge", "tag", source_id, strings.concatenate([]string{source.slug, " -> ", target.slug}, context.allocator))
+	return ""
+}
+
+delete_tag :: proc(tag_id, actor_id: i64) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only staff can manage tags."
+	tag, ok := tag_by_id(tag_id)
+	if !ok do return "Tag not found."
+	if tag.count > 0 do return "Tag is still in use."
+	del := db_prepare("DELETE FROM tags WHERE id = ?1")
+	if del == nil do return "Database error."
+	defer _ = sqlite3_finalize(del)
+	_ = sqlite3_bind_int64(del, 1, tag_id)
+	if sqlite3_step(del) != SQLITE_DONE do return "Could not delete tag."
+	record_audit(actor_id, "tag_delete", "tag", tag_id, tag.name)
+	return ""
+}
+
 normalize_tag :: proc(raw: string) -> (name, slug: string) {
 	t := strings.trim_space(raw)
 	for len(t) > 0 && t[0] == '#' do t = strings.trim_space(t[1:])

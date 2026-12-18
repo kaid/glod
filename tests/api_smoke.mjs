@@ -1296,6 +1296,48 @@ try {
 	assert(scheduledAudit.includes('scheduled story'));
 	assert(scheduledAudit.includes('unscheduled story'));
 
+	// ---- Tag management: search, rename, merge, delete guard ----
+	let tagStory = await postForm('/write', { id: '', intent: 'publish', title: 'Tag Admin Probe', subtitle: 'Tags', tags: 'tagprobe', body: '<p>Tag body</p>', cover_image: '' }, ada);
+	assert.equal(tagStory.status, 303);
+	let tagListHtml = await (await fetch(base + '/admin/tags', { headers: { Cookie: ada } })).text();
+	assert(tagListHtml.includes('tagprobe'));
+	assert(tagListHtml.includes('Rename'));
+	const tagSearchPage = await (await fetch(base + '/admin/tags?q=tagprobe', { headers: { Cookie: ada } })).text();
+	assert(tagSearchPage.includes('tagprobe'));
+	const tagSearchMiss = await (await fetch(base + '/admin/tags?q=zzznomatch', { headers: { Cookie: ada } })).text();
+	assert(!tagSearchMiss.includes('tagprobe'));
+	assert(tagSearchMiss.includes('No tags match this search.'));
+	const daveTags = await fetch(base + '/admin/tags', { headers: { Cookie: dave }, redirect: 'manual' });
+	assert.equal(daveTags.status, 303);
+	assert.equal(daveTags.headers.get('location'), '/');
+	const tagIdMatch = /name="tag_id" value="(\d+)"/.exec(tagSearchPage);
+	assert(tagIdMatch, 'tag id should render');
+	let renameTagRes = await postForm('/admin/tags', { tag_id: tagIdMatch[1], intent: 'rename', new_name: 'Tag Probe Renamed' }, ada);
+	assert.equal(renameTagRes.status, 303);
+	assert.equal(renameTagRes.res.headers.get('location'), '/admin/tags?updated=1');
+	const renamedPage = await (await fetch(base + '/admin/tags?q=Tag%20Probe', { headers: { Cookie: ada } })).text();
+	assert(renamedPage.includes('Tag Probe Renamed'));
+	assert(renamedPage.includes('tag-probe-renamed'));
+	let renameConflict = await postForm('/admin/tags', { tag_id: tagIdMatch[1], intent: 'rename', new_name: 'writing' }, ada);
+	assert.equal(renameConflict.status, 400);
+	assert.match(renameConflict.text, /already exists/);
+	let mergeTagRes = await postForm('/admin/tags', { tag_id: tagIdMatch[1], intent: 'merge', target_slug: 'writing' }, ada);
+	assert.equal(mergeTagRes.status, 303);
+	const mergedTagPage = await (await fetch(base + '/admin/tags?q=tag-probe-renamed', { headers: { Cookie: ada } })).text();
+	assert(mergedTagPage.includes('No tags match this search.'));
+	const writingPage = await (await fetch(base + '/admin/tags?q=writing', { headers: { Cookie: ada } })).text();
+	const writingId = /name="tag_id" value="(\d+)"/.exec(writingPage)?.[1];
+	assert(writingId, 'writing tag id should render');
+	let deleteInUse = await postForm('/admin/tags', { tag_id: writingId, intent: 'delete' }, ada);
+	assert.equal(deleteInUse.status, 400);
+	assert.match(deleteInUse.text, /still in use/);
+	let badTagMerge = await postForm('/admin/tags', { tag_id: tagIdMatch[1], intent: 'merge', target_slug: 'zzzmissing' }, ada);
+	assert.equal(badTagMerge.status, 400);
+	assert.match(badTagMerge.text, /Target tag not found|Tag not found/);
+	const tagAudit = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
+	assert(tagAudit.includes('renamed tag'));
+	assert(tagAudit.includes('merged tags'));
+
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');
 	const orphan = path.join(uploadsDir, 'orphan.png');

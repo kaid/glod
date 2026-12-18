@@ -52,6 +52,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<a class="admin-link" href="/admin/settings/collaboration">Staff & roles →</a>
 			<a class="admin-link" href="/admin/comments">Moderate comments →</a>
 			<a class="admin-link" href="/admin/reports">Review reports →</a>
+			<a class="admin-link" href="/admin/tags">Manage tags →</a>
 			<a class="admin-link" href="/admin/audit">Audit log →</a>
 			<a class="admin-link" href="/admin/settings">Settings →</a>
 		</div>
@@ -63,6 +64,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/collaboration">Staff & roles <span class="ml-auto text-xs text-muted-foreground">/admin/settings/collaboration</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/admin/comments</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/admin/reports</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/tags">Tags manager <span class="ml-auto text-xs text-muted-foreground">/admin/tags</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/admin/settings</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/general">Site basics <span class="ml-auto text-xs text-muted-foreground">/admin/settings/general</span></a>

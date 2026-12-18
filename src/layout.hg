@@ -124,6 +124,7 @@ setup :: proc(ctx: ^State, props: Props) {
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin">Admin dashboard <span class="ml-auto text-xs text-muted-foreground">/admin</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/comments">Moderate comments <span class="ml-auto text-xs text-muted-foreground">/admin/comments</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/reports">Review reports <span class="ml-auto text-xs text-muted-foreground">/admin/reports</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/tags">Tags <span class="ml-auto text-xs text-muted-foreground">/admin/tags</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>
 							{#if ctx.is_admin}
 								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/admin/settings</span></a>

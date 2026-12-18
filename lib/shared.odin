@@ -13,6 +13,10 @@ i64_string :: proc(v: i64) -> string {
 	return fmt.aprintf("%d", v)
 }
 
+same_text :: proc(a, b: string) -> bool {
+	return strings.equal_fold(a, b)
+}
+
 trim :: proc(s: string) -> string {
 	return strings.trim_space(s)
 }
@@ -530,11 +534,21 @@ audit_action_label :: proc(action: string) -> string {
 	case "report_dismiss": return "dismissed a report"
 	case "report_hide": return "hid a reported comment"
 	case "settings_update": return "updated site settings"
+	case "tag_rename": return "renamed tag"
+	case "tag_merge": return "merged tags"
+	case "tag_delete": return "deleted tag"
 	}
 	return action
 }
 
 Tag_Info :: struct {
+	name:  string,
+	slug:  string,
+	count: int,
+}
+
+Admin_Tag :: struct {
+	id:    i64,
 	name:  string,
 	slug:  string,
 	count: int,
