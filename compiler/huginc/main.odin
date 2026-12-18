@@ -1421,7 +1421,18 @@ parse_port :: proc(s: string) -> int {
 
 main :: proc() {
 	port := 8085
+	if env_port := strings.trim_space(os.get_env("HUGINN_PORT", context.allocator)); len(env_port) > 0 {
+		if p := parse_port(env_port); p > 0 do port = p
+	}
 	if len(os.args) > 1 do port = parse_port(os.args[1])
+	host := net.IP4_Loopback
+	host_text := "127.0.0.1"
+	if env_host := strings.trim_space(os.get_env("HUGINN_HOST", context.allocator)); len(env_host) > 0 {
+		if parsed, ok := net.parse_ip4_address(env_host); ok {
+			host = parsed
+			host_text = env_host
+		}
+	}
 	// SSR resources use the nbio capability; progressive route producers wait
 	// for pending fetches before rendering the route island.
 	app := App{net = driver_native.nbio_net_capability()}
@@ -1429,9 +1440,9 @@ main :: proc() {
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
 	adapter: server_native.Native_Adapter
-	server_native.native_adapter_init(&adapter, net.Endpoint{address = net.IP4_Loopback, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
+	server_native.native_adapter_init(&adapter, net.Endpoint{address = host, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
 	defer server_native.native_adapter_destroy(&adapter)
-	fmt.printfln("Huginn app: http://127.0.0.1:%d/", port)
+	fmt.printfln("Huginn app: http://%s:%d/", host_text, port)
 	_ = server_native.native_adapter_run(&adapter)
 }
 `)

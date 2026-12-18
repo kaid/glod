@@ -5,10 +5,12 @@
 package server_native
 
 import "base:runtime"
+import "core:fmt"
 import "core:mem"
 import "core:nbio"
 import "core:net"
 import "core:sync"
+import "core:thread"
 import "core:time"
 import core "../../core"
 import server ".."
@@ -36,6 +38,7 @@ Native_Adapter :: struct {
 	started:      bool,
 	stopping:     u32, // atomic flag
 	compress:     bool,
+	blocking_mutex: sync.Mutex,
 }
 
 Native_Request_State :: struct {
@@ -387,6 +390,114 @@ native_adapter_shutdown :: proc(adapter: ^Native_Adapter) {
 	adapter.started = false
 }
 
+native_blocking_flush :: proc(sc: ^Native_Conn) -> bool {
+	pumped := 0
+	for {
+		out := server.conn_pending_output(&sc.conn)
+		if len(out) == 0 {
+			if !server.conn_is_streaming(&sc.conn) do break
+			// Finite streaming responses are pumped to completion here; an
+			// endless stream (dev SSE) yields back to the connection thread
+			// instead of holding the global request lock forever.
+			if !sc.conn.stream_finite && pumped >= 1 do break
+			prev_allocator := context.allocator
+			prev_user_ptr := context.user_ptr
+			pump_allocator := prev_allocator
+			pump_user_ptr := prev_user_ptr
+			if sc.req.active && sc.req.scope != nil {
+				pump_allocator = core.allocator(sc.req.scope)
+				pump_user_ptr = rawptr(&sc.env)
+			}
+			context.allocator = pump_allocator
+			context.user_ptr = pump_user_ptr
+			_ = server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
+			context.allocator = prev_allocator
+			context.user_ptr = prev_user_ptr
+			pumped += 1
+			continue
+		}
+		written := 0
+		for written < len(out) {
+			n, err := net.send_tcp(sc.socket, out[written:])
+			if err != nil || n <= 0 do return false
+			written += n
+		}
+		server.conn_consume_output(&sc.conn, written)
+	}
+	return true
+}
+
+native_blocking_conn_thread :: proc(sc: ^Native_Conn) {
+	adapter := sc.adapter
+	cleanup := true
+	for cleanup {
+		n, rerr := net.recv_tcp(sc.socket, sc.read_buf[:])
+		if rerr != nil || n <= 0 {
+			break
+		}
+		sync.mutex_lock(&adapter.blocking_mutex)
+		_ = server.conn_feed(&sc.conn, sc.read_buf[:n])
+		flushed := native_blocking_flush(sc)
+		closed := server.conn_is_closed(&sc.conn)
+		sync.mutex_unlock(&adapter.blocking_mutex)
+		if !flushed || closed do break
+	}
+	if sc.socket_open {
+		net.close(net.Any_Socket(sc.socket))
+		sc.socket_open = false
+	}
+	core.env_destroy(&sc.env)
+	server.conn_destroy(&sc.conn)
+	delete(sc.send_buf)
+	free(sc, adapter.allocator)
+}
+
+native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
+	listen, lerr := net.listen_tcp(adapter.endpoint, 1024)
+	if lerr != nil {
+		fmt.eprintfln("huginn: blocking listen failed on port %d: %v", adapter.endpoint.port, lerr)
+		return false
+	}
+	adapter.listen_socket = listen
+	adapter.listen_open = true
+	adapter.started = true
+	for sync.atomic_load(&adapter.stopping) == 0 {
+		client, _, aerr := net.accept_tcp(listen)
+		if aerr != nil {
+			if sync.atomic_load(&adapter.stopping) != 0 do break
+			continue
+		}
+		sc := new(Native_Conn, adapter.allocator)
+		sc.adapter = adapter
+		sc.socket = client
+		sc.socket_open = true
+		sc.nursery = sansio.NO_NURSERY
+		sc.send_buf = make([dynamic]u8, adapter.allocator)
+		server.conn_init(&sc.conn, adapter.allocator, adapter.handler, adapter.user)
+		sc.conn.compress = adapter.compress
+		core.env_init(&sc.env, adapter.allocator)
+		sc.req.conn = sc
+		sc.conn.hooks = server.Request_Hooks{
+			user  = rawptr(&sc.req),
+			enter = native_request_enter,
+			leave = native_request_leave,
+		}
+		if thread.create_and_start_with_poly_data(sc, native_blocking_conn_thread, self_cleanup = true) == nil {
+			net.close(net.Any_Socket(client))
+			core.env_destroy(&sc.env)
+			server.conn_destroy(&sc.conn)
+			delete(sc.send_buf)
+			free(sc, adapter.allocator)
+		}
+	}
+	if adapter.listen_open {
+		net.close(net.Any_Socket(adapter.listen_socket))
+		adapter.listen_open = false
+	}
+	adapter.started = false
+	return true
+}
+
 // Run the adapter loop on the calling thread. Acquires nbio's thread event
 // loop itself; returns after stop and full cleanup.
 native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
@@ -394,7 +505,8 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 	if adapter.started do return false
 
 	if !native.nbio_driver_init(&adapter.ndrv, adapter.allocator) {
-		return false
+		fmt.eprintln("huginn: native event loop unavailable (io_uring unavailable); using blocking fallback")
+		return native_blocking_run(adapter)
 	}
 	hgrt.loop_init(&adapter.loop, native.nbio_driver(&adapter.ndrv))
 	adapter.loop_ready = true
@@ -411,9 +523,12 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 			adapter.started = true
 			ok = true
 		} else {
+			fmt.eprintfln("huginn: nursery init failed: %v", rerr)
 			net.close(net.Any_Socket(listen))
 			adapter.listen_open = false
 		}
+	} else {
+		fmt.eprintfln("huginn: listen failed on port %d: %v", adapter.endpoint.port, lerr)
 	}
 
 	if ok {
