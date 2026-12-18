@@ -22,6 +22,14 @@ echo "== Andvari tests"
 echo "== Build Huginn compiler + Muninn"
 (cd "$HUGINN" && odin build compiler/huginc -out:"$tmp/huginc")
 (cd "$MUNINN" && "$tmp/huginc" build .)
+echo "== Wasm size budget"
+(cd "$HUGINN" && ./scripts/wasm_size_report.sh "$MUNINN")
+raw=$(wc -c < "$MUNINN/gen/app.wasm" | tr -d ' ')
+gz=$(gzip -9 -c "$MUNINN/gen/app.wasm" | wc -c | tr -d ' ')
+if [ "$raw" -gt 150000 ] || [ "$gz" -gt 45000 ]; then
+  echo "wasm size budget exceeded: raw=$raw gz=$gz (budget 150000/45000)" >&2
+  exit 1
+fi
 
 echo "== Muninn API smoke"
 (cd "$MUNINN" && node tests/api_smoke.mjs ./build/app)
