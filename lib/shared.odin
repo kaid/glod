@@ -114,6 +114,40 @@ Story_View :: struct {
 	href: string,
 }
 
+Comment_Admin_Filter :: struct {
+	status:   string,
+	q:        string,
+	author:   string,
+	page:     int,
+	per_page: int,
+}
+
+admin_comments_bulk_redirect :: proc(count: int) -> string {
+	return fmt.tprintf("/admin/comments?bulk=done&count=%d", count)
+}
+
+admin_comments_href :: proc(status, q, author: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/admin/comments")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(status) > 0 do add(&b, &sep, "status", status)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(author) > 0 do add(&b, &sep, "author", author)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 Admin_Story_Filter :: struct {
 	status: string,
 	author: string,

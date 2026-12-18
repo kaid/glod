@@ -79,6 +79,7 @@ mark_notification_read :: proc(user_id, notification_id: i64) -> string { _ = us
 mark_all_notifications_read :: proc(user_id: i64) -> string { _ = user_id; return "unavailable in wasm" }
 unhide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
 list_all_comments :: proc(limit := 200) -> []Comment { _ = limit; return nil }
+list_all_comments_query :: proc(filter: Comment_Admin_Filter) -> ([]Comment, int) { _ = filter; return nil, 0 }
 is_bookmarked :: proc(user_id, story_id: i64) -> bool { _ = user_id; _ = story_id; return false }
 toggle_bookmark :: proc(user_id, story_id: i64) -> (saved: bool, err: string) { _ = user_id; _ = story_id; return false, "unavailable in wasm" }
 list_bookmarks :: proc(user_id: i64) -> []Story { _ = user_id; return nil }

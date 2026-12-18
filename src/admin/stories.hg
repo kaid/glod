@@ -377,7 +377,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="saved-view-save" type="submit">Save view</button>
 			</form>
 		</section>
-		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1">
+		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<div class="bulk-toolbar">
 				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
@@ -393,7 +393,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="story-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class="story-row">
-					<label class="story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" aria-label="Select story" /></label>
+					<label class="story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" data-bulk-select="1" aria-label="Select story" /></label>
 					<div class="story-main">
 						<div class="story-meta">
 							<span class={item.status_class}>{item.status}</span>

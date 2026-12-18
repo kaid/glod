@@ -1167,6 +1167,64 @@ list_all_comments :: proc(limit := 200) -> []Comment {
 	return out[:]
 }
 
+list_all_comments_query :: proc(filter: Comment_Admin_Filter) -> ([]Comment, int) {
+	out := make([dynamic]Comment, 0, 32)
+	clauses := make([dynamic]string, 0, 6)
+	args := make([dynamic]string, 0, 6)
+	if filter.status == "hidden" {
+		append(&clauses, "c.hidden = 1")
+	} else if filter.status == "visible" {
+		append(&clauses, "c.hidden = 0")
+	}
+	author := strings.trim_space(filter.author)
+	if len(author) > 0 {
+		append(&clauses, "u.username = ? COLLATE NOCASE")
+		append(&args, author)
+	}
+	q := strings.trim_space(filter.q)
+	if len(q) > 0 {
+		append(&clauses, "c.body LIKE ?")
+		append(&args, fmt.tprintf("%%%s%%", q))
+	}
+	where_sql := "1 = 1"
+	if len(clauses) > 0 do where_sql = strings.join(clauses[:], " AND ", context.allocator)
+	base := "FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN stories s ON s.id = c.story_id"
+	total := 0
+	count_sql := fmt.tprintf("SELECT COUNT(*) %s WHERE %s", base, where_sql)
+	cstmt := db_prepare(count_sql)
+	if cstmt != nil {
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 30
+	if per_page > 100 do per_page = 100
+	offset := (page - 1) * per_page
+	sql := fmt.tprintf(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id, c.hidden, COALESCE(s.title, 'Untitled story') %s WHERE %s ORDER BY c.created_at DESC, c.id DESC LIMIT %d OFFSET %d`, base, where_sql, per_page, offset)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:], total
+	defer _ = sqlite3_finalize(stmt)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Comment{
+			id = sqlite3_column_int64(stmt, 0),
+			story_id = sqlite3_column_int64(stmt, 1),
+			author_id = sqlite3_column_int64(stmt, 2),
+			body = stmt_col_text(stmt, 3),
+			created_at = sqlite3_column_int64(stmt, 4),
+			author_username = stmt_col_text(stmt, 5),
+			author_name = stmt_col_text(stmt, 6),
+			parent_id = sqlite3_column_int64(stmt, 7),
+			hidden = sqlite3_column_int64(stmt, 8) != 0,
+			story_title = stmt_col_text(stmt, 9),
+		})
+	}
+	return out[:], total
+}
+
 list_users :: proc() -> []User {
 	out := make([dynamic]User, 0, 16)
 	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users ORDER BY created_at ASC, id ASC")
