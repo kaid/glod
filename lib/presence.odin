@@ -8,6 +8,14 @@ PRESENCE_TTL :: 60
 PRESENCE_LEASE_TTL :: 90
 PRESENCE_MAX_ENTRIES :: 512
 PRESENCE_MAX_LEASES :: 256
+PRESENCE_RATE_LIMIT :: 120
+PRESENCE_RATE_WINDOW :: 60
+
+Presence_Rate_Bucket :: struct {
+	user_id:      i64,
+	window_start: i64,
+	count:        int,
+}
 
 Presence_Entry :: struct {
 	story_id:     i64,
@@ -35,6 +43,36 @@ g_presence_entries: [PRESENCE_MAX_ENTRIES]Presence_Entry
 g_presence_entry_count: int
 g_presence_leases: [PRESENCE_MAX_LEASES]Presence_Lease
 g_presence_lease_count: int
+g_presence_rate_buckets: [256]Presence_Rate_Bucket
+
+presence_check_rate :: proc(user_id: i64) -> (allowed: bool, retry_after: int) {
+	now := now_unix()
+	slot := -1
+	for i := 0; i < len(g_presence_rate_buckets); i += 1 {
+		b := g_presence_rate_buckets[i]
+		if b.user_id == user_id {
+			slot = i
+			break
+		}
+		if b.user_id == 0 && slot < 0 {
+			slot = i
+		}
+	}
+	if slot < 0 do slot = int(user_id % 256)
+	b := &g_presence_rate_buckets[slot]
+	if b.user_id != user_id || now - b.window_start >= PRESENCE_RATE_WINDOW {
+		b.user_id = user_id
+		b.window_start = now
+		b.count = 0
+	}
+	if b.count >= PRESENCE_RATE_LIMIT {
+		wait := int(PRESENCE_RATE_WINDOW - (now - b.window_start))
+		if wait < 1 do wait = 1
+		return false, wait
+	}
+	b.count += 1
+	return true, 0
+}
 
 presence_clone :: proc(s: string) -> string {
 	return strings.clone(s, runtime.heap_allocator())

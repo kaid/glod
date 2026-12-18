@@ -22,6 +22,13 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 401, `{"ok":false,"error":"account not found"}`)
 		return
 	}
+	allowed, retry_after := app.presence_check_rate(uid)
+	if !allowed {
+		server.set_header(res, "Retry-After", app.i64_string(i64(retry_after)))
+		body := strings.concatenate([]string{`{"ok":false,"error":"rate limited","retry_after":`, app.i64_string(i64(retry_after)), `}`}, context.allocator)
+		server.respond_json(res, 429, body)
+		return
+	}
 	fd := hg.parse_form(req.body)
 	tab_id := strings.trim_space(hg.form_get(&fd, "tab_id"))
 	if len(tab_id) == 0 do tab_id = "default"

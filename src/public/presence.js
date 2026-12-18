@@ -16,6 +16,20 @@
   var hidden = false;
   var takeoverPending = false;
   var lastActive = [];
+  var pollDelay = 10000;
+  var pauseUntil = 0;
+  var channel = null;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      channel = new BroadcastChannel('huginn-presence');
+      channel.addEventListener('message', function (ev) {
+        var msg = ev.data || {};
+        if (msg.type === 'takeover' && storyId() > 0 && String(msg.story_id) === String(storyId()) && msg.tab_id !== tabId) {
+          setTimeout(function () { poll(true); }, 50);
+        }
+      });
+    }
+  } catch (e) { channel = null; }
 
   function storyId() {
     var n = parseInt(storyField.value || '0', 10);
@@ -103,6 +117,7 @@
       slot.textContent = '';
       return;
     }
+    if (!force && Date.now() < pauseUntil) return;
     if (inFlight && !force) return;
     if (hidden) return;
     inFlight = true;
@@ -114,16 +129,30 @@
     };
     if (takeoverPending) fields.takeover = '1';
     postFields(fields, false).then(function (r) {
+      if (r.status === 429) {
+        var retry = parseInt(r.headers.get('Retry-After') || '10', 10);
+        if (!isFinite(retry) || retry <= 0) retry = 10;
+        if (retry > 60) retry = 60;
+        pauseUntil = Date.now() + retry * 1000;
+        pollDelay = Math.max(pollDelay, retry * 1000);
+        return null;
+      }
       if (!r.ok) return null;
       return r.json();
     }).then(function (data) {
       if (!data || !data.ok) return;
+      pollDelay = 10000;
       if (takeoverPending && data.lease && data.lease.mine) {
         takeoverPending = false;
         document.dispatchEvent(new CustomEvent('huginn:presence-takeover'));
+        if (channel) {
+          try { channel.postMessage({ type: 'takeover', story_id: storyId(), tab_id: tabId }); } catch (e) {}
+        }
       }
       render(data);
-    }).catch(function () {}).finally(function () {
+    }).catch(function () {
+      pollDelay = Math.min(Math.max(pollDelay * 2, 10000), 60000);
+    }).finally(function () {
       inFlight = false;
     });
   }
@@ -135,12 +164,16 @@
   }
 
   function startPolling() {
-    if (pollTimer) return;
-    pollTimer = setInterval(function () { poll(false); }, 10000);
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(function tick() {
+      pollTimer = null;
+      poll(false);
+      if (!hidden) startPolling();
+    }, pollDelay);
   }
 
   function stopPolling() {
-    if (pollTimer) clearInterval(pollTimer);
+    if (pollTimer) clearTimeout(pollTimer);
     pollTimer = null;
   }
 

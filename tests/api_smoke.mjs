@@ -688,6 +688,17 @@ try {
 	assert(pAda4.lease && pAda4.lease.mine === true, 'Ada should reclaim the released lease');
 	let pAdaLeave = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', leave: '1' })).json();
 	assert.equal(pAdaLeave.ok, true, 'Ada should release the lease after leaving');
+	let presenceLimited = null;
+	for (let i = 0; i < 150; i++) {
+		const r = await presencePost(ada, { story_id: String(storyId), tab_id: 'rate-' + i, leave: '1' });
+		if (r.status === 429) { presenceLimited = r; break; }
+	}
+	assert(presenceLimited, 'presence polling should rate limit after too many requests');
+	const retryAfter = presenceLimited.headers.get('retry-after');
+	assert(retryAfter && Number(retryAfter) > 0, '429 should include Retry-After');
+	const presenceLimitedBody = await presenceLimited.json();
+	assert.equal(presenceLimitedBody.ok, false);
+	assert(presenceLimitedBody.retry_after > 0);
 
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
