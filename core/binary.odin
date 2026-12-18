@@ -155,6 +155,15 @@ read_string :: proc(r: ^Reader) -> (string, bool) {
 	return string(bytes), true
 }
 
+read_string_alloc :: proc(r: ^Reader, allocator := context.allocator) -> (string, bool) {
+	bytes, ok := read_bytes(r)
+	if !ok do return "", false
+	if len(bytes) == 0 do return "", true
+	buf := make([]u8, len(bytes), allocator)
+	copy(buf, bytes)
+	return string(buf), true
+}
+
 // Convenience: encode one little-endian i64 into a stack-friendly byte array.
 encode_i64_le :: proc(value: i64) -> [8]u8 {
 	v := u64(value)

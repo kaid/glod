@@ -1575,7 +1575,48 @@ huginn_hydrate :: proc(root: u32, name_ptr: u32, name_len: u32, props_ptr: u32, 
 		write_odin_string(&wasm, c.name)
 		strings.write_string(&wasm, ":\n\t\tprops := c_")
 		strings.write_string(&wasm, c.stem)
-		strings.write_string(&wasm, ".Props{}\n\t\tif len(props_bytes) > 0 {\n\t\t\tr := hg.reader_init(props_bytes)\n\t\t\t_ = hg.decode_typed(&r, &props, hg.allocator(g_env.current_scope))\n\t\t}\n\t\tctx := new(c_")
+		strings.write_string(&wasm, ".Props{}\n\t\tif len(props_bytes) > 0 {\n\t\t\tr := hg.reader_init(props_bytes)\n\t\t\talloc := hg.allocator(g_env.current_scope)\n")
+		if fields, fok := parse_props_fields(c.file); fok {
+			for f, fi in fields {
+				label := fmt.tprintf("props.%s", f.name)
+				switch f.kind {
+				case "string":
+					strings.write_string(&wasm, "\t\t\t{ _v, _ok := hg.read_string_alloc(&r, alloc); _ = _ok; ")
+					strings.write_string(&wasm, label)
+					strings.write_string(&wasm, " = _v }\n")
+				case "bool":
+					strings.write_string(&wasm, "\t\t\t{ _v, _ok := hg.read_bool(&r); _ = _ok; ")
+					strings.write_string(&wasm, label)
+					strings.write_string(&wasm, " = _v }\n")
+				case "int", "i64":
+					strings.write_string(&wasm, "\t\t\t{ _v, _ok := hg.read_i64(&r); _ = _ok; ")
+					strings.write_string(&wasm, label)
+					strings.write_string(&wasm, " = ")
+					if f.kind == "int" {
+						strings.write_string(&wasm, "int(_v)")
+					} else {
+						strings.write_string(&wasm, "_v")
+					}
+					strings.write_string(&wasm, " }\n")
+				case "i32", "i16", "i8", "u64", "u32", "u16", "u8":
+					strings.write_string(&wasm, "\t\t\t{ _v, _ok := hg.read_u64(&r); _ = _ok; ")
+					strings.write_string(&wasm, label)
+					strings.write_string(&wasm, " = ")
+					strings.write_string(&wasm, f.kind)
+					strings.write_string(&wasm, "(_v) }\n")
+				case "f32", "f64":
+					strings.write_string(&wasm, "\t\t\t{ _v, _ok := hg.read_u64(&r); _ = _ok; ")
+					strings.write_string(&wasm, label)
+					strings.write_string(&wasm, " = transmute(")
+					strings.write_string(&wasm, f.kind)
+					strings.write_string(&wasm, ")(u32(_v)) }\n")
+				}
+				_ = fi
+			}
+		} else {
+			strings.write_string(&wasm, "\t\t\t_ = hg.decode_typed(&r, &props, alloc)\n")
+		}
+		strings.write_string(&wasm, "\t\t}\n\t\tctx := new(c_")
 		strings.write_string(&wasm, c.stem)
 		strings.write_string(&wasm, ".State, hg.allocator(g_env.current_scope))\n\t\tc_")
 		strings.write_string(&wasm, c.stem)
@@ -1986,6 +2027,59 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: 
 		}
 	}
 	return run_cmd(cmd[:])
+}
+
+Prop_Field :: struct {
+	name: string,
+	kind: string,
+}
+
+// Parse the simple scalar Props struct fields from a component source. Used to
+// generate a direct field-by-field wasm prop decoder so the reflection-based
+// core:binary RTTI codec can be dropped from wasm (huge size/code win).
+parse_props_fields :: proc(path: string) -> ([]Prop_Field, bool) {
+	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil do return nil, false
+	defer delete(data, context.allocator)
+	text := string(data)
+	p := strings.index(text, "Props :: struct")
+	if p < 0 do return nil, false
+	brace := strings.index_byte(text[p:], '{')
+	if brace < 0 do return nil, false
+	start := p + brace + 1
+	depth := 1
+	end := -1
+	for i := start; i < len(text); i += 1 {
+		if text[i] == '{' do depth += 1
+		else if text[i] == '}' {
+			depth -= 1
+			if depth == 0 { end = i; break }
+		}
+	}
+	if end < 0 do return nil, false
+	body := text[start:end]
+	fields := make([dynamic]Prop_Field, 0, 8)
+	// Split on newlines/commas; Props fields in this codebase are flat scalars.
+	i := 0
+	for i < len(body) {
+		j := i
+		for j < len(body) && body[j] != '\n' && body[j] != ',' do j += 1
+		seg := strings.trim_space(body[i:j])
+		if ci := strings.index(seg, "//"); ci >= 0 do seg = strings.trim_space(seg[:ci])
+		if len(seg) > 0 {
+			colon := strings.index_byte(seg, ':')
+			if colon <= 0 do return nil, false
+			name := strings.trim_space(seg[:colon])
+			typ := strings.trim_space(seg[colon + 1:])
+			if len(name) == 0 || len(typ) == 0 do return nil, false
+			// Reject nested/compound types; caller falls back to RTTI decoder.
+			if strings.contains(typ, "{") || strings.contains(typ, "}") || strings.contains(typ, "[") || strings.contains(typ, "^") || strings.has_prefix(typ, "map") || strings.has_prefix(typ, "struct") do return nil, false
+			if typ != "string" && typ != "bool" && typ != "int" && typ != "i64" && typ != "i32" && typ != "i16" && typ != "i8" && typ != "u64" && typ != "u32" && typ != "u16" && typ != "u8" && typ != "f32" && typ != "f64" do return nil, false
+			append(&fields, Prop_Field{name = strings.clone(name, context.allocator), kind = strings.clone(typ, context.allocator)})
+		}
+		i = j + 1
+	}
+	return fields[:], true
 }
 
 config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> bool {
