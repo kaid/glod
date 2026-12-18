@@ -307,12 +307,6 @@ apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool) -> (pr
 		side = "p"; value = body[2:]
 	}
 	if len(side) == 0 do return 0, false
-	if (is_margin || negative) && value == "auto" {
-		emit_decl(bldr, is_margin ? "margin" : "padding", "auto", important)
-		return is_margin ? (side == "p" ? 20 : 21) : 10, true
-	}
-	css, vok := spacing_css(value, negative)
-	if !vok do return 0, false
 	prop := "padding"
 	if is_margin do prop = "margin"
 	switch side {
@@ -325,6 +319,16 @@ apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool) -> (pr
 	case "s": prop = is_margin ? "margin-inline-start" : "padding-inline-start"
 	case "e": prop = is_margin ? "margin-inline-end" : "padding-inline-end"
 	}
+	if value == "auto" {
+		if !is_margin do return 0, false
+		emit_decl(bldr, prop, "auto", important)
+		base := 20
+		if side == "m" do return base, true
+		if side == "x" || side == "y" do return base + 1, true
+		return base + 2, true
+	}
+	css, vok := spacing_css(value, negative)
+	if !vok do return 0, false
 	emit_decl(bldr, prop, css, important)
 	base := is_margin ? 20 : 10
 	if side == "p" do return base, true

@@ -157,6 +157,14 @@ test_dialog_and_utility_rules :: proc(t: ^testing.T) {
 	testing.expect(t, has(css, "backdrop-filter: blur(4px)"))
 	testing.expect(t, has(css, "color-mix(in srgb, #000000 80%, transparent)"))
 	testing.expect(t, has(css, "place-items: center"))
+	auto_res := rbuild.generate_css([]string{"ml-auto", "mt-auto", "mx-auto", "mr-auto"}, rbuild.Generate_Options{unlayered_utilities = true})
+	auto_css := auto_res.css
+	testing.expect(t, has(auto_css, ".ml-auto {"))
+	testing.expect(t, has(auto_css, "margin-left: auto"))
+	testing.expect(t, has(auto_css, "margin-top: auto"))
+	testing.expect(t, has(auto_css, "margin-inline: auto"))
+	testing.expect(t, has(auto_css, "margin-right: auto"))
+	testing.expect(t, !has(auto_css, ".ml-auto {\n  margin: auto"))
 }
 
 @(test)
