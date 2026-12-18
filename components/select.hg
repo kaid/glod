@@ -1,0 +1,32 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class: string,
+	id:    string,
+	name:  string,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.select_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+}
+</script>
+<template>
+	<div class="relative">
+		<select class={ctx.class} id={ctx.id} name={ctx.name} data-slot="select">
+			<slot />
+		</select>
+		<svg class="icon icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-50" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+	</div>
+</template>
+<style>
+select[data-slot="select"] { appearance: none; -webkit-appearance: none; }
+</style>

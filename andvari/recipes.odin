@@ -219,3 +219,35 @@ avatar_fallback_class :: proc(extra := "") -> string {
 skeleton_class :: proc(extra := "") -> string {
 	return rune.cx("animate-pulse rounded-md bg-primary/10", extra)
 }
+
+select_class :: proc(extra := "") -> string {
+	return rune.cx("flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50", extra)
+}
+
+checkbox_root_class :: proc(extra := "") -> string {
+	return rune.cx("inline-flex items-center gap-2", extra)
+}
+
+checkbox_box_class :: proc(extra := "") -> string {
+	return rune.cx("relative flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary shadow peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
+}
+
+switch_root_class :: proc(extra := "") -> string {
+	return rune.cx("inline-flex items-center gap-2", extra)
+}
+
+switch_track_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-switch-track peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input shadow-sm transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
+}
+
+switch_thumb_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform", extra)
+}
+
+table_class :: proc(extra := "") -> string {
+	return rune.cx("w-full caption-bottom text-sm", extra)
+}
+
+pagination_class :: proc(extra := "") -> string {
+	return rune.cx("flex w-full items-center justify-center gap-1", extra)
+}

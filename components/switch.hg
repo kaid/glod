@@ -1,0 +1,51 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	track_class: string,
+	thumb_class: string,
+	id:          string,
+	name:        string,
+	value:       string,
+	label:       string,
+	has_label:   bool,
+	checked:     bool,
+	disabled:    bool,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	label:       string,
+	checked:     string,
+	disabled:    string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.switch_root_class(props.extra_class)
+	ctx.track_class = andvari.switch_track_class()
+	ctx.thumb_class = andvari.switch_thumb_class()
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.label = props.label
+	ctx.has_label = len(props.label) > 0
+	ctx.checked = props.checked == "true" || props.checked == "checked" || props.checked == "1"
+	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
+}
+</script>
+<template>
+	<label class={ctx.class} data-slot="switch">
+		<input class="peer sr-only" type="checkbox" role="switch" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} />
+		<span class={ctx.track_class}><span class={ctx.thumb_class}></span></span>
+		{#if ctx.has_label}
+			<span class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{ctx.label}</span>
+		{/if}
+	</label>
+</template>
+<style>
+input:checked + .andvari-switch-track .andvari-switch-thumb { transform: translateX(1rem); }
+</style>

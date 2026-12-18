@@ -1,0 +1,26 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class: string,
+	text:  string,
+	for_id: string,
+}
+
+Props :: struct {
+	text:        string,
+	for_id:      string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.text = props.text
+	ctx.for_id = props.for_id
+	ctx.class = andvari.label_class(props.extra_class)
+}
+</script>
+<template>
+	<label class={ctx.class} for={ctx.for_id} data-slot="label">{ctx.text}</label>
+</template>
+<style>
+</style>

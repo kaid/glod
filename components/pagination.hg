@@ -1,0 +1,51 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:        string,
+	link_class:   string,
+	disabled_class: string,
+	prev_href:    string,
+	next_href:    string,
+	label:        string,
+	has_prev:     bool,
+	has_next:     bool,
+}
+
+Props :: struct {
+	prev_href:   string,
+	next_href:   string,
+	label:       string,
+	has_prev:    bool,
+	has_next:    bool,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.pagination_class(props.extra_class)
+	ctx.link_class = andvari.button_classes_by_name("outline", "sm", "")
+	ctx.disabled_class = andvari.button_classes_by_name("outline", "sm", "pointer-events-none opacity-50")
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.label = props.label
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+}
+</script>
+<template>
+	<nav class={ctx.class} aria-label="Pagination" data-slot="pagination">
+		{#if ctx.has_prev}
+			<a class={ctx.link_class} href={ctx.prev_href}>Previous</a>
+		{:else}
+			<span class={ctx.disabled_class}>Previous</span>
+		{/if}
+		<span class="px-3 text-sm text-muted-foreground">{ctx.label}</span>
+		{#if ctx.has_next}
+			<a class={ctx.link_class} href={ctx.next_href}>Next</a>
+		{:else}
+			<span class={ctx.disabled_class}>Next</span>
+		{/if}
+	</nav>
+</template>
+<style>
+</style>
