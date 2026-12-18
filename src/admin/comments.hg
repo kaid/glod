@@ -11,6 +11,7 @@ Comment_Item :: struct {
 	date:         string,
 	status:       string,
 	status_class: string,
+	badge_variant: string,
 	intent:       string,
 	action_label: string,
 	row_class:    string,
@@ -38,12 +39,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	for c, i in rows {
 		status := "Visible"
 		status_class := "status-badge status-visible"
+		badge_variant := "default"
 		intent := "hide"
 		action_label := "Hide"
 		row_class := "comment-row"
 		if c.hidden {
 			status = "Hidden"
 			status_class = "status-badge status-hidden"
+			badge_variant = "secondary"
 			intent = "unhide"
 			action_label = "Unhide"
 			row_class = "comment-row is-hidden-comment"
@@ -58,6 +61,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			date = app.format_date(c.created_at),
 			status = status,
 			status_class = status_class,
+			badge_variant = badge_variant,
 			intent = intent,
 			action_label = action_label,
 			row_class = row_class,
@@ -122,7 +126,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<article class={item.row_class}>
 					<div class="comment-main">
 						<div class="comment-meta flex items-center gap-2 flex-wrap">
-							<span class={item.status_class}>{item.status}</span>
+							<Badge label={item.status} variant={item.badge_variant} extra_class="status-badge" />
 							<a class="comment-author" href={item.author_href}>{item.author_name}</a>
 							<span class="comment-on text-muted-foreground">on</span>
 							<a class="comment-story" href={item.story_href}>{item.story_title}</a>
@@ -142,18 +146,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0; color: var(--muted); }
+.admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.admin-empty { color: var(--muted); }
+.admin-empty { color: var(--text-muted); }
 .comment-row { display: flex; align-items: flex-start; gap: 16px; border-bottom: 1px solid var(--line); padding: 18px 0; }
 .comment-row.is-hidden-comment { opacity: .68; }
 .comment-main { flex: 1; min-width: 0; }
 .comment-meta { margin-bottom: 8px; font-size: 13px; }
-.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
-.status-visible { background: var(--accent-soft); color: var(--accent-dark); }
-.status-hidden { background: var(--hover); color: var(--muted); }
 .comment-author { font-weight: 700; color: var(--ink); text-decoration: none; }
 .comment-author:hover { color: var(--accent-dark); }
 .comment-on { font-size: 12px; }

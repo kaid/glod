@@ -326,24 +326,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 18px; }
 .me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
 .me-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
-.lib-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-.lib-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; font-size: 13px; color: var(--ink-soft); text-decoration: none; border: 1px solid transparent; }
-.lib-tab:hover { background: var(--hover); }
-.lib-tab.is-active { border-color: var(--ink); background: var(--paper); font-weight: 700; }
+.lib-tabs { margin-bottom: 10px; }
 .lib-count { font-size: 11px; opacity: .65; }
 .my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
 .my-main { flex: 1; min-width: 0; }
 .my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .my-title-link { text-decoration: none; color: inherit; }
 .my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
-.my-title.is-muted { color: var(--muted); }
+.my-title.is-muted { color: var(--text-muted); }
 .my-title-link:hover .my-title { color: var(--accent-dark); }
-.my-excerpt { color: var(--muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+.my-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
 .my-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; flex-wrap: wrap; }
 .my-inline-form { display: inline-flex; margin: 0; }
 .empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 44px 28px; text-align: center; margin: 18px 0; }
 .empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
-.empty-text { color: var(--muted); margin: 0 0 20px; }
+.empty-text { color: var(--text-muted); margin: 0 0 20px; }
 .confirm-copy { margin: 0; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
 @media (max-width: 640px) { .my-story { flex-direction: column; align-items: flex-start; } .me-head { flex-direction: column; align-items: flex-start; } }

@@ -222,16 +222,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 820px; margin: 0 auto; padding: 42px 24px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0 0 20px; color: var(--muted); font-family: var(--serif); font-size: 19px; }
+.admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
 .team-card { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 18px 20px; margin-bottom: 16px; }
 .team-section-title { font-family: var(--serif); font-size: 20px; margin: 0 0 10px; }
 .team-member-name { font-weight: 700; color: var(--ink); text-decoration: none; }
 .team-member-name:hover { color: var(--accent-dark); }
-.team-username { color: var(--muted); font-size: 13px; }
-.team-empty { margin: 0 0 10px; color: var(--muted); }
+.team-username { color: var(--text-muted); font-size: 13px; }
+.team-empty { margin: 0 0 10px; color: var(--text-muted); }
 .team-collabs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .team-collab-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team-collab-row form { margin-left: auto; }

@@ -152,9 +152,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
-.admin-empty { color: var(--muted); }
+.admin-empty { color: var(--text-muted); }
 .story-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
 .story-main { flex: 1; min-width: 200px; }
 .story-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
@@ -166,8 +166,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-inline-form { display: inline-flex; margin: 0; }
 .story-btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
-.story-date { font-size: 13px; color: var(--muted); }
-.story-assigned { font-size: 12px; color: var(--muted); }
+.story-date { font-size: 13px; color: var(--text-muted); }
+.story-assigned { font-size: 12px; color: var(--text-muted); }
 .story-title-link { text-decoration: none; color: inherit; }
 .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .story-title-link:hover .story-title { color: var(--accent-dark); }

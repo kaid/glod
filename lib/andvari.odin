@@ -41,3 +41,30 @@ tabs_class :: proc(extra := "") -> string {
 tab_item_class :: proc(active := false, extra := "") -> string {
 	return andvari.tab_item_class(active, extra)
 }
+badge_classes_by_name :: proc(variant: string, extra := "") -> string {
+	return andvari.badge_classes_by_name(variant, extra)
+}
+
+alert_classes :: proc(variant := "default", extra := "") -> string {
+	return andvari.alert_classes(variant, extra)
+}
+
+alert_title_class :: proc(extra := "") -> string {
+	return andvari.alert_title_class(extra)
+}
+
+alert_description_class :: proc(extra := "") -> string {
+	return andvari.alert_description_class(extra)
+}
+
+avatar_class :: proc(size := "default", extra := "") -> string {
+	return andvari.avatar_class(size, extra)
+}
+
+avatar_fallback_class :: proc(extra := "") -> string {
+	return andvari.avatar_fallback_class(extra)
+}
+
+skeleton_class :: proc(extra := "") -> string {
+	return andvari.skeleton_class(extra)
+}

@@ -1,13 +1,13 @@
 :root {
   --ink: #1f2328;
   --ink-soft: #343b43;
-  --muted: #6b7280;
+  --text-muted: #6b7280;
   --paper: #fffdf9;
   --page: #fdfcf8;
   --line: #e7e4dc;
   --line-strong: #d6d2c8;
   --hover: #f4f1ea;
-  --accent: #1a8917;
+  --brand: #1a8917;
   --accent-dark: #146c12;
   --accent-soft: #e8f5e7;
   --danger: #b42318;
@@ -34,9 +34,9 @@ h1, h2, h3 { color: var(--ink); }
 .nav { display: flex; align-items: center; gap: 16px; font-size: 14px; }
 .nav-link { color: var(--ink-soft); text-decoration: none; }
 .nav-link:hover { color: var(--ink); }
-.nav-user { color: var(--muted); max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nav-user { color: var(--text-muted); max-width: 160px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .inline-form { display: inline; margin: 0; }
-.nav-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; padding: 4px 2px; }
+.nav-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font: inherit; padding: 4px 2px; }
 .nav-btn:hover { color: var(--ink); }
 
 
@@ -54,7 +54,7 @@ h1, h2, h3 { color: var(--ink); }
 .is-hidden { display: none !important; }
 
 /* footer */
-.site-footer { border-top: 1px solid var(--line); padding: 22px 24px; display: flex; justify-content: space-between; gap: 12px; max-width: 1180px; margin: 0 auto; color: var(--muted); font-size: 13px; width: 100%; }
+.site-footer { border-top: 1px solid var(--line); padding: 22px 24px; display: flex; justify-content: space-between; gap: 12px; max-width: 1180px; margin: 0 auto; color: var(--text-muted); font-size: 13px; width: 100%; }
 @media (max-width: 640px) {
   .header-inner { padding: 0 16px; }
   .nav { gap: 10px; }
@@ -68,19 +68,19 @@ h1, h2, h3 { color: var(--ink); }
 
 .story-body figure { margin: 28px 0; }
 .story-body figure img { width: 100%; margin: 0; border-radius: 10px; }
-.story-body figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; }
+.story-body figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; }
 
 /* Dynamic rich-editor nodes created by JS do not carry Huginn scope attrs. */
 .editor-wysiwyg figure { margin: 24px 0; }
 .editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
-.editor-wysiwyg figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
+.editor-wysiwyg figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
 .editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
 .editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
 .editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
-.story-body figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; }
+.story-body figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; }
 
 .editor-wysiwyg figure { position: relative; }
-.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--accent); outline-offset: 3px; }
+.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--brand); outline-offset: 3px; }
 
 /* Inline sprite icons (andvari/icons/andvari.svg served at /icons.svg) */
 .icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.14em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }

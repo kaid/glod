@@ -75,14 +75,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
-.admin-empty { color: var(--muted); }
+.admin-empty { color: var(--text-muted); }
 .audit-row { border-bottom: 1px solid var(--line); padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; }
 .audit-main { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .audit-actor { font-weight: 600; }
 .audit-action { color: var(--ink-soft); }
-.audit-target { font-size: 12px; color: var(--muted); }
-.audit-detail { margin: 0; grid-column: 1; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.audit-date { grid-column: 2; grid-row: 1; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.audit-target { font-size: 12px; color: var(--text-muted); }
+.audit-detail { margin: 0; grid-column: 1; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.audit-date { grid-column: 2; grid-row: 1; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 </style>

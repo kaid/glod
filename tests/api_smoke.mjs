@@ -360,7 +360,7 @@ try {
 	let profilePage = await (await fetch(base + '/u/ada')).text();
 	assert(profilePage.includes('Ada L.'));
 	assert(profilePage.includes('Writing about compilers and stories.'));
-	assert(profilePage.includes('avatar-xl-img'), 'avatar image rendered on profile');
+	assert(profilePage.includes('data-slot="avatar"'), 'avatar component rendered on profile');
 	assert(profilePage.includes(upJson.url));
 	let profileBad = await postForm('/settings', { display_name: '', bio: '', avatar: '' }, ada);
 	assert.equal(profileBad.status, 400);

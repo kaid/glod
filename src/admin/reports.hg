@@ -188,11 +188,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 26px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0; color: var(--muted); }
+.admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.admin-empty { color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
+.admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
 .report-row { display: flex; gap: 18px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
 .report-row.is-resolved { opacity: .68; }
 .report-main { flex: 1; min-width: 0; }
@@ -200,12 +200,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
 .status-open { background: #fff1d6; color: #7a4b00; }
 .status-actioned { background: var(--accent-soft); color: var(--accent-dark); }
-.status-dismissed { background: var(--hover); color: var(--muted); }
+.status-dismissed { background: var(--hover); color: var(--text-muted); }
 .report-reporter { font-weight: 700; color: var(--ink); }
 .report-author, .report-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
 .report-author:hover, .report-story:hover { color: var(--accent-dark); }
 .report-date { font-size: 12px; }
 .report-body { margin: 0 0 8px; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
-.report-reason { margin: 0; color: var(--muted); font-size: 13px; }
+.report-reason { margin: 0; color: var(--text-muted); font-size: 13px; }
 @media (max-width: 640px) { .report-row { flex-direction: column; gap: 8px; } }
 </style>

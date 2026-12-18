@@ -384,17 +384,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-page { max-width: 820px; margin: 0 auto; padding: 28px 24px 80px; }
 .editor-form { display: block; }
 .editor-topbar { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 26px; flex-wrap: wrap; }
-.editor-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.editor-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .editor-status { color: var(--accent-dark); font-size: 13px; font-weight: 600; }
-.editor-words { color: var(--muted); font-size: 13px; }
+.editor-words { color: var(--text-muted); font-size: 13px; }
 .editor-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .editor-actions button[disabled] { opacity: .4; cursor: default; }
 .editor-title { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: clamp(34px, 5vw, 48px); line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); padding: 0 0 14px; }
 .editor-title::placeholder { color: #c6c8ca; }
-.editor-subtitle { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: 22px; color: var(--muted); padding: 0 0 12px; }
+.editor-subtitle { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: 22px; color: var(--text-muted); padding: 0 0 12px; }
 .editor-subtitle::placeholder { color: #c6c8ca; }
 .editor-meta-row { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-.editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .editor-tags { flex: 1; border: 0; outline: 0; background: transparent; font: 14px var(--sans); color: var(--ink); }
 .editor-tags::placeholder { color: #a8abb0; }
 .editor-source { display: none; }
@@ -413,14 +413,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
 .editor-wysiwyg figure { margin: 24px 0; }
 .editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
-.editor-wysiwyg figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
+.editor-wysiwyg figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
 .editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
 .editor-cover { position: relative; margin: 0 0 24px; border: 1px solid var(--line); overflow: hidden; border-radius: 12px; background: var(--hover); }
 .editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
 .editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
 .slash-menu { position: fixed; z-index: 50; width: 220px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .slash-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 14px var(--sans); color: var(--ink); }
-.slash-item .icon { width: 18px; height: 18px; color: var(--muted); }
+.slash-item .icon { width: 18px; height: 18px; color: var(--text-muted); }
 .slash-item:hover, .slash-item.is-active { background: var(--hover); }
 .selection-toolbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
 .selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
@@ -436,6 +436,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .editor-schedule-input { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 9px; font: 13px var(--sans); background: #fff; color: var(--ink); }
-.editor-hint { color: var(--muted); font-size: 13px; margin-left: auto; }
+.editor-hint { color: var(--text-muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
 </style>

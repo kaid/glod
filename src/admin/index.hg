@@ -60,13 +60,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
 .admin-head { margin-bottom: 26px; }
 .admin-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0; color: var(--muted); }
+.admin-sub { margin: 0; color: var(--text-muted); }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
-.stat-card { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
-.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+.stat-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); padding: 24px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); font-weight: 700; }
 .stat-value { font-family: var(--serif); font-size: 32px; line-height: 1; }
 .admin-links { display: flex; gap: 12px; flex-wrap: wrap; }
-.admin-link { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line-strong); text-decoration: none; color: var(--ink); font-weight: 600; background: var(--paper); }
+.admin-link { display: inline-flex; height: 36px; align-items: center; padding: 0 16px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); text-decoration: none; color: var(--ink); font-size: 14px; font-weight: 500; background: var(--background, var(--paper)); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .admin-link:hover { background: var(--hover); }
 @media (max-width: 640px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

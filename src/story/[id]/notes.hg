@@ -216,11 +216,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 860px; margin: 0 auto; padding: 42px 24px 80px; }
-.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0 0 20px; color: var(--muted); font-family: var(--serif); font-size: 19px; }
+.admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.admin-empty { color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 28px; text-align: center; }
+.admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 28px; text-align: center; }
 .notes-add { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 16px; margin-bottom: 22px; }
 .notes-add-input { width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font: 15px/1.5 var(--sans); color: var(--ink); background: #fff; resize: vertical; }
 .notes-add-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
@@ -229,11 +229,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .note-reply-card { border-left: 2px solid var(--line-strong); margin: 8px 0 8px 22px; padding: 10px 14px; background: var(--paper); border-radius: 0 10px 10px 0; }
 .note-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .note-author { font-weight: 700; color: var(--ink); text-decoration: none; }
-.note-date { font-size: 12px; color: var(--muted); }
+.note-date { font-size: 12px; color: var(--text-muted); }
 .note-resolved { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); }
 .note-body { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--ink-soft); }
 .note-actions { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
-.note-reply-toggle { cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; }
+.note-reply-toggle { cursor: pointer; font-size: 12px; color: var(--text-muted); list-style: none; }
 .note-reply-toggle::-webkit-details-marker { display: none; }
 .note-reply-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; min-width: 260px; }
 .note-resolve-form { margin: 0; }

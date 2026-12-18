@@ -82,7 +82,7 @@ const select = async word => {
 };
 const shot = async name => {
 	if (!shotDir) return;
-	const r = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: true });
+	const r = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
 	fs.writeFileSync(path.join(shotDir, name + '.png'), Buffer.from(r.data, 'base64'));
 };
 try {
@@ -107,7 +107,6 @@ try {
 	await send('Page.navigate', { url: base + '/setup' });
 	await wait(`!!document.querySelector('.setup-wrap') && Array.from(document.querySelectorAll('.setup-title')).some(e => e.textContent === 'Configure Muninn')`);
 	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form select[name="storage_backend"]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, backend, and admin fields');
-	await shot('setup');
 
 	// Run first-run setup over HTTP and hand the admin session cookie to the browser.
 	const setupBody = new URLSearchParams({

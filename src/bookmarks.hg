@@ -109,12 +109,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .bookmarks-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
 .bookmarks-empty { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 46px 28px; text-align: center; margin-top: 20px; }
 .bookmarks-empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
-.bookmarks-empty-text { color: var(--muted); margin: 0 0 20px; }
+.bookmarks-empty-text { color: var(--text-muted); margin: 0 0 20px; }
 .bookmark-row { display: flex; gap: 20px; align-items: center; border-bottom: 1px solid var(--line); padding: 22px 0; }
 .bookmark-main { flex: 1; min-width: 0; }
 .bookmark-title { font-family: var(--serif); font-size: 25px; margin: 4px 0 6px; letter-spacing: -0.02em; }
 .bookmark-link { text-decoration: none; color: inherit; }
 .bookmark-link:hover .bookmark-title { color: var(--accent-dark); }
-.bookmark-excerpt { margin: 0 0 8px; color: var(--muted); font-family: var(--serif); font-size: 16px; line-height: 1.5; }
-.bookmark-tags { margin: 0; color: var(--muted); font-size: 12px; }
+.bookmark-excerpt { margin: 0 0 8px; color: var(--text-muted); font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+.bookmark-tags { margin: 0; color: var(--text-muted); font-size: 12px; }
 </style>
