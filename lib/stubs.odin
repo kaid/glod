@@ -50,6 +50,7 @@ list_users :: proc() -> []User { return nil }
 set_user_role :: proc(actor_id, target_id: i64, role: string) -> string { _ = actor_id; _ = target_id; _ = role; return "unavailable in wasm" }
 admin_stats :: proc() -> (users, stories, published, comments: int) { return 0, 0, 0, 0 }
 list_all_stories :: proc() -> []Story { return nil }
+list_all_stories_filtered :: proc(status: string) -> []Story { _ = status; return nil }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
 login_rate_limited :: proc(username: string) -> bool { _ = username; return false }

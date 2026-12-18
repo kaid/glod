@@ -20,17 +20,41 @@ Story_Item :: struct {
 State :: struct {
 	items: []Story_Item,
 	empty: bool,
+	empty_message: string,
+	status_value: string,
+	status_label: string,
+	filtered: bool,
 }
 
 Props :: struct {
 	items: []Story_Item,
+	status_value: string,
+	status_label: string,
+	filtered: bool,
+}
+
+valid_admin_status :: proc(raw: string) -> string {
+	s := strings.trim_space(raw)
+	if s == "draft" || s == "review" || s == "published" || s == "scheduled" do return s
+	return ""
+}
+
+status_display_label :: proc(status: string) -> string {
+	switch status {
+	case "draft": return "Draft"
+	case "review": return "In review"
+	case "published": return "Published"
+	case "scheduled": return "Scheduled"
+	}
+	return "All statuses"
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
 	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
-	stories := app.list_all_stories()
+	status_filter := valid_admin_status(hg.load_query(req, "status"))
+	stories := app.list_all_stories_filtered(status_filter)
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
 		title := s.title
@@ -66,12 +90,21 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
-	return Props{items = items}, ""
+	return Props{
+		items = items,
+		status_value = status_filter,
+		status_label = status_display_label(status_filter),
+		filtered = len(status_filter) > 0,
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
+	ctx.filtered = props.filtered
+	ctx.status_value = props.status_value
+	ctx.status_label = props.status_label
+	ctx.empty_message = ctx.filtered ? "No stories match this status." : "No stories yet."
 }
 
 @(form_action)
@@ -107,8 +140,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap">
 		<a class="admin-back" href="/admin">← Admin</a>
 		<h1 class="admin-title">All stories</h1>
+		<form class="admin-filter-form" method="GET" action="/admin/stories">
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found.">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
+				<div data-combobox-item="1" data-value="draft" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Draft</div>
+				<div data-combobox-item="1" data-value="review" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">In review</div>
+				<div data-combobox-item="1" data-value="scheduled" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Scheduled</div>
+				<div data-combobox-item="1" data-value="published" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Published</div>
+			</Combobox>
+			<button class="admin-filter-submit" type="submit">Filter</button>
+			{#if ctx.filtered}
+				<a class="admin-filter-clear" href="/admin/stories">Clear</a>
+			{/if}
+		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">No stories yet.</p>
+			<p class="admin-empty">{ctx.empty_message}</p>
 		{/if}
 		<div class="story-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -155,6 +201,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
 .admin-empty { color: var(--text-muted); }
+.admin-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 20px; }
+.admin-filter-form [data-andvari-combobox] { width: 220px; }
+.admin-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.admin-filter-submit:hover { background: var(--hover); }
+.admin-filter-clear { font-size: 13px; color: var(--text-muted); }
 .story-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
 .story-main { flex: 1; min-width: 200px; }
 .story-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }

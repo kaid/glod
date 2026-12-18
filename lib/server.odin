@@ -1220,16 +1220,28 @@ admin_stats :: proc() -> (users, stories, published, comments: int) {
 	return
 }
 
-list_all_stories :: proc() -> []Story {
+list_all_stories_filtered :: proc(status: string) -> []Story {
 	out := make([dynamic]Story, 0, 16)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
+	st := strings.trim_space(status)
+	if st != "draft" && st != "review" && st != "published" && st != "scheduled" do st = ""
+	sql: string
+	if len(st) > 0 {
+		sql = strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 AND s.status = ?1 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
+	} else {
+		sql = strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
+	}
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
+	if len(st) > 0 do stmt_bind_text(stmt, 1, st)
 	for sqlite3_step(stmt) == SQLITE_ROW {
 		append(&out, story_from_row(stmt))
 	}
 	return out[:]
+}
+
+list_all_stories :: proc() -> []Story {
+	return list_all_stories_filtered("")
 }
 
 change_password :: proc(user_id: i64, current, new_password: string) -> string {

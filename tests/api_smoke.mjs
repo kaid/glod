@@ -490,6 +490,12 @@ try {
 	let adminStories = await fetch(base + '/admin/stories', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(adminStories.status, 200);
 	assert((await adminStories.text()).includes('Safe Title'));
+	const adminPublished = await (await fetch(base + '/admin/stories?status=published', { headers: { Cookie: ada } })).text();
+	assert(adminPublished.includes('Safe Title'), 'published status filter should include published stories');
+	const adminDraft = await (await fetch(base + '/admin/stories?status=draft', { headers: { Cookie: ada } })).text();
+	assert(!adminDraft.includes('Safe Title'), 'draft status filter should exclude published stories');
+	const adminInvalid = await (await fetch(base + '/admin/stories?status=bogus', { headers: { Cookie: ada } })).text();
+	assert(adminInvalid.includes('Safe Title'), 'invalid status filter should fall back to all stories');
 
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
