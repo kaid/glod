@@ -62,6 +62,7 @@ Attr :: struct {
 Slot_Group :: struct {
 	name:      string,
 	nodes:     [dynamic]^T_Node,
+	items:     [dynamic]string,
 	helper_id: int,
 }
 
@@ -427,7 +428,7 @@ slot_has_fallback :: proc(node: ^T_Node) -> bool {
 	return false
 }
 
-collect_slot_groups :: proc(node: ^T_Node, out: ^[dynamic]^Slot_Group, next_id: ^int) {
+collect_slot_groups :: proc(node: ^T_Node, out: ^[dynamic]^Slot_Group, next_id: ^int, ancestors: []string = nil) {
 	if node.is_child && len(node.children) > 0 {
 		for child in node.children {
 			name := child.slot_name
@@ -441,6 +442,7 @@ collect_slot_groups :: proc(node: ^T_Node, out: ^[dynamic]^Slot_Group, next_id: 
 			if !seen {
 				g := Slot_Group{name = name, helper_id = next_id^}
 				next_id^ += 1
+				for a in ancestors do append(&g.items, strings.clone(a, context.allocator))
 				for c2 in node.children {
 					if c2.slot_name == name do append(&g.nodes, c2)
 				}
@@ -451,8 +453,16 @@ collect_slot_groups :: proc(node: ^T_Node, out: ^[dynamic]^Slot_Group, next_id: 
 			append(out, &node.slot_groups[i])
 		}
 	}
-	for c in node.children do collect_slot_groups(c, out, next_id)
-	for c in node.else_children do collect_slot_groups(c, out, next_id)
+	if node.kind == .Each {
+		next_anc := make([]string, len(ancestors) + 1, context.temp_allocator)
+		for a, i in ancestors do next_anc[i] = a
+		next_anc[len(ancestors)] = node.item_name
+		for c in node.children do collect_slot_groups(c, out, next_id, next_anc)
+		for c in node.else_children do collect_slot_groups(c, out, next_id, next_anc)
+		return
+	}
+	for c in node.children do collect_slot_groups(c, out, next_id, ancestors)
+	for c in node.else_children do collect_slot_groups(c, out, next_id, ancestors)
 }
 
 handler_param_count :: proc(script, name: string) -> int {
@@ -1433,7 +1443,10 @@ destroy_tree :: proc(n: ^T_Node) {
 	if n == nil do return
 	for c in n.children do destroy_tree(c)
 	for c in n.else_children do destroy_tree(c)
-	for g in n.slot_groups do delete(g.nodes)
+	for g in n.slot_groups {
+		delete(g.nodes)
+		delete(g.items)
+	}
 	delete(n.slot_groups)
 	delete(n.attrs)
 	delete(n.children)
@@ -1672,7 +1685,12 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 			strings.write_string(sb, fmt.tprintf("%d", grp.helper_id))
 			strings.write_string(sb, "_ssr(&")
 			strings.write_string(sb, buf)
-			strings.write_string(sb, ", ctx)\n\t\t")
+			strings.write_string(sb, ", ctx")
+			for item in grp.items {
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, item)
+			}
+			strings.write_string(sb, ")\n\t\t")
 		}
 		strings.write_string(sb, slots_var)
 		strings.write_string(sb, " := [")
@@ -2226,7 +2244,18 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 	for grp in slot_groups {
 		strings.write_string(&sb, "@(private=\"file\")\n_huginn_slot_")
 		strings.write_string(&sb, fmt.tprintf("%d", grp.helper_id))
-		strings.write_string(&sb, "_ssr :: proc(sb: ^strings.Builder, ctx: ^State) {\n\t_ = ctx\n")
+		strings.write_string(&sb, "_ssr :: proc(sb: ^strings.Builder, ctx: ^State")
+		for item, ii in grp.items {
+			strings.write_string(&sb, ", ")
+			strings.write_string(&sb, item)
+			strings.write_string(&sb, fmt.tprintf(": $Slot_Item_%d", ii))
+		}
+		strings.write_string(&sb, ") {\n\t_ = ctx\n")
+		for item in grp.items {
+			strings.write_string(&sb, "\t_ = ")
+			strings.write_string(&sb, item)
+			strings.write_string(&sb, "\n")
+		}
 		slot_cc := 0
 		for c in grp.nodes {
 			emit_ssr_node(&sb, c, scope_attr, &slot_cc, false)

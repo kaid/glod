@@ -731,6 +731,29 @@ bump :: proc(ctx: ^State) { _ = ctx }
 }
 
 @(test)
+test_sfc_child_slots_capture_each_item :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	card := [1]sfc.Child_Descriptor{{tag = "Card", alias = "card", import_path = "../card", has_slot = true, has_render = true}}
+	opts.children = card[:]
+	src := `<script lang="odin">
+State :: struct { cards: []Card_Item }
+Card_Item :: struct { id: string, title: string }
+</script>
+<template><div>{#each ctx.cards as item (item.id)}<Card key={item.id}><span>{item.title}</span></Card>{/each}</div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	for f in files do if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr :: proc(sb: ^strings.Builder, ctx: ^State, item: $Slot_Item_0)"))
+	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr(&_child_slot_0_0, ctx, item)"))
+	expect_true(t, strings.contains(ssr, "item.title"))
+}
+
+@(test)
 test_sfc_layout_slot_codegen :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	opts.component_name = "Layout"
