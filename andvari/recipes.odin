@@ -251,3 +251,26 @@ table_class :: proc(extra := "") -> string {
 pagination_class :: proc(extra := "") -> string {
 	return rune.cx("flex w-full items-center justify-center gap-1", extra)
 }
+
+popover_class :: proc(extra := "") -> string {
+	return rune.cx("relative inline-block text-left", extra)
+}
+
+popover_trigger_class :: proc(extra := "") -> string {
+	return rune.cx("inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring", extra)
+}
+
+popover_content_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-popover-content absolute left-0 z-50 mt-2 w-72 rounded-md border border-border bg-popover p-4 text-popover-foreground shadow-md outline-none", extra)
+}
+
+table_header_class :: proc(extra := "") -> string { return rune.cx("w-full", extra) }
+table_body_class :: proc(extra := "") -> string { return rune.cx("w-full", extra) }
+table_footer_class :: proc(extra := "") -> string { return rune.cx("w-full border-t bg-muted/50 font-medium", extra) }
+table_row_class :: proc(extra := "") -> string { return rune.cx("border-b border-border transition-colors hover:bg-muted/50", extra) }
+table_head_class :: proc(extra := "") -> string { return rune.cx("h-10 px-2 text-left align-middle font-medium text-muted-foreground", extra) }
+table_cell_class :: proc(extra := "") -> string { return rune.cx("p-2 align-middle", extra) }
+
+sheet_panel_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-sheet-panel flex h-full flex-col gap-4 border-l border-border bg-background p-6 text-foreground shadow-lg", extra)
+}

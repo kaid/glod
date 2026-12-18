@@ -1,0 +1,24 @@
+<script lang="odin">
+State :: struct {
+	text: string,
+}
+
+Props :: struct {
+	text:        string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.text = props.text
+}
+</script>
+<template>
+	<span class="andvari-tooltip relative inline-flex">
+		<slot />
+		<span class="andvari-tooltip-content" role="tooltip">{ctx.text}</span>
+	</span>
+</template>
+<style>
+.andvari-tooltip-content { pointer-events: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 80; white-space: nowrap; border-radius: 6px; background: var(--primary, #0f172a); color: var(--primary-foreground, #f8fafc); padding: 4px 8px; font: 500 12px/1.2 var(--font-sans, sans-serif); opacity: 0; visibility: hidden; transition: opacity .12s ease; }
+.andvari-tooltip:hover .andvari-tooltip-content, .andvari-tooltip:focus-within .andvari-tooltip-content { opacity: 1; visibility: visible; }
+</style>
