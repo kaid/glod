@@ -754,9 +754,43 @@ App :: struct {
 }
 
 html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
-js_headers := [1]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}}
-wasm_headers := [1]server.Header{{name = "Content-Type", value = "application/wasm"}}
-wasm_gz_headers := [3]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Content-Encoding", value = "gzip"}, {name = "Vary", value = "Accept-Encoding"}}
+js_headers := [2]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}, {name = "Cache-Control", value = "no-cache"}}
+wasm_headers := [2]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Cache-Control", value = "no-cache"}}
+wasm_gz_headers := [4]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Content-Encoding", value = "gzip"}, {name = "Vary", value = "Accept-Encoding"}, {name = "Cache-Control", value = "no-cache"}}
+
+@(private="file")
+_js_etag: string
+@(private="file")
+_wasm_etag: string
+@(private="file")
+_wasm_gz_etag: string
+@(private="file")
+_etags_ready: bool
+
+@(private="file")
+_static_etag :: proc(data: []u8) -> string {
+	h := u64(1469598103934665603)
+	for b in data {
+		h ~= u64(b)
+		h *= 1099511628211
+	}
+	return fmt.tprintf("\"%08x%08x\"", u32(h >> 32), u32(h & 0xffffffff))
+}
+
+@(private="file")
+_ensure_static_etags :: proc() {
+	if _etags_ready do return
+	_js_etag = _static_etag(_EMBED_JS)
+	_wasm_gz_etag = _static_etag(_EMBED_WASM_GZ)
+	raw, ok := server.gunzip_bytes(_EMBED_WASM_GZ)
+	if ok {
+		_wasm_etag = _static_etag(raw)
+		delete(raw)
+	} else {
+		_wasm_etag = _wasm_gz_etag
+	}
+	_etags_ready = true
+}
 
 @(private="file")
 _app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {
@@ -1208,15 +1242,44 @@ _match_route :: proc(pattern: string, path: string, out: []hg.Param) -> (n: int,
 _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	app := cast(^App)user
 	if req.path == "/huginn.js" {
+		_ensure_static_etags()
+		if req.method == .GET || req.method == .HEAD {
+			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _js_etag {
+				res.status = 304
+				res.headers = js_headers[:]
+				server.set_header(res, "ETag", _js_etag)
+				res.body = nil
+				return
+			}
+		}
 		res.status = 200
 		res.headers = js_headers[:]
+		server.set_header(res, "ETag", _js_etag)
 		res.body = _EMBED_JS
 		return
 	}
 	if req.path == "/app.wasm" {
-		if !HUGINN_DEV && server.accepts_gzip(req.headers) {
+		_ensure_static_etags()
+		use_gz := !HUGINN_DEV && server.accepts_gzip(req.headers)
+		etag := _wasm_etag
+		headers: []server.Header = wasm_headers[:]
+		if use_gz {
+			etag = _wasm_gz_etag
+			headers = wasm_gz_headers[:]
+		}
+		if req.method == .GET || req.method == .HEAD {
+			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == etag {
+				res.status = 304
+				res.headers = headers
+				server.set_header(res, "ETag", etag)
+				res.body = nil
+				return
+			}
+		}
+		if use_gz {
 			res.status = 200
-			res.headers = wasm_gz_headers[:]
+			res.headers = headers
+			server.set_header(res, "ETag", etag)
 			res.body = _EMBED_WASM_GZ
 			return
 		}
@@ -1227,6 +1290,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		}
 		res.status = 200
 		res.headers = wasm_headers[:]
+		server.set_header(res, "ETag", _wasm_etag)
 		res.body = raw
 		return
 	}
