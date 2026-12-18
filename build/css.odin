@@ -179,6 +179,8 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		strings.write_string(prefix, ".group:focus-visible "); state_rank^ = max(state_rank^, 1); return true
 	case "group-focus-within":
 		strings.write_string(prefix, ".group:focus-within "); state_rank^ = max(state_rank^, 1); return true
+	case "group-open":
+		strings.write_string(prefix, ".group[open] "); state_rank^ = max(state_rank^, 1); return true
 	case "group-active":
 		strings.write_string(prefix, ".group:active "); state_rank^ = max(state_rank^, 1); return true
 	case "group-disabled":

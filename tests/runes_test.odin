@@ -164,7 +164,7 @@ test_extra_variants_and_safelist :: proc(t: ^testing.T) {
 	cands := []string{
 		"max-md:flex", "motion-safe:animate-spin", "motion-reduce:hidden",
 		"print:hidden", "group-focus-visible:underline", "rtl:ml-2",
-		"selected:bg-primary", "aria-[expanded=true]:block",
+		"selected:bg-primary", "aria-[expanded=true]:block", "group-open:block",
 	}
 	res := rbuild.generate_css(cands, rbuild.Generate_Options{unlayered_utilities = true})
 	css := res.css
@@ -177,6 +177,7 @@ test_extra_variants_and_safelist :: proc(t: ^testing.T) {
 	testing.expect(t, has(css, "[dir=\"rtl\"]"))
 	testing.expect(t, has(css, ":selected"))
 	testing.expect(t, has(css, "[aria-expanded=\"true\"]"))
+	testing.expect(t, has(css, ".group[open] .group-open\\:block"))
 
 	expanded := rbuild.safelist_expand("p-*")
 	defer {
