@@ -56,6 +56,7 @@
     if (!dialog || dialog.dataset.andvariFocusBound === '1') return;
     dialog.dataset.andvariFocusBound = '1';
     dialog.addEventListener('close', function () {
+      if (dialog.open || dialog.hasAttribute('open')) return;
       var trigger = dialog.__andvariTrigger;
       dialog.__andvariTrigger = null;
       unlockDialogScroll(dialog);
