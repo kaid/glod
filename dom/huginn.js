@@ -38,6 +38,32 @@
 		const opts = options || {};
 		const documentRef = opts.document || (typeof document !== "undefined" ? document : null);
 		const windowRef = opts.window || (typeof window !== "undefined" ? window : null);
+		// Link prefetch defaults on; it can be disabled by Huginn.load options,
+		// window.__HUGINN_CONFIG__.prefetch, or a [data-huginn-prefetch="off"]
+		// element in the document (SSR pages use that for a per-site switch).
+		const normalizePrefetch = value => {
+			if (value === false || value === 0) return false;
+			if (typeof value === "string") {
+				const v = value.trim().toLowerCase();
+				if (v === "off" || v === "false" || v === "0" || v === "no") return false;
+			}
+			return true;
+		};
+		let prefetchValue = opts.prefetch;
+		if (prefetchValue === undefined || prefetchValue === null) {
+			const globalCfg = global.__HUGINN_CONFIG__ || (windowRef && windowRef.__HUGINN_CONFIG__);
+			if (globalCfg && globalCfg.prefetch !== undefined && globalCfg.prefetch !== null) {
+				prefetchValue = globalCfg.prefetch;
+			}
+		}
+		if ((prefetchValue === undefined || prefetchValue === null) && documentRef && typeof documentRef.querySelector === "function") {
+			const marker = documentRef.querySelector("[data-huginn-prefetch]");
+			if (marker && typeof marker.getAttribute === "function") {
+				const attr = marker.getAttribute("data-huginn-prefetch");
+				if (attr !== null && attr !== undefined && String(attr).trim() !== "") prefetchValue = attr;
+			}
+		}
+		const prefetch = normalizePrefetch(prefetchValue);
 		const handles = [null];
 		const freeIds = [];
 		const nodeIds = typeof WeakMap !== "undefined" ? new WeakMap() : null;
@@ -967,7 +993,7 @@
 		}
 
 		function prefetchHref(href) {
-			if (opts.prefetch === false || !href || href[0] !== "/" || href.startsWith("//")) return;
+			if (!prefetch || !href || href[0] !== "/" || href.startsWith("//")) return;
 			try {
 				const url = new URL(href, pageBase());
 				const key = url.pathname + url.search;
@@ -1562,7 +1588,7 @@
 				if (typeof ev.preventDefault === "function") ev.preventDefault();
 				navigate(href);
 			});
-			if (opts.prefetch !== false) {
+			if (prefetch) {
 				documentRef.addEventListener("mouseover", prefetchFromEvent);
 				documentRef.addEventListener("focusin", prefetchFromEvent);
 			}
