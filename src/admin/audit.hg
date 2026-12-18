@@ -60,7 +60,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<TableRow extra_class="audit-head">
 					<TableHead>Actor</TableHead>
 					<TableHead>Action</TableHead>
-					<TableHead>Target &amp; Detail</TableHead>
+					<TableHead>Target & Detail</TableHead>
 					<TableHead extra_class="text-right">When</TableHead>
 				</TableRow>
 			</TableHeader>

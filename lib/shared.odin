@@ -114,12 +114,56 @@ Story_View :: struct {
 	href: string,
 }
 
+Report_Admin_Filter :: struct {
+	filter:   string,
+	q:        string,
+	reporter: string,
+	author:   string,
+	page:     int,
+	per_page: int,
+}
+
+admin_reports_href :: proc(filter, q, reporter, author: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/admin/reports")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(filter) > 0 && filter != "open" do add(&b, &sep, "filter", filter)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(reporter) > 0 do add(&b, &sep, "reporter", reporter)
+	if len(author) > 0 do add(&b, &sep, "author", author)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 Comment_Admin_Filter :: struct {
 	status:   string,
 	q:        string,
 	author:   string,
 	page:     int,
 	per_page: int,
+}
+
+admin_reports_bulk_redirect :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/admin/reports" && !strings.has_prefix(base, "/admin/reports?") do base = "/admin/reports"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
+}
+
+admin_reports_updated_redirect :: proc(return_href: string) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/admin/reports" && !strings.has_prefix(base, "/admin/reports?") do base = "/admin/reports"
+	return admin_append_query(base, "updated=1")
 }
 
 admin_comments_bulk_redirect :: proc(count: int) -> string {
@@ -158,7 +202,7 @@ Admin_Story_Filter :: struct {
 
 admin_append_query :: proc(href, query: string) -> string {
 	h := strings.trim_space(href)
-	if h != "/admin/stories" && !strings.has_prefix(h, "/admin/stories?") do h = "/admin/stories"
+	if h != "/admin" && !strings.has_prefix(h, "/admin/") do h = "/admin/stories"
 	sep := byte('?')
 	for i in 0..<len(h) {
 		if h[i] == '?' {
@@ -328,6 +372,7 @@ Comment_Report :: struct {
 	comment_hidden:    bool,
 	story_id:          i64,
 	story_title:       string,
+	reporter_username: string,
 }
 
 Story_Note :: struct {
@@ -1241,14 +1286,14 @@ format_datetime_utc :: proc(ts: i64) -> string {
 }
 
 
-media_href :: proc(q := "", sort := "", page := 1) -> string {
+media_href :: proc(q := "", sort := "", page := 1, base := "/media") -> string {
 	b := strings.builder_make()
-	strings.write_byte(&b, '/')
+	strings.write_string(&b, base)
 	if len(q) > 0 {
-		strings.write_string(&b, "media?q=")
+		strings.write_string(&b, "?q=")
 		strings.write_string(&b, url_encode(q))
 	} else if len(sort) > 0 || page > 1 {
-		strings.write_string(&b, "media?")
+		strings.write_string(&b, "?")
 	}
 	sep := len(q) > 0
 	if len(sort) > 0 {

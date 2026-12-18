@@ -67,7 +67,6 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class={ctx.theme_class}>
-		<link rel="stylesheet" href="/app.css" />
 		{#if !ctx.admin_shell}
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">

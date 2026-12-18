@@ -25,20 +25,53 @@ Filter_Tab :: struct {
 }
 
 State :: struct {
-	items:      []Report_Item,
-	tabs:       []Filter_Tab,
-	filter:     string,
-	empty:      bool,
-	error:      string,
-	hide_class: string,
+	items:         []Report_Item,
+	tabs:          []Filter_Tab,
+	filter:        string,
+	empty:         bool,
+	empty_message: string,
+	error:         string,
+	flash_text:    string,
+	hide_class:    string,
 	dismiss_class: string,
+	count_text:    string,
+	q_value:       string,
+	reporter_value: string,
+	author_value:  string,
+	has_filters:   bool,
+	clear_all_href: string,
+	clear_q_href:      string,
+	clear_reporter_href: string,
+	clear_author_href:   string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	current_href:  string,
 }
 
 Props :: struct {
-	items:  []Report_Item,
-	tabs:   []Filter_Tab,
-	filter: string,
-	error:  string,
+	items:         []Report_Item,
+	tabs:          []Filter_Tab,
+	filter:        string,
+	error:         string,
+	flash_text:    string,
+	q_value:       string,
+	reporter_value: string,
+	author_value:  string,
+	has_filters:   bool,
+	clear_all_href: string,
+	clear_q_href:      string,
+	clear_reporter_href: string,
+	clear_author_href:   string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	current_href:  string,
+	total:         int,
 }
 
 valid_report_filter :: proc(raw: string) -> string {
@@ -53,7 +86,32 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
 	filter := valid_report_filter(hg.load_query(req, "filter"))
-	rows := app.list_comment_reports(filter)
+	q := app.trim(hg.load_query(req, "q"))
+	reporter := app.trim(hg.load_query(req, "reporter"))
+	author := app.trim(hg.load_query(req, "author"))
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	rows, total := app.list_comment_reports_query(app.Report_Admin_Filter{
+		filter = filter,
+		q = q,
+		reporter = reporter,
+		author = author,
+		page = page,
+		per_page = 30,
+	})
+	total_pages := (total + 29) / 30
+	if total_pages < 1 do total_pages = 1
+	if page > total_pages {
+		page = total_pages
+		rows, total = app.list_comment_reports_query(app.Report_Admin_Filter{
+			filter = filter,
+			q = q,
+			reporter = reporter,
+			author = author,
+			page = page,
+			per_page = 30,
+		})
+	}
 	items := make([]Report_Item, len(rows))
 	for r, i in rows {
 		status := "Open"
@@ -89,17 +147,52 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	tabs := make([]Filter_Tab, 3)
 	defs := [3]Filter_Tab{
-		{label = "Open", href = "/admin/reports?filter=open"},
-		{label = "Resolved", href = "/admin/reports?filter=resolved"},
-		{label = "All", href = "/admin/reports?filter=all"},
+		{label = "Open"},
+		{label = "Resolved"},
+		{label = "All"},
 	}
 	keys := [3]string{"open", "resolved", "all"}
 	for d, i in defs {
 		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(keys[i] == filter))
 		if keys[i] == filter do cls = fmt.tprintf("%s is-active", cls)
-		tabs[i] = Filter_Tab{label = d.label, href = d.href, class = cls}
+		tabs[i] = Filter_Tab{
+			label = d.label,
+			href = app.admin_reports_href(keys[i], q, reporter, author, 1),
+			class = cls,
+		}
 	}
-	return Props{items = items, tabs = tabs, filter = filter, error = hg.load_form_error(req)}, ""
+	has_filters := len(q) > 0 || len(reporter) > 0 || len(author) > 0
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "report" : "reports")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Report updated."
+	}
+	current_href := app.admin_reports_href(filter, q, reporter, author, page)
+	_ = current_href
+	return Props{
+		items = items,
+		tabs = tabs,
+		filter = filter,
+		error = hg.load_form_error(req),
+		flash_text = flash,
+		q_value = q,
+		reporter_value = reporter,
+		author_value = author,
+		has_filters = has_filters,
+		clear_all_href = app.admin_reports_href(filter, "", "", "", 1),
+		clear_q_href = app.admin_reports_href(filter, "", reporter, author, 1),
+		clear_reporter_href = app.admin_reports_href(filter, q, "", author, 1),
+		clear_author_href = app.admin_reports_href(filter, q, reporter, "", 1),
+		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
+		prev_href = app.admin_reports_href(filter, q, reporter, author, page - 1),
+		next_href = app.admin_reports_href(filter, q, reporter, author, page + 1),
+		has_prev = page > 1,
+		has_next = page < total_pages,
+		current_href = current_href,
+		total = total,
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -108,8 +201,25 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.filter = props.filter
 	ctx.empty = len(props.items) == 0
 	ctx.error = props.error
+	ctx.flash_text = props.flash_text
 	ctx.hide_class = app.button_classes_by_name("destructive", "sm", "")
 	ctx.dismiss_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.q_value = props.q_value
+	ctx.reporter_value = props.reporter_value
+	ctx.author_value = props.author_value
+	ctx.has_filters = props.has_filters
+	ctx.clear_all_href = props.clear_all_href
+	ctx.clear_q_href = props.clear_q_href
+	ctx.clear_reporter_href = props.clear_reporter_href
+	ctx.clear_author_href = props.clear_author_href
+	ctx.count_text = fmt.tprintf("%d report%s", props.total, props.total == 1 ? "" : "s")
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.current_href = props.current_href
+	ctx.empty_message = ctx.has_filters ? "No reports match these filters." : "No reports in this view."
 }
 
 @(form_action)
@@ -121,9 +231,47 @@ admin_reports_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	role := server.get_local(req, "role")
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		ids_raw := hg.form_get(&fd, "report_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one report."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				rid, rok := app.parse_i64(part)
+				if rok && rid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_hide": berr = app.act_on_comment_report(rid, uid)
+					case "bulk_dismiss": berr = app.dismiss_comment_report(rid, uid)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No reports were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		return server.Form_Result{redirect = app.admin_reports_bulk_redirect(return_href, count)}
+	}
 	rid, rok := app.parse_i64(hg.form_get(&fd, "report_id"))
 	if !rok || rid <= 0 do return server.Form_Result{status = 400, message = "Report not found."}
-	intent := hg.form_get(&fd, "intent")
 	err := ""
 	if intent == "hide" {
 		err = app.act_on_comment_report(rid, uid)
@@ -131,6 +279,7 @@ admin_reports_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 		err = app.dismiss_comment_report(rid, uid)
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_reports_updated_redirect(return_href)}
 	return server.Form_Result{redirect = "/admin/reports"}
 }
 
@@ -146,6 +295,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<h1 class="admin-title">Reports</h1>
 				<p class="admin-sub">Review reported responses and decide whether to hide them.</p>
 			</div>
+			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
 		<Tabs aria_label="Report filters" extra_class="lib-tabs mb-3">
 			{#each ctx.tabs as tab (tab.href)}
@@ -155,12 +305,58 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="admin-flash" role="status">{ctx.flash_text}</div>
+		{/if}
+		<form class="report-filter-form" method="GET" action="/admin/reports">
+			{#if ctx.filter != "open"}
+				<input type="hidden" name="filter" value={ctx.filter} />
+			{/if}
+			<Label text="Search reports" for_id="report-filter-q" extra_class="sr-only" />
+			<Input id="report-filter-q" name="q" value={ctx.q_value} placeholder="Search comment or reason…" extra_class="report-filter-input report-filter-q" />
+			<Label text="Reporter" for_id="report-filter-reporter" extra_class="sr-only" />
+			<Input id="report-filter-reporter" name="reporter" value={ctx.reporter_value} placeholder="Reporter username" extra_class="report-filter-input" />
+			<Label text="Comment author" for_id="report-filter-author" extra_class="sr-only" />
+			<Input id="report-filter-author" name="author" value={ctx.author_value} placeholder="Comment author" extra_class="report-filter-input" />
+			<button class="report-filter-submit" type="submit">Filter</button>
+			{#if ctx.has_filters}
+				<a class="report-filter-clear" href={ctx.clear_all_href}>Clear</a>
+			{/if}
+		</form>
+		{#if ctx.has_filters}
+			<div class="report-filter-chips" aria-label="Active filters">
+				{#if len(ctx.q_value) > 0}
+					<a class="report-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.reporter_value) > 0}
+					<a class="report-filter-chip" href={ctx.clear_reporter_href}><span>Reporter: <strong>{ctx.reporter_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.author_value) > 0}
+					<a class="report-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+			</div>
+		{/if}
+		<form class="bulk-form" method="POST" action="/admin/reports" data-bulk-form="1" data-bulk-noun="report" data-bulk-plural="reports">
+			<input type="hidden" name="report_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
+			<div class="bulk-toolbar">
+				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all open</span></label>
+				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide & resolve selected</button>
+				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss">Dismiss selected</button>
+			</div>
+		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">No reports in this view.</p>
+			<p class="admin-empty">{ctx.empty_message}</p>
 		{/if}
 		<div class="report-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class}>
+					{#if item.is_open}
+						<label class="report-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select report" /></label>
+					{:else}
+						<span class="report-select-spacer"></span>
+					{/if}
 					<div class="report-main">
 						<div class="report-meta flex items-center gap-2 flex-wrap">
 							<span class={item.status_class}>{item.status}</span>
@@ -174,26 +370,53 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="report-reason">{item.reason_text}</p>
 					</div>
 					{#if item.is_open}
-						<form method="POST" action="/admin/reports" class="flex gap-2 items-center flex-wrap shrink-0 m-0">
-							<input type="hidden" name="report_id" value={item.id_raw} />
-							<button class={ctx.hide_class} type="submit" name="intent" value="hide">Hide comment</button>
-							<button class={ctx.dismiss_class} type="submit" name="intent" value="dismiss">Dismiss</button>
-						</form>
+						<div class="report-actions">
+							<Dropdown label="Actions" extra_class="report-actions-menu" trigger_class="report-actions-trigger" menu_class="report-actions-dropdown">
+								<form class="report-action-form" method="POST" action="/admin/reports">
+									<input type="hidden" name="report_id" value={item.id_raw} />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
+									<button class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide">Hide comment</button>
+								</form>
+								<form class="report-action-form" method="POST" action="/admin/reports">
+									<input type="hidden" name="report_id" value={item.id_raw} />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
+									<button class="report-menu-item" type="submit" name="intent" value="dismiss">Dismiss</button>
+								</form>
+							</Dropdown>
+						</div>
 					{/if}
 				</article>
 			{/each}
 		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
 	</div>
 </template>
 <style>
 .admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
-.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
 .admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
-.report-row { display: flex; gap: 18px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
+.report-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 12px; }
+.report-filter-input { width: 170px; }
+.report-filter-input.report-filter-q { width: 230px; }
+.report-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.report-filter-submit:hover { background: var(--hover); }
+.report-filter-clear { font-size: 13px; color: var(--text-muted); }
+.report-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.report-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.report-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.report-filter-chip strong { font-weight: 600; color: var(--ink); }
+.report-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.report-bulk-btn:hover { background: var(--hover); }
+.report-row { display: flex; gap: 14px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
 .report-row.is-resolved { opacity: .68; }
+.report-select { display: inline-flex; align-items: center; padding-top: 3px; flex-shrink: 0; }
+.report-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.report-select-spacer { width: 14px; flex-shrink: 0; }
 .report-main { flex: 1; min-width: 0; }
 .report-meta { margin-bottom: 8px; font-size: 13px; }
 .status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
@@ -206,5 +429,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .report-date { font-size: 12px; }
 .report-body { margin: 0 0 8px; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
 .report-reason { margin: 0; color: var(--text-muted); font-size: 13px; }
-@media (max-width: 640px) { .report-row { flex-direction: column; gap: 8px; } }
+.report-actions { flex-shrink: 0; }
+.report-actions-menu { position: relative; }
+.report-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.report-actions-trigger:hover { background: var(--hover); }
+.report-actions-dropdown { width: 190px; padding: 4px; }
+.report-action-form { margin: 0; }
+.report-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; cursor: pointer; }
+.report-menu-item:hover { background: var(--hover); }
+.report-menu-danger { color: var(--danger); font-weight: 600; }
+@media (max-width: 640px) {
+	.report-row { flex-direction: column; gap: 8px; }
+	.report-filter-input, .report-filter-input.report-filter-q { width: 100%; }
+}
 </style>

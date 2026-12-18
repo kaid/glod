@@ -66,7 +66,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/admin/settings</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/general">Site basics <span class="ml-auto text-xs text-muted-foreground">/admin/settings/general</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/advanced">Runtime &amp; storage <span class="ml-auto text-xs text-muted-foreground">/admin/settings/advanced</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/advanced">Runtime & storage <span class="ml-auto text-xs text-muted-foreground">/admin/settings/advanced</span></a>
 				</div>
 			</Command>
 		</div>

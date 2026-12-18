@@ -2164,6 +2164,76 @@ report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string {
 	return ""
 }
 
+list_comment_reports_query :: proc(filter: Report_Admin_Filter) -> ([]Comment_Report, int) {
+	out := make([dynamic]Comment_Report, 0, 16)
+	clauses := make([dynamic]string, 0, 6)
+	args := make([dynamic]string, 0, 8)
+	status := strings.trim_space(filter.filter)
+	if status == "resolved" {
+		append(&clauses, "r.status != 'open'")
+	} else if status != "all" {
+		append(&clauses, "r.status = 'open'")
+	}
+	q := strings.trim_space(filter.q)
+	if len(q) > 0 {
+		pat := fmt.tprintf("%%%s%%", q)
+		append(&clauses, "(COALESCE(c.body, '') LIKE ? OR COALESCE(r.reason, '') LIKE ?)")
+		append(&args, pat)
+		append(&args, pat)
+	}
+	reporter := strings.trim_space(filter.reporter)
+	if len(reporter) > 0 {
+		append(&clauses, "u.username = ? COLLATE NOCASE")
+		append(&args, reporter)
+	}
+	author := strings.trim_space(filter.author)
+	if len(author) > 0 {
+		append(&clauses, "ca.username = ? COLLATE NOCASE")
+		append(&args, author)
+	}
+	where_sql := "1 = 1"
+	if len(clauses) > 0 do where_sql = strings.join(clauses[:], " AND ", context.allocator)
+	base := "FROM comment_reports r LEFT JOIN users u ON u.id = r.reporter_id LEFT JOIN comments c ON c.id = r.comment_id LEFT JOIN users ca ON ca.id = c.author_id LEFT JOIN stories s ON s.id = c.story_id"
+	total := 0
+	count_sql := fmt.tprintf("SELECT COUNT(*) %s WHERE %s", base, where_sql)
+	cstmt := db_prepare(count_sql)
+	if cstmt != nil {
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 30
+	if per_page > 100 do per_page = 100
+	offset := (page - 1) * per_page
+	sql := fmt.tprintf(`SELECT r.id, r.comment_id, r.reporter_id, COALESCE(u.display_name, 'Unknown'), r.reason, r.status, r.created_at, COALESCE(c.body, ''), COALESCE(c.hidden, 0), c.author_id, COALESCE(ca.display_name, 'Unknown'), COALESCE(ca.username, ''), c.story_id, COALESCE(s.title, 'Untitled'), COALESCE(u.username, '') %s WHERE %s ORDER BY r.created_at DESC, r.id DESC LIMIT %d OFFSET %d`, base, where_sql, per_page, offset)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:], total
+	defer _ = sqlite3_finalize(stmt)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Comment_Report{
+			id = sqlite3_column_int64(stmt, 0),
+			comment_id = sqlite3_column_int64(stmt, 1),
+			reporter_id = sqlite3_column_int64(stmt, 2),
+			reporter_name = stmt_col_text(stmt, 3),
+			reason = stmt_col_text(stmt, 4),
+			status = stmt_col_text(stmt, 5),
+			created_at = sqlite3_column_int64(stmt, 6),
+			comment_body = stmt_col_text(stmt, 7),
+			comment_hidden = sqlite3_column_int64(stmt, 8) != 0,
+			comment_author = stmt_col_text(stmt, 10),
+			comment_username = stmt_col_text(stmt, 11),
+			story_id = sqlite3_column_int64(stmt, 12),
+			story_title = stmt_col_text(stmt, 13),
+			reporter_username = stmt_col_text(stmt, 14),
+		})
+	}
+	return out[:], total
+}
+
 list_comment_reports :: proc(filter := "open") -> []Comment_Report {
 	out := make([dynamic]Comment_Report, 0, 16)
 	where_sql := "WHERE r.status = 'open'"

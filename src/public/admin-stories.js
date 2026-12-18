@@ -1,60 +1,82 @@
-/* Admin lists: bulk selection toolbars (stories, comments). */
+/* Admin lists: bulk selection toolbars (stories, comments, reports). */
 (function () {
   'use strict';
 
-  function initBulkForm(form) {
-    if (!form || form.dataset.bulkBound === '1') return;
-    var boxes = Array.prototype.slice.call(document.querySelectorAll('[data-bulk-select]'));
-    if (!boxes.length) return;
-    form.dataset.bulkBound = '1';
+  function forms() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-bulk-form]'));
+  }
+
+  function boxesFor(form) {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-bulk-select]'));
+  }
+
+  function selectedFor(form) {
+    return boxesFor(form).filter(function (box) { return box.checked; }).map(function (box) { return box.value; });
+  }
+
+  function nounFor(form) {
+    return form.getAttribute('data-bulk-noun') || 'item';
+  }
+
+  function updateForm(form) {
+    if (!form) return;
+    var boxes = boxesFor(form);
     var selectAll = form.querySelector('[data-select-all]');
     var count = form.querySelector('[data-bulk-count]');
-    var hidden = form.querySelector('[data-bulk-ids]');
-    var noun = form.getAttribute('data-bulk-noun') || 'item';
+    var ids = selectedFor(form);
+    var noun = nounFor(form);
     var plural = form.getAttribute('data-bulk-plural') || (noun + 's');
-
-    function selected() {
-      return boxes.filter(function (box) { return box.checked; }).map(function (box) { return box.value; });
+    if (count) {
+      var nextText = ids.length === 0 ? '0 selected' : ids.length + ' ' + (ids.length === 1 ? noun : plural) + ' selected';
+      if (count.textContent !== nextText) count.textContent = nextText;
     }
-
-    function update() {
-      var ids = selected();
-      if (count) count.textContent = ids.length === 0 ? '0 selected' : ids.length + ' ' + (ids.length === 1 ? noun : plural) + ' selected';
-      if (selectAll) {
-        selectAll.checked = ids.length > 0 && ids.length === boxes.length;
-        selectAll.indeterminate = ids.length > 0 && ids.length < boxes.length;
-      }
-      form.classList.toggle('has-selection', ids.length > 0);
-    }
-
-    boxes.forEach(function (box) { box.addEventListener('change', update); });
     if (selectAll) {
-      selectAll.addEventListener('change', function () {
-        boxes.forEach(function (box) { box.checked = selectAll.checked; });
-        update();
-      });
+      selectAll.checked = ids.length > 0 && ids.length === boxes.length;
+      selectAll.indeterminate = ids.length > 0 && ids.length < boxes.length;
     }
-    form.addEventListener('submit', function (ev) {
-      var ids = selected();
-      if (ids.length === 0) {
-        ev.preventDefault();
-        if (count) count.textContent = 'Select at least one ' + noun;
-        return;
-      }
-      if (hidden) hidden.value = ids.join(',');
-    });
-    update();
+    if (form.classList.contains('has-selection') !== (ids.length > 0)) form.classList.toggle('has-selection', ids.length > 0);
   }
 
-  function initAll() {
-    document.querySelectorAll('[data-bulk-form]').forEach(initBulkForm);
+  function updateAll() {
+    forms().forEach(updateForm);
   }
+
+  document.addEventListener('change', function (ev) {
+    var target = ev.target;
+    if (!target || !target.matches) return;
+    var form = target.closest ? target.closest('[data-bulk-form]') : null;
+    if (!form && target.matches('[data-bulk-select]')) {
+      // Checkboxes live in list rows outside the bulk <form>.
+      form = document.querySelector('[data-bulk-form]');
+    }
+    if (!form) return;
+    if (target.matches('[data-select-all]')) {
+      boxesFor(form).forEach(function (box) { box.checked = target.checked; });
+    } else if (!target.matches('[data-bulk-select]')) {
+      return;
+    }
+    updateForm(form);
+  });
+
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form || !form.matches || !form.matches('[data-bulk-form]')) return;
+    var ids = selectedFor(form);
+    if (ids.length === 0) {
+      ev.preventDefault();
+      var count = form.querySelector('[data-bulk-count]');
+      if (count) count.textContent = 'Select at least one ' + nounFor(form);
+      return;
+    }
+    var hidden = form.querySelector('[data-bulk-ids]');
+    if (hidden) hidden.value = ids.join(',');
+  });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAll);
+    document.addEventListener('DOMContentLoaded', updateAll);
   } else {
-    initAll();
+    updateAll();
   }
-  var observer = new MutationObserver(initAll);
+  var observer = new MutationObserver(updateAll);
   observer.observe(document.documentElement || document, { childList: true, subtree: true });
 })();

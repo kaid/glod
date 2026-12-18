@@ -87,6 +87,7 @@ ensure_preview_token :: proc(story_id, actor_id: i64) -> (token: string, err: st
 find_story_by_preview_token :: proc(token: string) -> (story: Story, ok: bool) { _ = token; return {}, false }
 report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string { _ = comment_id; _ = reporter_id; _ = reason; return "unavailable in wasm" }
 list_comment_reports :: proc(filter := "open") -> []Comment_Report { _ = filter; return nil }
+list_comment_reports_query :: proc(filter: Report_Admin_Filter) -> ([]Comment_Report, int) { _ = filter; return nil, 0 }
 dismiss_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }
 act_on_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }
 get_story_revision :: proc(story_id, revision_id: i64) -> (rev: Story_Revision, ok: bool) { _ = story_id; _ = revision_id; return {}, false }

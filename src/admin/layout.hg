@@ -53,6 +53,8 @@ setup :: proc(ctx: ^State, props: Props) {
 		ctx.overview_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/stories") {
 		ctx.stories_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/media") {
+		ctx.media_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/comments") {
 		ctx.comments_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/admin/reports") {
@@ -80,7 +82,7 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={ctx.stories_class} href="/admin/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
 					<a class={ctx.comments_class} href="/admin/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
 					<a class={ctx.reports_class} href="/admin/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
-					<a class={ctx.media_class} href="/media"><Icon name="image" size="sm" /><span>Media library</span></a>
+					<a class={ctx.media_class} href="/admin/media"><Icon name="image" size="sm" /><span>Media library</span></a>
 				</div>
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Workspace</h2>

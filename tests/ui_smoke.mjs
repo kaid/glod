@@ -639,6 +639,15 @@ try {
 		return result;
 	})()`);
 	assert.equal(commandFiltered, true, 'command menu should filter items and keep one active result');
+	const quickJumpAligned = await ev(`(() => {
+		const rows = Array.from(document.querySelectorAll('.admin-command-wrap [data-command-item]'));
+		const rights = rows.map(row => { const s = row.querySelector('span'); return s ? s.getBoundingClientRect().right : 0; }).filter(v => v > 0);
+		const min = Math.min(...rights), max = Math.max(...rights);
+		return rights.length > 3 && max - min < 1.5 && document.querySelector('.admin-command-wrap').textContent.includes('Runtime & storage') && !document.querySelector('.admin-command-wrap').textContent.includes('&amp;');
+	})()`);
+	assert.equal(quickJumpAligned, true, 'quick jump route labels should right-align and decode ampersand');
+	assert(await ev(`!document.querySelector('link[href="/app.css"]') && !!document.querySelector('link[href="/runes.css"]')`), 'global app CSS should ship in head via runes.css');
+	assert.equal(await ev(`getComputedStyle(document.body).backgroundColor`), 'rgb(253, 252, 248)', 'base app theme variables should be available on first style pass');
 	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar')`), 'admin shell sidebar should render');
 	assert.equal(await ev(`document.querySelector('.site-header')?.getClientRects().length > 0`), false, 'admin shell should hide the public header');
 	assert(await ev(`!!document.querySelector('.admin-sidebar a[href="/admin/settings"]')`), 'admin sidebar should link Settings');
@@ -678,6 +687,11 @@ try {
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
 	assert(await ev(`!!document.querySelector('.admin-ops-link[href="/healthz"]')`), 'advanced settings should link health check');
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'Advanced'`), 'Advanced settings should be active in settings nav');
+	await send('Page.navigate', { url: base + '/admin/media' });
+	await wait(`!!document.querySelector('.admin-shell .media-grid') && document.querySelector('.admin-title')?.textContent === 'Media library'`);
+	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/media"]')`), 'admin media library should stay inside admin workspace');
+	assert(await ev(`document.querySelector('.admin-content')?.getBoundingClientRect().left > 200`), 'admin media content should sit in workspace padding');
+	await shot('admin_media');
 	await send('Page.navigate', { url: base + '/admin/settings/collaboration' });
 	await wait(`!!document.querySelector('.user-row') && !!document.querySelector('.permission-card')`);
 	assert.equal(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent`), 'Collaboration', 'settings nav should mark Collaboration active');
@@ -805,6 +819,16 @@ try {
 	await send('Page.navigate', { url: base + '/admin/reports' });
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Reports'`);
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'reports page should render');
+	assert(await ev(`!!document.querySelector('.report-filter-form input[name="q"]') && !!document.querySelector('.report-filter-form input[name="reporter"]') && !!document.querySelector('.report-filter-form input[name="author"]')`), 'report filters should render');
+	assert(await ev(`!!document.querySelector('[data-bulk-form][data-bulk-noun="report"]')`), 'report bulk toolbar should render');
+	await ev(`(() => {
+		const q = document.querySelector('.report-filter-form input[name="q"]');
+		q.value = 'zzznomatch'; q.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.report-filter-submit').click();
+	})()`);
+	await wait(`location.search.includes('q=zzznomatch') && Array.from(document.querySelectorAll('.report-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No reports match these filters')`, 5000);
+	await ev(`Array.from(document.querySelectorAll('.report-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
+	await wait(`location.pathname === '/admin/reports' && !location.search && !!document.querySelector('.report-filter-form') && document.querySelector('.report-filter-form input[name="q"]')?.value === ''`, 5000);
 
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });
