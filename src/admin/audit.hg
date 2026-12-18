@@ -56,21 +56,31 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.empty}
 			<p class="admin-empty">No activity recorded yet.</p>
 		{/if}
-		<div class="audit-list">
-			{#each ctx.items as item (item.id_raw)}
-				<article class="audit-row">
-					<div class="audit-main">
-						<span class="audit-actor">{item.actor_name}</span>
-						<span class="audit-action">{item.action}</span>
-						<span class="audit-target">{item.target}</span>
-					</div>
-					{#if len(item.detail) > 0}
-						<p class="audit-detail">{item.detail}</p>
-					{/if}
-					<span class="audit-date">{item.date}</span>
-				</article>
-			{/each}
-		</div>
+		<Table extra_class="audit-table">
+			<thead>
+				<tr class="audit-head">
+					<th>Actor</th>
+					<th>Action</th>
+					<th>Target &amp; Detail</th>
+					<th class="audit-date-head">When</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each ctx.items as item (item.id_raw)}
+					<tr class="audit-row">
+						<td class="audit-actor">{item.actor_name}</td>
+						<td class="audit-action">{item.action}</td>
+						<td class="audit-target">
+							<span>{item.target}</span>
+							{#if len(item.detail) > 0}
+								<span class="audit-detail">{item.detail}</span>
+							{/if}
+						</td>
+						<td class="audit-date">{item.date}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</Table>
 	</div>
 </template>
 <style>
@@ -78,11 +88,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
 .admin-empty { color: var(--text-muted); }
-.audit-row { border-bottom: 1px solid var(--line); padding: 16px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; }
-.audit-main { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
-.audit-actor { font-weight: 600; }
+.audit-table { border-collapse: collapse; }
+.audit-head th { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.audit-head th:last-child { text-align: right; }
+.audit-row { border-bottom: 1px solid var(--line); }
+.audit-row:hover { background: var(--text-muted); background: var(--hover); }
+.audit-row td { padding: 12px; vertical-align: top; font-size: 13px; }
+.audit-actor { font-weight: 600; white-space: nowrap; }
 .audit-action { color: var(--ink-soft); }
-.audit-target { font-size: 12px; color: var(--text-muted); }
-.audit-detail { margin: 0; grid-column: 1; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
-.audit-date { grid-column: 2; grid-row: 1; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.audit-target { display: flex; flex-direction: column; gap: 2px; }
+.audit-target > span:first-child { font-size: 12px; color: var(--text-muted); }
+.audit-detail { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.audit-date { font-size: 12px; color: var(--text-muted); white-space: nowrap; text-align: right; }
 </style>

@@ -68,3 +68,6 @@ avatar_fallback_class :: proc(extra := "") -> string {
 skeleton_class :: proc(extra := "") -> string {
 	return andvari.skeleton_class(extra)
 }
+pagination_class :: proc(extra := "") -> string {
+	return andvari.pagination_class(extra)
+}

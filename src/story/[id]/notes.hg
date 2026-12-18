@@ -167,7 +167,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form class="notes-add" method="POST" action={ctx.form_action}>
 			<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 			<input type="hidden" name="intent" value="add" />
-			<textarea class="notes-add-input" name="body" rows="3" placeholder="Leave a note for the author or editors…" required="required"></textarea>
+			<Textarea name="body" rows="3" placeholder="Leave a note for the author or editors…" required="true" extra_class="notes-add-input" />
 			<div class="notes-add-actions">
 				<button class={ctx.submit_class} type="submit">Add note</button>
 			</div>
@@ -195,7 +195,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 									<input type="hidden" name="parent_id" value={note.id_raw} />
 									<input type="hidden" name="intent" value="reply" />
-									<textarea class="notes-add-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea>
+									<Textarea name="body" rows="2" placeholder="Write a reply…" required="true" extra_class="notes-add-input" />
 									<button class={ctx.submit_class} type="submit">Reply</button>
 								</form>
 							</details>

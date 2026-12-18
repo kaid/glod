@@ -125,42 +125,42 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 				<form method="POST" action="/setup" class="setup-form">
 					<h2 class="setup-section">Site</h2>
-					<label class={ctx.label_class} for="setup-site">Site name</label>
-					<input class={ctx.input_class} id="setup-site" name="site_name" value={ctx.site_name} required="required" />
-					<label class={ctx.label_class} for="setup-base">Base URL (optional)</label>
-					<input class={ctx.input_class} id="setup-base" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
-					<label class={ctx.label_class} for="setup-db">Database path</label>
-					<input class={ctx.input_class} id="setup-db" name="db_path" value={ctx.db_path} />
-					<label class={ctx.label_class} for="setup-uploads">Uploads directory</label>
-					<input class={ctx.input_class} id="setup-uploads" name="uploads_dir" value="uploads" />
+					<Label text="Site name" for_id="setup-site" />
+					<Input id="setup-site" name="site_name" value={ctx.site_name} required="true" />
+					<Label text="Base URL (optional)" for_id="setup-base" />
+					<Input id="setup-base" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
+					<Label text="Database path" for_id="setup-db" />
+					<Input id="setup-db" name="db_path" value={ctx.db_path} />
+					<Label text="Uploads directory" for_id="setup-uploads" />
+					<Input id="setup-uploads" name="uploads_dir" value="uploads" />
 					<h2 class="setup-section">Media storage backend</h2>
-					<label class={ctx.label_class} for="setup-backend">Backend</label>
-					<select class={ctx.input_class} id="setup-backend" name="storage_backend">
+					<Label text="Backend" for_id="setup-backend" />
+					<Select id="setup-backend" name="storage_backend">
 						<option value="filesystem" selected="selected">Local filesystem</option>
 						<option value="s3">S3-compatible object storage</option>
-					</select>
+					</Select>
 					<details class="setup-s3">
 						<summary class="setup-s3-summary">S3-compatible settings</summary>
-						<label class={ctx.label_class} for="setup-s3-endpoint">S3 endpoint</label>
-						<input class={ctx.input_class} id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="http://127.0.0.1:9000" />
-						<label class={ctx.label_class} for="setup-s3-bucket">Bucket</label>
-						<input class={ctx.input_class} id="setup-s3-bucket" name="s3_bucket" value={ctx.s3_bucket} />
-						<label class={ctx.label_class} for="setup-s3-region">Region</label>
-						<input class={ctx.input_class} id="setup-s3-region" name="s3_region" value={ctx.s3_region} placeholder="us-east-1" />
-						<label class={ctx.label_class} for="setup-s3-key">Access key</label>
-						<input class={ctx.input_class} id="setup-s3-key" name="s3_access_key" value={ctx.s3_access_key} />
-						<label class={ctx.label_class} for="setup-s3-secret">Secret key</label>
-						<input class={ctx.input_class} id="setup-s3-secret" name="s3_secret_key" type="password" />
-						<label class={ctx.label_class} for="setup-s3-prefix">Key prefix</label>
-						<input class={ctx.input_class} id="setup-s3-prefix" name="s3_prefix" value={ctx.s3_prefix} placeholder="uploads/" />
+						<Label text="S3 endpoint" for_id="setup-s3-endpoint" />
+						<Input id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="http://127.0.0.1:9000" />
+						<Label text="Bucket" for_id="setup-s3-bucket" />
+						<Input id="setup-s3-bucket" name="s3_bucket" value={ctx.s3_bucket} />
+						<Label text="Region" for_id="setup-s3-region" />
+						<Input id="setup-s3-region" name="s3_region" value={ctx.s3_region} placeholder="us-east-1" />
+						<Label text="Access key" for_id="setup-s3-key" />
+						<Input id="setup-s3-key" name="s3_access_key" value={ctx.s3_access_key} />
+						<Label text="Secret key" for_id="setup-s3-secret" />
+						<Input id="setup-s3-secret" name="s3_secret_key" type="password" />
+						<Label text="Key prefix" for_id="setup-s3-prefix" />
+						<Input id="setup-s3-prefix" name="s3_prefix" value={ctx.s3_prefix} placeholder="uploads/" />
 					</details>
 					<h2 class="setup-section">Admin account</h2>
-					<label class={ctx.label_class} for="setup-admin">Username</label>
-					<input class={ctx.input_class} id="setup-admin" name="admin_username" placeholder="admin" required="required" />
-					<label class={ctx.label_class} for="setup-display">Display name</label>
-					<input class={ctx.input_class} id="setup-display" name="admin_display_name" placeholder="Site Admin" />
-					<label class={ctx.label_class} for="setup-password">Password</label>
-					<input class={ctx.input_class} id="setup-password" name="admin_password" type="password" placeholder="At least 6 characters" required="required" />
+					<Label text="Username" for_id="setup-admin" />
+					<Input id="setup-admin" name="admin_username" placeholder="admin" required="true" />
+					<Label text="Display name" for_id="setup-display" />
+					<Input id="setup-display" name="admin_display_name" placeholder="Site Admin" />
+					<Label text="Password" for_id="setup-password" />
+					<Input id="setup-password" name="admin_password" type="password" placeholder="At least 6 characters" required="true" />
 					<div class="setup-actions">
 						<button class={ctx.submit_class} type="submit">Finish setup</button>
 					</div>

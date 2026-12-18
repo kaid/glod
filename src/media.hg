@@ -274,19 +274,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{/each}
 		</div>
 		{#if ctx.has_prev || ctx.has_next}
-			<nav class="media-pagination" aria-label="Media pagination">
-				{#if ctx.has_prev}
-					<a class="page-link" href={ctx.prev_href}>← Previous</a>
-				{:else}
-					<span class="page-link is-disabled">← Previous</span>
-				{/if}
-				<span class="page-info">{ctx.page_label}</span>
-				{#if ctx.has_next}
-					<a class="page-link" href={ctx.next_href}>Next →</a>
-				{:else}
-					<span class="page-link is-disabled">Next →</span>
-				{/if}
-			</nav>
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
 		{/if}
 	</div>
 </template>
@@ -336,8 +324,4 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .media-replace-label:hover { background: var(--accent, var(--hover)); }
 .media-replace-input { display: none; }
 .media-delete-form { padding: 0 14px 14px; margin: 0; }
-.media-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px 0 8px; }
-.media-pagination .page-link { display: inline-flex; height: 36px; align-items: center; padding: 0 14px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; background: var(--background, var(--paper)); font-size: 13px; font-weight: 500; color: var(--ink); text-decoration: none; }
-.media-pagination .page-link.is-disabled { color: var(--text-muted); opacity: .5; }
-.media-pagination .page-info { font-size: 13px; color: var(--text-muted); }
 </style>
