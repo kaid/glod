@@ -189,12 +189,25 @@
       if (active >= 0) setActiveItem(items, active);
       if (empty) empty.style.display = items.length > 0 ? 'none' : 'block';
     }
+    function itemLabel(el) {
+      return el.getAttribute('data-label') || (el.textContent || '').trim();
+    }
+    if (hidden && label) {
+      var currentItem = null;
+      root.querySelectorAll('[data-combobox-item]').forEach(function (it) {
+        if (currentItem) return;
+        var val = it.getAttribute('data-value');
+        if (val === null) val = (it.textContent || '').trim();
+        if (val === hidden.value) currentItem = it;
+      });
+      if (currentItem) label.textContent = itemLabel(currentItem);
+    }
     function selectItem(el) {
       if (!el) return;
       var value = el.getAttribute('data-value');
       if (value === null) value = (el.textContent || '').trim();
       if (hidden) hidden.value = value;
-      if (label) label.textContent = el.getAttribute('data-label') || (el.textContent || '').trim();
+      if (label) label.textContent = itemLabel(el);
       items.forEach(function (it) { it.classList.remove('font-semibold'); });
       el.classList.add('font-semibold');
       root.removeAttribute('open');
