@@ -2,6 +2,31 @@
 (function () {
   'use strict';
 
+  var DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function dialogFocusable(dialog) {
+    return Array.prototype.filter.call(dialog.querySelectorAll(DIALOG_FOCUSABLE), function (el) {
+      return el.getClientRects().length > 0;
+    });
+  }
+
+  function isNativeModal(dialog) {
+    try { return typeof dialog.matches === 'function' && dialog.matches(':modal'); } catch (e) { return false; }
+  }
+
+  function focusDialogInitial(dialog) {
+    setTimeout(function () {
+      if (!dialog.open) return;
+      var target = dialog.querySelector('[data-andvari-command-input]') || dialog.querySelector('[autofocus]');
+      if (!target) {
+        var list = dialogFocusable(dialog);
+        target = list.length > 0 ? list[0] : dialog;
+      }
+      if (target === dialog && !dialog.hasAttribute('tabindex')) dialog.setAttribute('tabindex', '-1');
+      try { target.focus(); } catch (e) {}
+    }, 0);
+  }
+
   function initDialogFocus(dialog) {
     if (!dialog || dialog.dataset.andvariFocusBound === '1') return;
     dialog.dataset.andvariFocusBound = '1';
@@ -11,6 +36,35 @@
       resetDialogCommand(dialog);
       if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
         try { trigger.focus(); } catch (e) {}
+      }
+    });
+    dialog.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        if (!isNativeModal(dialog)) {
+          ev.preventDefault();
+          closeDialog(dialog);
+        }
+        return;
+      }
+      if (ev.key !== 'Tab') return;
+      var list = dialogFocusable(dialog);
+      if (list.length === 0) {
+        ev.preventDefault();
+        if (!dialog.hasAttribute('tabindex')) dialog.setAttribute('tabindex', '-1');
+        try { dialog.focus(); } catch (e) {}
+        return;
+      }
+      var first = list[0];
+      var last = list[list.length - 1];
+      var active = document.activeElement;
+      if (ev.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          ev.preventDefault();
+          try { last.focus(); } catch (e) {}
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        ev.preventDefault();
+        try { first.focus(); } catch (e) {}
       }
     });
   }
@@ -35,6 +89,7 @@
         dialog.setAttribute('open', '');
       }
     }
+    focusDialogInitial(dialog);
     return dialog;
   }
 
@@ -53,6 +108,7 @@
       if (dialog.open) dialog.close();
     } else {
       dialog.removeAttribute('open');
+      try { dialog.dispatchEvent(new Event('close')); } catch (e) {}
     }
   }
 
