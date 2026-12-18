@@ -18,7 +18,7 @@ const tiny = path.join(tmp, 'tiny.png');
 fs.writeFileSync(tiny, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 const server = spawn(serverBin, [String(serverPort)], {
-	env: { ...process.env, MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads'), MUNINN_SESSION_FILE: path.join(tmp, 'sessions.tsv') },
+	env: { ...process.env, MUNINN_CONFIG: path.join(tmp, 'muninn.toml'), MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads'), MUNINN_SESSION_FILE: path.join(tmp, 'sessions.tsv') },
 	stdio: 'ignore',
 });
 const browser = spawn(helium, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${cdpPort}`,
@@ -103,16 +103,26 @@ try {
 		} else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
 	};
 	await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
-	// Create the account over HTTP and hand the session cookie to the browser, so
-	// the UI assertions start from a deterministic signed-in state.
-	const reg = await fetch(base + '/register', {
+	// First-run setup page renders before configuration.
+	await send('Page.navigate', { url: base + '/setup' });
+	await wait(`!!document.querySelector('.setup-wrap') && Array.from(document.querySelectorAll('.setup-title')).some(e => e.textContent === 'Configure Muninn')`);
+	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form select[name="storage_backend"]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, backend, and admin fields');
+	await shot('setup');
+
+	// Run first-run setup over HTTP and hand the admin session cookie to the browser.
+	const setupBody = new URLSearchParams({
+		site_name: 'Muninn', base_url: '', db_path: '', uploads_dir: 'uploads',
+		storage_backend: 'filesystem', s3_endpoint: '', s3_bucket: '', s3_region: '', s3_access_key: '', s3_secret_key: '', s3_prefix: '',
+		admin_username: 'ada', admin_display_name: 'Ada Lovelace', admin_password: 'secret12',
+	});
+	const setupRes = await fetch(base + '/setup', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-		body: 'display_name=Ada+Lovelace&username=ada&password=secret12',
+		body: setupBody.toString(),
 		redirect: 'manual',
 	});
-	if (reg.status !== 303) throw new Error('register failed: ' + reg.status);
-	const rawCookie = (reg.headers.getSetCookie() || []).find(c => c.includes('muninn_session=')) || '';
+	if (setupRes.status !== 303) throw new Error('setup failed: ' + setupRes.status);
+	const rawCookie = (setupRes.headers.getSetCookie() || []).find(c => c.includes('muninn_session=')) || '';
 	const session = /muninn_session=([^;]+)/.exec(rawCookie);
 	if (!session) throw new Error('no session cookie');
 	await send('Network.enable');

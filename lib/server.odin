@@ -75,12 +75,9 @@ parse_positive_int :: proc(s: string) -> i64 {
 // Remove uploaded files older than max_age_seconds that are not referenced by
 // any story body or cover_image. Called lazily once per server process.
 prune_orphan_uploads :: proc(max_age_seconds := 86400) {
-	dir := uploads_dir()
-	if !os.exists(dir) do return
 	if !db_ensure() do return
-	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
-	if derr != nil do return
-	defer os.file_info_slice_delete(entries, context.allocator)
+	objs := storage_list()
+	if len(objs) == 0 do return
 
 	used := strings.builder_make()
 	stmt := db_prepare("SELECT body, cover_image FROM stories")
@@ -95,15 +92,14 @@ prune_orphan_uploads :: proc(max_age_seconds := 86400) {
 	}
 	used_text := strings.to_string(used)
 	now := time.time_to_unix(time.now())
-	for e in entries {
-		if e.type == .Directory do continue
-		if !valid_upload_name(e.name) do continue
-		age := now - time.time_to_unix(e.modification_time)
+	for o in objs {
+		if o.modified_at <= 0 do continue
+		age := now - o.modified_at
 		if age < i64(max_age_seconds) do continue
-		ref_name := e.name
-		if base, _, is_var := is_variant_file(e.name); is_var do ref_name = base
+		ref_name := o.name
+		if base, _, is_var := is_variant_file(o.name); is_var do ref_name = base
 		if strings.contains(used_text, ref_name) do continue
-		_ = os.remove(e.fullpath)
+		_ = storage_delete(o.name)
 	}
 }
 
@@ -2266,6 +2262,58 @@ publish_due_stories :: proc() {
 	}
 }
 
+user_count :: proc() -> int {
+	if !db_ensure() do return 0
+	stmt := db_prepare("SELECT COUNT(*) FROM users")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	return 0
+}
+
+reset_db_connection :: proc() {
+	if g_db != nil do _ = sqlite3_close(g_db)
+	g_db = nil
+	g_db_ready = false
+	g_fts_ready = false
+}
+
+setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, admin_password: string) -> (user_id: i64, err: string) {
+	name := strings.trim_space(cfg.site_name)
+	if len(name) == 0 do return 0, "Site name is required."
+	if len(name) > 80 do return 0, "Site name is too long (max 80 characters)."
+	backend := strings.to_lower(strings.trim_space(cfg.storage_backend), context.allocator)
+	if backend != "filesystem" && backend != "s3" do return 0, "Choose a storage backend (filesystem or s3)."
+	init_cfg := cfg
+	init_cfg.site_name = name
+	init_cfg.storage_backend = backend
+	init_cfg.setup_complete = false
+	if len(init_cfg.db) == 0 do init_cfg.db = "muninn.db"
+	if len(init_cfg.uploads) == 0 do init_cfg.uploads = "uploads"
+	if len(init_cfg.session_file) == 0 do init_cfg.session_file = "muninn_sessions.tsv"
+	if !save_runtime_config(init_cfg) do return 0, "Could not write runtime configuration."
+	reset_db_connection()
+	if !db_ensure() do return 0, strings.concatenate([]string{"Cannot open database: ", db_last_error()}, context.allocator)
+	serr := storage_test_current()
+	if len(serr) > 0 do return 0, serr
+	existing := user_count()
+	if existing == 0 {
+		uname := strings.trim_space(admin_username)
+		display := strings.trim_space(admin_display)
+		if len(uname) == 0 do return 0, "Admin username is required."
+		if len(admin_password) < 6 do return 0, "Admin password must be at least 6 characters."
+		id, cerr := create_user(uname, display, admin_password)
+		if len(cerr) > 0 do return 0, cerr
+		user_id = id
+	} else {
+		user_id = 0
+	}
+	final_cfg := init_cfg
+	final_cfg.setup_complete = true
+	if !save_runtime_config(final_cfg) do return 0, "Could not finalize runtime configuration."
+	return user_id, ""
+}
+
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
 	stmt := db_prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
 	if stmt == nil do return
@@ -2519,11 +2567,10 @@ is_variant_file :: proc(name: string) -> (base: string, label: string, ok: bool)
 }
 
 variant_count :: proc(name: string) -> int {
-	dir := uploads_dir()
 	n := 0
 	for def in UPLOAD_VARIANT_DEFS {
 		if vname, ok := variant_file_name(name, def.label); ok {
-			if os.exists(upload_join(dir, vname)) do n += 1
+			if storage_exists(vname) do n += 1
 		}
 	}
 	return n
@@ -2535,7 +2582,7 @@ variant_url :: proc(url, label: string) -> (string, bool) {
 	if !valid_upload_name(name) do return "", false
 	vname, ok := variant_file_name(name, label)
 	if !ok do return "", false
-	if !os.exists(upload_join(uploads_dir(), vname)) do return "", false
+	if !storage_exists(vname) do return "", false
 	return strings.concatenate([]string{"/uploads/", vname}, context.allocator), true
 }
 
@@ -2592,7 +2639,28 @@ enhance_img_srcset :: proc(html: string, sizes := "100vw") -> string {
 	return strings.to_string(b)
 }
 
-write_upload_variants :: proc(dir, name, ext: string, data: []u8) -> (width, height: int, variants: []Upload_Variant) {
+Image_Encode_Buf :: struct {
+	data: [dynamic]u8,
+}
+
+stbi_write_cb :: proc "c" (ctx: rawptr, data: rawptr, size: c.int) {
+	context = runtime.default_context()
+	b := cast(^Image_Encode_Buf)ctx
+	p := cast([^]u8)data
+	for i in 0..<int(size) do append(&b.data, p[i])
+}
+
+encode_image_bytes :: proc(ext_lower: string, w, h: int, pixels: []u8) -> []u8 {
+	buf: Image_Encode_Buf
+	if ext_lower == "png" {
+		_ = stbi.write_png_to_func(stbi_write_cb, &buf, i32(w), i32(h), 4, raw_data(pixels), 0)
+	} else {
+		_ = stbi.write_jpg_to_func(stbi_write_cb, &buf, i32(w), i32(h), 4, raw_data(pixels), 82)
+	}
+	return buf.data[:]
+}
+
+write_upload_variants :: proc(name, ext: string, data: []u8) -> (width, height: int, variants: []Upload_Variant) {
 	ext_lower := strings.to_lower(ext)
 	w, h, ch: i32
 	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
@@ -2613,18 +2681,11 @@ write_upload_variants :: proc(dir, name, ext: string, data: []u8) -> (width, hei
 			rp := stbi.resize_uint8_srgb(pixels, i64(w), i64(h), 0, raw_data(out), i64(out_w), i64(out_h), 0, .RGBA)
 			if rp != nil {
 				if vname, ok := variant_file_name(name, def.label); ok {
-					vpath := upload_join(dir, vname)
-					cpath := strings.clone_to_cstring(vpath, context.allocator)
-					ok_write: i32
-					if ext_lower == "png" {
-						ok_write = stbi.write_png(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 0)
-					} else {
-						ok_write = stbi.write_jpg(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 82)
-					}
-					delete(cpath, context.allocator)
-					if ok_write == 1 {
+					encoded := encode_image_bytes(ext_lower, out_w, out_h, out)
+					if len(encoded) > 0 && storage_write(vname, encoded) {
 						append(&vars, Upload_Variant{label = def.label, url = strings.concatenate([]string{"/uploads/", vname}, context.allocator)})
 					}
+					delete(encoded)
 				}
 			}
 			delete(out)
@@ -2636,17 +2697,18 @@ write_upload_variants :: proc(dir, name, ext: string, data: []u8) -> (width, hei
 
 save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: string) {
 	if len(data) == 0 do return {}, "empty image"
-	dir := uploads_dir()
-	if !os.exists(dir) {
-		if mk := os.make_directory_all(dir); mk != nil do return {}, "cannot create uploads directory"
+	if strings.equal_fold(storage_backend(), "filesystem") {
+		dir := uploads_dir()
+		if !os.exists(dir) {
+			if mk := os.make_directory_all(dir); mk != nil do return {}, "cannot create uploads directory"
+		}
 	}
 	rnd: [16]u8
 	crypto.rand_bytes(rnd[:])
 	name := strings.concatenate([]string{hex_encode(rnd[:]), ".", ext}, context.allocator)
-	path := upload_join(dir, name)
-	if werr := os.write_entire_file(path, data); werr != nil do return {}, "cannot save uploaded image"
+	if !storage_write(name, data) do return {}, "cannot save uploaded image"
 	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
-	result.width, result.height, result.variants = write_upload_variants(dir, name, ext, data)
+	result.width, result.height, result.variants = write_upload_variants(name, ext, data)
 	return result, ""
 }
 
@@ -2654,9 +2716,7 @@ replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Uploa
 	if actor_id <= 0 do return {}, "Not signed in."
 	if !valid_upload_name(name) do return {}, "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return {}, "Image not found."
-	dir := uploads_dir()
-	path := upload_join(dir, name)
-	if !os.exists(path) do return {}, "Image not found."
+	if !storage_exists(name) do return {}, "Image not found."
 	old_ext := upload_ext(name)
 	new_ext, _, ok := detect_image(data)
 	if !ok do return {}, "unsupported image format"
@@ -2665,13 +2725,12 @@ replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Uploa
 	if norm_old != norm_new do return {}, "Replace with the same image format."
 	for def in UPLOAD_VARIANT_DEFS {
 		if vname, okv := variant_file_name(name, def.label); okv {
-			vpath := upload_join(dir, vname)
-			if os.exists(vpath) do _ = os.remove(vpath)
+			if storage_exists(vname) do _ = storage_delete(vname)
 		}
 	}
-	if werr := os.write_entire_file(path, data); werr != nil do return {}, "cannot replace image"
+	if !storage_write(name, data) do return {}, "cannot replace image"
 	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
-	result.width, result.height, result.variants = write_upload_variants(dir, name, old_ext, data)
+	result.width, result.height, result.variants = write_upload_variants(name, old_ext, data)
 	record_audit(actor_id, "media_replace", "upload", 0, name)
 	return result, ""
 }
@@ -2769,7 +2828,7 @@ set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string {
 	if actor_id <= 0 do return "Not signed in."
 	if !valid_upload_name(name) do return "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
-	if !os.exists(upload_join(uploads_dir(), name)) do return "Image not found."
+	if !storage_exists(name) do return "Image not found."
 	a := strings.trim_space(alt)
 	c := strings.trim_space(caption)
 	if len(a) > 200 do a = a[:200]
@@ -2828,32 +2887,26 @@ media_references :: proc(name: string) -> []Media_Use {
 
 list_media_with_meta :: proc() -> []Media_File {
 	out := make([dynamic]Media_File, 0, 16)
-	dir := uploads_dir()
-	if !os.exists(dir) do return out[:]
-	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
-	if derr != nil do return out[:]
-	defer os.file_info_slice_delete(entries, context.allocator)
-	for e in entries {
-		if e.type == .Directory do continue
-		if !valid_upload_name(e.name) do continue
-		if _, _, is_var := is_variant_file(e.name); is_var do continue
-		ext := upload_ext(e.name)
+	objs := storage_list()
+	for o in objs {
+		if !valid_upload_name(o.name) do continue
+		if _, _, is_var := is_variant_file(o.name); is_var do continue
+		ext := upload_ext(o.name)
 		if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
-		used := upload_in_use(e.name)
-		alt, caption := get_media_meta(e.name)
-		item := Media_File{
-			name = strings.clone(e.name, context.allocator),
-			url = strings.concatenate([]string{"/uploads/", e.name}, context.allocator),
-			size = i64(e.size),
-			size_text = format_bytes(i64(e.size)),
-			date_text = format_date(time.time_to_unix(e.modification_time)),
-			modified_at = time.time_to_unix(e.modification_time),
+		used := upload_in_use(o.name)
+		alt, caption := get_media_meta(o.name)
+		append(&out, Media_File{
+			name = strings.clone(o.name, context.allocator),
+			url = strings.concatenate([]string{"/uploads/", o.name}, context.allocator),
+			size = o.size,
+			size_text = format_bytes(o.size),
+			date_text = format_date(o.modified_at),
+			modified_at = o.modified_at,
 			used = used,
-			variants = variant_count(e.name),
+			variants = variant_count(o.name),
 			alt = alt,
 			caption = caption,
-		}
-		append(&out, item)
+		})
 	}
 	return out[:]
 }
@@ -2907,22 +2960,17 @@ list_media_query :: proc(query := "", sort := "newest", page := 1, page_size := 
 }
 
 media_storage_stats :: proc() -> (images, variants: int, total_bytes, variant_bytes: i64) {
-	dir := uploads_dir()
-	if !os.exists(dir) do return 0, 0, 0, 0
-	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
-	if derr != nil do return 0, 0, 0, 0
-	defer os.file_info_slice_delete(entries, context.allocator)
-	for e in entries {
-		if e.type == .Directory do continue
-		if !valid_upload_name(e.name) do continue
-		if _, _, is_var := is_variant_file(e.name); is_var {
+	objs := storage_list()
+	for o in objs {
+		if !valid_upload_name(o.name) do continue
+		if _, _, is_var := is_variant_file(o.name); is_var {
 			variants += 1
-			variant_bytes += i64(e.size)
+			variant_bytes += o.size
 		} else {
-			ext := upload_ext(e.name)
+			ext := upload_ext(o.name)
 			if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
 			images += 1
-			total_bytes += i64(e.size)
+			total_bytes += o.size
 		}
 	}
 	return
@@ -2932,15 +2980,12 @@ delete_media :: proc(actor_id: i64, name: string) -> string {
 	if actor_id <= 0 do return "Not signed in."
 	if !valid_upload_name(name) do return "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
-	dir := uploads_dir()
-	path := upload_join(dir, name)
-	if !os.exists(path) do return "Image not found."
+	if !storage_exists(name) do return "Image not found."
 	if upload_in_use(name) do return "Image is still in use."
-	if rerr := os.remove(path); rerr != nil do return "Could not delete image."
+	if !storage_delete(name) do return "Could not delete image."
 	for def in UPLOAD_VARIANT_DEFS {
 		if vname, ok := variant_file_name(name, def.label); ok {
-			vpath := upload_join(dir, vname)
-			if os.exists(vpath) do _ = os.remove(vpath)
+			if storage_exists(vname) do _ = storage_delete(vname)
 		}
 	}
 	stmt := db_prepare("DELETE FROM media_meta WHERE name = ?1")
@@ -2957,8 +3002,7 @@ read_upload :: proc(name: string) -> (data: []u8, content_type: string, ok: bool
 	if !valid_upload_name(name) do return nil, "", false
 	ext := upload_ext(name)
 	if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do return nil, "", false
-	path := upload_join(uploads_dir(), name)
-	bytes, rerr := os.read_entire_file(path, context.allocator)
-	if rerr != nil do return nil, "", false
+	bytes, rok := storage_read(name)
+	if !rok do return nil, "", false
 	return bytes, upload_content_type_for_name(name), true
 }

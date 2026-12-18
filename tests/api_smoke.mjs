@@ -16,7 +16,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 let server = null;
 
 function startServer() {
-	server = spawn(serverBin, [String(port)], { cwd: tmp, env: { ...process.env }, stdio: 'ignore' });
+	server = spawn(serverBin, [String(port)], { cwd: tmp, env: { ...process.env, MUNINN_CONFIG: path.join(tmp, 'muninn.toml') }, stdio: 'ignore' });
 }
 async function stopServer() {
 	if (!server) return;
@@ -116,8 +116,30 @@ try {
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /default-src 'self'/);
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
 	assert.match(homeHeaders.headers.get('permissions-policy') || '', /camera=\(\)/);
-	let ada = await register('ada');
+	// Setup gate + first-run wizard.
+	let gate = await fetch(base + '/login', { redirect: 'manual' });
+	assert.equal(gate.status, 303);
+	assert.equal(gate.headers.get('location'), '/setup');
+	let setupPage = await fetch(base + '/setup');
+	assert.equal(setupPage.status, 200);
+	let setupHtml = await setupPage.text();
+	assert(setupHtml.includes('Configure Muninn'));
+	assert(setupHtml.includes('name="site_name"'));
+	assert(setupHtml.includes('name="storage_backend"'));
+	assert(setupHtml.includes('name="s3_endpoint"'));
+	assert(setupHtml.includes('name="admin_username"'));
+	let setupRes = await postForm('/setup', {
+		site_name: 'Muninn', base_url: '', db_path: '', uploads_dir: 'uploads',
+		storage_backend: 'filesystem', s3_endpoint: '', s3_bucket: '', s3_region: '', s3_access_key: '', s3_secret_key: '', s3_prefix: '',
+		admin_username: 'ada', admin_display_name: 'Ada Lovelace', admin_password: 'secret12',
+	});
+	assert.equal(setupRes.status, 303);
+	assert.equal(setupRes.res.headers.get('location'), '/write');
+	assert(setupRes.cookie, 'setup should sign in the first admin');
+	let ada = setupRes.cookie;
 	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
+	let setupAgain = await fetch(base + '/setup');
+	assert((await setupAgain.text()).includes('Setup complete'));
 	let rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(rw.status, 200);
 	await stopServer();
@@ -240,7 +262,7 @@ try {
 	assert.equal(unusedUp.status, 200);
 	const unusedUrl = (await unusedUp.json()).url;
 	const unusedName = path.basename(unusedUrl);
-	let mediaPage = await fetch(base + '/media', { headers: { Cookie: ada } });
+	let mediaPage = await fetch(base + '/media?q=' + encodeURIComponent(unusedName.slice(0, 8)), { headers: { Cookie: ada } });
 	assert.equal(mediaPage.status, 200);
 	let mediaHtml = await mediaPage.text();
 	assert(mediaHtml.includes(unusedName));
@@ -259,7 +281,7 @@ try {
 	assert.equal(unusedDelete.status, 303);
 	assert.equal(unusedDelete.res.headers.get('location'), '/media');
 	assert.equal((await fetch(base + unusedUrl)).status, 404, 'unused upload should be deleted');
-	mediaHtml = await (await fetch(base + '/media', { headers: { Cookie: ada } })).text();
+	mediaHtml = await (await fetch(base + '/media?q=' + encodeURIComponent(unusedName.slice(0, 8)), { headers: { Cookie: ada } })).text();
 	assert(!mediaHtml.includes(unusedName));
 	let bigUnusedUp = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: bigPng });
 	const bigUnusedJson = await bigUnusedUp.json();

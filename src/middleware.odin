@@ -11,6 +11,21 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	app.publish_due_stories()
 	if !server.guard_same_origin(req, res) do return true
 
+	if !app.setup_complete() {
+		allowed := strings.equal_fold(req.path, "/setup") || strings.equal_fold(req.path, "/healthz") ||
+			strings.equal_fold(req.path, "/app.css") || strings.equal_fold(req.path, "/runes.css") ||
+			strings.equal_fold(req.path, "/huginn.js") || strings.equal_fold(req.path, "/app.wasm") ||
+			strings.equal_fold(req.path, "/icons.svg") || strings.equal_fold(req.path, "/andvari.js")
+		if !allowed {
+			if req.method == .GET || req.method == .HEAD {
+				server.respond_redirect(res, "/setup")
+			} else {
+				server.respond_json(res, 503, `{"ok":false,"error":"setup required"}`)
+			}
+			return true
+		}
+	}
+
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
 		if uid, iok := app.parse_i64(uid_raw); iok {
 			if user, uok := app.find_user_by_id(uid); uok {
