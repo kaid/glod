@@ -559,11 +559,17 @@ try {
 	assert(pBobTake.lease && pBobTake.lease.mine === true && pBobTake.lease.username === 'bob', 'Take over should hand Bob the lease');
 	let pAda3 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
 	assert(pAda3.lease && pAda3.lease.mine === false && pAda3.lease.username === 'bob', 'Ada should see Bob holding the lease');
+	let conflictAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security', body: '<p>conflict attempt</p>', cover_image: '' }, ada);
+	assert.equal(conflictAuto.status, 409, 'autosave should be rejected while another editor holds the lease');
+	assert.match(conflictAuto.text, /"conflict":true/);
+	assert.match(conflictAuto.text, /Bob is editing this story/);
 	let pBobLeave = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', leave: '1' })).json();
 	assert.equal(pBobLeave.ok, true);
 	let pAda4 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
 	assert(!pAda4.active.some(u => u.username === 'bob'), 'Bob should disappear after leaving');
 	assert(pAda4.lease && pAda4.lease.mine === true, 'Ada should reclaim the released lease');
+	let pAdaLeave = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', leave: '1' })).json();
+	assert.equal(pAdaLeave.ok, true, 'Ada should release the lease after leaving');
 
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {

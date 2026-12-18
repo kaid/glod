@@ -25,6 +25,20 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	body := app.editor_html(hg.form_get(&fd, "body"))
 	cover_image := hg.form_get(&fd, "cover_image")
 	id, _ := app.parse_i64(id_raw)
+	_ = hg.form_get(&fd, "tab_id")
+
+	if id > 0 {
+		if lease, has := app.presence_lease_for(id); has && lease.user_id != uid {
+			holder := lease.display_name
+			if len(holder) == 0 do holder = lease.username
+			if len(holder) == 0 do holder = "Another editor"
+			msg := strings.concatenate([]string{holder, " is editing this story. Take over to continue."}, context.allocator)
+			server.respond_json(res, 409, strings.concatenate([]string{
+				`{"ok":false,"conflict":true,"holder":"`, app.json_escape(holder), `","error":"`, app.json_escape(msg), `"}`,
+			}, context.allocator))
+			return
+		}
+	}
 
 	story_id := id
 	err := ""

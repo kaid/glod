@@ -550,8 +550,19 @@ try {
 	await wait(`!!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
 	assert(await ev(`document.querySelector('[data-editor-presence] .presence-lease').textContent.includes('Pat Presence')`), 'presence lease banner should name the other editor');
 	assert(await ev(`!!document.querySelector('[data-editor-presence] .presence-avatar[data-presence-user="presence_peer"]')`), 'presence should show the other editor avatar');
+	// Autosave must be rejected while Pat holds the lease.
+	await ev(`(() => {
+		const title = document.querySelector('input[name="title"]');
+		title.value = 'Draft For Trash v2';
+		title.dispatchEvent(new Event('input', { bubbles: true }));
+	})()`);
+	await wait(`document.querySelector('[data-editor-form]')?.getAttribute('data-save-conflict') === '1' && document.querySelector('[data-save-status]')?.textContent.includes('Pat Presence')`, 8000);
+	assert(await ev(`document.querySelector('[data-save-status]').textContent.includes('Take over')`), 'conflict status should explain taking over');
+	await shot('editor_presence_conflict');
 	await ev(`document.querySelector('[data-presence-takeover]').click()`);
 	await wait(`!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
+	await wait(`!document.querySelector('[data-editor-form]')?.hasAttribute('data-save-conflict') && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved')`, 8000);
+	assert.equal(await ev(`document.querySelector('input[name="title"]').value`), 'Draft For Trash v2');
 	await shot('editor_presence');
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);

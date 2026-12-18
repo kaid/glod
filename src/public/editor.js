@@ -956,6 +956,7 @@
     try {
       var params = new URLSearchParams();
       params.set('id', idField.value || '');
+      params.set('tab_id', window.__huginnPresenceTabId || '');
       params.set('title', titleField.value || '');
       var subtitleField = form.querySelector('input[name="subtitle"]');
       params.set('subtitle', subtitleField ? (subtitleField.value || '') : '');
@@ -970,10 +971,17 @@
         body: params.toString(),
       });
       var data = await resp.json();
+      if (resp.status === 409 && data && data.conflict) {
+        setStatus(form, (data && data.error) || 'Another editor is editing this story.');
+        form.setAttribute('data-save-conflict', '1');
+        document.dispatchEvent(new CustomEvent('huginn:presence-conflict'));
+        return;
+      }
       if (!resp.ok || !data || !data.ok) {
         setStatus(form, (data && data.error) || 'Could not save');
         return;
       }
+      form.removeAttribute('data-save-conflict');
       if (data.id && !idField.value) {
         idField.value = String(data.id);
         form.setAttribute('action', '/write?id=' + encodeURIComponent(data.id));
@@ -1557,4 +1565,10 @@
       if (c && c.getAttribute('data-editor-ready') === '1') updateMeta(form);
     });
   }, 450);
+  document.addEventListener('huginn:presence-takeover', function () {
+    document.querySelectorAll('form[data-editor-form][data-save-conflict="1"]').forEach(function (form) {
+      form.removeAttribute('data-save-conflict');
+      setTimeout(function () { autosave(form); }, 0);
+    });
+  });
 })();

@@ -8,6 +8,7 @@
   if (!slot || !storyField) return;
 
   var tabId = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  window.__huginnPresenceTabId = tabId;
   var currentStory = 0;
   var pollTimer = null;
   var checkTimer = null;
@@ -117,7 +118,10 @@
       return r.json();
     }).then(function (data) {
       if (!data || !data.ok) return;
-      if (takeoverPending && data.lease && data.lease.mine) takeoverPending = false;
+      if (takeoverPending && data.lease && data.lease.mine) {
+        takeoverPending = false;
+        document.dispatchEvent(new CustomEvent('huginn:presence-takeover'));
+      }
       render(data);
     }).catch(function () {}).finally(function () {
       inFlight = false;
@@ -139,6 +143,10 @@
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = null;
   }
+
+  document.addEventListener('huginn:presence-conflict', function () {
+    poll(true);
+  });
 
   document.addEventListener('visibilitychange', function () {
     hidden = !!document.hidden;
