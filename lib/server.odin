@@ -2326,6 +2326,44 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
+update_site_settings :: proc(actor_id: i64, site_name, base_url: string) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
+	name := strings.trim_space(site_name)
+	if len(name) == 0 do return "Site name is required."
+	if len(name) > 80 do return "Site name is too long (max 80 characters)."
+	bu := strings.trim_space(base_url)
+	if len(bu) > 0 {
+		if !strings.has_prefix(bu, "http://") && !strings.has_prefix(bu, "https://") {
+			return "Base URL must start with http:// or https://."
+		}
+		for len(bu) > 0 && bu[len(bu) - 1] == '/' do bu = bu[:len(bu) - 1]
+		if len(bu) > 200 do return "Base URL is too long (max 200 characters)."
+	}
+	cfg := runtime_config()
+	cfg.site_name = name
+	cfg.base_url = bu
+	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
+	record_audit(actor_id, "settings_update", "settings", 0, "site")
+	return ""
+}
+
+runtime_summary :: proc() -> Runtime_Summary {
+	cfg := runtime_config()
+	backend := storage_backend()
+	if len(backend) == 0 do backend = "filesystem"
+	bu := base_url()
+	return Runtime_Summary{
+		site_name = site_name(),
+		base_url = len(bu) > 0 ? bu : "Not set",
+		db = db_path(),
+		uploads = uploads_dir(),
+		session_file = session_file_path(),
+		storage_backend = backend,
+		max_upload = format_bytes(i64(max_upload_bytes())),
+	}
+}
+
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {
 	stmt := db_prepare("INSERT INTO audit_log (actor_id, action, target_type, target_id, detail, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
 	if stmt == nil do return

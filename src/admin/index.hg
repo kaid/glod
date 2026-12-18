@@ -53,6 +53,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<a class="admin-link" href="/admin/comments">Moderate comments →</a>
 			<a class="admin-link" href="/admin/reports">Review reports →</a>
 			<a class="admin-link" href="/admin/audit">Audit log →</a>
+			<a class="admin-link" href="/admin/settings">Settings →</a>
 		</div>
 		<div class="admin-command-wrap">
 			<h2 class="admin-command-label">Quick jump</h2>
@@ -63,13 +64,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/admin/comments</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/admin/reports</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/admin/settings</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/general">Site basics <span class="ml-auto text-xs text-muted-foreground">/admin/settings/general</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings/advanced">Runtime &amp; storage <span class="ml-auto text-xs text-muted-foreground">/admin/settings/advanced</span></a>
 				</div>
 			</Command>
 		</div>
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
 .admin-head { margin-bottom: 26px; }
 .admin-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }

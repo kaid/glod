@@ -76,7 +76,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap">
-		<a class="admin-back" href="/admin">← Admin</a>
 		<h1 class="admin-title">Users</h1>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error">{ctx.error}</div>
@@ -107,7 +106,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }

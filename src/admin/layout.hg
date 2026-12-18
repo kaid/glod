@@ -1,0 +1,171 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	site_name:       string,
+	display_name:    string,
+	initial:         string,
+	role_label:      string,
+	is_admin:        bool,
+	overview_class:  string,
+	stories_class:   string,
+	comments_class:  string,
+	reports_class:   string,
+	settings_class:  string,
+	users_class:     string,
+	audit_class:     string,
+	media_class:     string,
+}
+
+Props :: struct {
+	path:         string,
+	display_name: string,
+	role:         string,
+	is_admin:     bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	return Props{
+		path = req.path,
+		display_name = hg.load_local(req, "display_name"),
+		role = role,
+		is_admin = app.is_admin_role(role),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = app.site_name()
+	ctx.display_name = props.display_name
+	ctx.initial = app.initial_of(props.display_name)
+	ctx.role_label = props.role
+	ctx.is_admin = props.is_admin
+	ctx.overview_class = "admin-nav-link"
+	ctx.stories_class = "admin-nav-link"
+	ctx.comments_class = "admin-nav-link"
+	ctx.reports_class = "admin-nav-link"
+	ctx.settings_class = "admin-nav-link"
+	ctx.users_class = "admin-nav-link"
+	ctx.audit_class = "admin-nav-link"
+	ctx.media_class = "admin-nav-link"
+	p := props.path
+	if p == "/admin" || p == "/admin/" {
+		ctx.overview_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/stories") {
+		ctx.stories_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/comments") {
+		ctx.comments_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/reports") {
+		ctx.reports_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/settings") {
+		ctx.settings_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/users") {
+		ctx.users_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/admin/audit") {
+		ctx.audit_class = "admin-nav-link is-active"
+	}
+}
+</script>
+<template>
+	<div class="admin-shell">
+		<aside class="admin-sidebar" aria-label="Admin navigation">
+			<a class="admin-brand" href="/admin">
+				<span class="admin-brand-mark">M</span>
+				<span class="admin-brand-text"><strong>{ctx.site_name}</strong><small>Admin</small></span>
+			</a>
+			<nav class="admin-nav">
+				<div class="admin-nav-group">
+					<h2 class="admin-nav-heading">Content</h2>
+					<a class={ctx.overview_class} href="/admin"><Icon name="edit" size="sm" /><span>Overview</span></a>
+					<a class={ctx.stories_class} href="/admin/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
+					<a class={ctx.comments_class} href="/admin/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
+					<a class={ctx.reports_class} href="/admin/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
+					<a class={ctx.media_class} href="/media"><Icon name="image" size="sm" /><span>Media library</span></a>
+				</div>
+				<div class="admin-nav-group">
+					<h2 class="admin-nav-heading">Workspace</h2>
+					<a class={ctx.settings_class} href="/admin/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+					<a class={ctx.users_class} href="/admin/users"><Icon name="user" size="sm" /><span>Collaboration</span></a>
+					<a class={ctx.audit_class} href="/admin/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
+				</div>
+			</nav>
+			<div class="admin-sidebar-footer">
+				<div class="admin-account">
+					<span class="admin-account-avatar">{ctx.initial}</span>
+					<span class="admin-account-text"><strong>{ctx.display_name}</strong><small>{ctx.role_label}</small></span>
+				</div>
+				<a class="admin-side-link" href="/"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
+				<a class="admin-side-link" href="/write"><Icon name="edit" size="sm" /><span>Write a story</span></a>
+				<form method="POST" action="/api/logout" class="admin-side-form">
+					<button class="admin-side-link" type="submit"><Icon name="log-out" size="sm" /><span>Sign out</span></button>
+				</form>
+			</div>
+		</aside>
+		<div class="admin-workspace">
+			<header class="admin-topbar">
+				<button class="admin-mobile-trigger" type="button" data-dialog-open="admin-sidebar" aria-label="Open admin navigation">
+					<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+				</button>
+				<span class="admin-topbar-title">Workspace</span>
+				<button class="admin-topbar-search" type="button" data-dialog-open="command-dialog" aria-label="Open command palette">
+					<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+					<span>Jump to…</span>
+					<kbd>⌘K</kbd>
+				</button>
+			</header>
+			<div class="admin-content"><slot /></div>
+		</div>
+		<Sheet id="admin-sidebar" title="Admin menu" close_label="Close admin navigation">
+			<nav class="admin-mobile-nav" aria-label="Admin navigation">
+				<a class={ctx.overview_class} href="/admin">Overview</a>
+				<a class={ctx.stories_class} href="/admin/stories">Stories</a>
+				<a class={ctx.comments_class} href="/admin/comments">Comments</a>
+				<a class={ctx.reports_class} href="/admin/reports">Reported comments</a>
+				<a class={ctx.settings_class} href="/admin/settings">Settings</a>
+				<a class={ctx.users_class} href="/admin/users">Collaboration</a>
+				<a class={ctx.audit_class} href="/admin/audit">Audit log</a>
+			</nav>
+		</Sheet>
+	</div>
+</template>
+<style>
+.admin-shell { display: flex; min-height: 100vh; background: var(--page); }
+.admin-sidebar { width: 232px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 18px 12px 14px; border-right: 1px solid var(--line); background: var(--paper); }
+.admin-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; text-decoration: none; color: var(--ink); }
+.admin-brand-mark { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--ink); color: var(--paper); font-family: var(--serif); font-size: 18px; font-weight: 700; }
+.admin-brand-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.admin-brand-text strong { font-family: var(--serif); font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.admin-brand-text small { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-muted); font-weight: 700; }
+.admin-nav { display: flex; flex-direction: column; gap: 18px; flex: 1; }
+.admin-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.admin-nav-heading { margin: 0 0 4px; padding: 0 8px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-nav-link { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 9px; border-radius: 7px; color: var(--ink-soft); text-decoration: none; font-size: 13px; font-weight: 500; }
+.admin-nav-link:hover { background: var(--hover); color: var(--ink); }
+.admin-nav-link.is-active { background: var(--hover); color: var(--ink); font-weight: 600; }
+.admin-nav-link .icon { opacity: .7; }
+.admin-sidebar-footer { display: flex; flex-direction: column; gap: 3px; padding-top: 12px; border-top: 1px solid var(--line); }
+.admin-account { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px; }
+.admin-account-avatar { width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-dark); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.admin-account-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.admin-account-text strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 135px; }
+.admin-account-text small { font-size: 11px; color: var(--text-muted); text-transform: capitalize; }
+.admin-side-link { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); text-decoration: none; font: 500 12px var(--sans); cursor: pointer; text-align: left; }
+.admin-side-link:hover { background: var(--hover); color: var(--ink); }
+.admin-side-form { margin: 0; }
+.admin-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.admin-topbar { position: sticky; top: 0; z-index: 10; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--line); background: rgba(253, 252, 248, 0.92); backdrop-filter: blur(10px); }
+.admin-topbar-title { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.admin-topbar-search { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--text-muted); font-size: 12px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-topbar-search:hover { background: var(--hover); color: var(--ink); }
+.admin-topbar-search kbd { font: 600 10px var(--sans); padding: 2px 4px; border-radius: 4px; background: var(--hover); color: var(--text-muted); }
+.admin-mobile-trigger { display: none; width: 34px; height: 34px; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.admin-content { flex: 1; min-width: 0; padding: 30px 32px 64px; }
+.admin-mobile-nav { display: flex; flex-direction: column; gap: 4px; }
+.admin-mobile-nav .admin-nav-link { min-height: 40px; font-size: 14px; }
+@media (max-width: 900px) {
+	.admin-shell .admin-sidebar { display: none; }
+	.admin-topbar .admin-mobile-trigger { display: inline-flex; }
+	.admin-workspace .admin-topbar { padding: 0 16px; }
+	.admin-workspace .admin-content { padding: 22px 18px 52px; }
+}
+</style>

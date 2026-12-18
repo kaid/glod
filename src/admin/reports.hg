@@ -141,7 +141,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap">
-		<a class="admin-back" href="/admin">← Admin</a>
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
 				<h1 class="admin-title">Reports</h1>
@@ -187,7 +186,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 26px 80px; }
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }

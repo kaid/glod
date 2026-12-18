@@ -497,6 +497,44 @@ try {
 	const adminInvalid = await (await fetch(base + '/admin/stories?status=bogus', { headers: { Cookie: ada } })).text();
 	assert(adminInvalid.includes('Safe Title'), 'invalid status filter should fall back to all stories');
 
+	// ---- Admin workspace settings hub ----
+	const settingsHub = await fetch(base + '/admin/settings', { headers: { Cookie: ada } });
+	assert.equal(settingsHub.status, 200);
+	const settingsHubHtml = await settingsHub.text();
+	assert(settingsHubHtml.includes('Site basics'), 'settings hub should link site basics');
+	assert(settingsHubHtml.includes('Staff &amp; roles'), 'settings hub should link collaboration');
+	assert(settingsHubHtml.includes('Runtime &amp; storage'), 'settings hub should link advanced runtime');
+	assert(settingsHubHtml.includes('admin-sidebar'), 'admin pages should render the workspace sidebar');
+	assert(settingsHubHtml.includes('admin-settings-shell'), 'admin settings shell should render');
+	const bobSettings = await fetch(base + '/admin/settings/general', { headers: { Cookie: bob }, redirect: 'manual' });
+	assert.equal(bobSettings.status, 303);
+	assert.equal(bobSettings.headers.get('location'), '/');
+	let generalGet = await (await fetch(base + '/admin/settings/general', { headers: { Cookie: ada } })).text();
+	assert(generalGet.includes('name="site_name"') && generalGet.includes('value="Muninn"'));
+	let advancedGet = await (await fetch(base + '/admin/settings/advanced', { headers: { Cookie: ada } })).text();
+	assert(advancedGet.includes('Runtime &amp; storage'));
+	assert(advancedGet.includes('filesystem'));
+	assert(advancedGet.includes('/healthz'));
+	let saveSite = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/' }, ada);
+	assert.equal(saveSite.status, 303);
+	assert.equal(saveSite.res.headers.get('location'), '/admin/settings/general?saved=1');
+	const homeAfterSettings = await (await fetch(base + '/')).text();
+	assert(homeAfterSettings.includes('Muninn Settings'), 'site name update should apply across pages');
+	generalGet = await (await fetch(base + '/admin/settings/general?saved=1', { headers: { Cookie: ada } })).text();
+	assert(generalGet.includes('Site settings saved'));
+	assert(generalGet.includes('value="Muninn Settings"'));
+	assert(generalGet.includes('value="https://settings.example"'), 'base URL should be saved without trailing slash');
+	let saveSiteEmpty = await postForm('/admin/settings/general', { site_name: '', base_url: '' }, ada);
+	assert.equal(saveSiteEmpty.status, 400);
+	assert.match(saveSiteEmpty.text, /Site name is required/);
+	let saveSiteBadUrl = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'ftp://bad' }, ada);
+	assert.equal(saveSiteBadUrl.status, 400);
+	assert.match(saveSiteBadUrl.text, /Base URL must start with http/);
+	let restoreSite = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '' }, ada);
+	assert.equal(restoreSite.status, 303);
+	const auditAfterSettings = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
+	assert(auditAfterSettings.includes('updated site settings'), 'settings change should be audited');
+
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
 		if (m[2].includes('Bob says hello')) commentIds.bob = m[1];

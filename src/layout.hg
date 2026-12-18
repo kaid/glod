@@ -6,9 +6,12 @@ State :: struct {
 	signup_class:  string,
 	theme_class:   string,
 	is_staff:      bool,
+	is_admin:      bool,
 	brand_name:    string,
 	footer_text:   string,
 	inbox_label:   string,
+	admin_shell:   bool,
+	main_class:    string,
 }
 
 Props :: struct {
@@ -16,9 +19,11 @@ Props :: struct {
 	display_name: string,
 	theme_class:  string,
 	is_staff:     bool,
+	is_admin:     bool,
 	brand_name:   string,
 	footer_text:  string,
 	inbox_label:  string,
+	admin_shell:  bool,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -32,14 +37,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	inbox_label := "Inbox"
 	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
 	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
+	admin_shell := strings.has_prefix(req.path, "/admin")
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
 		theme_class  = public_theme ? "site theme-marathon" : "site",
 		is_staff     = logged && app.is_staff_role(role),
+		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),
 		footer_text  = fmt.tprintf("%s — stories worth reading.", app.site_name()),
 		inbox_label  = inbox_label,
+		admin_shell  = admin_shell,
 	}, ""
 }
 
@@ -49,14 +57,18 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
 	ctx.theme_class = props.theme_class
 	ctx.is_staff = props.is_staff
+	ctx.is_admin = props.is_admin
 	ctx.brand_name = props.brand_name
 	ctx.footer_text = props.footer_text
 	ctx.inbox_label = props.inbox_label
+	ctx.admin_shell = props.admin_shell
+	ctx.main_class = props.admin_shell ? "admin-main" : "site-main"
 }
 </script>
 <template>
 	<div class={ctx.theme_class}>
 		<link rel="stylesheet" href="/app.css" />
+		{#if !ctx.admin_shell}
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">
 				<div class="header-left flex items-center gap-3">
@@ -97,6 +109,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				</Tooltip>
 			</div>
 		</header>
+		{/if}
 		<Dialog id="command-dialog" title="Command palette" close_label="Close command palette">
 			<Command placeholder="Jump to a page or action…" empty_text="No matching page or action.">
 				<div data-command-group="1" class="py-1">
@@ -113,6 +126,9 @@ setup :: proc(ctx: ^State, props: Props) {
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/comments">Moderate comments <span class="ml-auto text-xs text-muted-foreground">/admin/comments</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/reports">Review reports <span class="ml-auto text-xs text-muted-foreground">/admin/reports</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/admin/audit</span></a>
+							{#if ctx.is_admin}
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/admin/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/admin/settings</span></a>
+							{/if}
 						{/if}
 					{:else}
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/login">Sign in <span class="ml-auto text-xs text-muted-foreground">/login</span></a>
@@ -121,6 +137,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				</div>
 			</Command>
 		</Dialog>
+		{#if !ctx.admin_shell}
 		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
 			<nav class="mobile-nav-list" aria-label="Mobile navigation">
 				{#if ctx.logged_in}
@@ -142,11 +159,14 @@ setup :: proc(ctx: ^State, props: Props) {
 				{/if}
 			</nav>
 		</Sheet>
-		<main class="site-main"><slot /></main>
+		{/if}
+		<main class={ctx.main_class}><slot /></main>
+		{#if !ctx.admin_shell}
 		<footer class="site-footer">
 			<span>{ctx.footer_text}</span>
 			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
 		</footer>
+		{/if}
 		<script src="/editor.js"></script>
 		<script src="/interactions.js"></script>
 		<script src="/media.js"></script>
@@ -157,4 +177,5 @@ setup :: proc(ctx: ^State, props: Props) {
 <style>
 .site { min-height: 100vh; display: flex; flex-direction: column; }
 .site-main { flex: 1; }
+.admin-main { flex: 1; min-width: 0; }
 </style>

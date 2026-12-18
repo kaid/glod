@@ -98,6 +98,16 @@ xml_escape :: proc(s: string) -> string {
 	return strings.to_string(b)
 }
 
+Runtime_Summary :: struct {
+	site_name:       string,
+	base_url:        string,
+	db:              string,
+	uploads:         string,
+	session_file:    string,
+	storage_backend: string,
+	max_upload:      string,
+}
+
 User :: struct {
 	id:           i64,
 	username:     string,
@@ -312,6 +322,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "comment_report": return "reported a comment"
 	case "report_dismiss": return "dismissed a report"
 	case "report_hide": return "hid a reported comment"
+	case "settings_update": return "updated site settings"
 	}
 	return action
 }

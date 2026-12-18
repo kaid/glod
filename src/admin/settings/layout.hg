@@ -1,0 +1,63 @@
+<script lang="odin">
+State :: struct {
+	overview_class:   string,
+	general_class:    string,
+	collab_class:     string,
+	advanced_class:   string,
+}
+
+Props :: struct {
+	path: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{path = req.path}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.overview_class = "admin-settings-link"
+	ctx.general_class = "admin-settings-link"
+	ctx.collab_class = "admin-settings-link"
+	ctx.advanced_class = "admin-settings-link"
+	p := props.path
+	if p == "/admin/settings" || p == "/admin/settings/" {
+		ctx.overview_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/admin/settings/general") {
+		ctx.general_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/admin/settings/collaboration") || strings.has_prefix(p, "/admin/users") {
+		ctx.collab_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/admin/settings/advanced") {
+		ctx.advanced_class = "admin-settings-link is-active"
+	}
+}
+</script>
+<template>
+	<div class="admin-settings-shell">
+		<aside class="admin-settings-sidebar" aria-label="Settings sections">
+			<span class="admin-settings-eyebrow">Settings</span>
+			<nav class="admin-settings-nav">
+				<a class={ctx.overview_class} href="/admin/settings">Overview</a>
+				<a class={ctx.general_class} href="/admin/settings/general">General</a>
+				<a class={ctx.collab_class} href="/admin/users">Collaboration</a>
+				<a class={ctx.advanced_class} href="/admin/settings/advanced">Advanced</a>
+			</nav>
+		</aside>
+		<div class="admin-settings-content"><slot /></div>
+	</div>
+</template>
+<style>
+.admin-settings-shell { display: flex; gap: 30px; align-items: flex-start; max-width: 1080px; }
+.admin-settings-sidebar { width: 168px; flex-shrink: 0; position: sticky; top: 76px; display: flex; flex-direction: column; gap: 8px; }
+.admin-settings-eyebrow { padding: 0 9px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-nav { display: flex; flex-direction: column; gap: 2px; }
+.admin-settings-link { display: flex; align-items: center; min-height: 32px; padding: 0 9px; border-radius: 6px; color: var(--ink-soft); text-decoration: none; font-size: 13px; font-weight: 500; }
+.admin-settings-link:hover { background: var(--hover); color: var(--ink); }
+.admin-settings-link.is-active { background: var(--hover); color: var(--ink); font-weight: 600; }
+.admin-settings-content { flex: 1; min-width: 0; }
+@media (max-width: 760px) {
+	.admin-settings-shell { flex-direction: column; gap: 18px; }
+	.admin-settings-shell .admin-settings-sidebar { width: 100%; position: static; }
+	.admin-settings-shell .admin-settings-nav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+	.admin-settings-shell .admin-settings-link { border: 1px solid var(--line); background: var(--paper); }
+}
+</style>

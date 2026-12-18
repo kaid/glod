@@ -1,0 +1,119 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	site_name: string,
+	base_url:  string,
+	error:     string,
+	saved:     bool,
+	submit_class: string,
+}
+
+Props :: struct {
+	site_name: string,
+	base_url:  string,
+	error:     string,
+	saved:     bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	site_name := app.site_name()
+	base_url := app.base_url()
+	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
+	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
+	return Props{
+		site_name = site_name,
+		base_url = base_url,
+		error = hg.load_form_error(req),
+		saved = hg.load_query(req, "saved") == "1",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = props.site_name
+	ctx.base_url = props.base_url
+	ctx.error = props.error
+	ctx.saved = props.saved
+	ctx.submit_class = app.button_classes_by_name("default", "default", "")
+}
+
+@(form_action)
+settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	site_name := hg.form_get(&fd, "site_name")
+	base_url := hg.form_get(&fd, "base_url")
+	err := app.update_site_settings(uid, site_name, base_url)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 2)
+		values[0] = server.Form_Value{name = "site_name", value = site_name}
+		values[1] = server.Form_Value{name = "base_url", value = base_url}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = "/admin/settings/general?saved=1"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "General settings — Admin — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Settings · General</span>
+			<h1 class="admin-settings-title">Site basics</h1>
+			<p class="admin-settings-sub">How this publication identifies itself across pages, feeds and metadata.</p>
+		</header>
+		{#if ctx.saved}
+			<Alert title="Site settings saved" description="Changes are live across the site." extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" title="Could not save settings" description={ctx.error} extra_class="admin-settings-error" />
+		{/if}
+		<form class="admin-settings-form" method="POST" action="/admin/settings/general">
+			<div class="admin-settings-card">
+				<div class="admin-settings-field">
+					<Label text="Site name" for_id="admin-site-name" />
+					<Input id="admin-site-name" name="site_name" value={ctx.site_name} required="true" placeholder="Muninn" />
+					<p class="admin-settings-hint">Shown in the header, page titles, feeds and footer.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Base URL" for_id="admin-base-url" />
+					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
+					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
+				</div>
+				<div class="admin-settings-actions">
+					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<a class="admin-settings-cancel" href="/admin/settings">Back to settings</a>
+				</div>
+			</div>
+			<div class="admin-settings-note">
+				<strong>Environment overrides</strong>
+				<span>Values set through <code>MUNINN_SITE_NAME</code> or <code>MUNINN_BASE_URL</code> take precedence over what is saved here.</span>
+			</div>
+		</form>
+	</div>
+</template>
+<style>
+.admin-settings-page { max-width: 720px; }
+.admin-settings-head { margin-bottom: 20px; }
+.admin-settings-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 36px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.admin-settings-saved, .admin-settings-error { margin-bottom: 16px; border-radius: 10px; font-size: 13px; }
+.admin-settings-form { display: flex; flex-direction: column; gap: 16px; }
+.admin-settings-card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-settings-field { display: flex; flex-direction: column; gap: 7px; }
+.admin-settings-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.admin-settings-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+.admin-settings-cancel { font-size: 13px; color: var(--text-muted); text-decoration: none; }
+.admin-settings-cancel:hover { color: var(--ink); }
+.admin-settings-note { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.admin-settings-note strong { color: var(--ink-soft); font-size: 12px; }
+</style>

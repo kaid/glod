@@ -166,12 +166,12 @@ try {
 	assert.equal(await ev(`document.body.getAttribute('data-andvari-scroll-lock')`), '1');
 	const paletteFiltered = await ev(`(() => {
 		const input = document.querySelector('#command-dialog [data-andvari-command-input]');
-		input.value = 'settings';
+		input.value = 'saved stories';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		const visible = Array.from(document.querySelectorAll('#command-dialog [data-command-item]')).filter(el => el.style.display !== 'none');
-		return visible.length === 1 && visible[0].textContent.includes('Settings');
+		return visible.length === 1 && visible[0].textContent.includes('Saved stories');
 	})()`);
-	assert.equal(paletteFiltered, true, 'command palette should filter to the Settings action');
+	assert.equal(paletteFiltered, true, 'command palette should filter to the Saved stories action');
 	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing command palette should restore body scroll');
 	assert.equal(await ev(`document.body.hasAttribute('data-andvari-scroll-lock')`), false);
@@ -523,6 +523,7 @@ try {
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
+	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 6`, 3000);
 	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 6, 'Tabs should expose tab roles');
 	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Preview link')`), 'draft rows should expose preview link action');
 	const trashClicked = await ev(`(() => {
@@ -591,7 +592,45 @@ try {
 		return result;
 	})()`);
 	assert.equal(commandFiltered, true, 'command menu should filter items and keep one active result');
+	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar')`), 'admin shell sidebar should render');
+	assert.equal(await ev(`document.querySelector('.site-header')?.getClientRects().length > 0`), false, 'admin shell should hide the public header');
+	assert(await ev(`!!document.querySelector('.admin-sidebar a[href="/admin/settings"]')`), 'admin sidebar should link Settings');
 	await shot('admin');
+
+	// Ghost-inspired settings workspace: hub, editable General, read-only Advanced.
+	await send('Page.navigate', { url: base + '/admin/settings' });
+	await wait(`!!document.querySelector('.admin-settings-page') && !!document.querySelector('.admin-settings-shell')`);
+	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 3`), 'settings hub should show three group cards');
+	assert(await ev(`!!document.querySelector('.admin-settings-sidebar a[href="/admin/settings/general"]')`), 'settings sidebar should link General');
+	await shot('admin_settings');
+	await send('Page.navigate', { url: base + '/admin/settings/general' });
+	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
+	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'General'`), 'General settings should be active in settings nav');
+	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings"]')`), 'Workspace sidebar should mark Settings active');
+	await ev(`(() => {
+		const name = document.querySelector('#admin-site-name');
+		const base = document.querySelector('#admin-base-url');
+		name.value = 'Muninn Settings';
+		base.value = 'https://settings.example/';
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-site-name')?.value === 'Muninn Settings' && !!document.querySelector('.admin-settings-saved')`, 5000);
+	assert(await ev(`document.querySelector('#admin-base-url')?.value === 'https://settings.example'`), 'base URL should normalize without trailing slash');
+	assert(await ev(`document.querySelector('.admin-settings-saved')?.textContent.includes('Site settings saved')`), 'saved alert should show');
+	await shot('admin_settings_general');
+	await ev(`(() => {
+		const name = document.querySelector('#admin-site-name');
+		const base = document.querySelector('#admin-base-url');
+		name.value = 'Muninn';
+		base.value = '';
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`document.querySelector('#admin-site-name')?.value === 'Muninn' && location.search.includes('saved=1')`, 5000);
+	await send('Page.navigate', { url: base + '/admin/settings/advanced' });
+	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
+	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
+	assert(await ev(`!!document.querySelector('.admin-ops-link[href="/healthz"]')`), 'advanced settings should link health check');
+	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'Advanced'`), 'Advanced settings should be active in settings nav');
 	await send('Page.navigate', { url: base + '/admin/users' });
 	await wait(`!!document.querySelector('.user-row')`);
 	assert(await ev(`document.querySelector('.role-admin')?.textContent === 'admin'`), 'first user should be admin');
@@ -661,6 +700,14 @@ try {
 	await ev(`document.querySelector('#mobile-nav [data-dialog-close]').click()`); await wait(`document.getElementById('mobile-nav')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing mobile sheet should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.mobile-nav-trigger')`, 2000);
+	await send('Page.navigate', { url: base + '/admin' });
+	await wait(`!!document.querySelector('.admin-mobile-trigger') && getComputedStyle(document.querySelector('.admin-mobile-trigger')).display !== 'none' && getComputedStyle(document.querySelector('.admin-sidebar')).display === 'none'`);
+	await ev(`document.querySelector('.admin-mobile-trigger').click()`);
+	await wait(`document.getElementById('admin-sidebar')?.open === true`, 3000);
+	assert(await ev(`!!document.querySelector('#admin-sidebar a[href="/admin/settings"]')`), 'mobile admin sheet should expose Settings');
+	await ev(`document.querySelector('#admin-sidebar [data-dialog-close]').click()`);
+	await wait(`document.getElementById('admin-sidebar')?.open === false`, 3000);
+	await wait(`document.activeElement === document.querySelector('.admin-mobile-trigger')`, 2000);
 	await send('Emulation.clearDeviceMetricsOverride');
 	console.log('ui smoke: OK');
 } finally {

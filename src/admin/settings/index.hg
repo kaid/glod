@@ -1,0 +1,102 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	site_name: string,
+	base_url:  string,
+	staff_count: int,
+	story_count: int,
+}
+
+Props :: struct {
+	site_name: string,
+	base_url:  string,
+	staff_count: int,
+	story_count: int,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	users, stories, _, _ := app.admin_stats()
+	bu := app.base_url()
+	if len(bu) == 0 do bu = "Not set"
+	return Props{
+		site_name = app.site_name(),
+		base_url = bu,
+		staff_count = users,
+		story_count = stories,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = props.site_name
+	ctx.base_url = props.base_url
+	ctx.staff_count = props.staff_count
+	ctx.story_count = props.story_count
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Settings — Admin — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Workspace</span>
+			<h1 class="admin-settings-title">Settings</h1>
+			<p class="admin-settings-sub">Manage how <span>{ctx.site_name}</span> is configured, who can work here, and where media lives.</p>
+		</header>
+		<div class="admin-settings-grid">
+			<a class="admin-settings-card" href="/admin/settings/general">
+				<span class="admin-settings-card-kicker">General</span>
+				<h2 class="admin-settings-card-title">Site basics</h2>
+				<p class="admin-settings-card-desc">Publication name and canonical base URL.</p>
+				<dl class="admin-settings-facts">
+					<div><dt>Site name</dt><dd>{ctx.site_name}</dd></div>
+					<div><dt>Base URL</dt><dd>{ctx.base_url}</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">Edit site basics →</span>
+			</a>
+			<a class="admin-settings-card" href="/admin/users">
+				<span class="admin-settings-card-kicker">Collaboration</span>
+				<h2 class="admin-settings-card-title">Staff & roles</h2>
+				<p class="admin-settings-card-desc">Admin, editor and author access, plus password resets.</p>
+				<dl class="admin-settings-facts">
+					<div><dt>Staff accounts</dt><dd>{ctx.staff_count}</dd></div>
+					<div><dt>Stories</dt><dd>{ctx.story_count}</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">Manage staff →</span>
+			</a>
+			<a class="admin-settings-card" href="/admin/settings/advanced">
+				<span class="admin-settings-card-kicker">Advanced</span>
+				<h2 class="admin-settings-card-title">Runtime & storage</h2>
+				<p class="admin-settings-card-desc">Database, uploads, media backend and health checks.</p>
+				<dl class="admin-settings-facts">
+					<div><dt>Media storage</dt><dd>Filesystem or S3-compatible</dd></div>
+					<div><dt>Health</dt><dd>/healthz</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">View runtime →</span>
+			</a>
+		</div>
+	</div>
+</template>
+<style>
+.admin-settings-page { max-width: 1000px; }
+.admin-settings-head { margin-bottom: 22px; }
+.admin-settings-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.admin-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.admin-settings-card { display: flex; flex-direction: column; gap: 8px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); text-decoration: none; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.04); transition: border-color .12s ease, box-shadow .12s ease; }
+.admin-settings-card:hover { border-color: var(--line-strong); box-shadow: 0 4px 18px rgba(31,35,40,.06); }
+.admin-settings-card-kicker { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-card-title { font-family: var(--serif); font-size: 21px; margin: 0; }
+.admin-settings-card-desc { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.admin-settings-facts { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 12px; }
+.admin-settings-facts div { display: flex; justify-content: space-between; gap: 10px; }
+.admin-settings-facts dt { color: var(--text-muted); }
+.admin-settings-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }
+.admin-settings-card-link { margin-top: auto; padding-top: 8px; font-size: 12px; font-weight: 600; color: var(--accent-dark); }
+</style>
