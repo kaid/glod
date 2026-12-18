@@ -143,7 +143,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if len(title) == 0 do title = "Untitled"
 	tags := make([]Tag_Item, len(st.tags))
 	for t, i in st.tags {
-		tags[i] = Tag_Item{name = t.name, href = app.feed_href("", t.slug, 1)}
+		tags[i] = Tag_Item{name = t.name, href = app.tag_href(t.slug)}
 	}
 	comments_raw := app.list_comments(id)
 	used := make([]bool, len(comments_raw))

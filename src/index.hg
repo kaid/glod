@@ -135,7 +135,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		tags[i] = Tag_Item{
 			name       = t.name,
 			slug       = t.slug,
-			href       = app.feed_href("", t.slug, 1, author, sort),
+			href       = app.tag_href(t.slug),
 			count      = t.count,
 			count_text = fmt.tprintf("%d", t.count),
 			class      = cls,

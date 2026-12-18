@@ -457,7 +457,7 @@ try {
 	assert.equal(r.link, 'https://example.com'); assert.equal(r.strong, 'world');
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
-	assert.equal(r.firstTagHref, '/?tag=writing');
+	assert.equal(r.firstTagHref, '/tag/writing');
 	assert.equal(await ev(`document.querySelector('.clap-btn use')?.getAttribute('href')`), '/icons.svg#clap');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
@@ -981,12 +981,26 @@ try {
 	await goto(base + '/admin/tags');
 	await wait(`!!document.querySelector('.tag-row') && !!document.querySelector('.tag-search-form')`);
 	assert(await ev(`document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/tags"]')`), 'workspace nav should mark Tags active');
-	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]')`), 'tag rows should expose rename and merge controls');
+	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]') && !!document.querySelector('.tag-row input[name="description"]')`), 'tag rows should expose rename, merge, and description controls');
 	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=Writing') && !!document.querySelector('.tag-row') && document.body.textContent.toLowerCase().includes('writing')`, 5000);
 	await ev(`document.querySelector('.tag-search-clear').click()`);
 	await wait(`location.pathname === '/admin/tags' && !location.search && !!document.querySelector('.tag-row')`, 5000);
 	await shot('admin_tags');
+	await goto(base + '/admin/tags?q=Writing');
+	await wait(`!!document.querySelector('.tag-row') && location.search.includes('q=Writing')`, 5000);
+	await ev(`(() => {
+		const form = document.querySelector('.tag-row .tag-desc-form');
+		form.querySelector('input[name="description"]').value = 'Field notes on writing craft.';
+		form.querySelector('button[type="submit"]').click();
+	})()`);
+	await wait(`location.pathname === '/admin/tags' && location.search.includes('updated=1') && !!document.querySelector('.tag-row') && document.body.textContent.includes('Tags updated.')`, 5000);
+	await goto(base + '/tag/writing');
+	await wait(`!!document.querySelector('.tag-page .tag-title') && !!document.querySelector('.tag-page .tag-desc')`, 5000);
+	assert(await ev(`document.querySelector('.tag-page .tag-title')?.textContent.toLowerCase().includes('writing')`), 'tag page should render the tag name');
+	assert(await ev(`document.querySelector('.tag-page .tag-desc')?.textContent.includes('Field notes on writing craft.')`), 'tag page should render the saved description');
+	assert(await ev(`Array.from(document.querySelectorAll('.tag-story')).length > 0`), 'tag page should list tagged stories');
+	await shot('tag_page');
 	await goto(base + '/admin/audit');
 	await wait(`!!document.querySelector('.audit-row') && !!document.querySelector('.audit-filter-form')`);
 	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter')`), 'audit filters should render');

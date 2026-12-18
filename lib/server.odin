@@ -151,7 +151,8 @@ CREATE TABLE IF NOT EXISTS stories (
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL COLLATE NOCASE,
-  slug TEXT NOT NULL UNIQUE
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS story_tags (
   story_id INTEGER NOT NULL,
@@ -322,6 +323,9 @@ CREATE TABLE IF NOT EXISTS invites (
 	alter_pre_status := "ALTER TABLE stories ADD COLUMN pre_schedule_status TEXT NOT NULL DEFAULT 'draft'"
 	csql_alter_pre_status, _ := strings.clone_to_cstring(alter_pre_status, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_pre_status, nil, nil, nil)
+	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
+	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -340,7 +344,7 @@ CREATE TABLE IF NOT EXISTS invites (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 12
+CURRENT_SCHEMA_VERSION :: 13
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -1591,9 +1595,9 @@ update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> strin
 
 list_tags_with_counts :: proc() -> []Tag_Info {
 	out := make([dynamic]Tag_Info, 0, 8)
-	stmt := db_prepare(`SELECT t.name, t.slug, COUNT(st.story_id) AS cnt
+	stmt := db_prepare(`SELECT t.name, t.slug, t.description, COUNT(st.story_id) AS cnt
 		FROM tags t JOIN story_tags st ON st.tag_id = t.id JOIN stories s ON s.id = st.story_id
-		WHERE s.status = 'published'
+		WHERE s.status = 'published' AND s.deleted_at = 0
 		GROUP BY t.id ORDER BY cnt DESC, t.name COLLATE NOCASE ASC LIMIT 24`)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -1601,7 +1605,27 @@ list_tags_with_counts :: proc() -> []Tag_Info {
 		append(&out, Tag_Info{
 			name = stmt_col_text(stmt, 0),
 			slug = stmt_col_text(stmt, 1),
-			count = int(sqlite3_column_int64(stmt, 2)),
+			description = stmt_col_text(stmt, 2),
+			count = int(sqlite3_column_int64(stmt, 3)),
+		})
+	}
+	return out[:]
+}
+
+list_public_tags :: proc() -> []Tag_Info {
+	out := make([dynamic]Tag_Info, 0, 16)
+	stmt := db_prepare(`SELECT t.name, t.slug, t.description, COUNT(st.story_id) AS cnt
+		FROM tags t JOIN story_tags st ON st.tag_id = t.id JOIN stories s ON s.id = st.story_id
+		WHERE s.status = 'published' AND s.deleted_at = 0
+		GROUP BY t.id ORDER BY cnt DESC, t.name COLLATE NOCASE ASC`)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Tag_Info{
+			name = stmt_col_text(stmt, 0),
+			slug = stmt_col_text(stmt, 1),
+			description = stmt_col_text(stmt, 2),
+			count = int(sqlite3_column_int64(stmt, 3)),
 		})
 	}
 	return out[:]
@@ -1610,7 +1634,7 @@ list_tags_with_counts :: proc() -> []Tag_Info {
 list_admin_tags :: proc(query := "") -> []Admin_Tag {
 	out := make([dynamic]Admin_Tag, 0, 16)
 	q := strings.trim_space(query)
-	stmt := db_prepare(`SELECT t.id, t.name, t.slug, COUNT(st.story_id) AS cnt
+	stmt := db_prepare(`SELECT t.id, t.name, t.slug, t.description, COUNT(st.story_id) AS cnt
 		FROM tags t
 		LEFT JOIN story_tags st ON st.tag_id = t.id
 		WHERE (?1 = '' OR t.name LIKE ?2 OR t.slug LIKE ?2)
@@ -1627,7 +1651,8 @@ list_admin_tags :: proc(query := "") -> []Admin_Tag {
 			id = sqlite3_column_int64(stmt, 0),
 			name = stmt_col_text(stmt, 1),
 			slug = stmt_col_text(stmt, 2),
-			count = int(sqlite3_column_int64(stmt, 3)),
+			description = stmt_col_text(stmt, 3),
+			count = int(sqlite3_column_int64(stmt, 4)),
 		})
 	}
 	return out[:]
@@ -1635,7 +1660,7 @@ list_admin_tags :: proc(query := "") -> []Admin_Tag {
 
 tag_by_id :: proc(tag_id: i64) -> (Admin_Tag, bool) {
 	if tag_id <= 0 do return {}, false
-	stmt := db_prepare("SELECT t.id, t.name, t.slug, COUNT(st.story_id) FROM tags t LEFT JOIN story_tags st ON st.tag_id = t.id WHERE t.id = ?1 GROUP BY t.id")
+	stmt := db_prepare("SELECT t.id, t.name, t.slug, t.description, COUNT(st.story_id) FROM tags t LEFT JOIN story_tags st ON st.tag_id = t.id WHERE t.id = ?1 GROUP BY t.id")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, tag_id)
@@ -1644,8 +1669,49 @@ tag_by_id :: proc(tag_id: i64) -> (Admin_Tag, bool) {
 		id = sqlite3_column_int64(stmt, 0),
 		name = stmt_col_text(stmt, 1),
 		slug = stmt_col_text(stmt, 2),
-		count = int(sqlite3_column_int64(stmt, 3)),
+		description = stmt_col_text(stmt, 3),
+		count = int(sqlite3_column_int64(stmt, 4)),
 	}, true
+}
+
+tag_by_slug :: proc(slug: string) -> (Tag_Info, bool) {
+	s := strings.trim_space(slug)
+	if len(s) == 0 do return {}, false
+	stmt := db_prepare("SELECT t.id, t.name, t.slug, t.description FROM tags t WHERE t.slug = ?1 COLLATE NOCASE LIMIT 1")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, s)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	id := sqlite3_column_int64(stmt, 0)
+	info := Tag_Info{
+		name = stmt_col_text(stmt, 1),
+		slug = stmt_col_text(stmt, 2),
+		description = stmt_col_text(stmt, 3),
+	}
+	cstmt := db_prepare("SELECT COUNT(*) FROM story_tags st JOIN stories s ON s.id = st.story_id WHERE st.tag_id = ?1 AND s.status = 'published' AND s.deleted_at = 0")
+	if cstmt != nil {
+		_ = sqlite3_bind_int64(cstmt, 1, id)
+		if sqlite3_step(cstmt) == SQLITE_ROW do info.count = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	return info, true
+}
+
+set_tag_description :: proc(tag_id, actor_id: i64, description: string) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only staff can manage tags."
+	tag, ok := tag_by_id(tag_id)
+	if !ok do return "Tag not found."
+	desc := strings.trim_space(description)
+	if len(desc) > 240 do return "Tag description is too long (max 240 characters)."
+	up := db_prepare("UPDATE tags SET description = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, desc)
+	_ = sqlite3_bind_int64(up, 2, tag_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update tag description."
+	record_audit(actor_id, "tag_describe", "tag", tag_id, tag.slug)
+	return ""
 }
 
 rename_tag :: proc(tag_id, actor_id: i64, new_name: string) -> string {
@@ -2354,6 +2420,9 @@ build_sitemap :: proc() -> string {
 		add_url(&b, site_url(strings.concatenate([]string{"/story/", fmt.tprintf("%d", s.id)}, context.allocator)), format_date(s.updated_at))
 		u := strings.concatenate([]string{"/u/", s.author_username}, context.allocator)
 		_ = u
+	}
+	for t in list_public_tags() {
+		add_url(&b, site_url(strings.concatenate([]string{"/tag/", url_encode(t.slug)}, context.allocator)), "")
 	}
 	strings.write_string(&b, "</urlset>\n")
 	return strings.to_string(b)

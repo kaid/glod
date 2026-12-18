@@ -1,0 +1,266 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Story_Card :: struct {
+	id:          i64,
+	title:       string,
+	excerpt:     string,
+	author_name: string,
+	author_href: string,
+	href:        string,
+	date:        string,
+	read_time:   string,
+	tags_text:   string,
+}
+
+State :: struct {
+	found:            bool,
+	name:             string,
+	slug:             string,
+	description_text: string,
+	count_text:       string,
+	cards:            []Story_Card,
+	empty:            bool,
+	latest_href:      string,
+	popular_href:     string,
+	latest_class:     string,
+	popular_class:    string,
+	has_prev:         bool,
+	has_next:         bool,
+	prev_href:        string,
+	next_href:        string,
+	page_label:       string,
+	head_title:       string,
+	meta_description: string,
+}
+
+Props :: struct {
+	found:            bool,
+	name:             string,
+	slug:             string,
+	description_text: string,
+	count_text:       string,
+	cards:            []Story_Card,
+	empty:            bool,
+	latest_href:      string,
+	popular_href:     string,
+	latest_class:     string,
+	popular_class:    string,
+	has_prev:         bool,
+	has_next:         bool,
+	prev_href:        string,
+	next_href:        string,
+	page_label:       string,
+	head_title:       string,
+	meta_description: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	slug := strings.trim_space(hg.load_param(req, "slug"))
+	tag, ok := app.tag_by_slug(slug)
+	if !ok {
+		label := slug
+		if len(label) == 0 do label = "topic"
+		return Props{
+			found = false,
+			name = label,
+			description_text = fmt.tprintf("There is no topic named #%s yet.", label),
+			head_title = "Topic not found — Muninn",
+		}, ""
+	}
+	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	PAGE_SIZE :: 8
+	stories, total, cur_page := app.feed_query(page, PAGE_SIZE, tag.slug, "", "", sort)
+	cards := make([]Story_Card, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled"
+		ex := s.subtitle
+		if len(ex) == 0 do ex = app.excerpt(s.body, 170)
+		tb := strings.builder_make()
+		for t, ti in s.tags {
+			if ti > 0 do strings.write_string(&tb, "  ·  ")
+			strings.write_byte(&tb, '#')
+			strings.write_string(&tb, t.name)
+		}
+		cards[i] = Story_Card{
+			id = s.id,
+			title = title,
+			excerpt = ex,
+			author_name = s.author_name,
+			author_href = fmt.tprintf("/u/%s", s.author_username),
+			href = app.story_path(s.id),
+			date = app.format_date(s.published_at),
+			read_time = fmt.tprintf("%d min read", app.reading_time(s.body)),
+			tags_text = strings.to_string(tb),
+		}
+	}
+	desc := strings.trim_space(tag.description)
+	description_text := len(desc) > 0 ? desc : fmt.tprintf("Stories tagged #%s on %s.", tag.name, app.site_name())
+	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
+	if pages < 1 do pages = 1
+	return Props{
+		found = true,
+		name = tag.name,
+		slug = tag.slug,
+		description_text = description_text,
+		count_text = fmt.tprintf("%d published %s", total, total == 1 ? "story" : "stories"),
+		cards = cards,
+		empty = total == 0,
+		latest_href = app.tag_href(tag.slug, 1, ""),
+		popular_href = app.tag_href(tag.slug, 1, "popular"),
+		latest_class = sort == "" ? "tag-sort-link is-active" : "tag-sort-link",
+		popular_class = sort == "popular" ? "tag-sort-link is-active" : "tag-sort-link",
+		has_prev = cur_page > 1,
+		has_next = cur_page < pages,
+		prev_href = app.tag_href(tag.slug, cur_page - 1, sort),
+		next_href = app.tag_href(tag.slug, cur_page + 1, sort),
+		page_label = fmt.tprintf("Page %d of %d", cur_page, pages),
+		head_title = fmt.tprintf("#%s — %s", tag.name, app.site_name()),
+		meta_description = description_text,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.found = props.found
+	ctx.name = props.name
+	ctx.slug = props.slug
+	ctx.description_text = props.description_text
+	ctx.count_text = props.count_text
+	ctx.cards = props.cards
+	ctx.empty = props.empty
+	ctx.latest_href = props.latest_href
+	ctx.popular_href = props.popular_href
+	ctx.latest_class = props.latest_class
+	ctx.popular_class = props.popular_class
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.page_label = props.page_label
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	if !ctx.found do return hg.Head{title = "Topic not found — Muninn"}
+	return hg.Head{
+		title = ctx.head_title,
+		description = ctx.meta_description,
+		canonical = app.tag_href(ctx.slug),
+	}
+}
+</script>
+<template>
+	<div class="tag-page">
+		<header class="tag-head">
+			<span class="tag-kicker">Topic</span>
+			<h1 class="tag-title">#<span>{ctx.name}</span></h1>
+			<p class="tag-desc">{ctx.description_text}</p>
+			{#if ctx.found}
+				<div class="tag-meta">
+					<span class="tag-count">{ctx.count_text}</span>
+					<a class="tag-browse" href="/">Browse all stories →</a>
+				</div>
+			{/if}
+		</header>
+		{#if ctx.found}
+			<div class="tag-tools">
+				<a class={ctx.latest_class} href={ctx.latest_href}>Latest</a>
+				<a class={ctx.popular_class} href={ctx.popular_href}>Popular</a>
+			</div>
+			{#if ctx.empty}
+				<div class="tag-empty">
+					<h2>No published stories yet.</h2>
+					<p><span>Stories tagged #</span><span>{ctx.name}</span><span> will appear here once they are published.</span></p>
+					<Button label="Browse all stories" href="/" />
+				</div>
+			{/if}
+			<section class="tag-stories">
+				{#each ctx.cards as story (story.id)}
+					<article class="tag-story">
+						<div class="tag-story-meta">
+							<a class="tag-author" href={story.author_href}>{story.author_name}</a>
+							<span class="tag-dot">·</span>
+							<span class="tag-date">{story.date}</span>
+						</div>
+						<a class="tag-story-link" href={story.href}>
+							<h2 class="tag-story-title">{story.title}</h2>
+							<p class="tag-story-excerpt">{story.excerpt}</p>
+						</a>
+						{#if len(story.tags_text) > 0}
+							<div class="tag-story-tags">{story.tags_text}</div>
+						{/if}
+						<div class="tag-story-foot">
+							<span class="tag-read-time">{story.read_time}</span>
+							<a class="tag-read-link" href={story.href}>Read →</a>
+						</div>
+					</article>
+				{/each}
+			</section>
+			{#if ctx.has_prev || ctx.has_next}
+				<nav class="tag-pagination" aria-label="Pagination">
+					{#if ctx.has_prev}
+						<a class="tag-page-link" href={ctx.prev_href}>← Newer</a>
+					{:else}
+						<span class="tag-page-link is-disabled">← Newer</span>
+					{/if}
+					<span class="tag-page-info">{ctx.page_label}</span>
+					{#if ctx.has_next}
+						<a class="tag-page-link" href={ctx.next_href}>Older →</a>
+					{:else}
+						<span class="tag-page-link is-disabled">Older →</span>
+					{/if}
+				</nav>
+			{/if}
+		{:else}
+			<div class="tag-empty">
+				<h2>Topic not found</h2>
+				<p>{ctx.description_text}</p>
+				<Button label="Browse all stories" href="/" />
+			</div>
+		{/if}
+	</div>
+</template>
+<style>
+.tag-page { max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
+.tag-head { border-bottom: 1px solid var(--line); padding-bottom: 28px; }
+.tag-kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.tag-title { font-family: var(--serif); font-size: clamp(34px, 5vw, 52px); letter-spacing: -0.03em; margin: 8px 0 12px; color: var(--ink); }
+.tag-desc { font-family: var(--serif); font-size: 19px; line-height: 1.55; color: var(--text-muted); margin: 0 0 16px; max-width: 640px; }
+.tag-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted); }
+.tag-browse { color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.tag-browse:hover { text-decoration: underline; }
+.tag-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 20px 0 8px; }
+.tag-sort-link { font-size: 13px; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid transparent; }
+.tag-sort-link:hover { background: var(--hover); color: var(--ink); }
+.tag-sort-link.is-active { color: var(--ink); border-color: var(--line-strong); background: var(--paper); font-weight: 700; }
+.tag-stories { display: flex; flex-direction: column; }
+.tag-story { border-bottom: 1px solid var(--line); padding: 24px 0; }
+.tag-story-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--ink-soft); }
+.tag-author { color: var(--ink-soft); text-decoration: none; }
+.tag-author:hover { color: var(--accent-dark); }
+.tag-dot, .tag-date { color: var(--text-muted); }
+.tag-story-link { text-decoration: none; color: inherit; display: block; }
+.tag-story-title { font-family: var(--serif); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--ink); }
+.tag-story-link:hover .tag-story-title { color: var(--accent-dark); }
+.tag-story-excerpt { font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--text-muted); margin: 0 0 12px; }
+.tag-story-tags { margin: 0 0 12px; color: var(--text-muted); font-size: 12px; }
+.tag-story-foot { display: flex; justify-content: space-between; align-items: center; }
+.tag-read-time { font-size: 13px; color: var(--text-muted); }
+.tag-read-link { font-size: 13px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.tag-read-link:hover { text-decoration: underline; }
+.tag-empty { text-align: center; padding: 48px 0; }
+.tag-empty h2 { font-family: var(--serif); font-size: 28px; margin: 0 0 8px; }
+.tag-empty p { color: var(--text-muted); margin: 0 0 18px; }
+.tag-pagination { display: flex; align-items: center; justify-content: space-between; padding-top: 24px; }
+.tag-page-link { color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+.tag-page-link.is-disabled { color: var(--text-muted); opacity: .5; }
+.tag-page-info { font-size: 13px; color: var(--text-muted); }
+@media (max-width: 640px) {
+	.tag-page { padding: 32px 18px 60px; }
+}
+</style>

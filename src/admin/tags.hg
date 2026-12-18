@@ -5,6 +5,8 @@ Tag_Item :: struct {
 	id_raw:    string,
 	name:      string,
 	slug:      string,
+	description: string,
+	view_href: string,
 	count_text: string,
 	in_use:    bool,
 	row_class: string,
@@ -40,6 +42,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			id_raw = app.i64_string(t.id),
 			name = t.name,
 			slug = t.slug,
+			description = t.description,
+			view_href = app.tag_href(t.slug),
 			count_text = fmt.tprintf("%d %s", t.count, t.count == 1 ? "story" : "stories"),
 			in_use = t.count > 0,
 			row_class = t.count > 0 ? "tag-row" : "tag-row is-unused",
@@ -91,6 +95,8 @@ tags_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		}
 	} else if intent == "delete" {
 		err = app.delete_tag(tag_id, uid)
+	} else if intent == "describe" {
+		err = app.set_tag_description(tag_id, uid, hg.form_get(&fd, "description"))
 	} else {
 		err = "Unknown tag action."
 	}
@@ -135,6 +141,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<h2 class="tag-name">#<span>{item.name}</span></h2>
 						<span class="tag-slug">{item.slug}</span>
 						<span class="tag-count">{item.count_text}</span>
+						<a class="tag-view-link" href={item.view_href}>View →</a>
 					</div>
 					<div class="tag-actions">
 						<form class="tag-inline" method="POST" action="/admin/tags">
@@ -157,6 +164,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</form>
 						{/if}
 					</div>
+					<form class="tag-desc-form" method="POST" action="/admin/tags">
+						<input type="hidden" name="tag_id" value={item.id_raw} />
+						<input type="hidden" name="intent" value="describe" />
+						<input class="tag-desc-input" name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria-label="Tag description" />
+						<button class="tag-btn" type="submit">Save description</button>
+					</form>
 				</article>
 			{/each}
 		</div>
@@ -182,7 +195,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .tag-slug::before { content: "/"; }
 .tag-slug { font-size: 12px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .tag-count { font-size: 12px; color: var(--text-muted); }
+.tag-view-link { font-size: 12px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.tag-view-link:hover { text-decoration: underline; }
 .tag-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tag-desc-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; margin: 0; }
+.tag-desc-input { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
 .tag-inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .tag-input { height: 30px; width: 150px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
 .tag-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
@@ -192,6 +209,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	.tag-row { align-items: flex-start; flex-direction: column; }
 	.tag-search-input { width: 100%; }
 	.tag-actions { width: 100%; }
+	.tag-desc-form { flex-direction: column; align-items: stretch; }
+	.tag-desc-input { width: 100%; }
 	.tag-inline { flex: 1; min-width: 200px; }
 	.tag-input { flex: 1; width: auto; min-width: 0; }
 }

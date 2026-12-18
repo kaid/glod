@@ -111,7 +111,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 12);
+	assert.equal(healthJson.schema, 13);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -274,10 +274,10 @@ try {
 	assert(storyHtml.includes('<strong>world</strong>'));
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
 	assert(storyHtml.includes('A safe short dek'), 'subtitle rendered');
-	assert(storyHtml.includes('href="/?tag=security"'), 'tag link rendered');
-	assert(storyHtml.includes('href="/?tag=web-dev"'), 'normalized multi-word tag slug rendered');
-	assert(storyHtml.includes('href="/?tag=writing"'), 'leading-hash tag normalized');
-	assert(storyHtml.includes('href="/?tag=%E5%86%99%E4%BD%9C"'), 'unicode tag link encoded');
+	assert(storyHtml.includes('href="/tag/security"'), 'tag link rendered');
+	assert(storyHtml.includes('href="/tag/web-dev"'), 'normalized multi-word tag slug rendered');
+	assert(storyHtml.includes('href="/tag/writing"'), 'leading-hash tag normalized');
+	assert(storyHtml.includes('href="/tag/%E5%86%99%E4%BD%9C"'), 'unicode tag link encoded');
 	let unicodeTag = await (await fetch(base + '/?tag=%E5%86%99%E4%BD%9C')).text();
 	assert(unicodeTag.includes('Safe Title'), 'unicode tag filter matches after query decoding');
 
@@ -1470,6 +1470,7 @@ try {
 	assert(tagListHtml.includes('Rename'));
 	const tagSearchPage = await (await fetch(base + '/admin/tags?q=tagprobe', { headers: { Cookie: ada } })).text();
 	assert(tagSearchPage.includes('tagprobe'));
+	assert(tagSearchPage.includes('name="description"') && tagSearchPage.includes('Save description'), 'admin tags should expose description editing');
 	const tagSearchMiss = await (await fetch(base + '/admin/tags?q=zzznomatch', { headers: { Cookie: ada } })).text();
 	assert(!tagSearchMiss.includes('tagprobe'));
 	assert(tagSearchMiss.includes('No tags match this search.'));
@@ -1500,9 +1501,43 @@ try {
 	let badTagMerge = await postForm('/admin/tags', { tag_id: tagIdMatch[1], intent: 'merge', target_slug: 'zzzmissing' }, ada);
 	assert.equal(badTagMerge.status, 400);
 	assert.match(badTagMerge.text, /Target tag not found|Tag not found/);
+	// Public tag detail pages + tag descriptions.
+	const securityTagPage = await (await fetch(base + '/tag/security')).text();
+	assert(securityTagPage.includes('Stories tagged #Security on Muninn.'), 'tag page should fall back to a sensible description');
+	const tagPageMissing = await fetch(base + '/tag/zzz-not-a-tag');
+	assert.equal(tagPageMissing.status, 200);
+	const tagPageMissingHtml = await tagPageMissing.text();
+	assert(tagPageMissingHtml.includes('Topic not found'));
+	assert(tagPageMissingHtml.includes('There is no topic named #zzz-not-a-tag yet.'));
+	const tagDesc = 'Essays on craft, process, and thoughtful writing.';
+	let describeTag = await postForm('/admin/tags', { tag_id: writingId, intent: 'describe', description: tagDesc }, ada);
+	assert.equal(describeTag.status, 303);
+	assert.equal(describeTag.res.headers.get('location'), '/admin/tags?updated=1');
+	let describeTooLong = await postForm('/admin/tags', { tag_id: writingId, intent: 'describe', description: 'x'.repeat(241) }, ada);
+	assert.equal(describeTooLong.status, 400);
+	assert.match(describeTooLong.text, /Tag description is too long/);
+	let describeBadTag = await postForm('/admin/tags', { tag_id: '999999', intent: 'describe', description: 'Nope' }, ada);
+	assert.equal(describeBadTag.status, 400);
+	assert.match(describeBadTag.text, /Tag not found/);
+	const describedAdmin = await (await fetch(base + '/admin/tags?q=writing', { headers: { Cookie: ada } })).text();
+	assert(describedAdmin.includes(tagDesc), 'admin tag row should keep the saved description');
+	const writingTagPage = await fetch(base + '/tag/writing');
+	assert.equal(writingTagPage.status, 200);
+	const writingTagHtml = await writingTagPage.text();
+	assert(writingTagHtml.includes(tagDesc), 'public tag page should show the saved description');
+	assert(writingTagHtml.includes('Tag Admin Probe'), 'merged story should appear on the target tag page');
+	assert(writingTagHtml.includes('published stories') || writingTagHtml.includes('published story'));
+	assert(writingTagHtml.includes('tag-sort-link'), 'tag page should expose sort controls');
+	const writingTagPopular = await (await fetch(base + '/tag/writing?sort=popular')).text();
+	assert(writingTagPopular.includes('Tag Admin Probe'));
+	const writingTagUpper = await (await fetch(base + '/tag/WRITING')).text();
+	assert(writingTagUpper.includes(tagDesc), 'tag page lookup should be case-insensitive');
+	const tagSitemap = await (await fetch(base + '/sitemap.xml')).text();
+	assert(tagSitemap.includes('/tag/writing'), 'sitemap should include public tag pages');
 	const tagAudit = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
 	assert(tagAudit.includes('renamed tag'));
 	assert(tagAudit.includes('merged tags'));
+	assert(tagAudit.includes('updated tag description'));
 
 	// ---- Global comments toggle hides UI and rejects new responses ----
 	const enabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();

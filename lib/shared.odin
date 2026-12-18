@@ -133,6 +133,22 @@ feed_href :: proc(query := "", tag := "", page := 1, author := "", sort := "") -
 	return strings.to_string(b)
 }
 
+tag_href :: proc(slug: string, page := 1, sort := "") -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/tag/")
+	strings.write_string(&b, url_encode(slug))
+	sep := false
+	add := proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		strings.write_byte(b, sep^ ? '&' : '?')
+		strings.write_string(b, key)
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(sort) > 0 do add(&b, &sep, "sort=", sort)
+	if page > 1 do add(&b, &sep, "page=", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 xml_escape :: proc(s: string) -> string {
 	b := strings.builder_make()
 	for i in 0..<len(s) {
@@ -588,6 +604,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "tag_rename": return "renamed tag"
 	case "tag_merge": return "merged tags"
 	case "tag_delete": return "deleted tag"
+	case "tag_describe": return "updated tag description"
 	case "invite_create": return "created an invite"
 	case "invite_revoke": return "revoked an invite"
 	case "invite_use": return "used an invite"
@@ -596,9 +613,10 @@ audit_action_label :: proc(action: string) -> string {
 }
 
 Tag_Info :: struct {
-	name:  string,
-	slug:  string,
-	count: int,
+	name:        string,
+	slug:        string,
+	description: string,
+	count:       int,
 }
 
 Invite_Info :: struct {
@@ -611,10 +629,11 @@ Invite_Info :: struct {
 }
 
 Admin_Tag :: struct {
-	id:    i64,
-	name:  string,
-	slug:  string,
-	count: int,
+	id:          i64,
+	name:        string,
+	slug:        string,
+	description: string,
+	count:       int,
 }
 
 Comment :: struct {
