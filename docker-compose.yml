@@ -1,0 +1,38 @@
+services:
+  muninn:
+    build:
+      context: ..
+      dockerfile: muninn/Dockerfile
+    image: muninn:local
+    restart: unless-stopped
+    ports:
+      - "${MUNINN_HTTP_PORT:-8080}:8085"
+    environment:
+      HUGINN_HOST: 0.0.0.0
+      HUGINN_PORT: "8085"
+      MUNINN_CONFIG: /data/muninn.toml
+      MUNINN_DB: /data/muninn.db
+      MUNINN_UPLOADS: /data/uploads
+      MUNINN_SESSION_FILE: /data/muninn_sessions.tsv
+      # Optional overrides; empty values fall back to /data/muninn.toml.
+      MUNINN_BASE_URL: ${MUNINN_BASE_URL:-}
+      MUNINN_SITE_NAME: ${MUNINN_SITE_NAME:-}
+      MUNINN_SITE_TAGLINE: ${MUNINN_SITE_TAGLINE:-}
+      MUNINN_SITE_DESCRIPTION: ${MUNINN_SITE_DESCRIPTION:-}
+      MUNINN_COMMENTS_ENABLED: ${MUNINN_COMMENTS_ENABLED:-}
+      MUNINN_REGISTRATION_MODE: ${MUNINN_REGISTRATION_MODE:-}
+      MUNINN_STORAGE_BACKEND: ${MUNINN_STORAGE_BACKEND:-}
+      MUNINN_S3_ENDPOINT: ${MUNINN_S3_ENDPOINT:-}
+      MUNINN_S3_BUCKET: ${MUNINN_S3_BUCKET:-}
+      MUNINN_S3_REGION: ${MUNINN_S3_REGION:-}
+      MUNINN_S3_ACCESS_KEY: ${MUNINN_S3_ACCESS_KEY:-}
+      MUNINN_S3_SECRET_KEY: ${MUNINN_S3_SECRET_KEY:-}
+      MUNINN_S3_PREFIX: ${MUNINN_S3_PREFIX:-}
+      MUNINN_S3_PUBLIC_BASE: ${MUNINN_S3_PUBLIC_BASE:-}
+    volumes:
+      - muninn-data:/data
+      - muninn-backups:/backups
+
+volumes:
+  muninn-data:
+  muninn-backups:

@@ -1,0 +1,20 @@
+# Build context is the Garden parent directory; send only the four repos and
+# skip local build output, test scratch data and VCS metadata.
+*
+!huginn
+!runes
+!andvari
+!muninn
+**/.git
+**/.DS_Store
+muninn/build
+**/gen
+**/bin
+**/tests
+**/docs
+**/backups
+**/muninn.db
+**/muninn.db-*
+**/muninn_sessions.tsv*
+**/uploads
+**/vendor

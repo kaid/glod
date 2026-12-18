@@ -1,0 +1,20 @@
+[Unit]
+Description=Muninn consistent backup
+After=muninn.service
+
+[Service]
+Type=oneshot
+User=muninn
+Group=muninn
+WorkingDirectory=/var/lib/muninn
+Environment=MUNINN_CONFIG=/var/lib/muninn/muninn.toml
+Environment=MUNINN_DB=/var/lib/muninn/muninn.db
+Environment=MUNINN_UPLOADS=/var/lib/muninn/uploads
+ExecStart=/usr/local/lib/muninn/backup.sh /var/backups/muninn
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/muninn /var/backups/muninn

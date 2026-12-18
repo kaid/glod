@@ -1,0 +1,24 @@
+[Unit]
+Description=Muninn publishing site
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=muninn
+Group=muninn
+WorkingDirectory=/var/lib/muninn
+EnvironmentFile=-/etc/muninn/muninn.env
+ExecStart=/usr/local/bin/muninn
+Restart=on-failure
+RestartSec=2
+StateDirectory=muninn
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/muninn
+
+[Install]
+WantedBy=multi-user.target
