@@ -8,6 +8,7 @@
     dialog.addEventListener('close', function () {
       var trigger = dialog.__andvariTrigger;
       dialog.__andvariTrigger = null;
+      resetDialogCommand(dialog);
       if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
         try { trigger.focus(); } catch (e) {}
       }
@@ -37,8 +38,17 @@
     return dialog;
   }
 
+  function resetDialogCommand(dialog) {
+    var cmdInput = dialog.querySelector('[data-andvari-command-input]');
+    if (cmdInput && cmdInput.value !== '') {
+      cmdInput.value = '';
+      cmdInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
   function closeDialog(dialog) {
     if (!dialog) return;
+    resetDialogCommand(dialog);
     if (typeof dialog.close === 'function') {
       if (dialog.open) dialog.close();
     } else {
@@ -299,6 +309,11 @@
       closeDialog(closer.closest('dialog'));
       return;
     }
+    var commandItem = ev.target && ev.target.closest ? ev.target.closest('[data-command-item]') : null;
+    if (commandItem) {
+      var cmdDialog = commandItem.closest('dialog');
+      if (cmdDialog) closeDialog(cmdDialog);
+    }
     var dialog = ev.target;
     if (dialog && dialog.tagName === 'DIALOG' && dialog.hasAttribute('data-andvari-dialog')) {
       var r = dialog.getBoundingClientRect();
@@ -317,6 +332,20 @@
   });
 
   document.addEventListener('keydown', function (ev) {
+    if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'k' || ev.key === 'K')) {
+      var cmdDialog = document.getElementById('command-dialog');
+      if (cmdDialog) {
+        ev.preventDefault();
+        if (cmdDialog.open) {
+          closeDialog(cmdDialog);
+        } else {
+          openDialog('command-dialog', document.activeElement || null);
+          var cmdInput = cmdDialog.querySelector('[data-andvari-command-input]');
+          if (cmdInput) setTimeout(function () { try { cmdInput.focus(); } catch (e) {} }, 0);
+        }
+      }
+      return;
+    }
     var tab = ev.target && ev.target.closest ? ev.target.closest('[data-andvari-tabs] > a, [data-andvari-tabs] > button') : null;
     if (!tab) return;
     var root = tab.closest('[data-andvari-tabs]');
