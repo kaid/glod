@@ -260,6 +260,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if item.is_coauthored}
 								<span class="meta-text">{item.owner_text}</span>
 							{/if}
+							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
 						{#if item.can_edit}
 							<a class="my-title-link" href={item.edit_href}>

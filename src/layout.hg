@@ -171,6 +171,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<script src="/interactions.js"></script>
 		<script src="/media.js"></script>
 		<script src="/presence.js"></script>
+		<script src="/presence-list.js"></script>
 		<script src="/andvari.js"></script>
 		<Toast />
 	</div>

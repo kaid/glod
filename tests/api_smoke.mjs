@@ -563,6 +563,13 @@ try {
 	assert(pBobTake.lease && pBobTake.lease.mine === true && pBobTake.lease.username === 'bob', 'Take over should hand Bob the lease');
 	let pAda3 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
 	assert(pAda3.lease && pAda3.lease.mine === false && pAda3.lease.username === 'bob', 'Ada should see Bob holding the lease');
+	let pListAda = await (await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list' })).json();
+	assert.equal(pListAda.ok, true);
+	const listPeople = pListAda.by_story && pListAda.by_story[String(storyId)] || [];
+	assert(listPeople.some(u => u.username === 'bob' && u.editing === true), 'list presence should include the editing peer');
+	assert(!listPeople.some(u => u.username === 'ada'), 'list presence should exclude the current user');
+	let pListLeave = await (await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list', leave: '1' })).json();
+	assert.equal(pListLeave.ok, true);
 	let conflictAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security', body: '<p>conflict attempt</p>', cover_image: '' }, ada);
 	assert.equal(conflictAuto.status, 409, 'autosave should be rejected while another editor holds the lease');
 	assert.match(conflictAuto.text, /"conflict":true/);

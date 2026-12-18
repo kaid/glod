@@ -164,6 +164,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
 							<span class="story-assigned">{item.assigned_label}</span>
+							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
 						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
 					</div>

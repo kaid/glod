@@ -566,6 +566,8 @@ try {
 	await shot('editor_presence');
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
+	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
+	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
 	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 6`, 3000);

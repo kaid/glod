@@ -197,6 +197,61 @@ presence_lease_for :: proc(story_id: i64) -> (Presence_Lease, bool) {
 	return {}, false
 }
 
+
+presence_list_json :: proc(story_ids: []i64, viewer_id: i64) -> string {
+	presence_cleanup()
+	b := strings.builder_make()
+	strings.write_string(&b, `{"ok":true,"by_story":{`)
+	seen: [PRESENCE_MAX_ENTRIES]i64
+	first_story := true
+	for sid in story_ids {
+		seen_count := 0
+		first_user := true
+		// Build each story's user list first so empty stories are omitted.
+		story_buf := strings.builder_make()
+		for i := 0; i < g_presence_entry_count; i += 1 {
+			e := g_presence_entries[i]
+			if e.story_id != sid || e.user_id == viewer_id do continue
+			dup := false
+			for j := 0; j < seen_count; j += 1 {
+				if seen[j] == e.user_id do dup = true
+			}
+			if dup do continue
+			seen[seen_count] = e.user_id
+			seen_count += 1
+			if !first_user do strings.write_byte(&story_buf, ',')
+			first_user = false
+			strings.write_string(&story_buf, `{"id":`)
+			strings.write_string(&story_buf, i64_string(e.user_id))
+			strings.write_string(&story_buf, `,"username":`)
+			presence_write_json_string(&story_buf, e.username)
+			strings.write_string(&story_buf, `,"display_name":`)
+			presence_write_json_string(&story_buf, e.display_name)
+			strings.write_string(&story_buf, `,"initial":`)
+			presence_write_json_string(&story_buf, initial_of(e.display_name))
+			strings.write_string(&story_buf, `,"avatar":`)
+			presence_write_json_string(&story_buf, e.avatar)
+			strings.write_string(&story_buf, `,"editing":`)
+			strings.write_string(&story_buf, e.editing ? "true" : "false")
+			strings.write_string(&story_buf, "}")
+		}
+		if seen_count > 0 {
+			if !first_story do strings.write_byte(&b, ',')
+			first_story = false
+			strings.write_string(&b, `"`)
+			strings.write_string(&b, i64_string(sid))
+			strings.write_string(&b, `":[`)
+			strings.write_string(&b, strings.to_string(story_buf))
+			strings.write_string(&b, "]")
+		}
+		strings.builder_destroy(&story_buf)
+	}
+	strings.write_string(&b, `},"server_time":`)
+	strings.write_string(&b, i64_string(now_unix()))
+	strings.write_string(&b, "}")
+	return strings.to_string(b)
+}
+
 presence_write_json_string :: proc(b: ^strings.Builder, s: string) {
 	strings.write_string(b, "\"")
 	strings.write_string(b, json_escape(s))
