@@ -162,6 +162,8 @@ try {
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
 	await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
+	assert.equal(await ev(`document.body.style.overflow`), 'hidden', 'opening command palette should lock body scroll');
+	assert.equal(await ev(`document.body.getAttribute('data-andvari-scroll-lock')`), '1');
 	const paletteFiltered = await ev(`(() => {
 		const input = document.querySelector('#command-dialog [data-andvari-command-input]');
 		input.value = 'settings';
@@ -171,6 +173,8 @@ try {
 	})()`);
 	assert.equal(paletteFiltered, true, 'command palette should filter to the Settings action');
 	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
+	assert.equal(await ev(`document.body.style.overflow`), '', 'closing command palette should restore body scroll');
+	assert.equal(await ev(`document.body.hasAttribute('data-andvari-scroll-lock')`), false);
 	assert.equal(await ev(`document.querySelector('#command-dialog [data-andvari-command-input]').value`), '', 'closing command palette should reset its query');
 	await ev(`document.querySelector('.nav-command-trigger').click()`); await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
@@ -185,6 +189,7 @@ try {
 		return dialog.open === true || dialog.hasAttribute('open');
 	})()`);
 	assert.equal(fallbackOpened, true, 'fallback dialog should open without showModal');
+	assert.equal(await ev(`document.body.style.overflow`), 'hidden', 'fallback dialog should also lock body scroll');
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
 	const tabTrap = await ev(`(() => {
 		const dialog = document.getElementById('command-dialog');
@@ -207,6 +212,7 @@ try {
 		delete window.__andvariTrapFirst; delete window.__andvariTrapLast;
 	})()`);
 	await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
+	assert.equal(await ev(`document.body.style.overflow`), '', 'closing fallback dialog should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.nav-command-trigger')`, 2000);
 	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
@@ -650,8 +656,10 @@ try {
 	assert(await ev(`document.querySelector('.mobile-nav-tooltip [role="tooltip"]')?.textContent === 'Menu'`), 'mobile menu button should carry a Tooltip');
 	assert(await ev(`document.querySelector('.mobile-nav-trigger').getAttribute('data-dialog-open') === 'mobile-nav'`), 'mobile menu trigger should target Sheet');
 	await ev(`document.querySelector('.mobile-nav-trigger').click()`); await wait(`document.getElementById('mobile-nav')?.open === true`, 3000);
+	assert.equal(await ev(`document.body.style.overflow`), 'hidden', 'mobile sheet should lock body scroll');
 	assert(await ev(`!!document.querySelector('#mobile-nav .mobile-nav-link[href="/settings"]')`), 'mobile sheet should contain nav links');
 	await ev(`document.querySelector('#mobile-nav [data-dialog-close]').click()`); await wait(`document.getElementById('mobile-nav')?.open === false`, 3000);
+	assert.equal(await ev(`document.body.style.overflow`), '', 'closing mobile sheet should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.mobile-nav-trigger')`, 2000);
 	await send('Emulation.clearDeviceMetricsOverride');
 	console.log('ui smoke: OK');

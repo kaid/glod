@@ -3,6 +3,31 @@
   'use strict';
 
   var DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  var dialogScrollLocks = 0;
+  var dialogPreviousOverflow = '';
+
+  function lockDialogScroll(dialog) {
+    if (!dialog || dialog.__andvariScrollLocked) return;
+    dialog.__andvariScrollLocked = true;
+    if (dialogScrollLocks === 0) {
+      dialogPreviousOverflow = document.body ? document.body.style.overflow : '';
+      if (document.body) {
+        document.body.style.overflow = 'hidden';
+        document.body.setAttribute('data-andvari-scroll-lock', '1');
+      }
+    }
+    dialogScrollLocks++;
+  }
+
+  function unlockDialogScroll(dialog) {
+    if (!dialog || !dialog.__andvariScrollLocked) return;
+    dialog.__andvariScrollLocked = false;
+    if (dialogScrollLocks > 0) dialogScrollLocks--;
+    if (dialogScrollLocks === 0 && document.body) {
+      document.body.style.overflow = dialogPreviousOverflow;
+      document.body.removeAttribute('data-andvari-scroll-lock');
+    }
+  }
 
   function dialogFocusable(dialog) {
     return Array.prototype.filter.call(dialog.querySelectorAll(DIALOG_FOCUSABLE), function (el) {
@@ -33,6 +58,7 @@
     dialog.addEventListener('close', function () {
       var trigger = dialog.__andvariTrigger;
       dialog.__andvariTrigger = null;
+      unlockDialogScroll(dialog);
       resetDialogCommand(dialog);
       if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
         try { trigger.focus(); } catch (e) {}
@@ -88,6 +114,7 @@
       } else {
         dialog.setAttribute('open', '');
       }
+      lockDialogScroll(dialog);
     }
     focusDialogInitial(dialog);
     return dialog;
@@ -104,6 +131,7 @@
   function closeDialog(dialog) {
     if (!dialog) return;
     resetDialogCommand(dialog);
+    unlockDialogScroll(dialog);
     if (typeof dialog.close === 'function') {
       if (dialog.open) dialog.close();
     } else {
