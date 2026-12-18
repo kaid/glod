@@ -37,6 +37,21 @@ Props :: struct {
 	error:       string,
 	cover_image: string,
 	scheduled_value: string,
+	published: bool,
+	awaiting_review: bool,
+	is_scheduled: bool,
+	show_review: bool,
+	scheduled_label: string,
+	history_href: string,
+	notes_href: string,
+	team_href: string,
+	meta: string,
+	save_note: string,
+	form_action: string,
+	btn_ghost: string,
+	btn_primary: string,
+	btn_danger: string,
+	error_class: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -77,6 +92,20 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		}
 	}
 	if v, has := hg.load_form_value(req, "scheduled_at"); has do scheduled_value = v
+	published := status == "published"
+	awaiting_review := status == "review"
+	is_scheduled := status == "scheduled"
+	show_review := status == "draft"
+	scheduled_label := ""
+	if is_scheduled {
+		if st3, f3 := app.get_story(app.parse_i64_or_zero(story_id)); f3 && st3.scheduled_at > 0 {
+			scheduled_label = fmt.tprintf("Scheduled for %s", app.format_datetime_utc(st3.scheduled_at))
+		}
+	}
+	save_note := "Draft"
+	if published do save_note = "Published"
+	else if awaiting_review do save_note = "Awaiting review"
+	else if is_scheduled do save_note = "Scheduled"
 	return Props{
 		story_id = story_id,
 		title    = title,
@@ -87,6 +116,21 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		error       = hg.load_form_error(req),
 		cover_image = cover_image,
 		scheduled_value = scheduled_value,
+		published = published,
+		awaiting_review = awaiting_review,
+		is_scheduled = is_scheduled,
+		show_review = show_review,
+		scheduled_label = scheduled_label,
+		history_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/revisions", story_id) : "/me",
+		notes_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/notes", story_id) : "/me",
+		team_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/team", story_id) : "/me",
+		meta = fmt.tprintf("%d words · %d min read", app.word_count(body), app.reading_time(body)),
+		save_note = save_note,
+		form_action = len(story_id) > 0 ? app.write_path(app.parse_i64_or_zero(story_id)) : "/write",
+		btn_ghost = app.button_classes_by_name("ghost", "sm", ""),
+		btn_primary = app.button_classes_by_name("default", "sm", ""),
+		btn_danger = app.button_classes_by_name("destructive", "sm", ""),
+		error_class = app.error_class("font-sans"),
 	}, ""
 }
 
@@ -97,26 +141,22 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.body = props.body
 	ctx.error = props.error
 	ctx.story_id = props.story_id
-	ctx.published = props.status == "published"
-	ctx.awaiting_review = props.status == "review"
-	ctx.is_scheduled = props.status == "scheduled"
-	ctx.show_review = props.status == "draft"
+	ctx.published = props.published
+	ctx.awaiting_review = props.awaiting_review
+	ctx.is_scheduled = props.is_scheduled
+	ctx.show_review = props.show_review
 	ctx.scheduled_value = props.scheduled_value
-	if ctx.is_scheduled {
-		if st, ok := app.get_story(app.parse_i64_or_zero(props.story_id)); ok && st.scheduled_at > 0 {
-			ctx.scheduled_label = fmt.tprintf("Scheduled for %s", app.format_datetime_utc(st.scheduled_at))
-		}
-	}
-	ctx.history_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/revisions", props.story_id) : "/me"
-	ctx.notes_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/notes", props.story_id) : "/me"
-	ctx.team_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/team", props.story_id) : "/me"
-	ctx.meta = fmt.tprintf("%d words · %d min read", app.word_count(props.body), app.reading_time(props.body))
-	ctx.save_note = props.status == "published" ? "Published" : (props.status == "review" ? "Awaiting review" : (props.status == "scheduled" ? "Scheduled" : "Draft"))
-	ctx.form_action = len(props.story_id) > 0 ? app.write_path(app.parse_i64_or_zero(props.story_id)) : "/write"
-	ctx.btn_ghost = app.button_classes_by_name("ghost", "sm", "")
-	ctx.btn_primary = app.button_classes_by_name("default", "sm", "")
-	ctx.btn_danger = app.button_classes_by_name("destructive", "sm", "")
-	ctx.error_class = app.error_class("font-sans")
+	ctx.scheduled_label = props.scheduled_label
+	ctx.history_href = props.history_href
+	ctx.notes_href = props.notes_href
+	ctx.team_href = props.team_href
+	ctx.meta = props.meta
+	ctx.save_note = props.save_note
+	ctx.form_action = props.form_action
+	ctx.btn_ghost = props.btn_ghost
+	ctx.btn_primary = props.btn_primary
+	ctx.btn_danger = props.btn_danger
+	ctx.error_class = props.error_class
 	ctx.cover_image = props.cover_image
 }
 
