@@ -2,35 +2,74 @@
 import app "muninn:lib"
 
 Notif_Item :: struct {
-	id_raw:      string,
-	anchor:      string,
-	actor_name:  string,
-	actor_href:  string,
-	action_text: string,
-	story_title: string,
-	story_href:  string,
-	body:        string,
-	date:        string,
-	row_class:   string,
-	unread:      bool,
+	id_raw:       string,
+	anchor:       string,
+	actor_name:   string,
+	actor_href:   string,
+	action_text:  string,
+	story_title:  string,
+	story_href:   string,
+	body:         string,
+	date:         string,
+	row_class:    string,
+	unread:       bool,
 	action_class: string,
 }
 
+Filter_Tab :: struct {
+	label: string,
+	href:  string,
+	class: string,
+}
+
 State :: struct {
-	items:        []Notif_Item,
-	empty:        bool,
-	error:        string,
-	summary:      string,
-	has_unread:   bool,
-	action_class: string,
-	read_class:   string,
+	items:         []Notif_Item,
+	tabs:          []Filter_Tab,
+	empty:         bool,
+	empty_message: string,
+	error:         string,
+	flash_text:    string,
+	summary:       string,
+	has_unread:    bool,
+	action_class:  string,
+	read_class:    string,
 	read_all_class: string,
+	filter:        string,
+	q_value:       string,
+	has_query:     bool,
+	clear_href:    string,
+	current_href:  string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	count_text:    string,
 }
 
 Props :: struct {
 	items:      []Notif_Item,
+	tabs:       []Filter_Tab,
 	unread:     int,
 	error:      string,
+	flash_text: string,
+	filter:     string,
+	q_value:    string,
+	page_label: string,
+	prev_href:  string,
+	next_href:  string,
+	has_prev:   bool,
+	has_next:   bool,
+	total:      int,
+}
+
+valid_notif_filter :: proc(raw: string) -> string {
+	switch raw {
+	case "unread": return "unread"
+	case "comment": return "comment"
+	case "reply": return "reply"
+	}
+	return "all"
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -38,11 +77,29 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok do return {}, "Sign in required."
-	rows := app.list_notifications(uid, 100)
+	filter := valid_notif_filter(hg.load_query(req, "filter"))
+	q := app.trim(hg.load_query(req, "q"))
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	rows, total := app.list_notifications_query(uid, app.Notification_Filter{
+		filter = filter,
+		q = q,
+		page = page,
+		per_page = 30,
+	})
+	total_pages := (total + 29) / 30
+	if total_pages < 1 do total_pages = 1
+	if page > total_pages {
+		page = total_pages
+		rows, total = app.list_notifications_query(uid, app.Notification_Filter{
+			filter = filter,
+			q = q,
+			page = page,
+			per_page = 30,
+		})
+	}
 	items := make([]Notif_Item, len(rows))
-	unread := 0
 	for n, i in rows {
-		if !n.read do unread += 1
 		story_title := n.story_title
 		if len(story_title) == 0 do story_title = "Untitled story"
 		action_text := "responded to"
@@ -64,18 +121,61 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unread = !n.read,
 		}
 	}
-	return Props{items = items, unread = unread, error = hg.load_form_error(req)}, ""
+	tabs := make([]Filter_Tab, 4)
+	keys := [4]string{"all", "unread", "comment", "reply"}
+	labels := [4]string{"All", "Unread", "Comments", "Replies"}
+	for key, i in keys {
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(key == filter))
+		if key == filter do cls = fmt.tprintf("%s is-active", cls)
+		tabs[i] = Filter_Tab{label = labels[i], href = app.notifications_href(key, q, 1), class = cls}
+	}
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "notification" : "notifications")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Notification updated."
+	}
+	return Props{
+		items = items,
+		tabs = tabs,
+		unread = app.unread_notification_count(uid),
+		error = hg.load_form_error(req),
+		flash_text = flash,
+		filter = filter,
+		q_value = q,
+		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
+		prev_href = app.notifications_href(filter, q, page - 1),
+		next_href = app.notifications_href(filter, q, page + 1),
+		has_prev = page > 1,
+		has_next = page < total_pages,
+		total = total,
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
+	ctx.tabs = props.tabs
 	ctx.empty = len(props.items) == 0
 	ctx.error = props.error
+	ctx.flash_text = props.flash_text
 	ctx.has_unread = props.unread > 0
 	ctx.summary = props.unread > 0 ? fmt.tprintf("%d unread notification%s", props.unread, props.unread == 1 ? "" : "s") : "All caught up."
 	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
 	ctx.read_class = app.button_classes_by_name("ghost", "sm", "")
 	ctx.read_all_class = app.button_classes_by_name("default", "sm", "")
+	ctx.filter = props.filter
+	ctx.q_value = props.q_value
+	ctx.has_query = len(props.q_value) > 0
+	ctx.clear_href = app.notifications_href(props.filter, "", 1)
+	ctx.current_href = app.notifications_href(props.filter, props.q_value, 1)
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.count_text = fmt.tprintf("%d notification%s", props.total, props.total == 1 ? "" : "s")
+	ctx.empty_message = (props.filter != "all" || len(props.q_value) > 0) ? "No matching notifications." : "No notifications yet. Comments and replies on your stories will show up here."
 }
 
 @(form_action)
@@ -86,14 +186,55 @@ notifications_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
 	err := ""
+	if intent == "bulk_read" {
+		ids_raw := hg.form_get(&fd, "notification_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one notification."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				nid, nok := app.parse_i64(part)
+				if nok && nid > 0 {
+					berr := app.mark_notification_read(uid, nid)
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No notifications were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.notifications_bulk_redirect(return_href, count)}
+		return server.Form_Result{redirect = "/notifications"}
+	}
 	switch intent {
 	case "read_all":
+		before := app.unread_notification_count(uid)
 		err = app.mark_all_notifications_read(uid)
+		if len(err) == 0 && len(app.trim(return_href)) > 0 {
+			return server.Form_Result{redirect = app.notifications_bulk_redirect(return_href, before)}
+		}
 	case "read":
 		nid, nok := app.parse_i64(hg.form_get(&fd, "notification_id"))
 		if !nok do err = "Notification not found."
 		else do err = app.mark_notification_read(uid, nid)
+		if len(err) == 0 && len(app.trim(return_href)) > 0 {
+			return server.Form_Result{redirect = app.admin_append_query(return_href, "updated=1")}
+		}
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 	return server.Form_Result{redirect = "/notifications"}
@@ -115,6 +256,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if ctx.has_unread}
 				<form method="POST" action="/notifications" class="inline-flex m-0">
 					<input type="hidden" name="intent" value="read_all" />
+					<input type="hidden" name="return_href" value={ctx.current_href} />
 					<button class={ctx.read_all_class} type="submit">Mark all read</button>
 				</form>
 			{/if}
@@ -122,12 +264,40 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="notif-flash" role="status">{ctx.flash_text}</div>
+		{/if}
+		<Tabs aria_label="Notification filters" extra_class="lib-tabs">
+			{#each ctx.tabs as tab (tab.href)}
+				<a class={tab.class} href={tab.href}>{tab.label}</a>
+			{/each}
+		</Tabs>
+		<form class="notif-filter-form" method="GET" action="/notifications">
+			{#if ctx.filter != "all"}
+				<input type="hidden" name="filter" value={ctx.filter} />
+			{/if}
+			<input class="notif-search-input" type="search" name="q" value={ctx.q_value} placeholder="Search notifications…" aria-label="Search notifications" />
+			<button class="notif-search-btn" type="submit">Search</button>
+			{#if ctx.has_query}
+				<a class="notif-search-clear" href={ctx.clear_href}>Clear</a>
+			{/if}
+		</form>
+		<form class="bulk-form notif-bulk-form" method="POST" action="/notifications" data-bulk-form="1" data-bulk-noun="notification" data-bulk-plural="notifications">
+			<input type="hidden" name="notification_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
+			<div class="bulk-toolbar">
+				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<button class="notif-bulk-btn" type="submit" name="intent" value="bulk_read">Mark selected read</button>
+			</div>
+		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">No notifications yet. Comments and replies on your stories will show up here.</p>
+			<p class="admin-empty">{ctx.empty_message}</p>
 		{/if}
 		<div class="notif-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class} id={item.anchor}>
+					<label class="notif-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select notification" /></label>
 					<div class="notif-main">
 						<p class="notif-lead">
 							<a class="notif-actor" href={item.actor_href}>{item.actor_name}</a>
@@ -143,6 +313,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form method="POST" action="/notifications" class="inline-flex m-0">
 								<input type="hidden" name="intent" value="read" />
 								<input type="hidden" name="notification_id" value={item.id_raw} />
+								<input type="hidden" name="return_href" value={ctx.current_href} />
 								<button class={ctx.read_class} type="submit">Mark read</button>
 							</form>
 						{/if}
@@ -150,6 +321,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</article>
 			{/each}
 		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
 	</div>
 </template>
 <style>
@@ -158,9 +332,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 14px; }
+.notif-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-size: 13px; }
 .admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; margin-top: 20px; }
-.notif-row { display: flex; gap: 18px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
+.lib-tabs { margin-bottom: 10px; }
+.notif-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+.notif-search-input { width: 240px; height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font: 13px var(--sans); background: var(--paper); color: var(--ink); }
+.notif-search-btn { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.notif-search-btn:hover { background: var(--hover); }
+.notif-search-clear { font-size: 13px; color: var(--text-muted); }
+.notif-bulk-form { margin-bottom: 6px; }
+.notif-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.notif-bulk-btn:hover { background: var(--hover); }
+.notif-row { display: flex; gap: 14px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
 .notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
+.notif-select { display: inline-flex; align-items: center; padding-top: 3px; flex-shrink: 0; }
+.notif-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 .notif-main { flex: 1; min-width: 0; }
 .notif-lead { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 5px; align-items: baseline; font-size: 14px; }
 .notif-actor { font-weight: 700; color: var(--ink); text-decoration: none; }
@@ -170,5 +356,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .notif-story:hover { color: var(--accent-dark); }
 .notif-body { margin: 0 0 6px; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .notif-date { font-size: 12px; color: var(--text-muted); }
-@media (max-width: 640px) { .notif-row { flex-direction: column; gap: 8px; } }
+@media (max-width: 640px) {
+	.notif-row { flex-direction: column; gap: 8px; }
+	.notif-search-input { width: 100%; }
+}
 </style>

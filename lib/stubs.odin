@@ -84,6 +84,7 @@ site_description :: proc() -> string { return "" }
 base_url :: proc() -> string { return "" }
 delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = user_id; _ = limit; return nil }
+list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> ([]Notification, int) { _ = user_id; _ = filter; return nil, 0 }
 unread_notification_count :: proc(user_id: i64) -> int { _ = user_id; return 0 }
 mark_notification_read :: proc(user_id, notification_id: i64) -> string { _ = user_id; _ = notification_id; return "unavailable in wasm" }
 mark_all_notifications_read :: proc(user_id: i64) -> string { _ = user_id; return "unavailable in wasm" }

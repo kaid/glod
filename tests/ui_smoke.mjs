@@ -648,6 +648,13 @@ try {
 	await goto(base + '/notifications');
 	await wait(`!!document.querySelector('.notif-wrap') && document.querySelector('.admin-title')?.textContent === 'Notifications'`);
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'notification summary should render');
+	assert(await ev(`!!document.querySelector('.notif-filter-form input[name="q"]') && !!document.querySelector('[data-bulk-form][data-bulk-noun="notification"]')`), 'notification filters and bulk toolbar should render');
+	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 4`, 3000);
+	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 4, 'notification filters should expose four tabs');
+	await ev(`(() => { const q=document.querySelector('.notif-filter-form input[name="q"]'); q.value='zzznomatch'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.notif-search-btn').click(); })()`);
+	await wait(`location.search.includes('q=zzznomatch') && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No matching notifications.')`, 5000);
+	await ev(`Array.from(document.querySelectorAll('.notif-search-clear')).find(a => a.getClientRects().length > 0).click()`);
+	await wait(`location.pathname === '/notifications' && !location.search && !!document.querySelector('.notif-filter-form')`, 5000);
 
 	// Media library.
 	await goto(base + '/media');

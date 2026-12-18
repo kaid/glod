@@ -222,6 +222,40 @@ admin_reports_href :: proc(filter, q, reporter, author: string, page: int) -> st
 	return strings.to_string(b)
 }
 
+Notification_Filter :: struct {
+	filter:   string,
+	q:        string,
+	page:     int,
+	per_page: int,
+}
+
+notifications_href :: proc(filter, q: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/notifications")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(filter) > 0 && filter != "all" do add(&b, &sep, "filter", filter)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
+notifications_bulk_redirect :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/notifications" && !strings.has_prefix(base, "/notifications?") do base = "/notifications"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
+}
+
 Comment_Admin_Filter :: struct {
 	status:   string,
 	q:        string,
@@ -280,7 +314,8 @@ admin_append_query :: proc(href, query: string) -> string {
 	h := strings.trim_space(href)
 	is_admin_href := h == "/admin" || strings.has_prefix(h, "/admin/")
 	is_me_href := h == "/me" || strings.has_prefix(h, "/me?")
-	if !is_admin_href && !is_me_href do h = "/admin/stories"
+	is_notif_href := h == "/notifications" || strings.has_prefix(h, "/notifications?")
+	if !is_admin_href && !is_me_href && !is_notif_href do h = "/admin/stories"
 	sep := byte('?')
 	for i in 0..<len(h) {
 		if h[i] == '?' {

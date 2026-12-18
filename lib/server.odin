@@ -2122,6 +2122,68 @@ list_notifications :: proc(user_id: i64, limit := 100) -> []Notification {
 	return out[:]
 }
 
+list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> ([]Notification, int) {
+	out := make([dynamic]Notification, 0, 16)
+	if user_id <= 0 do return out[:], 0
+	clauses := make([dynamic]string, 0, 4)
+	args := make([dynamic]string, 0, 6)
+	append(&clauses, "n.user_id = ?1")
+	status := strings.trim_space(filter.filter)
+	if status == "unread" {
+		append(&clauses, "n.read_at = 0")
+	} else if status == "comment" || status == "reply" {
+		append(&clauses, fmt.tprintf("n.kind = ?%d", len(args) + 2))
+		append(&args, status)
+	}
+	q := strings.trim_space(filter.q)
+	if len(q) > 0 {
+		pat := fmt.tprintf("%%%s%%", q)
+		idx := len(args) + 2
+		append(&clauses, fmt.tprintf("(COALESCE(c.body, '') LIKE ?%d OR COALESCE(s.title, '') LIKE ?%d OR COALESCE(actor.username, '') LIKE ?%d OR COALESCE(actor.display_name, '') LIKE ?%d)", idx, idx, idx, idx))
+		append(&args, pat)
+	}
+	where_sql := strings.join(clauses[:], " AND ", context.allocator)
+	base := "FROM notifications n LEFT JOIN users actor ON actor.id = n.actor_id LEFT JOIN stories s ON s.id = n.story_id LEFT JOIN comments c ON c.id = n.comment_id"
+	total := 0
+	count_sql := fmt.tprintf("SELECT COUNT(*) %s WHERE %s", base, where_sql)
+	cstmt := db_prepare(count_sql)
+	if cstmt != nil {
+		_ = sqlite3_bind_int64(cstmt, 1, user_id)
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 2), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 30
+	if per_page > 100 do per_page = 100
+	offset := (page - 1) * per_page
+	sql := fmt.tprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(c.body, ''), n.read_at, n.created_at %s WHERE %s ORDER BY n.created_at DESC, n.id DESC LIMIT %d OFFSET %d`, base, where_sql, per_page, offset)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:], total
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 2), a)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Notification{
+			id = sqlite3_column_int64(stmt, 0),
+			user_id = sqlite3_column_int64(stmt, 1),
+			actor_id = sqlite3_column_int64(stmt, 2),
+			actor_username = stmt_col_text(stmt, 3),
+			actor_name = stmt_col_text(stmt, 4),
+			kind = stmt_col_text(stmt, 5),
+			story_id = sqlite3_column_int64(stmt, 6),
+			comment_id = sqlite3_column_int64(stmt, 7),
+			story_title = stmt_col_text(stmt, 8),
+			body = stmt_col_text(stmt, 9),
+			read = sqlite3_column_int64(stmt, 10) > 0,
+			created_at = sqlite3_column_int64(stmt, 11),
+		})
+	}
+	return out[:], total
+}
+
 unread_notification_count :: proc(user_id: i64) -> int {
 	if user_id <= 0 do return 0
 	stmt := db_prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ?1 AND read_at = 0")
