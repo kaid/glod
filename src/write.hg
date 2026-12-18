@@ -308,8 +308,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-actions">
-					<button class={ctx.btn_ghost} type="button" data-editor-undo="1" title="Undo (⌘Z)" disabled="disabled">Undo</button>
-					<button class={ctx.btn_ghost} type="button" data-editor-redo="1" title="Redo (⇧⌘Z)" disabled="disabled">Redo</button>
+					<Tooltip text="Undo (⌘Z)">
+						<button class={ctx.btn_ghost} type="button" data-editor-undo="1" disabled="disabled">Undo</button>
+					</Tooltip>
+					<Tooltip text="Redo (⇧⌘Z)">
+						<button class={ctx.btn_ghost} type="button" data-editor-redo="1" disabled="disabled">Redo</button>
+					</Tooltip>
 					<a class={ctx.btn_ghost} href={ctx.history_href} data-editor-history="1">History</a>
 					<a class={ctx.btn_ghost} href={ctx.notes_href} data-editor-notes="1">Notes</a>
 					<a class={ctx.btn_ghost} href={ctx.team_href} data-editor-team="1">Team</a>

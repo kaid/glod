@@ -98,14 +98,14 @@
       if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) closeDialog(dialog);
       return;
     }
-    if (!(ev.target && ev.target.closest && ev.target.closest('[data-andvari-dropdown]'))) {
-      document.querySelectorAll('[data-andvari-dropdown][open]').forEach(function (el) { el.removeAttribute('open'); });
+    if (!(ev.target && ev.target.closest && ev.target.closest('[data-andvari-dropdown], [data-andvari-popover]'))) {
+      document.querySelectorAll('[data-andvari-dropdown][open], [data-andvari-popover][open]').forEach(function (el) { el.removeAttribute('open'); });
     }
   });
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      document.querySelectorAll('[data-andvari-dropdown][open]').forEach(function (el) { el.removeAttribute('open'); });
+      document.querySelectorAll('[data-andvari-dropdown][open], [data-andvari-popover][open]').forEach(function (el) { el.removeAttribute('open'); });
     }
   });
 

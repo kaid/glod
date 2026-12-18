@@ -163,7 +163,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form class="settings-form" method="POST" action="/settings">
 			<input type="hidden" name="intent" value="password" />
 			<section class="settings-card">
-				<h2 class="settings-section">Password</h2>
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="settings-section">Password</h2>
+					<Popover label="Password tips">
+						<p class="settings-tip-text">Use at least 6 characters. Changing your password keeps your current session active.</p>
+					</Popover>
+				</div>
 				<label class={ctx.label_class} for="settings-current">Current password</label>
 				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
 				<label class={ctx.label_class} for="settings-new">New password</label>
@@ -192,6 +197,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .avatar-hint { flex-basis: 100%; margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
 .settings-note { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; }
 .settings-note strong { color: var(--ink-soft); }
+.settings-tip-text { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .settings-dot { margin: 0 6px; opacity: .6; }
 .settings-actions { display: flex; gap: 10px; align-items: center; }
 @media (max-width: 640px) { .settings-actions { flex-direction: column; align-items: stretch; } }
