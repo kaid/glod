@@ -258,10 +258,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<button class="media-meta-save" type="submit">Save details</button>
 							</form>
 						</Popover>
-						<label class="media-replace-label">
-							<span>Replace image</span>
-							<input class="media-replace-input sr-only" type="file" accept="image/*" data-media-replace={item.name} />
-						</label>
+						<Tooltip text="Replace with the same image format" extra_class="media-replace-tooltip">
+							<label class="media-replace-label">
+								<span>Replace image</span>
+								<input class="media-replace-input sr-only" type="file" accept="image/*" data-media-replace={item.name} />
+							</label>
+						</Tooltip>
 					</div>
 					{#if item.can_delete}
 						<form class="media-delete-form" method="POST" action="/media">
@@ -319,6 +321,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .media-edit-form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .media-meta-input { height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: transparent; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .media-meta-save { align-self: flex-start; height: 28px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; padding: 0 10px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.media-replace-tooltip { align-self: flex-start; }
 .media-replace-label { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-top: 6px; }
 .media-replace-label:hover { background: var(--accent, var(--hover)); }
 .media-replace-input { display: none; }

@@ -151,6 +151,14 @@ try {
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
 	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="command-dialog"]')`), 'header command palette trigger should render');
+	assert(await ev(`!!document.querySelector('.header-left .andvari-tooltip .nav-command-trigger')`), 'header command trigger should be wrapped in Andvari Tooltip');
+	assert(await ev(`document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')?.classList.contains('is-bottom')`), 'header tooltip should use bottom placement');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should start hidden');
+	await ev(`document.querySelector('.nav-command-trigger').focus()`);
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'visible', 'tooltip should become visible on focus');
+	await ev(`document.querySelector('.nav-command-trigger').blur()`);
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should hide on blur');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.mobile-nav-tooltip')).display`), 'none', 'mobile tooltip wrapper hidden on desktop');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
 	await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
@@ -548,6 +556,7 @@ try {
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Media library'`);
 	assert(await ev(`document.querySelectorAll('.media-card').length > 0 && !!document.querySelector('.media-card .media-status')`), 'media library should list uploaded images');
 	assert(await ev(`!!document.querySelector('.media-search-input') && !!document.querySelector('.media-edit') && !!document.querySelector('.media-replace-input')`), 'media library should expose search, metadata edit, and replace controls');
+	assert(await ev(`!!document.querySelector('.media-replace-tooltip [role="tooltip"]')?.textContent.includes('same image format')`), 'media replace control should carry a Tooltip');
 	await shot('media');
 
 	// Editorial notes page for the author.
@@ -637,6 +646,8 @@ try {
 	await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
 	await send('Page.navigate', { url: base + '/' });
 	await wait(`!!document.querySelector('.mobile-nav-trigger') && getComputedStyle(document.querySelector('.mobile-nav-trigger')).display !== 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`);
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.mobile-nav-tooltip')).display`), 'inline-flex', 'mobile tooltip wrapper should show at mobile width');
+	assert(await ev(`document.querySelector('.mobile-nav-tooltip [role="tooltip"]')?.textContent === 'Menu'`), 'mobile menu button should carry a Tooltip');
 	assert(await ev(`document.querySelector('.mobile-nav-trigger').getAttribute('data-dialog-open') === 'mobile-nav'`), 'mobile menu trigger should target Sheet');
 	await ev(`document.querySelector('.mobile-nav-trigger').click()`); await wait(`document.getElementById('mobile-nav')?.open === true`, 3000);
 	assert(await ev(`!!document.querySelector('#mobile-nav .mobile-nav-link[href="/settings"]')`), 'mobile sheet should contain nav links');

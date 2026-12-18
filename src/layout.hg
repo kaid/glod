@@ -61,11 +61,13 @@ setup :: proc(ctx: ^State, props: Props) {
 			<div class="header-inner flex items-center gap-2">
 				<div class="header-left flex items-center gap-3">
 					<a class="logo select-none" href="/">{ctx.brand_name}</a>
-					<button class="nav-command-trigger" type="button" data-dialog-open="command-dialog" aria-label="Open command palette">
-						<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
-						<span class="nav-command-label">Search</span>
-						<kbd class="nav-command-kbd">⌘K</kbd>
-					</button>
+					<Tooltip text="Command palette (⌘K)" side="bottom">
+						<button class="nav-command-trigger" type="button" data-dialog-open="command-dialog" aria-label="Open command palette">
+							<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+							<span class="nav-command-label">Search</span>
+							<kbd class="nav-command-kbd">⌘K</kbd>
+						</button>
+					</Tooltip>
 				</div>
 				<nav class="nav">
 					{#if ctx.logged_in}
@@ -88,9 +90,11 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a class={ctx.signup_class} href="/register">Get started</a>
 					{/if}
 				</nav>
-				<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation">
-					<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
-				</button>
+				<Tooltip text="Menu" side="bottom" extra_class="mobile-nav-tooltip">
+					<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation">
+						<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+					</button>
+				</Tooltip>
 			</div>
 		</header>
 		<Dialog id="command-dialog" title="Command palette" close_label="Close command palette">
