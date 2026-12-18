@@ -484,6 +484,10 @@ try {
 	assert.equal(bobAdmin.headers.get('location'), '/');
 	let adminUsers = await (await fetch(base + '/admin/users', { headers: { Cookie: ada } })).text();
 	assert(adminUsers.includes('bob'));
+	assert(adminUsers.includes('What each role can do'), 'staff page should explain role permissions');
+	assert(adminUsers.includes('user-sheet-'), 'staff rows should open a staff detail Sheet');
+	assert(adminUsers.includes('Full access.'), 'staff Sheet should describe an admin role');
+	assert(adminUsers.includes('Role &amp; access'), 'staff Sheet should include role section');
 	let bobUsers = await fetch(base + '/admin/users', { headers: { Cookie: bob }, redirect: 'manual' });
 	assert.equal(bobUsers.status, 303);
 	assert.equal(bobUsers.headers.get('location'), '/');
