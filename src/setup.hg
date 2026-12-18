@@ -73,6 +73,7 @@ setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	fd := hg.parse_form(req.body)
 	cfg := app.Runtime_Config{
 		setup_complete = false,
+		comments_enabled = true,
 		site_name = app.trim(hg.form_get(&fd, "site_name")),
 		base_url = app.trim(hg.form_get(&fd, "base_url")),
 		db = app.trim(hg.form_get(&fd, "db_path")),

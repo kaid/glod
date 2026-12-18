@@ -5,6 +5,11 @@ State :: struct {
 	site_name: string,
 	site_tagline: string,
 	site_description: string,
+	comments_enabled: bool,
+	registration_mode: string,
+	reg_open: bool,
+	reg_invite: bool,
+	reg_closed: bool,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -15,6 +20,11 @@ Props :: struct {
 	site_name: string,
 	site_tagline: string,
 	site_description: string,
+	comments_enabled: bool,
+	registration_mode: string,
+	reg_open: bool,
+	reg_invite: bool,
+	reg_closed: bool,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -26,15 +36,21 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	site_name := app.site_name()
 	site_tagline := app.site_tagline()
 	site_description := app.site_description()
+	comments_enabled := app.comments_enabled()
+	registration_mode := app.registration_mode()
 	base_url := app.base_url()
 	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
 	if v, has := hg.load_form_value(req, "site_tagline"); has do site_tagline = v
 	if v, has := hg.load_form_value(req, "site_description"); has do site_description = v
 	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
+	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
 	return Props{
 		site_name = site_name,
 		site_tagline = site_tagline,
 		site_description = site_description,
+		comments_enabled = comments_enabled,
+		registration_mode = registration_mode,
 		base_url = base_url,
 		error = hg.load_form_error(req),
 		saved = hg.load_query(req, "saved") == "1",
@@ -45,6 +61,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.site_name = props.site_name
 	ctx.site_tagline = props.site_tagline
 	ctx.site_description = props.site_description
+	ctx.comments_enabled = props.comments_enabled
+	ctx.registration_mode = props.registration_mode
+	ctx.reg_open = props.registration_mode == "open"
+	ctx.reg_invite = props.registration_mode == "invite"
+	ctx.reg_closed = props.registration_mode == "closed"
 	ctx.base_url = props.base_url
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -62,13 +83,17 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	base_url := hg.form_get(&fd, "base_url")
 	site_tagline := hg.form_get(&fd, "site_tagline")
 	site_description := hg.form_get(&fd, "site_description")
-	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description)
+	comments_enabled := hg.form_get(&fd, "comments_enabled") == "1"
+	registration_mode := hg.form_get(&fd, "registration_mode")
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, registration_mode)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 4)
+		values := make([]server.Form_Value, 6)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
 		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
 		values[3] = server.Form_Value{name = "site_description", value = site_description}
+		values[4] = server.Form_Value{name = "comments_enabled", value = comments_enabled ? "1" : "0"}
+		values[5] = server.Form_Value{name = "registration_mode", value = registration_mode}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/admin/settings/general?saved=1"}
@@ -114,6 +139,23 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
 					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
 				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-label" for="admin-registration-mode">Registration</label>
+					<select class="admin-settings-select" id="admin-registration-mode" name="registration_mode">
+						<option value="open" selected={ctx.reg_open}>Open — anyone can create an account</option>
+						<option value="invite" selected={ctx.reg_invite}>Invite only — requires an invite code</option>
+						<option value="closed" selected={ctx.reg_closed}>Closed — no new accounts</option>
+					</select>
+					<p class="admin-settings-hint">Invite codes are created under Collaboration. Invite-only and closed hide the public registration form.</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-toggle">
+						<input type="checkbox" name="comments_enabled" value="1" checked={ctx.comments_enabled} />
+						<span>Enable comments</span>
+					</label>
+					<input type="hidden" name="comments_enabled" value="0" />
+					<p class="admin-settings-hint">When disabled, comments and report controls are hidden on story pages and new responses are rejected.</p>
+				</div>
 				<div class="admin-settings-actions">
 					<button class={ctx.submit_class} type="submit">Save changes</button>
 					<a class="admin-settings-cancel" href="/admin/settings">Back to settings</a>
@@ -136,6 +178,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-settings-form { display: flex; flex-direction: column; gap: 16px; }
 .admin-settings-card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .admin-settings-field { display: flex; flex-direction: column; gap: 7px; }
+.admin-settings-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.admin-settings-select { height: 38px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font-size: 14px; background: var(--paper); color: var(--ink); }
+.admin-settings-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.admin-settings-toggle input { width: 16px; height: 16px; accent-color: var(--accent-dark); }
 .admin-settings-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 .admin-settings-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
 .admin-settings-cancel { font-size: 13px; color: var(--text-muted); text-decoration: none; }

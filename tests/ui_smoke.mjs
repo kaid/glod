@@ -739,6 +739,8 @@ try {
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
 	assert(await ev(`!!document.querySelector('.admin-settings-form #admin-site-tagline') && !!document.querySelector('.admin-settings-form #admin-site-description')`), 'general settings should expose tagline and description');
+	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').value === 'open'`), 'general settings should expose registration mode');
+	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]'); return !!cb && cb.checked; })()`), 'comments should be enabled by default');
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'General'`), 'General settings should be active in settings nav');
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings"]')`), 'Workspace sidebar should mark Settings active');
 	await ev(`(() => {
@@ -752,14 +754,32 @@ try {
 	assert(await ev(`document.querySelector('#admin-base-url')?.value === 'https://settings.example'`), 'base URL should normalize without trailing slash');
 	assert(await ev(`document.querySelector('.admin-settings-saved')?.textContent.includes('Site settings saved')`), 'saved alert should show');
 	await shot('admin_settings_general');
+	// Disabling comments hides the story discussion UI; re-enabling restores it.
+	await ev(`(() => {
+		const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]');
+		cb.checked = false;
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]')?.checked === false`, 5000);
+	await goto(base + '/story/1');
+	await wait(`!!document.querySelector('.story-page .clap-btn')`, 5000);
+	assert(await ev(`document.querySelector('.comments')?.getClientRects().length === 0`), 'comments should be visually hidden when disabled');
+	assert(await ev(`!!document.querySelector('.story-page .bookmark-btn')`), 'disabling comments should keep bookmark controls');
+	await goto(base + '/admin/settings/general');
+	await wait(`!!document.querySelector('#admin-registration-mode')`);
 	await ev(`(() => {
 		const name = document.querySelector('#admin-site-name');
 		const base = document.querySelector('#admin-base-url');
 		name.value = 'Muninn';
 		base.value = '';
+		const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]');
+		cb.checked = true;
 		document.querySelector('.admin-settings-form button[type="submit"]').click();
 	})()`);
 	await wait(`document.querySelector('#admin-site-name')?.value === 'Muninn' && location.search.includes('saved=1')`, 5000);
+	await goto(base + '/story/1');
+	await wait(`!!document.querySelector('.story-page .comments')`, 5000);
+	assert(await ev(`document.querySelector('.comments')?.getClientRects().length > 0`), 'comments should be visible again after re-enabling');
 	await goto(base + '/admin/settings/advanced');
 	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
@@ -785,6 +805,14 @@ try {
 	await shot('admin_users_sheet');
 	await ev(`document.querySelector('dialog[data-andvari-sheet][open] [data-dialog-close]').click()`);
 	await wait(`!document.querySelector('dialog[data-andvari-sheet][open]')`, 3000);
+	assert(await ev(`!!document.querySelector('.invite-card .invite-create-form')`), 'collaboration page should expose invite creation');
+	await ev(`(() => {
+		document.querySelector('.invite-note-input').value = 'UI invite';
+		document.querySelector('.invite-create-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('invite_created=1') && !!document.querySelector('.invite-row .invite-code')`, 5000);
+	assert(await ev(`document.querySelector('.invite-flash')?.textContent.includes('Invite code created')`), 'created invite should show flash');
+	assert(await ev(`document.querySelector('.invite-code')?.textContent.trim().length >= 8`), 'invite row should show code');
 	await goto(base + '/admin/stories');
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter') && !!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');

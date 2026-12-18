@@ -15,6 +15,8 @@ Runtime_Config :: struct {
 	site_name:      string,
 	site_tagline:   string,
 	site_description: string,
+	comments_enabled: bool,
+	registration_mode: string,
 	base_url:       string,
 	db:             string,
 	uploads:        string,
@@ -69,6 +71,8 @@ config_unquote :: proc(v: string) -> string {
 runtime_config_raw :: proc() -> Runtime_Config {
 	cfg := Runtime_Config{
 		site_name = "Muninn",
+		comments_enabled = true,
+		registration_mode = "open",
 		db = "muninn.db",
 		uploads = "uploads",
 		session_file = "muninn_sessions.tsv",
@@ -94,6 +98,8 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "site_name": if len(val) > 0 do cfg.site_name = strings.clone(val, heap)
 		case "site_tagline": cfg.site_tagline = strings.clone(val, heap)
 		case "site_description": cfg.site_description = strings.clone(val, heap)
+		case "comments_enabled": cfg.comments_enabled = strings.equal_fold(val, "true") || val == "1"
+		case "registration_mode": if len(val) > 0 do cfg.registration_mode = strings.clone(normalize_registration_mode(val), heap)
 		case "base_url": if len(val) > 0 do cfg.base_url = strings.clone(val, heap)
 		case "db": if len(val) > 0 do cfg.db = strings.clone(val, heap)
 		case "uploads": if len(val) > 0 do cfg.uploads = strings.clone(val, heap)
@@ -151,6 +157,8 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 	write_kv(&b, "site_name", cfg.site_name)
 	write_kv(&b, "site_tagline", cfg.site_tagline)
 	write_kv(&b, "site_description", cfg.site_description)
+	write_kv(&b, "comments_enabled", cfg.comments_enabled ? "true" : "false")
+	write_kv(&b, "registration_mode", normalize_registration_mode(cfg.registration_mode))
 	write_kv(&b, "base_url", cfg.base_url)
 	write_kv(&b, "db", cfg.db)
 	write_kv(&b, "uploads", cfg.uploads)
@@ -194,6 +202,21 @@ site_description :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_SITE_DESCRIPTION", context.allocator))
 	if len(env) > 0 do return env
 	return runtime_config().site_description
+}
+
+comments_enabled :: proc() -> bool {
+	env := strings.to_lower(strings.trim_space(os.get_env("MUNINN_COMMENTS_ENABLED", context.allocator)), context.allocator)
+	if len(env) > 0 {
+		if env == "0" || env == "false" || env == "no" || env == "off" do return false
+		return true
+	}
+	return runtime_config().comments_enabled
+}
+
+registration_mode :: proc() -> string {
+	env := strings.trim_space(os.get_env("MUNINN_REGISTRATION_MODE", context.allocator))
+	if len(env) > 0 do return normalize_registration_mode(env)
+	return normalize_registration_mode(runtime_config().registration_mode)
 }
 
 base_url :: proc() -> string {

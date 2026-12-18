@@ -56,7 +56,7 @@ list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story { _ = filt
 list_story_views :: proc(user_id: i64) -> []Story_View { _ = user_id; return nil }
 save_story_view :: proc(user_id: i64, name, href: string) -> string { _ = user_id; _ = name; _ = href; return "unavailable in wasm" }
 delete_story_view :: proc(user_id, view_id: i64) -> string { _ = user_id; _ = view_id; return "unavailable in wasm" }
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string) -> string { _ = actor_id; _ = site_name; _ = base_url; _ = site_tagline; _ = site_description; return "unavailable in wasm" }
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled: bool, registration_mode: string) -> string { _ = actor_id; _ = site_name; _ = base_url; _ = site_tagline; _ = site_description; _ = comments_enabled; _ = registration_mode; return "unavailable in wasm" }
 runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB"} }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
@@ -81,6 +81,13 @@ record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64,
 site_name :: proc() -> string { return "Muninn" }
 site_tagline :: proc() -> string { return "" }
 site_description :: proc() -> string { return "" }
+comments_enabled :: proc() -> bool { return true }
+registration_mode :: proc() -> string { return "open" }
+list_invites :: proc() -> []Invite_Info { return nil }
+create_invite :: proc(actor_id: i64, note: string) -> (Invite_Info, string) { _ = actor_id; _ = note; return {}, "unavailable in wasm" }
+revoke_invite :: proc(actor_id, invite_id: i64) -> string { _ = actor_id; _ = invite_id; return "unavailable in wasm" }
+find_invite :: proc(code: string) -> (i64, string) { _ = code; return 0, "unavailable in wasm" }
+mark_invite_used :: proc(invite_id, user_id: i64) -> string { _ = invite_id; _ = user_id; return "unavailable in wasm" }
 base_url :: proc() -> string { return "" }
 delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = user_id; _ = limit; return nil }

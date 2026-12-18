@@ -14,15 +14,31 @@ User_Item :: struct {
 	meta_text:    string,
 }
 
+Invite_Item :: struct {
+	id_raw:       string,
+	code:         string,
+	note:         string,
+	status:       string,
+	created_text: string,
+	status_class: string,
+	active:       bool,
+}
+
 State :: struct {
 	items: []User_Item,
+	invites: []Invite_Item,
 	error: string,
+	flash_text: string,
+	reg_mode_label: string,
 	count_text: string,
 }
 
 Props :: struct {
 	items: []User_Item,
+	invites: []Invite_Item,
 	error: string,
+	flash_text: string,
+	reg_mode_label: string,
 }
 
 role_description :: proc(role: string) -> string {
@@ -56,12 +72,37 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			meta_text = fmt.tprintf("@%s · Joined %s", u.username, app.format_date(u.created_at)),
 		}
 	}
-	return Props{items = items, error = hg.load_form_error(req)}, ""
+	inv_rows := app.list_invites()
+	invites := make([]Invite_Item, len(inv_rows))
+	for inv, i in inv_rows {
+		cls := "invite-status"
+		if inv.active do cls = "invite-status is-active"
+		else if inv.status == "Revoked" do cls = "invite-status is-revoked"
+		invites[i] = Invite_Item{
+			id_raw = app.i64_string(inv.id),
+			code = inv.code,
+			note = inv.note,
+			status = inv.status,
+			created_text = inv.created_text,
+			status_class = cls,
+			active = inv.active,
+		}
+	}
+	mode_label := "Open registration"
+	if app.registration_mode() == "invite" do mode_label = "Invite only"
+	else if app.registration_mode() == "closed" do mode_label = "Closed"
+	flash := ""
+	if hg.load_query(req, "invite_created") == "1" do flash = "Invite code created. Share it with the person you want to invite."
+	else if hg.load_query(req, "invite_revoked") == "1" do flash = "Invite code revoked."
+	return Props{items = items, invites = invites, error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
+	ctx.invites = props.invites
 	ctx.error = props.error
+	ctx.flash_text = props.flash_text
+	ctx.reg_mode_label = props.reg_mode_label
 	ctx.count_text = fmt.tprintf("%d team member%s", len(props.items), len(props.items) == 1 ? "" : "s")
 }
 
@@ -72,9 +113,22 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	if intent == "create_invite" {
+		_, cerr := app.create_invite(uid, hg.form_get(&fd, "note"))
+		if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
+		return server.Form_Result{redirect = "/admin/settings/collaboration?invite_created=1"}
+	}
+	if intent == "revoke_invite" {
+		inv_id, iok := app.parse_i64(hg.form_get(&fd, "invite_id"))
+		if !iok || inv_id <= 0 do return server.Form_Result{status = 400, message = "Invite not found."}
+		rerr := app.revoke_invite(uid, inv_id)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
+		return server.Form_Result{redirect = "/admin/settings/collaboration?invite_revoked=1"}
+	}
 	target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
 	if !tok || target_id <= 0 do return server.Form_Result{status = 400, message = "User not found."}
-	if hg.form_get(&fd, "intent") == "reset_password" {
+	if intent == "reset_password" {
 		new_password := hg.form_get(&fd, "new_password")
 		rerr := app.admin_reset_password(uid, target_id, new_password)
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
@@ -174,6 +228,44 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/each}
 			</div>
 		</section>
+		<section class="invite-card">
+			<div class="staff-card-head">
+				<h2 class="staff-card-title">Invites & registration</h2>
+				<span class="staff-card-count">Registration mode: <span>{ctx.reg_mode_label}</span></span>
+			</div>
+			{#if len(ctx.flash_text) > 0}
+				<div class="invite-flash">{ctx.flash_text}</div>
+			{/if}
+			<p class="permission-foot">Set who can join under General settings, then create invite codes here. Each code works once.</p>
+			<form class="invite-create-form" method="POST" action="/admin/settings/collaboration">
+				<input type="hidden" name="intent" value="create_invite" />
+				<input class="invite-note-input" name="note" maxlength="120" placeholder="Optional note — who is this invite for?" aria-label="Invite note" />
+				<button class="role-btn" type="submit">Create invite code</button>
+			</form>
+			{#if len(ctx.invites) == 0}
+				<p class="invite-empty">No invite codes yet.</p>
+			{:else}
+				<div class="invite-list">
+					{#each ctx.invites as inv (inv.id_raw)}
+						<div class="invite-row">
+							<code class="invite-code">{inv.code}</code>
+							{#if len(inv.note) > 0}
+								<span class="invite-note">{inv.note}</span>
+							{/if}
+							<span class={inv.status_class}>{inv.status}</span>
+							<span class="invite-date">{inv.created_text}</span>
+							{#if inv.active}
+								<form class="invite-revoke-form" method="POST" action="/admin/settings/collaboration">
+									<input type="hidden" name="intent" value="revoke_invite" />
+									<input type="hidden" name="invite_id" value={inv.id_raw} />
+									<button class="role-btn" type="submit">Revoke</button>
+								</form>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
 	</div>
 </template>
 <style>
@@ -184,7 +276,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 6px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; font-size: 14px; }
-.permission-card, .staff-card { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.permission-card, .staff-card, .invite-card { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .permission-title { margin: 0 0 14px; font-family: var(--serif); font-size: 20px; }
 .permission-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .permission-col { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
@@ -221,6 +313,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .reset-input { flex: 1; min-width: 120px; height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font-size: 12px; background: var(--paper); color: var(--ink); }
 .role-btn { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 6px; font-size: 12px; cursor: pointer; }
 .role-btn:hover { background: var(--hover); }
+.invite-flash { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 8px; font-size: 13px; }
+.invite-create-form { display: flex; gap: 8px; margin: 12px 0 0; flex-wrap: wrap; }
+.invite-note-input { flex: 1; min-width: 200px; height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font-size: 12px; background: var(--paper); color: var(--ink); }
+.invite-empty { margin: 16px 0 0; font-size: 13px; color: var(--text-muted); }
+.invite-list { display: flex; flex-direction: column; margin-top: 12px; }
+.invite-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 12px; }
+.invite-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 3px 7px; border-radius: 5px; background: var(--hover); color: var(--ink); }
+.invite-note { color: var(--ink-soft); }
+.invite-status { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--hover); color: var(--text-muted); }
+.invite-status.is-active { background: #e8f0ff; color: #1d4ed8; }
+.invite-status.is-revoked { background: #fff1ef; color: #b42318; }
+.invite-date { color: var(--text-muted); }
+.invite-revoke-form { margin: 0 0 0 auto; }
 @media (max-width: 760px) {
 	.users-wrap .permission-grid { grid-template-columns: 1fr; }
 }

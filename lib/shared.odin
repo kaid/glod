@@ -13,6 +13,14 @@ i64_string :: proc(v: i64) -> string {
 	return fmt.aprintf("%d", v)
 }
 
+normalize_registration_mode :: proc(raw: string) -> string {
+	switch strings.to_lower(strings.trim_space(raw), context.allocator) {
+	case "invite", "invite_only": return "invite"
+	case "closed", "disabled", "off": return "closed"
+	}
+	return "open"
+}
+
 same_text :: proc(a, b: string) -> bool {
 	return strings.equal_fold(a, b)
 }
@@ -580,6 +588,9 @@ audit_action_label :: proc(action: string) -> string {
 	case "tag_rename": return "renamed tag"
 	case "tag_merge": return "merged tags"
 	case "tag_delete": return "deleted tag"
+	case "invite_create": return "created an invite"
+	case "invite_revoke": return "revoked an invite"
+	case "invite_use": return "used an invite"
 	}
 	return action
 }
@@ -588,6 +599,15 @@ Tag_Info :: struct {
 	name:  string,
 	slug:  string,
 	count: int,
+}
+
+Invite_Info :: struct {
+	id:           i64,
+	code:         string,
+	note:         string,
+	status:       string,
+	created_text: string,
+	active:       bool,
 }
 
 Admin_Tag :: struct {

@@ -76,6 +76,7 @@ State :: struct {
 	comments:        []Comment_Item,
 	comments_empty:  bool,
 	comments_heading: string,
+	comments_enabled: bool,
 	comment_draft:   string,
 	reply_parent_raw: string,
 	draft_banner_text: string,
@@ -111,6 +112,7 @@ Props :: struct {
 	comments:        []Comment_Item,
 	comments_empty:  bool,
 	comments_heading: string,
+	comments_enabled: bool,
 	comment_draft:   string,
 	reply_parent_raw: string,
 	draft_banner_text: string,
@@ -169,6 +171,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	draft := st.status != "published"
 	draft_banner_text := "Draft preview — only you can see this."
 	if draft && !is_author && is_preview do draft_banner_text = "Shared draft preview — not published yet."
+	comments_enabled := app.comments_enabled()
 	comment_draft := ""
 	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
 	reply_parent := "0"
@@ -201,6 +204,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comments         = comments,
 		comments_empty   = len(comments) == 0,
 		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
+		comments_enabled = comments_enabled,
 		reply_parent_raw = reply_parent,
 		draft_banner_text = draft_banner_text,
 		coauthor_text    = coauthor_text,
@@ -225,6 +229,7 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		return server.Form_Result{redirect = app.story_path(sid)}
 	}
 	if intent == "report" {
+		if !app.comments_enabled() do return server.Form_Result{status = 400, message = "Comments are disabled."}
 		cid, _ := app.parse_i64(hg.form_get(&fd, "comment_id"))
 		reason := hg.form_get(&fd, "reason")
 		rerr := app.report_comment(cid, uid, reason)
@@ -237,6 +242,7 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		if len(herr) > 0 do return server.Form_Result{status = 400, message = herr}
 		return server.Form_Result{redirect = app.story_path(sid)}
 	}
+	if !app.comments_enabled() do return server.Form_Result{status = 400, message = "Comments are disabled."}
 	body := hg.form_get(&fd, "body")
 	parent, _ := app.parse_i64(hg.form_get(&fd, "parent_id"))
 	_, err := app.create_comment(sid, uid, parent, body)
@@ -276,6 +282,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.comments = props.comments
 	ctx.comments_empty = props.comments_empty
 	ctx.comments_heading = props.comments_heading
+	ctx.comments_enabled = props.comments_enabled
 	ctx.comment_draft = props.comment_draft
 	ctx.reply_parent_raw = props.reply_parent_raw
 	ctx.draft_banner_text = props.draft_banner_text
@@ -365,6 +372,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<a class="bookmark-link" href="/login">Bookmark</a>
 						{/if}
 					</div>
+					{#if ctx.comments_enabled}
 					<section class="comments" id="comments">
 						<h2 class="comments-heading">{ctx.comments_heading}</h2>
 						{#if len(ctx.error) > 0}
@@ -432,6 +440,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</article>
 						{/each}
 					</section>
+					{/if}
 				{/if}
 				<footer class="story-end">
 					<div class="end-line"></div>
