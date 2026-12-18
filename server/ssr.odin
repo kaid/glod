@@ -88,3 +88,85 @@ island_patch_script :: proc(name: string, island_html: string, index := 0) -> st
 	strings.write_string(&b, ")}else{var el=document.querySelector('huginn-island[data-huginn-route]');if(el)el.outerHTML=h}})();</script>")
 	return strings.to_string(b)
 }
+
+
+// Chunked island patch protocol: start -> chunks -> finish. Each message is a
+// standalone <script> tag so responses can stream chunks without waiting for the
+// entire island HTML to be serialized first. The client buffers chunks under
+// (name, index) and applies them atomically in finishIslandPatch.
+island_patch_start_script :: proc(name: string, index := 0) -> string {
+	name_enc := encode_base64(transmute([]u8)name)
+	index_buf := strings.builder_make()
+	fmt.sbprintf(&index_buf, "%d", index)
+	b := strings.builder_make()
+	strings.write_string(&b, "<script>(function(){var n=atob('")
+	strings.write_string(&b, name_enc)
+	strings.write_string(&b, "');if(window.Huginn&&Huginn.beginIslandPatch){Huginn.beginIslandPatch(n,")
+	strings.write_string(&b, strings.to_string(index_buf))
+	strings.write_string(&b, ")}})();</script>")
+	return strings.to_string(b)
+}
+
+island_patch_chunk_script :: proc(name, chunk_html: string, index := 0) -> string {
+	name_enc := encode_base64(transmute([]u8)name)
+	chunk_enc := encode_base64(transmute([]u8)chunk_html)
+	index_buf := strings.builder_make()
+	fmt.sbprintf(&index_buf, "%d", index)
+	b := strings.builder_make()
+	strings.write_string(&b, "<script>(function(){var n=atob('")
+	strings.write_string(&b, name_enc)
+	strings.write_string(&b, "');if(window.Huginn&&Huginn.islandPatchChunk){Huginn.islandPatchChunk(n,atob('")
+	strings.write_string(&b, chunk_enc)
+	strings.write_string(&b, "'),")
+	strings.write_string(&b, strings.to_string(index_buf))
+	strings.write_string(&b, ")}})();</script>")
+	return strings.to_string(b)
+}
+
+island_patch_end_script :: proc(name: string, index := 0) -> string {
+	name_enc := encode_base64(transmute([]u8)name)
+	index_buf := strings.builder_make()
+	fmt.sbprintf(&index_buf, "%d", index)
+	b := strings.builder_make()
+	strings.write_string(&b, "<script>(function(){var n=atob('")
+	strings.write_string(&b, name_enc)
+	strings.write_string(&b, "');if(window.Huginn&&Huginn.finishIslandPatch){Huginn.finishIslandPatch(n,")
+	strings.write_string(&b, strings.to_string(index_buf))
+	strings.write_string(&b, ")}})();</script>")
+	return strings.to_string(b)
+}
+
+island_patch_chunked_script :: proc(name, island_html: string, index := 0, chunk_size := 8192) -> string {
+	cs := chunk_size
+	if cs <= 0 do cs = 8192
+	b := strings.builder_make()
+	strings.write_string(&b, island_patch_start_script(name, index))
+	data := transmute([]u8)island_html
+	pos := 0
+	for pos < len(data) {
+		end := pos + cs
+		if end > len(data) do end = len(data)
+		strings.write_string(&b, island_patch_chunk_script(name, string(data[pos:end]), index))
+		pos = end
+	}
+	strings.write_string(&b, island_patch_end_script(name, index))
+	return strings.to_string(b)
+}
+
+// Error-boundary patch: replaces a route/island with a safe role="alert" box
+// and fires huginn:patch-error + huginn:patched on the replacement element.
+island_patch_error_script :: proc(name, message: string, index := 0) -> string {
+	name_enc := encode_base64(transmute([]u8)name)
+	msg_enc := encode_base64(transmute([]u8)message)
+	index_buf := strings.builder_make()
+	fmt.sbprintf(&index_buf, "%d", index)
+	b := strings.builder_make()
+	strings.write_string(&b, "<script>(function(){var n=atob('")
+	strings.write_string(&b, name_enc)
+	strings.write_string(&b, "'),m=atob('")
+	strings.write_string(&b, msg_enc)
+	strings.write_string(&b, "');if(window.Huginn&&Huginn.patchIslandError){Huginn.patchIslandError(n,m,")
+	strings.write_string(&b, strings.to_string(index_buf))
+	strings.write_string(&b, ")}else{var el=document.querySelector('huginn-island[data-huginn-route]');if(el){el.innerHTML='';var d=document.createElement('div');d.setAttribute('role','alert');d.textContent=m;el.appendChild(d)}}})();</script>")
+	return strings.to_string(b)
+}

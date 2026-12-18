@@ -104,3 +104,21 @@ test_ssr_island_through_http_memory_adapter :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(resp, `<div><span>0</span><button>+1</button></div></huginn-island>`))
 	ap->stop()
 }
+
+@(test)
+test_server_island_patch_chunk_protocol :: proc(t: ^testing.T) {
+	script := server.island_patch_chunked_script("Counter", "<div>hello island</div>", 2, 8)
+	expect_true(t, strings.contains(script, "beginIslandPatch"))
+	expect_true(t, strings.contains(script, "islandPatchChunk"))
+	expect_true(t, strings.contains(script, "finishIslandPatch"))
+	// Small chunk size should emit multiple chunk scripts.
+	first := strings.index(script, "islandPatchChunk")
+	second := strings.index(script[first + 1:], "islandPatchChunk")
+	expect_true(t, second >= 0)
+	expect_true(t, strings.contains(script, "<script>"))
+
+	err_script := server.island_patch_error_script("Counter", "boom <script>")
+	expect_true(t, strings.contains(err_script, "patchIslandError"))
+	expect_true(t, strings.contains(err_script, "role"))
+	expect_true(t, !strings.contains(err_script, "boom <script>"))
+}

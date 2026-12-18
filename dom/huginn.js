@@ -1095,6 +1095,77 @@
 			return true;
 		}
 
+		const patchBuffers = new Map();
+
+		function patchKey(name, index) {
+			return String(name) + "\u0000" + String(index || 0);
+		}
+
+		function beginIslandPatch(name, index = 0) {
+			patchBuffers.set(patchKey(name, index), []);
+			return true;
+		}
+
+		function islandPatchChunk(name, chunk, index = 0) {
+			const key = patchKey(name, index);
+			let list = patchBuffers.get(key);
+			if (!list) {
+				list = [];
+				patchBuffers.set(key, list);
+			}
+			list.push(String(chunk == null ? "" : chunk));
+			return true;
+		}
+
+		function finishIslandPatch(name, index = 0) {
+			const key = patchKey(name, index);
+			const list = patchBuffers.get(key) || [];
+			patchBuffers.delete(key);
+			return patchIsland(name, list.join(""), index);
+		}
+
+		function abortIslandPatch(name, index = 0) {
+			return patchBuffers.delete(patchKey(name, index));
+		}
+
+		function patchIslandError(name, message, index = 0) {
+			if (!documentRef || !documentRef.body) return false;
+			const matches = islandsNamed(name);
+			let target = matches[index || 0] || matches[0] || null;
+			if (!target) target = documentRef.querySelector("huginn-island[data-huginn-route]");
+			if (!target) return false;
+			const doc = documentRef;
+			let next;
+			if (typeof doc.createElement === "function") {
+				next = doc.createElement("huginn-island");
+			} else {
+				next = { nodeType: 1, tagName: "HUGINN-ISLAND", attrs: {}, childNodes: [], setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] || null; }, appendChild(c) { this.childNodes.push(c); } };
+			}
+			next.setAttribute("name", name);
+			if (target.getAttribute && target.getAttribute("data-huginn-route")) next.setAttribute("data-huginn-route", "1");
+			next.setAttribute("data-huginn-error", "1");
+			let box = null;
+			if (typeof doc.createElement === "function") {
+				box = doc.createElement("div");
+				box.setAttribute("class", "huginn-error-boundary");
+				box.setAttribute("role", "alert");
+				box.setAttribute("style", "padding:16px;border:1px solid #f0b4ae;background:#fff1ef;color:#b91c1c;border-radius:10px;font:14px/1.5 var(--font-sans, sans-serif);");
+				box.textContent = String(message || "Something went wrong.");
+				if (typeof next.appendChild === "function") next.appendChild(box);
+			}
+			registryRemove(target);
+			notifyDestroy(target);
+			clearEventListeners(target);
+			releaseNode(target);
+			if (target.parentNode) target.parentNode.replaceChild(next, target);
+			registryAdd(next.getAttribute("name") || name, next);
+			if (typeof next.dispatchEvent === "function" && typeof CustomEvent === "function") {
+				try { next.dispatchEvent(new CustomEvent("huginn:patch-error", { bubbles: true, detail: { name, message: String(message || "") } })); } catch (err) {}
+				try { next.dispatchEvent(new CustomEvent("huginn:patched", { bubbles: true, detail: { name } })); } catch (err) {}
+			}
+			return true;
+		}
+
 		function destroyIsland(el) {
 			if (!el || el.nodeType !== 1) return;
 			registryRemove(el);
@@ -1546,6 +1617,11 @@
 		global.Huginn.hydrateIsland = hydrateElement;
 		global.Huginn.destroyIsland = destroyIsland;
 		global.Huginn.patchIsland = patchIsland;
+		global.Huginn.patchIslandError = patchIslandError;
+		global.Huginn.beginIslandPatch = beginIslandPatch;
+		global.Huginn.islandPatchChunk = islandPatchChunk;
+		global.Huginn.finishIslandPatch = finishIslandPatch;
+		global.Huginn.abortIslandPatch = abortIslandPatch;
 		global.Huginn.islands = islandsNamed;
 		return {
 			exports,
@@ -1554,6 +1630,11 @@
 			hydrateElement,
 			destroyIsland,
 			patchIsland,
+			patchIslandError,
+			beginIslandPatch,
+			islandPatchChunk,
+			finishIslandPatch,
+			abortIslandPatch,
 			islandsNamed,
 			hydrateAll,
 			register,
