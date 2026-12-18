@@ -12,6 +12,7 @@ State :: struct {
 	show_review: bool,
 	awaiting_review: bool,
 	history_href: string,
+	notes_href: string,
 	meta:        string,
 	save_note:   string,
 	form_action: string,
@@ -85,6 +86,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.awaiting_review = props.status == "review"
 	ctx.show_review = props.status != "published" && props.status != "review"
 	ctx.history_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/revisions", props.story_id) : "/me"
+	ctx.notes_href = len(props.story_id) > 0 ? fmt.tprintf("/story/%s/notes", props.story_id) : "/me"
 	ctx.meta = fmt.tprintf("%d words · %d min read", app.word_count(props.body), app.reading_time(props.body))
 	ctx.save_note = props.status == "published" ? "Published" : (props.status == "review" ? "Awaiting review" : "Draft")
 	ctx.form_action = len(props.story_id) > 0 ? app.write_path(app.parse_i64_or_zero(props.story_id)) : "/write"
@@ -236,6 +238,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<button class={ctx.btn_ghost} type="button" data-editor-undo="1" title="Undo (⌘Z)" disabled="disabled">Undo</button>
 					<button class={ctx.btn_ghost} type="button" data-editor-redo="1" title="Redo (⇧⌘Z)" disabled="disabled">Redo</button>
 					<a class={ctx.btn_ghost} href={ctx.history_href} data-editor-history="1">History</a>
+					<a class={ctx.btn_ghost} href={ctx.notes_href} data-editor-notes="1">Notes</a>
 					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1">Cover</button>
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
 					{#if ctx.show_review}

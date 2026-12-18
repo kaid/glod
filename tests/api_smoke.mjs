@@ -106,7 +106,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 6);
+	assert.equal(healthJson.schema, 7);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -554,6 +554,19 @@ try {
 	assert(!restoredStory.includes('Review Me v2'));
 	let staffRevisions = await fetch(base + `/story/${reviewStoryId}/revisions`, { headers: { Cookie: ada } });
 	assert.equal(staffRevisions.status, 200);
+	let revsForCompare = await (await fetch(base + `/story/${reviewStoryId}/revisions`, { headers: { Cookie: carol } })).text();
+	assert(revsForCompare.includes('Compare'));
+	const compareIdMatch = /name="revision_id" value="(\d+)"/.exec(revsForCompare);
+	assert(compareIdMatch, 'compare revision id should exist');
+	let comparePage = await fetch(base + `/story/${reviewStoryId}/revisions/compare?from=${compareIdMatch[1]}`, { headers: { Cookie: carol } });
+	assert.equal(comparePage.status, 200);
+	let compareHtml = await comparePage.text();
+	assert(compareHtml.includes('Compare revisions'));
+	assert(compareHtml.includes('Review Me v2'));
+	assert(compareHtml.includes('Second version'));
+	assert(compareHtml.includes('First version'));
+	assert(compareHtml.includes('diff-del'));
+	assert(compareHtml.includes('diff-add'));
 	let auditPage = await fetch(base + '/admin/audit', { headers: { Cookie: ada } });
 	assert.equal(auditPage.status, 200);
 	let auditHtml = await auditPage.text();
@@ -764,6 +777,42 @@ try {
 	assert(variantHtml.includes('_medium.png 640w'));
 	assert(variantHtml.includes('_large.png 1280w'));
 	assert(variantHtml.includes('sizes="(min-width: 760px) 720px, 100vw"'));
+
+	// ---- Editorial notes: add, reply, resolve/reopen, permissions ----
+	let notesBefore = await fetch(base + `/story/${reviewStoryId}/notes`, { headers: { Cookie: carol } });
+	assert.equal(notesBefore.status, 200);
+	assert((await notesBefore.text()).includes('Editorial notes'));
+	let noteAdd = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), intent: 'add', body: 'Tighten the opening paragraph' }, carol);
+	assert.equal(noteAdd.status, 303);
+	assert.equal(noteAdd.res.headers.get('location'), `/story/${reviewStoryId}/notes`);
+	const notesHtml1 = await (await fetch(base + `/story/${reviewStoryId}/notes`, { headers: { Cookie: carol } })).text();
+	assert(notesHtml1.includes('Tighten the opening paragraph'));
+	const noteIdMatch = /name="note_id" value="(\d+)"/.exec(notesHtml1);
+	assert(noteIdMatch, 'note id should render');
+	const noteId = noteIdMatch[1];
+	let noteReply = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), parent_id: noteId, intent: 'reply', body: 'On it, will revise' }, bob);
+	assert.equal(noteReply.status, 303);
+	const notesHtml2 = await (await fetch(base + `/story/${reviewStoryId}/notes`, { headers: { Cookie: carol } })).text();
+	assert(notesHtml2.includes('On it, will revise'));
+	assert(notesHtml2.includes('note-reply-card'));
+	let noteResolve = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), note_id: noteId, intent: 'resolve' }, bob);
+	assert.equal(noteResolve.status, 303);
+	const notesHtml3 = await (await fetch(base + `/story/${reviewStoryId}/notes`, { headers: { Cookie: carol } })).text();
+	assert(notesHtml3.includes('Resolved'));
+	assert(notesHtml3.includes('Reopen'));
+	let noteReopen = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), note_id: noteId, intent: 'reopen' }, carol);
+	assert.equal(noteReopen.status, 303);
+	let noteDenied = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), intent: 'add', body: 'Sneaky note' }, dave);
+	assert.equal(noteDenied.status, 400);
+	assert.match(noteDenied.text, /Only the author or editors/);
+	let notesEmpty = await postForm(`/story/${reviewStoryId}/notes`, { story_id: String(reviewStoryId), intent: 'add', body: '   ' }, carol);
+	assert.equal(notesEmpty.status, 400);
+	assert.match(notesEmpty.text, /Write a note first/);
+	let auditNotes = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
+	assert(auditNotes.includes('added a note'));
+	assert(auditNotes.includes('replied to a note'));
+	assert(auditNotes.includes('resolved a note'));
+	assert(auditNotes.includes('reopened a note'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

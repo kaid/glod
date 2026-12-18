@@ -11,6 +11,7 @@ Revision_Item :: struct {
 	note:        string,
 	meta_text:   string,
 	has_subtitle: bool,
+	compare_href: string,
 }
 
 State :: struct {
@@ -58,6 +59,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			date = app.format_date(r.created_at),
 			meta_text = fmt.tprintf("%s · %s · Revision #%d%s", r.editor_name, app.format_date(r.created_at), r.id, len(r.note) > 0 ? fmt.tprintf(" · %s", r.note) : ""),
 			has_subtitle = len(r.subtitle) > 0,
+			compare_href = fmt.tprintf("/story/%d/revisions/compare?from=%d", sid, r.id),
 		}
 	}
 	title := st.title
@@ -125,11 +127,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="revision-preview">{item.preview}</p>
 						<p class="revision-meta">{item.meta_text}</p>
 					</div>
-					<form method="POST" action={ctx.restore_action}>
-						<input type="hidden" name="story_id" value={ctx.story_id_raw} />
-						<input type="hidden" name="revision_id" value={item.id_raw} />
-						<button class={ctx.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
-					</form>
+					<div class="revision-actions">
+						<a class={ctx.action_class} href={item.compare_href}><span>Compare</span></a>
+						<form method="POST" action={ctx.restore_action}>
+							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+							<input type="hidden" name="revision_id" value={item.id_raw} />
+							<button class={ctx.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
+						</form>
+					</div>
 				</article>
 			{/each}
 		</div>
@@ -148,5 +153,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .revision-subtitle { margin: 0 0 6px; color: var(--ink-soft); font-family: var(--serif); }
 .revision-preview { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .revision-meta { margin: 0; font-size: 12px; color: var(--muted); }
+.revision-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .revision-row form { display: inline-flex; margin: 0; }
 </style>

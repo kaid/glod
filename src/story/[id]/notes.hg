@@ -1,0 +1,240 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Note_Item :: struct {
+	id_raw:       string,
+	author_name:  string,
+	author_href:  string,
+	body:         string,
+	date:         string,
+	is_reply:     bool,
+	item_class:   string,
+	resolved:     bool,
+	can_resolve:  bool,
+	resolve_label: string,
+	resolve_intent: string,
+}
+
+State :: struct {
+	story_title: string,
+	story_id_raw: string,
+	form_action: string,
+	edit_href:   string,
+	notes:       []Note_Item,
+	empty:       bool,
+	error:       string,
+	input_class: string,
+	submit_class: string,
+	ghost_class: string,
+}
+
+Props :: struct {
+	story_title: string,
+	story_id_raw: string,
+	form_action: string,
+	edit_href:   string,
+	notes:       []Note_Item,
+	error:       string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	id_raw := hg.load_param(req, "id")
+	sid, sok := app.parse_i64(id_raw)
+	if !sok do return {}, "Story not found."
+	st, found := app.get_story(sid)
+	if !found || !app.can_manage_story(uid, st.author_id) {
+		err := hg.load_form_error(req)
+		if len(err) == 0 do err = "Only the author or editors can view notes."
+		return Props{story_title = "Story not found", error = err}, ""
+	}
+	raw := app.list_story_notes(sid)
+	items := make([dynamic]Note_Item, 0, len(raw) + 2)
+	for n in raw {
+		if n.parent_id != 0 do continue
+		cls := "note-card"
+		if n.resolved do cls = "note-card is-resolved"
+		intent := "resolve"
+		label := "Resolve"
+		if n.resolved {
+			intent = "reopen"
+			label = "Reopen"
+		}
+		append(&items, Note_Item{
+			id_raw = app.i64_string(n.id),
+			author_name = n.author_name,
+			author_href = fmt.tprintf("/u/%s", n.author_username),
+			body = n.body,
+			date = app.format_date(n.created_at),
+			is_reply = false,
+			item_class = cls,
+			resolved = n.resolved,
+			can_resolve = true,
+			resolve_label = label,
+			resolve_intent = intent,
+		})
+		for r in raw {
+			if r.parent_id != n.id do continue
+			append(&items, Note_Item{
+				id_raw = app.i64_string(r.id),
+				author_name = r.author_name,
+				author_href = fmt.tprintf("/u/%s", r.author_username),
+				body = r.body,
+				date = app.format_date(r.created_at),
+				is_reply = true,
+				item_class = "note-reply-card",
+			})
+		}
+	}
+	title := st.title
+	if len(title) == 0 do title = "Untitled story"
+	return Props{
+		story_title = title,
+		story_id_raw = app.i64_string(sid),
+		form_action = app.notes_path(sid),
+		edit_href = app.write_path(sid),
+		notes = items[:],
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.story_title = props.story_title
+	ctx.story_id_raw = props.story_id_raw
+	ctx.form_action = props.form_action
+	ctx.edit_href = props.edit_href
+	ctx.notes = props.notes
+	ctx.empty = len(props.notes) == 0
+	ctx.error = props.error
+	ctx.input_class = "notes-input"
+	ctx.submit_class = app.button_classes_by_name("default", "sm", "")
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+}
+
+@(form_action)
+notes_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	intent := hg.form_get(&fd, "intent")
+	err := ""
+	switch intent {
+	case "resolve", "reopen":
+		nid, nok := app.parse_i64(hg.form_get(&fd, "note_id"))
+		if !nok || nid <= 0 {
+			err = "Note not found."
+		} else {
+			err = app.set_story_note_resolved(nid, uid, intent == "resolve")
+		}
+	case "reply":
+		parent, pok := app.parse_i64(hg.form_get(&fd, "parent_id"))
+		body := hg.form_get(&fd, "body")
+		if !pok || parent <= 0 {
+			err = "Note not found."
+		} else {
+			_, aerr := app.add_story_note(sid, uid, parent, body)
+			err = aerr
+		}
+	case:
+		body := hg.form_get(&fd, "body")
+		_, aerr := app.add_story_note(sid, uid, 0, body)
+		err = aerr
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = app.notes_path(sid)}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = fmt.tprintf("Notes — %s — Muninn", ctx.story_title)}
+}
+</script>
+<template>
+	<div class="admin-wrap notes-wrap">
+		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
+		<h1 class="admin-title">Editorial notes</h1>
+		<p class="admin-sub">{ctx.story_title}</p>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if len(ctx.story_id_raw) > 0}
+		<form class="notes-add" method="POST" action={ctx.form_action}>
+			<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+			<input type="hidden" name="intent" value="add" />
+			<textarea class="notes-add-input" name="body" rows="3" placeholder="Leave a note for the author or editors…" required="required"></textarea>
+			<div class="notes-add-actions">
+				<button class={ctx.submit_class} type="submit">Add note</button>
+			</div>
+		</form>
+		{/if}
+		{#if ctx.empty}
+			<p class="admin-empty">No editorial notes yet.</p>
+		{/if}
+		<div class="notes-list">
+			{#each ctx.notes as note (note.id_raw)}
+				<article class={note.item_class}>
+					<div class="note-head">
+						<a class="note-author" href={note.author_href}>{note.author_name}</a>
+						<span class="note-date">{note.date}</span>
+						{#if note.resolved}
+							<span class="note-resolved">Resolved</span>
+						{/if}
+					</div>
+					<p class="note-body">{note.body}</p>
+					<div class="note-actions">
+						{#if !note.is_reply}
+							<details class="note-reply">
+								<summary class="note-reply-toggle">Reply</summary>
+								<form class="note-reply-form" method="POST" action={ctx.form_action}>
+									<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+									<input type="hidden" name="parent_id" value={note.id_raw} />
+									<input type="hidden" name="intent" value="reply" />
+									<textarea class="notes-add-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea>
+									<button class={ctx.submit_class} type="submit">Reply</button>
+								</form>
+							</details>
+						{/if}
+						{#if note.can_resolve}
+							<form class="note-resolve-form" method="POST" action={ctx.form_action}>
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="note_id" value={note.id_raw} />
+								<input type="hidden" name="intent" value={note.resolve_intent} />
+								<button class={ctx.ghost_class} type="submit">{note.resolve_label}</button>
+							</form>
+						{/if}
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 860px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0 0 20px; color: var(--muted); font-family: var(--serif); font-size: 19px; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.admin-empty { color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 28px; text-align: center; }
+.notes-add { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 16px; margin-bottom: 22px; }
+.notes-add-input { width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font: 15px/1.5 var(--sans); color: var(--ink); background: #fff; resize: vertical; }
+.notes-add-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.note-card { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 14px 16px; margin-bottom: 12px; }
+.note-card.is-resolved { opacity: .72; }
+.note-reply-card { border-left: 2px solid var(--line-strong); margin: 8px 0 8px 22px; padding: 10px 14px; background: var(--paper); border-radius: 0 10px 10px 0; }
+.note-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.note-author { font-weight: 700; color: var(--ink); text-decoration: none; }
+.note-date { font-size: 12px; color: var(--muted); }
+.note-resolved { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); }
+.note-body { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--ink-soft); }
+.note-actions { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.note-reply-toggle { cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; }
+.note-reply-toggle::-webkit-details-marker { display: none; }
+.note-reply-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; min-width: 260px; }
+.note-resolve-form { margin: 0; }
+</style>

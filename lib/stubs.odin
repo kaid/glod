@@ -75,3 +75,7 @@ report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string {
 list_comment_reports :: proc(filter := "open") -> []Comment_Report { _ = filter; return nil }
 dismiss_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }
 act_on_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }
+get_story_revision :: proc(story_id, revision_id: i64) -> (rev: Story_Revision, ok: bool) { _ = story_id; _ = revision_id; return {}, false }
+list_story_notes :: proc(story_id: i64) -> []Story_Note { _ = story_id; return nil }
+add_story_note :: proc(story_id, author_id, parent_id: i64, body: string) -> (id: i64, err: string) { _ = story_id; _ = author_id; _ = parent_id; _ = body; return 0, "unavailable in wasm" }
+set_story_note_resolved :: proc(note_id, actor_id: i64, resolved: bool) -> string { _ = note_id; _ = actor_id; _ = resolved; return "unavailable in wasm" }

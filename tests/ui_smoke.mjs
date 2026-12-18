@@ -489,6 +489,11 @@ try {
 	assert(await ev(`document.querySelectorAll('.media-card').length > 0 && !!document.querySelector('.media-card .media-status')`), 'media library should list uploaded images');
 	await shot('media');
 
+	// Editorial notes page for the author.
+	await send('Page.navigate', { url: base + '/story/1/notes' });
+	await wait(`!!document.querySelector('.notes-wrap') && document.querySelector('.admin-title')?.textContent === 'Editorial notes'`);
+	assert(await ev(`!!document.querySelector('.notes-add-input')`), 'notes page should show the add-note form');
+
 	// Admin pages (first registered user is admin).
 	await send('Page.navigate', { url: base + '/admin' });
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);

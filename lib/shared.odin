@@ -33,6 +33,10 @@ preview_path :: proc(id: i64, token: string) -> string {
 	return fmt.aprintf("/story/%d?preview=%s", id, token)
 }
 
+notes_path :: proc(id: i64) -> string {
+	return fmt.aprintf("/story/%d/notes", id)
+}
+
 me_filter_href :: proc(filter: string) -> string {
 	if len(filter) == 0 do return "/me"
 	return strings.concatenate([]string{"/me?filter=", filter}, context.allocator)
@@ -205,6 +209,25 @@ Comment_Report :: struct {
 	story_title:       string,
 }
 
+Story_Note :: struct {
+	id:              i64,
+	story_id:        i64,
+	author_id:       i64,
+	author_name:     string,
+	author_username: string,
+	parent_id:       i64,
+	body:            string,
+	resolved:        bool,
+	created_at:      i64,
+}
+
+Diff_Line :: struct {
+	prefix:       string,
+	prefix_class: string,
+	row_class:    string,
+	text:         string,
+}
+
 Notification :: struct {
 	id:             i64,
 	user_id:        i64,
@@ -251,6 +274,10 @@ audit_action_label :: proc(action: string) -> string {
 	case "story_request_changes": return "requested changes"
 	case "revision_restore": return "restored revision"
 	case "media_delete": return "deleted media"
+	case "note_add": return "added a note"
+	case "note_reply": return "replied to a note"
+	case "note_resolve": return "resolved a note"
+	case "note_reopen": return "reopened a note"
 	case "comment_report": return "reported a comment"
 	case "report_dismiss": return "dismissed a report"
 	case "report_hide": return "hid a reported comment"
@@ -909,4 +936,128 @@ editor_html :: proc(body: string) -> string {
 story_html :: proc(body: string) -> string {
 	if looks_like_html(body) do return sanitize_html(body)
 	return markdown_to_html(body)
+}
+
+
+// ---------------------------------------------------------------------------
+// Text diff helpers for revision comparison
+// ---------------------------------------------------------------------------
+
+html_to_diff_text :: proc(html: string) -> string {
+	b := strings.builder_make()
+	i := 0
+	for i < len(html) {
+		if html[i] == '<' {
+			end := strings.index_byte(html[i:], '>')
+			if end < 0 do break
+			raw := html[i + 1:i + end]
+			trimmed := strings.trim_space(raw)
+			lower := strings.to_lower(trimmed, context.temp_allocator)
+			is_close := len(lower) > 0 && lower[0] == '/'
+			name := is_close ? lower[1:] : lower
+			if sp := strings.index_any(name, " \t\r\n"); sp >= 0 do name = name[:sp]
+			block := name == "p" || name == "h1" || name == "h2" || name == "h3" || name == "h4" ||
+				name == "li" || name == "blockquote" || name == "pre" || name == "figure" ||
+				name == "figcaption" || name == "div" || name == "section" || name == "article" ||
+				name == "br" || name == "hr"
+			if block do strings.write_byte(&b, '\n')
+			i += end + 1
+			continue
+		}
+		strings.write_byte(&b, html[i])
+		i += 1
+	}
+	plain := strip_html_tags(strings.to_string(b))
+	// Trim trailing empty lines.
+	t := plain
+	for len(t) > 0 && (t[len(t)-1] == '\n' || t[len(t)-1] == '\r' || t[len(t)-1] == ' ') do t = t[:len(t)-1]
+	return t
+}
+
+split_diff_lines :: proc(s: string) -> []string {
+	out := make([dynamic]string, 0, 8)
+	start := 0
+	for i := 0; i <= len(s); i += 1 {
+		if i == len(s) || s[i] == '\n' {
+			line := s[start:i]
+			if len(line) > 0 && line[len(line)-1] == '\r' do line = line[:len(line)-1]
+			append(&out, line)
+			start = i + 1
+		}
+	}
+	if len(out) == 1 && len(out[0]) == 0 do clear(&out)
+	return out[:]
+}
+
+make_diff_line :: proc(kind: int, text: string) -> Diff_Line {
+	text_value := len(text) == 0 ? " " : text
+	switch kind {
+	case 1:
+		return Diff_Line{prefix = "+", prefix_class = "diff-prefix diff-add", row_class = "diff-row diff-add", text = text_value}
+	case -1:
+		return Diff_Line{prefix = "-", prefix_class = "diff-prefix diff-del", row_class = "diff-row diff-del", text = text_value}
+	}
+	return Diff_Line{prefix = " ", prefix_class = "diff-prefix diff-same", row_class = "diff-row diff-same", text = text_value}
+}
+
+diff_text_lines :: proc(old_text, new_text: string) -> []Diff_Line {
+	a := split_diff_lines(old_text)
+	b := split_diff_lines(new_text)
+	n := len(a)
+	m := len(b)
+	out := make([dynamic]Diff_Line, 0, n + m + 1)
+	if n == 0 && m == 0 {
+		append(&out, make_diff_line(0, ""))
+		return out[:]
+	}
+	if n > 320 || m > 320 {
+		maxn := max(n, m)
+		for i in 0..<maxn {
+			x := i < n ? a[i] : ""
+			y := i < m ? b[i] : ""
+			if x == y {
+				if i < n || i < m do append(&out, make_diff_line(0, x))
+			} else {
+				if i < n do append(&out, make_diff_line(-1, x))
+				if i < m do append(&out, make_diff_line(1, y))
+			}
+		}
+		return out[:]
+	}
+	cols := m + 1
+	dp := make([]int, (n + 1) * cols)
+	defer delete(dp)
+	for i := n - 1; i >= 0; i -= 1 {
+		for j := m - 1; j >= 0; j -= 1 {
+			if a[i] == b[j] {
+				dp[i * cols + j] = dp[(i + 1) * cols + j + 1] + 1
+			} else {
+				x := dp[(i + 1) * cols + j]
+				y := dp[i * cols + j + 1]
+				dp[i * cols + j] = max(x, y)
+			}
+		}
+	}
+	i, j := 0, 0
+	for i < n && j < m {
+		if a[i] == b[j] {
+			append(&out, make_diff_line(0, a[i]))
+			i += 1; j += 1
+		} else if dp[(i + 1) * cols + j] >= dp[i * cols + j + 1] {
+			append(&out, make_diff_line(-1, a[i]))
+			i += 1
+		} else {
+			append(&out, make_diff_line(1, b[j]))
+			j += 1
+		}
+	}
+	for i < n {
+		append(&out, make_diff_line(-1, a[i]))
+		i += 1
+	}
+	for j < m {
+		append(&out, make_diff_line(1, b[j]))
+		j += 1
+	}
+	return out[:]
 }
