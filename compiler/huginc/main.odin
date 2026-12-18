@@ -388,6 +388,23 @@ select_route_error :: proc(comps: []Project_Comp, route_dir: string) -> (best: P
 	return best, ok
 }
 
+is_odin_keyword :: proc(name: string) -> bool {
+	switch name {
+	case "asm", "auto_cast", "bit_field", "bit_set", "break", "case", "cast", "catch",
+	     "context", "continue", "defer", "distinct", "do", "else", "enum", "fallthrough",
+	     "false", "for", "foreign", "goto", "if", "import", "in", "map", "matrix", "nil",
+	     "not_in", "or_else", "or_return", "package", "proc", "return", "struct", "switch",
+	     "transmute", "true", "typeid", "union", "using", "when", "where", "while", "undefined":
+		return true
+	}
+	return false
+}
+
+safe_odin_stem :: proc(stem: string, allocator := context.allocator) -> string {
+	if is_odin_keyword(stem) do return strings.concatenate([]string{stem, "_comp"}, allocator)
+	return stem
+}
+
 sanitize_stem :: proc(base: string) -> string {
 	b := strings.builder_make()
 	prev_us := false
@@ -2440,6 +2457,7 @@ run_project :: proc(args: []string) -> bool {
 		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
 		stem = strip_leading_underscore(stem)
 		if len(stem) == 0 do stem = "component"
+		stem = safe_odin_stem(stem, context.allocator)
 		route_path := ""
 		if is_route {
 			base_part := parse_route_path(base_nm)
