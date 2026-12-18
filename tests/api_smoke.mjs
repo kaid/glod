@@ -535,6 +535,36 @@ try {
 	const auditAfterSettings = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
 	assert(auditAfterSettings.includes('updated site settings'), 'settings change should be audited');
 
+	// ---- Editor presence + soft editing lease ----
+	const presencePost = async (cookie, fields) => fetch(base + '/api/presence', {
+		method: 'POST',
+		headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, cookie ? { Cookie: cookie } : {}),
+		body: new URLSearchParams(fields).toString(),
+	});
+	let presenceAnon = await presencePost(null, { story_id: String(storyId), tab_id: 'anon', editing: '1' });
+	assert.equal(presenceAnon.status, 401);
+	let presenceBadStory = await presencePost(ada, { story_id: '999999', tab_id: 'x', editing: '1' });
+	assert.equal(presenceBadStory.status, 404);
+	let pAda1 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
+	assert.equal(pAda1.ok, true);
+	assert.equal(pAda1.active.length, 0, 'only Ada is present initially');
+	assert(pAda1.lease && pAda1.lease.mine === true && pAda1.lease.username === 'ada', 'Ada should hold the editing lease');
+	let pBob1 = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1' })).json();
+	assert(pBob1.active.some(u => u.username === 'ada' && u.editing === true), 'Bob should see Ada editing');
+	assert(pBob1.lease && pBob1.lease.mine === false && pBob1.lease.username === 'ada', 'Bob should not steal the lease');
+	let pAda2 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
+	assert(pAda2.active.some(u => u.username === 'bob'), 'Ada should see Bob present');
+	assert(pAda2.lease && pAda2.lease.mine === true);
+	let pBobTake = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1', takeover: '1' })).json();
+	assert(pBobTake.lease && pBobTake.lease.mine === true && pBobTake.lease.username === 'bob', 'Take over should hand Bob the lease');
+	let pAda3 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
+	assert(pAda3.lease && pAda3.lease.mine === false && pAda3.lease.username === 'bob', 'Ada should see Bob holding the lease');
+	let pBobLeave = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', leave: '1' })).json();
+	assert.equal(pBobLeave.ok, true);
+	let pAda4 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
+	assert(!pAda4.active.some(u => u.username === 'bob'), 'Bob should disappear after leaving');
+	assert(pAda4.lease && pAda4.lease.mine === true, 'Ada should reclaim the released lease');
+
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {
 		if (m[2].includes('Bob says hello')) commentIds.bob = m[1];

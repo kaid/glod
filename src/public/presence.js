@@ -1,0 +1,171 @@
+/* Editor presence + soft editing lease awareness (Ghost-inspired). */
+(function () {
+  'use strict';
+  var form = document.querySelector('[data-editor-form]');
+  if (!form) return;
+  var slot = document.querySelector('[data-editor-presence]');
+  var storyField = form.querySelector('#story-id-field') || form.querySelector('input[name="id"]');
+  if (!slot || !storyField) return;
+
+  var tabId = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  var currentStory = 0;
+  var pollTimer = null;
+  var checkTimer = null;
+  var inFlight = false;
+  var hidden = false;
+  var takeoverPending = false;
+  var lastActive = [];
+
+  function storyId() {
+    var n = parseInt(storyField.value || '0', 10);
+    return n > 0 ? n : 0;
+  }
+
+  function postFields(fields, keepalive) {
+    var body = new URLSearchParams();
+    Object.keys(fields).forEach(function (k) { body.set(k, fields[k]); });
+    return fetch('/api/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      keepalive: !!keepalive,
+      credentials: 'same-origin'
+    });
+  }
+
+  function makeEl(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function makeAvatar(person) {
+    var wrap = document.createElement('span');
+    wrap.className = 'presence-avatar';
+    wrap.setAttribute('data-presence-user', person.username || String(person.id));
+    if (person.avatar) {
+      var img = document.createElement('img');
+      img.src = person.avatar;
+      img.alt = '';
+      wrap.appendChild(img);
+    } else {
+      wrap.textContent = person.initial || (person.display_name || '?').slice(0, 1).toUpperCase();
+    }
+    var verb = person.editing ? 'is editing' : 'is viewing';
+    wrap.title = (person.display_name || person.username || 'Someone') + ' ' + verb + ' this story';
+    wrap.setAttribute('aria-label', wrap.title);
+    return wrap;
+  }
+
+  function render(data) {
+    slot.textContent = '';
+    lastActive = Array.isArray(data.active) ? data.active : [];
+    var lease = data.lease || null;
+    if (lease && !lease.mine) {
+      var warn = makeEl('div', 'presence-lease');
+      warn.setAttribute('role', 'status');
+      warn.appendChild(makeEl('span', '', (lease.display_name || lease.username || 'Someone') + ' is editing this story.'));
+      var take = makeEl('button', 'presence-takeover', 'Take over');
+      take.type = 'button';
+      take.setAttribute('data-presence-takeover', '1');
+      take.addEventListener('click', function () {
+        takeoverPending = true;
+        poll(true);
+      });
+      warn.appendChild(take);
+      slot.appendChild(warn);
+    }
+    if (lastActive.length > 0) {
+      var group = makeEl('div', 'presence-group');
+      var avatars = makeEl('div', 'presence-avatars');
+      var shown = lastActive.slice(0, 4);
+      shown.forEach(function (person) { avatars.appendChild(makeAvatar(person)); });
+      if (lastActive.length > shown.length) {
+        avatars.appendChild(makeEl('span', 'presence-avatar', '+' + (lastActive.length - shown.length)));
+      }
+      group.appendChild(avatars);
+      var names = lastActive.map(function (p) { return p.display_name || p.username || 'Someone'; });
+      var labelText = names.length === 1
+        ? names[0] + (lastActive[0].editing ? ' is editing' : ' is viewing')
+        : names.length + ' people here';
+      var label = makeEl('span', 'presence-label', labelText);
+      label.title = names.join(', ');
+      group.appendChild(label);
+      slot.appendChild(group);
+    }
+  }
+
+  function poll(force) {
+    var id = storyId();
+    if (id <= 0) {
+      slot.textContent = '';
+      return;
+    }
+    if (inFlight && !force) return;
+    if (hidden) return;
+    inFlight = true;
+    var fields = {
+      story_id: String(id),
+      tab_id: tabId,
+      editing: '1',
+      wants_lease: '1'
+    };
+    if (takeoverPending) fields.takeover = '1';
+    postFields(fields, false).then(function (r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).then(function (data) {
+      if (!data || !data.ok) return;
+      if (takeoverPending && data.lease && data.lease.mine) takeoverPending = false;
+      render(data);
+    }).catch(function () {}).finally(function () {
+      inFlight = false;
+    });
+  }
+
+  function leave() {
+    var id = storyId();
+    if (id <= 0) return;
+    postFields({ story_id: String(id), tab_id: tabId, leave: '1' }, true).catch(function () {});
+  }
+
+  function startPolling() {
+    if (pollTimer) return;
+    pollTimer = setInterval(function () { poll(false); }, 10000);
+  }
+
+  function stopPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    hidden = !!document.hidden;
+    if (hidden) {
+      leave();
+      stopPolling();
+    } else {
+      poll(true);
+      startPolling();
+    }
+  });
+
+  window.addEventListener('pagehide', function () {
+    leave();
+    stopPolling();
+  });
+
+  checkTimer = setInterval(function () {
+    var id = storyId();
+    if (id !== currentStory) {
+      currentStory = id;
+      if (id > 0) poll(true);
+      else slot.textContent = '';
+    }
+  }, 1000);
+
+  currentStory = storyId();
+  if (currentStory > 0) poll(true);
+  startPolling();
+})();

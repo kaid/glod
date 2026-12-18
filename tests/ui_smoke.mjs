@@ -126,6 +126,18 @@ try {
 	if (!session) throw new Error('no session cookie');
 	await send('Network.enable');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
+	// Second account used to verify editor presence + editing lease takeover.
+	const peerReg = await fetch(base + '/register', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: new URLSearchParams({ username: 'presence_peer', display_name: 'Pat Presence', password: 'secret12' }).toString(),
+		redirect: 'manual',
+	});
+	if (peerReg.status !== 303) throw new Error('presence peer register failed: ' + peerReg.status);
+	const peerRaw = (peerReg.headers.getSetCookie() || []).find(c => c.includes('muninn_session=')) || '';
+	const peerMatch = /muninn_session=([^;]+)/.exec(peerRaw);
+	if (!peerMatch) throw new Error('no peer session cookie');
+	const peerCookie = 'muninn_session=' + peerMatch[1];
 	await send('Page.navigate', { url: base + '/write' });
 	await stableEditor();
 	await sleep(200);
@@ -519,6 +531,28 @@ try {
 	const savedId = await ev(`document.querySelector('[data-editor-form] input[name="id"]').value`);
 	assert(savedId, 'autosave should assign a story id');
 	assert.equal(await ev(`document.querySelector('.editor-actions a[href*="/revisions"]')?.getAttribute('href')`), `/story/${savedId}/revisions`, 'history link should point at nested revision route');
+	assert(await ev(`!!document.querySelector('[data-editor-presence]')`), 'editor should expose presence slot');
+	const addPeerCollab = await fetch(base + `/story/${savedId}/team`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
+		body: new URLSearchParams({ story_id: savedId, intent: 'add_collab', username: 'presence_peer' }).toString(),
+		redirect: 'manual',
+	});
+	assert.equal(addPeerCollab.status, 303, 'admin should add the presence peer as co-author');
+	const peerPresence = await fetch(base + '/api/presence', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: peerCookie },
+		body: new URLSearchParams({ story_id: savedId, tab_id: 'peer-tab', editing: '1', wants_lease: '1' }).toString(),
+	});
+	assert.equal(peerPresence.status, 200, 'peer presence should be accepted');
+	await send('Page.navigate', { url: base + '/write?id=' + savedId });
+	await stableEditor();
+	await wait(`!!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
+	assert(await ev(`document.querySelector('[data-editor-presence] .presence-lease').textContent.includes('Pat Presence')`), 'presence lease banner should name the other editor');
+	assert(await ev(`!!document.querySelector('[data-editor-presence] .presence-avatar[data-presence-user="presence_peer"]')`), 'presence should show the other editor avatar');
+	await ev(`document.querySelector('[data-presence-takeover]').click()`);
+	await wait(`!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
+	await shot('editor_presence');
 	await send('Page.navigate', { url: base + '/me' });
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);

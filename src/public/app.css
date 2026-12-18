@@ -105,3 +105,15 @@ h1, h2, h3 { color: var(--ink); }
 .icon-sm { width: .9em; height: .9em; }
 .icon-lg { width: 1.25em; height: 1.25em; }
 .icon-button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* editor presence */
+.editor-presence { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.presence-lease { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #f0c36d; background: #fff8e6; color: #7a4b00; border-radius: 6px; font-size: 12px; font-weight: 500; }
+.presence-takeover { border: 1px solid #d9a53b; background: #fff; color: #7a4b00; border-radius: 5px; padding: 2px 7px; font: 600 11px var(--sans); cursor: pointer; }
+.presence-takeover:hover { background: #fff2cf; }
+.presence-group { display: inline-flex; align-items: center; gap: 8px; }
+.presence-avatars { display: inline-flex; align-items: center; }
+.presence-avatar { width: 24px; height: 24px; border-radius: 999px; border: 2px solid var(--paper); margin-left: -6px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-dark); font: 700 10px var(--sans); overflow: hidden; object-fit: cover; }
+.presence-avatar:first-child { margin-left: 0; }
+.presence-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; display: block; }
+.presence-label { font-size: 12px; color: var(--text-muted); }

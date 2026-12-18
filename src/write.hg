@@ -307,6 +307,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class="editor-back icon-button" href="/me"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
+				<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>
 				<div class="editor-actions">
 					<Tooltip text="Undo (⌘Z)">
 						<button class={ctx.btn_ghost} type="button" data-editor-undo="1" disabled="disabled">Undo</button>
