@@ -772,6 +772,15 @@ try {
 	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
 	await ev(`document.querySelector('.saved-view-item .saved-view-delete-btn').click()`);
 	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.admin-flash')?.textContent.includes('Saved view removed')`, 6000);
+	// Ghost-style per-row actions dropdown (keyboard Escape closes).
+	await wait(`!!document.querySelector('.story-actions-trigger')`, 3000);
+	await ev(`document.querySelector('.story-actions-trigger').click()`);
+	await wait(`document.querySelector('.story-actions-menu')?.open === true`, 3000);
+	assert(await ev(`getComputedStyle(document.querySelector('.story-actions-dropdown')).display !== 'none'`), 'row actions menu should be visible');
+	assert(await ev(`Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'Edit') && Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'View')`), 'row actions menu should include Edit and View');
+	await shot('admin_story_actions');
+	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+	await wait(`document.querySelector('.story-actions-menu')?.open === false`, 3000);
 	await send('Page.navigate', { url: base + '/admin/audit' });
 	await wait(`!!document.querySelector('.audit-row')`);
 	await send('Page.navigate', { url: base + '/admin/comments' });

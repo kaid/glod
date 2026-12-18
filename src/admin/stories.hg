@@ -405,27 +405,29 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
 					</div>
 					<div class="story-actions">
-						{#if item.is_review}
-							<form class="story-inline-form" method="POST" action="/admin/stories">
-								<input type="hidden" name="story_id" value={item.id_raw} />
-								<input type="hidden" name="intent" value="approve" />
-								<button class="story-btn story-btn-primary" type="submit">Approve</button>
-							</form>
-							<form class="story-inline-form" method="POST" action="/admin/stories">
-								<input type="hidden" name="story_id" value={item.id_raw} />
-								<input type="hidden" name="intent" value="request_changes" />
-								<button class="story-btn" type="submit">Request changes</button>
-							</form>
-						{/if}
-						{#if !item.assigned_me}
-							<form class="story-inline-form" method="POST" action="/admin/stories">
-								<input type="hidden" name="story_id" value={item.id_raw} />
-								<input type="hidden" name="intent" value="assign_me" />
-								<button class="story-btn" type="submit">Assign to me</button>
-							</form>
-						{/if}
-						<a class="story-btn" href={item.edit_href}>Edit</a>
-						<a class="story-btn" href={item.view_href}>View</a>
+						<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
+							{#if item.is_review}
+								<form class="story-menu-form" method="POST" action="/admin/stories">
+									<input type="hidden" name="story_id" value={item.id_raw} />
+									<input type="hidden" name="intent" value="approve" />
+									<button class="story-menu-item story-menu-primary" type="submit">Approve</button>
+								</form>
+								<form class="story-menu-form" method="POST" action="/admin/stories">
+									<input type="hidden" name="story_id" value={item.id_raw} />
+									<input type="hidden" name="intent" value="request_changes" />
+									<button class="story-menu-item" type="submit">Request changes</button>
+								</form>
+							{/if}
+							{#if !item.assigned_me}
+								<form class="story-menu-form" method="POST" action="/admin/stories">
+									<input type="hidden" name="story_id" value={item.id_raw} />
+									<input type="hidden" name="intent" value="assign_me" />
+									<button class="story-menu-item" type="submit">Assign to me</button>
+								</form>
+							{/if}
+							<a class="story-menu-item" href={item.edit_href}>Edit</a>
+							<a class="story-menu-item" href={item.view_href}>View</a>
+						</Dropdown>
 					</div>
 				</article>
 			{/each}
@@ -492,7 +494,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-title-link { text-decoration: none; color: inherit; }
 .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .story-title-link:hover .story-title { color: var(--accent-dark); }
-.story-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.story-actions { display: flex; gap: 8px; align-items: center; }
+.story-actions-menu { position: relative; }
+.story-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.story-actions-trigger:hover { background: var(--hover); }
+.story-actions-dropdown { width: 190px; padding: 4px; }
+.story-menu-form { margin: 0; }
+.story-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
+.story-menu-item:hover { background: var(--hover); }
+.story-menu-primary { font-weight: 600; color: var(--ink); }
 .story-btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; text-decoration: none; color: var(--ink); background: var(--paper); cursor: pointer; }
 .story-btn:hover { background: var(--hover); }
 @media (max-width: 760px) {
