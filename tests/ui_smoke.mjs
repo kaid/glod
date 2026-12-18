@@ -43,6 +43,11 @@ const wait = async (expr, timeout = 9000) => {
 	}
 	throw new Error('timeout: ' + expr);
 };
+const goto = async url => {
+	const u = new URL(url);
+	try { await ev(`location.assign(${JSON.stringify(url)})`); } catch {}
+	await wait(`location.origin === ${JSON.stringify(u.origin)} && location.pathname === ${JSON.stringify(u.pathname)} && location.search === ${JSON.stringify(u.search)} && document.readyState === 'complete'`, 9000);
+};
 const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
 // document that survives a short observation window before driving the editor.
@@ -104,7 +109,7 @@ try {
 	};
 	await send('Page.enable'); await send('Runtime.enable'); await send('DOM.enable');
 	// First-run setup page renders before configuration.
-	await send('Page.navigate', { url: base + '/setup' });
+	await goto(base + '/setup');
 	await wait(`!!document.querySelector('.setup-wrap') && Array.from(document.querySelectorAll('.setup-title')).some(e => e.textContent === 'Configure Muninn')`);
 	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form select[name="storage_backend"]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, backend, and admin fields');
 
@@ -138,7 +143,7 @@ try {
 	const peerMatch = /muninn_session=([^;]+)/.exec(peerRaw);
 	if (!peerMatch) throw new Error('no peer session cookie');
 	const peerCookie = 'muninn_session=' + peerMatch[1];
-	await send('Page.navigate', { url: base + '/write' });
+	await goto(base + '/write');
 	await stableEditor();
 	await sleep(200);
 	await ev(`(() => {
@@ -485,7 +490,7 @@ try {
 	await shot('story');
 
 	// Settings: edit display name + bio, then check the profile page.
-	await send('Page.navigate', { url: base + '/settings' });
+	await goto(base + '/settings');
 	await wait(`!!document.querySelector('form[action="/settings"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
@@ -500,7 +505,7 @@ try {
 	// document and retry if the first attempt is superseded.
 	await sleep(400);
 	for (let attempt = 0; attempt < 4; attempt++) {
-		await send('Page.navigate', { url: base + '/u/ada' });
+		await goto(base + '/u/ada');
 		try {
 			await wait(`document.readyState === 'complete' && location.pathname === '/u/ada' && document.querySelector('.profile-name')?.textContent === 'Ada L.'`, 7000);
 			const origin = await ev('performance.timeOrigin');
@@ -518,7 +523,7 @@ try {
 	await shot('profile');
 
 	// Draft library filters and trash/restore: make a draft, trash it, restore it.
-	await send('Page.navigate', { url: base + '/write' });
+	await goto(base + '/write');
 	await stableEditor();
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
@@ -545,7 +550,7 @@ try {
 		body: new URLSearchParams({ story_id: savedId, tab_id: 'peer-tab', editing: '1', wants_lease: '1' }).toString(),
 	});
 	assert.equal(peerPresence.status, 200, 'peer presence should be accepted');
-	await send('Page.navigate', { url: base + '/write?id=' + savedId });
+	await goto(base + '/write?id=' + savedId);
 	await stableEditor();
 	await wait(`!!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
 	assert(await ev(`document.querySelector('[data-editor-presence] .presence-lease').textContent.includes('Pat Presence')`), 'presence lease banner should name the other editor');
@@ -564,7 +569,7 @@ try {
 	await wait(`!document.querySelector('[data-editor-form]')?.hasAttribute('data-save-conflict') && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved')`, 8000);
 	assert.equal(await ev(`document.querySelector('input[name="title"]').value`), 'Draft For Trash v2');
 	await shot('editor_presence');
-	await send('Page.navigate', { url: base + '/me' });
+	await goto(base + '/me');
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
@@ -596,17 +601,17 @@ try {
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
 
 	// Saved stories page.
-	await send('Page.navigate', { url: base + '/bookmarks' });
+	await goto(base + '/bookmarks');
 	await wait(`!!document.querySelector('.bookmarks-wrap') && document.querySelector('.bookmarks-title')?.textContent === 'Saved stories'`);
 	assert(await ev(`!!document.querySelector('.bookmarks-wrap')`), 'bookmarks page should render');
 
 	// Notifications inbox.
-	await send('Page.navigate', { url: base + '/notifications' });
+	await goto(base + '/notifications');
 	await wait(`!!document.querySelector('.notif-wrap') && document.querySelector('.admin-title')?.textContent === 'Notifications'`);
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'notification summary should render');
 
 	// Media library.
-	await send('Page.navigate', { url: base + '/media' });
+	await goto(base + '/media');
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Media library'`);
 	assert(await ev(`document.querySelectorAll('.media-card').length > 0 && !!document.querySelector('.media-card .media-status')`), 'media library should list uploaded images');
 	assert(await ev(`!!document.querySelector('.media-search-input') && !!document.querySelector('.media-edit') && !!document.querySelector('.media-replace-input')`), 'media library should expose search, metadata edit, and replace controls');
@@ -614,17 +619,17 @@ try {
 	await shot('media');
 
 	// Editorial notes page for the author.
-	await send('Page.navigate', { url: base + '/story/1/notes' });
+	await goto(base + '/story/1/notes');
 	await wait(`!!document.querySelector('.notes-wrap') && document.querySelector('.admin-title')?.textContent === 'Editorial notes'`);
 	assert(await ev(`!!document.querySelector('.notes-add-input')`), 'notes page should show the add-note form');
 
 	// Story team page.
-	await send('Page.navigate', { url: base + '/story/1/team' });
+	await goto(base + '/story/1/team');
 	await wait(`!!document.querySelector('.team-wrap') && document.querySelector('.admin-title')?.textContent === 'Story team'`);
 	assert(await ev(`!!document.querySelector('.team-add-form')`), 'team page should show collaboration controls');
 
 	// Admin pages (first registered user is admin).
-	await send('Page.navigate', { url: base + '/admin' });
+	await goto(base + '/admin');
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);
 	assert(await ev(`!!document.querySelector('[data-andvari-command] input')`), 'admin command menu should render');
 	const commandFiltered = await ev(`(() => {
@@ -654,12 +659,12 @@ try {
 	await shot('admin');
 
 	// Ghost-inspired settings workspace: hub, editable General, read-only Advanced.
-	await send('Page.navigate', { url: base + '/admin/settings' });
+	await goto(base + '/admin/settings');
 	await wait(`!!document.querySelector('.admin-settings-page') && !!document.querySelector('.admin-settings-shell')`);
 	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 3`), 'settings hub should show three group cards');
 	assert(await ev(`!!document.querySelector('.admin-settings-sidebar a[href="/admin/settings/general"]')`), 'settings sidebar should link General');
 	await shot('admin_settings');
-	await send('Page.navigate', { url: base + '/admin/settings/general' });
+	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'General'`), 'General settings should be active in settings nav');
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings"]')`), 'Workspace sidebar should mark Settings active');
@@ -682,17 +687,17 @@ try {
 		document.querySelector('.admin-settings-form button[type="submit"]').click();
 	})()`);
 	await wait(`document.querySelector('#admin-site-name')?.value === 'Muninn' && location.search.includes('saved=1')`, 5000);
-	await send('Page.navigate', { url: base + '/admin/settings/advanced' });
+	await goto(base + '/admin/settings/advanced');
 	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
 	assert(await ev(`!!document.querySelector('.admin-ops-link[href="/healthz"]')`), 'advanced settings should link health check');
 	assert(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent === 'Advanced'`), 'Advanced settings should be active in settings nav');
-	await send('Page.navigate', { url: base + '/admin/media' });
+	await goto(base + '/admin/media');
 	await wait(`!!document.querySelector('.admin-shell .media-grid') && document.querySelector('.admin-title')?.textContent === 'Media library'`);
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/media"]')`), 'admin media library should stay inside admin workspace');
 	assert(await ev(`document.querySelector('.admin-content')?.getBoundingClientRect().left > 200`), 'admin media content should sit in workspace padding');
 	await shot('admin_media');
-	await send('Page.navigate', { url: base + '/admin/settings/collaboration' });
+	await goto(base + '/admin/settings/collaboration');
 	await wait(`!!document.querySelector('.user-row') && !!document.querySelector('.permission-card')`);
 	assert.equal(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent`), 'Collaboration', 'settings nav should mark Collaboration active');
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/admin/settings/collaboration"]')`), 'workspace nav should mark Collaboration active');
@@ -707,7 +712,7 @@ try {
 	await shot('admin_users_sheet');
 	await ev(`document.querySelector('dialog[data-andvari-sheet][open] [data-dialog-close]').click()`);
 	await wait(`!document.querySelector('dialog[data-andvari-sheet][open]')`, 3000);
-	await send('Page.navigate', { url: base + '/admin/stories' });
+	await goto(base + '/admin/stories');
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter') && !!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
 	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-filter-input[name="tag"]')`), 'admin story filter inputs should render');
@@ -756,7 +761,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.admin-sort-filter [data-combobox-label]')?.textContent`), 'Title A–Z');
 	await ev(`document.querySelector('.admin-filter-submit').click()`);
 	await wait(`location.search.includes('sort=title') && document.querySelector('.admin-sort-filter [data-combobox-label]')?.textContent === 'Title A–Z'`, 5000);
-	await send('Page.navigate', { url: base + '/admin/stories' });
+	await goto(base + '/admin/stories');
 	await wait(`location.pathname === '/admin/stories' && !location.search && !!document.querySelector('.story-row') && document.querySelector('.admin-sort-filter [data-combobox-label]')?.textContent === 'Recently updated'`, 5000);
 	// Bulk selection toolbar and bulk assign redirect/flash.
 	const bulkTotal = await ev(`document.querySelectorAll('[data-story-select]').length`);
@@ -771,7 +776,7 @@ try {
 	await wait(`location.search.includes('bulk=done') && location.search.includes('count=1') && !!document.querySelector('.admin-flash')`, 6000);
 	assert(await ev(`document.querySelector('.admin-flash').textContent.includes('Updated 1 selected story')`), 'bulk action should show flash confirmation');
 	// Saved views: save current filters, reopen from clean list, delete.
-	await send('Page.navigate', { url: base + '/admin/stories?q=Rich&tag=writing' });
+	await goto(base + '/admin/stories?q=Rich&tag=writing');
 	await wait(`location.search.includes('q=Rich') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2 && !!document.querySelector('.saved-view-form input[name="view_name"]')`, 5000);
 	await ev(`(() => {
 		const name = document.querySelector('.saved-view-form input[name="view_name"]');
@@ -780,7 +785,7 @@ try {
 	})()`);
 	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing' && document.querySelector('.admin-flash')?.textContent.includes('Filter view saved')`, 6000);
 	await shot('admin_saved_views');
-	await send('Page.navigate', { url: base + '/admin/stories' });
+	await goto(base + '/admin/stories');
 	await wait(`!location.search && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing'`, 5000);
 	await ev(`document.querySelector('.saved-view-link').click()`);
 	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
@@ -795,9 +800,18 @@ try {
 	await shot('admin_story_actions');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 	await wait(`document.querySelector('.story-actions-menu')?.open === false`, 3000);
-	await send('Page.navigate', { url: base + '/admin/audit' });
-	await wait(`!!document.querySelector('.audit-row')`);
-	await send('Page.navigate', { url: base + '/admin/comments' });
+	await goto(base + '/admin/audit');
+	await wait(`!!document.querySelector('.audit-row') && !!document.querySelector('.audit-filter-form')`);
+	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter')`), 'audit filters should render');
+	await ev(`(() => {
+		const q = document.querySelector('.audit-filter-form input[name="q"]');
+		q.value = 'zzznomatch'; q.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.audit-filter-submit').click();
+	})()`);
+	await wait(`location.search.includes('q=zzznomatch') && Array.from(document.querySelectorAll('.audit-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No audit entries match these filters')`, 5000);
+	await ev(`Array.from(document.querySelectorAll('.audit-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
+	await wait(`location.pathname === '/admin/audit' && !location.search && !!document.querySelector('.audit-row') && document.querySelector('.audit-filter-form input[name="q"]')?.value === ''`, 5000);
+	await goto(base + '/admin/comments');
 	await wait(`!!document.querySelector('.comment-row') && !!document.querySelector('.comment-row .status-badge')`);
 	assert(await ev(`!!document.querySelector('.comment-status-filter') && !!document.querySelector('.comment-filter-input[name="q"]') && !!document.querySelector('.comment-filter-input[name="author"]')`), 'comment filters should render');
 	await ev(`document.querySelector('.comment-status-filter summary').click()`);
@@ -816,7 +830,7 @@ try {
 	await ev(`document.querySelector('.comment-select input[data-bulk-select]').click()`);
 	await wait(`document.querySelector('[data-bulk-count]').textContent === '1 comment selected'`, 3000);
 	await shot('moderation');
-	await send('Page.navigate', { url: base + '/admin/reports' });
+	await goto(base + '/admin/reports');
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Reports'`);
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'reports page should render');
 	assert(await ev(`!!document.querySelector('.report-filter-form input[name="q"]') && !!document.querySelector('.report-filter-form input[name="reporter"]') && !!document.querySelector('.report-filter-form input[name="author"]')`), 'report filters should render');
@@ -831,7 +845,7 @@ try {
 	await wait(`location.pathname === '/admin/reports' && !location.search && !!document.querySelector('.report-filter-form') && document.querySelector('.report-filter-form input[name="q"]')?.value === ''`, 5000);
 
 	// Tag filter on the feed and search form.
-	await send('Page.navigate', { url: base + '/?tag=writing' });
+	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
 	assert.equal(await ev(`document.querySelector('.search-btn use')?.getAttribute('href')`), '/icons.svg#search');
@@ -851,7 +865,7 @@ try {
 
 	// Mobile navigation Sheet + focus restore + desktop nav hidden at mobile width.
 	await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
-	await send('Page.navigate', { url: base + '/' });
+	await goto(base + '/');
 	await wait(`!!document.querySelector('.mobile-nav-trigger') && getComputedStyle(document.querySelector('.mobile-nav-trigger')).display !== 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`);
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.mobile-nav-tooltip')).display`), 'inline-flex', 'mobile tooltip wrapper should show at mobile width');
 	assert(await ev(`document.querySelector('.mobile-nav-tooltip [role="tooltip"]')?.textContent === 'Menu'`), 'mobile menu button should carry a Tooltip');
@@ -862,7 +876,7 @@ try {
 	await ev(`document.querySelector('#mobile-nav [data-dialog-close]').click()`); await wait(`document.getElementById('mobile-nav')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing mobile sheet should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.mobile-nav-trigger')`, 2000);
-	await send('Page.navigate', { url: base + '/admin' });
+	await goto(base + '/admin');
 	await wait(`!!document.querySelector('.admin-mobile-trigger') && getComputedStyle(document.querySelector('.admin-mobile-trigger')).display !== 'none' && getComputedStyle(document.querySelector('.admin-sidebar')).display === 'none'`);
 	await ev(`document.querySelector('.admin-mobile-trigger').click()`);
 	await wait(`document.getElementById('admin-sidebar')?.open === true`, 3000);

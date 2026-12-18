@@ -2621,6 +2621,102 @@ list_audit :: proc(limit := 120) -> []Audit_Entry {
 	return out[:]
 }
 
+list_audit_query :: proc(filter: Audit_Filter) -> ([]Audit_Entry, int) {
+	out := make([dynamic]Audit_Entry, 0, 32)
+	clauses := make([dynamic]string, 0, 8)
+	args := make([dynamic]string, 0, 10)
+	actor := strings.trim_space(filter.actor)
+	if len(actor) > 0 {
+		append(&clauses, "u.username = ? COLLATE NOCASE")
+		append(&args, actor)
+	}
+	action := strings.trim_space(filter.action)
+	if len(action) > 0 {
+		append(&clauses, "a.action = ?")
+		append(&args, action)
+	}
+	target := strings.trim_space(filter.target)
+	if len(target) > 0 {
+		append(&clauses, "a.target_type = ?")
+		append(&args, target)
+	}
+	q := strings.trim_space(filter.q)
+	if len(q) > 0 {
+		pat := fmt.tprintf("%%%s%%", q)
+		append(&clauses, "(COALESCE(a.detail, '') LIKE ? OR COALESCE(u.display_name, '') LIKE ? OR COALESCE(u.username, '') LIKE ? OR a.target_type LIKE ?)")
+		append(&args, pat)
+		append(&args, pat)
+		append(&args, pat)
+		append(&args, pat)
+	}
+	period := strings.trim_space(filter.period)
+	seconds: i64 = 0
+	if period == "today" {
+		seconds = 24 * 3600
+	} else if period == "7d" {
+		seconds = 7 * 24 * 3600
+	} else if period == "30d" {
+		seconds = 30 * 24 * 3600
+	}
+	if seconds > 0 {
+		append(&clauses, "a.created_at >= ?")
+		append(&args, fmt.tprintf("%d", now_unix() - seconds))
+	}
+	where_sql := "1 = 1"
+	if len(clauses) > 0 do where_sql = strings.join(clauses[:], " AND ", context.allocator)
+	base := "FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id"
+	total := 0
+	count_sql := fmt.tprintf("SELECT COUNT(*) %s WHERE %s", base, where_sql)
+	cstmt := db_prepare(count_sql)
+	if cstmt != nil {
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 30
+	if per_page > 100 do per_page = 100
+	offset := (page - 1) * per_page
+	sql := fmt.tprintf("SELECT a.id, a.actor_id, COALESCE(u.display_name, 'System'), a.action, a.target_type, a.target_id, a.detail, a.created_at %s WHERE %s ORDER BY a.created_at DESC, a.id DESC LIMIT %d OFFSET %d", base, where_sql, per_page, offset)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:], total
+	defer _ = sqlite3_finalize(stmt)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Audit_Entry{
+			id = sqlite3_column_int64(stmt, 0),
+			actor_id = sqlite3_column_int64(stmt, 1),
+			actor_name = stmt_col_text(stmt, 2),
+			action = stmt_col_text(stmt, 3),
+			target_type = stmt_col_text(stmt, 4),
+			target_id = sqlite3_column_int64(stmt, 5),
+			detail = stmt_col_text(stmt, 6),
+			created_at = sqlite3_column_int64(stmt, 7),
+		})
+	}
+	return out[:], total
+}
+
+list_audit_action_values :: proc() -> []string {
+	out := make([dynamic]string, 0, 16)
+	stmt := db_prepare("SELECT DISTINCT action FROM audit_log ORDER BY action ASC")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW do append(&out, stmt_col_text(stmt, 0))
+	return out[:]
+}
+
+list_audit_target_values :: proc() -> []string {
+	out := make([dynamic]string, 0, 8)
+	stmt := db_prepare("SELECT DISTINCT target_type FROM audit_log ORDER BY target_type ASC")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW do append(&out, stmt_col_text(stmt, 0))
+	return out[:]
+}
+
 record_revision :: proc(story_id, editor_id: i64, note := "") {
 	st, ok := get_story(story_id)
 	if !ok do return

@@ -69,6 +69,9 @@ submit_for_review :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ =
 approve_story :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
 request_changes :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
 list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
+list_audit_query :: proc(filter: Audit_Filter) -> ([]Audit_Entry, int) { _ = filter; return nil, 0 }
+list_audit_action_values :: proc() -> []string { return nil }
+list_audit_target_values :: proc() -> []string { return nil }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
 base_url :: proc() -> string { return "" }

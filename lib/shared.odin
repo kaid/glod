@@ -114,6 +114,40 @@ Story_View :: struct {
 	href: string,
 }
 
+Audit_Filter :: struct {
+	actor:   string,
+	action:  string,
+	target:  string,
+	q:       string,
+	period:  string,
+	page:    int,
+	per_page: int,
+}
+
+audit_href :: proc(actor, action, target, q, period: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/admin/audit")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(actor) > 0 do add(&b, &sep, "actor", actor)
+	if len(action) > 0 do add(&b, &sep, "action", action)
+	if len(target) > 0 do add(&b, &sep, "target", target)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(period) > 0 && period != "all" do add(&b, &sep, "period", period)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 Report_Admin_Filter :: struct {
 	filter:   string,
 	q:        string,
