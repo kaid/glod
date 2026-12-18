@@ -46,7 +46,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	sid, sok := app.parse_i64(id_raw)
 	if !sok do return {}, "Story not found."
 	st, found := app.get_story(sid)
-	if !found || !app.can_manage_story(uid, st.author_id) {
+	if !found || !app.can_edit_story(uid, st.id) {
 		err := hg.load_form_error(req)
 		if len(err) == 0 do err = "Only the author or editors can view notes."
 		return Props{story_title = "Story not found", error = err}, ""

@@ -44,7 +44,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	sid, sok := app.parse_i64(id_raw)
 	if !sok do return {}, "Story not found."
 	st, found := app.get_story(sid)
-	if !found || !app.can_manage_story(uid, st.author_id) do return {}, "Story not found."
+	if !found || !app.can_edit_story(uid, st.id) do return {}, "Story not found."
 	revs := app.list_story_revisions(sid)
 	items := make([]Revision_Item, len(revs))
 	for r, i in revs {

@@ -494,6 +494,11 @@ try {
 	await wait(`!!document.querySelector('.notes-wrap') && document.querySelector('.admin-title')?.textContent === 'Editorial notes'`);
 	assert(await ev(`!!document.querySelector('.notes-add-input')`), 'notes page should show the add-note form');
 
+	// Story team page.
+	await send('Page.navigate', { url: base + '/story/1/team' });
+	await wait(`!!document.querySelector('.team-wrap') && document.querySelector('.admin-title')?.textContent === 'Story team'`);
+	assert(await ev(`!!document.querySelector('.team-add-form')`), 'team page should show collaboration controls');
+
 	// Admin pages (first registered user is admin).
 	await send('Page.navigate', { url: base + '/admin' });
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);

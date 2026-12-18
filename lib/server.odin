@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS stories (
   cover_image TEXT NOT NULL DEFAULT '',
   subtitle TEXT NOT NULL DEFAULT '',
   deleted_at INTEGER NOT NULL DEFAULT 0,
-  preview_token TEXT NOT NULL DEFAULT ''
+  preview_token TEXT NOT NULL DEFAULT '',
+  assigned_editor_id INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,6 +216,14 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS story_collaborators (
+  story_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT 'coauthor',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (story_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_story_collaborators_user ON story_collaborators(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS story_notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   story_id INTEGER NOT NULL,
@@ -279,6 +288,9 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_preview := "ALTER TABLE stories ADD COLUMN preview_token TEXT NOT NULL DEFAULT ''"
 	csql_alter_preview, _ := strings.clone_to_cstring(alter_preview, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_preview, nil, nil, nil)
+	alter_assigned := "ALTER TABLE stories ADD COLUMN assigned_editor_id INTEGER NOT NULL DEFAULT 0"
+	csql_alter_assigned, _ := strings.clone_to_cstring(alter_assigned, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_assigned, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -297,7 +309,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 7
+CURRENT_SCHEMA_VERSION :: 8
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -531,7 +543,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
-STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id FROM stories s JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -548,6 +560,7 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		author_username = stmt_col_text(stmt, 10),
 		author_name = stmt_col_text(stmt, 11),
 		preview_token = stmt_col_text(stmt, 12),
+		assigned_editor_id = sqlite3_column_int64(stmt, 13),
 	}
 }
 
@@ -572,6 +585,112 @@ can_manage_story :: proc(actor_id, owner_id: i64) -> bool {
 	if actor_id == owner_id do return true
 	u, ok := find_user_by_id(actor_id)
 	return ok && is_staff_role(u.role)
+}
+
+is_story_collaborator :: proc(actor_id, story_id: i64) -> bool {
+	if actor_id <= 0 || story_id <= 0 do return false
+	stmt := db_prepare("SELECT COUNT(*) FROM story_collaborators WHERE story_id = ?1 AND user_id = ?2")
+	if stmt == nil do return false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, actor_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0) > 0
+	return false
+}
+
+can_edit_story :: proc(actor_id, story_id: i64) -> bool {
+	if actor_id <= 0 || story_id <= 0 do return false
+	st, ok := get_story(story_id)
+	if !ok do return false
+	if actor_id == st.author_id do return true
+	if is_story_collaborator(actor_id, story_id) do return true
+	u, uok := find_user_by_id(actor_id)
+	return uok && is_staff_role(u.role)
+}
+
+list_story_collaborators :: proc(story_id: i64) -> []Story_Collaborator {
+	out := make([dynamic]Story_Collaborator, 0, 4)
+	stmt := db_prepare("SELECT c.user_id, u.username, u.display_name FROM story_collaborators c JOIN users u ON u.id = c.user_id WHERE c.story_id = ?1 ORDER BY c.created_at ASC, c.user_id ASC")
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Story_Collaborator{
+			user_id = sqlite3_column_int64(stmt, 0),
+			username = stmt_col_text(stmt, 1),
+			display_name = stmt_col_text(stmt, 2),
+		})
+	}
+	return out[:]
+}
+
+add_story_collaborator :: proc(story_id, actor_id: i64, username: string) -> string {
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if actor_id != st.author_id && !can_manage_story(actor_id, st.author_id) do return "Only the author or editors can manage co-authors."
+	uname := strings.trim_space(username)
+	if len(uname) == 0 do return "Enter a username."
+	if strings.has_prefix(uname, "@") do uname = uname[1:]
+	target, tok := find_user_by_username(uname)
+	if !tok do return "User not found."
+	if target.id == st.author_id do return "The author is already the owner."
+	if is_story_collaborator(target.id, story_id) do return "Already a co-author."
+	stmt := db_prepare("INSERT OR IGNORE INTO story_collaborators (story_id, user_id, role, created_at) VALUES (?1, ?2, 'coauthor', ?3)")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, target.id)
+	_ = sqlite3_bind_int64(stmt, 3, now_unix())
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not add co-author."
+	record_audit(actor_id, "collaborator_add", "story", story_id, target.username)
+	return ""
+}
+
+remove_story_collaborator :: proc(story_id, actor_id, user_id: i64) -> string {
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if actor_id != st.author_id && !can_manage_story(actor_id, st.author_id) do return "Only the author or editors can manage co-authors."
+	stmt := db_prepare("DELETE FROM story_collaborators WHERE story_id = ?1 AND user_id = ?2")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, user_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not remove co-author."
+	record_audit(actor_id, "collaborator_remove", "story", story_id, i64_string(user_id))
+	return ""
+}
+
+assign_story_editor :: proc(story_id, actor_id, editor_id: i64) -> string {
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Only editors can assign stories."
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if editor_id > 0 {
+		target, tok := find_user_by_id(editor_id)
+		if !tok do return "Editor not found."
+		if !is_staff_role(target.role) do return "Editors must be staff."
+	}
+	up := db_prepare("UPDATE stories SET assigned_editor_id = ?1, updated_at = ?2 WHERE id = ?3")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, editor_id)
+	_ = sqlite3_bind_int64(up, 2, now_unix())
+	_ = sqlite3_bind_int64(up, 3, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not assign editor."
+	if editor_id > 0 {
+		record_audit(actor_id, "story_assign", "story", story_id, i64_string(editor_id))
+	} else {
+		record_audit(actor_id, "story_unassign", "story", story_id)
+	}
+	return ""
+}
+
+assigned_editor_name :: proc(story_id: i64) -> string {
+	uid := i64(0)
+	if st, ok := get_story(story_id); ok do uid = st.assigned_editor_id
+	if uid <= 0 do return ""
+	if u, ok := find_user_by_id(uid); ok do return u.display_name
+	return ""
 }
 
 get_story :: proc(id: i64) -> (story: Story, ok: bool) {
@@ -778,7 +897,7 @@ list_published :: proc(limit := 30) -> []Story {
 
 list_published_by_author :: proc(author_id: i64) -> []Story {
 	out := make([dynamic]Story, 0, 4)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.deleted_at = 0 AND s.author_id = ?1 ORDER BY s.published_at DESC, s.id DESC"}, context.allocator)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.deleted_at = 0 AND (s.author_id = ?1 OR EXISTS (SELECT 1 FROM story_collaborators sc WHERE sc.story_id = s.id AND sc.user_id = ?1)) ORDER BY s.published_at DESC, s.id DESC"}, context.allocator)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -813,7 +932,7 @@ story_filter_where :: proc(filter: string) -> (clause: string, ok: bool) {
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
 	out := make([dynamic]Story, 0, 8)
 	clause, _ := story_filter_where(filter)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.author_id = ?1", clause, " ORDER BY s.updated_at DESC, s.id DESC"}, context.allocator)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE (s.author_id = ?1 OR EXISTS (SELECT 1 FROM story_collaborators sc WHERE sc.story_id = s.id AND sc.user_id = ?1))", clause, " ORDER BY s.updated_at DESC, s.id DESC"}, context.allocator)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -833,7 +952,7 @@ story_counts :: proc(author_id: i64) -> (all, drafts, review, published, trash: 
 		SUM(CASE WHEN deleted_at = 0 AND status = 'review' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END),
 		SUM(CASE WHEN deleted_at > 0 THEN 1 ELSE 0 END)
-		FROM stories WHERE author_id = ?1`)
+		FROM stories WHERE (author_id = ?1 OR EXISTS (SELECT 1 FROM story_collaborators sc WHERE sc.story_id = stories.id AND sc.user_id = ?1))`)
 	if stmt == nil do return 0, 0, 0, 0, 0
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
@@ -860,7 +979,7 @@ story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, o
 trash_story :: proc(id, author_id: i64) -> string {
 	owner, status, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, owner) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	if deleted do return "Story is already in trash."
 	if status == "published" do return "Unpublish the story before moving it to trash."
 	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at = 0")
@@ -880,7 +999,7 @@ trash_story :: proc(id, author_id: i64) -> string {
 restore_story :: proc(id, author_id: i64) -> string {
 	owner, _, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, owner) do return "You can only restore your own stories."
+	if !can_edit_story(author_id, id) do return "You can only restore your own stories."
 	if !deleted do return "Story is not in trash."
 	stmt := db_prepare("UPDATE stories SET deleted_at = 0, updated_at = ?1 WHERE id = ?2 AND deleted_at > 0")
 	if stmt == nil do return "Database error."
@@ -898,7 +1017,7 @@ restore_story :: proc(id, author_id: i64) -> string {
 purge_story :: proc(id, author_id: i64) -> string {
 	owner, _, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, owner) do return "You can only delete your own stories."
+	if !can_edit_story(author_id, id) do return "You can only delete your own stories."
 	if !deleted do return "Move the story to trash before deleting it forever."
 	if !db_begin() do return "Database error."
 	del_tags := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
@@ -1285,7 +1404,7 @@ ensure_tag_id :: proc(name, slug: string) -> i64 {
 set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	if !db_begin() do return "Database error."
 	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
 	if del == nil {
@@ -1327,7 +1446,7 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
@@ -1486,7 +1605,7 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	if existing.title != strings.trim_space(title) || existing.body != body {
 		record_revision(id, author_id, "autosave")
 	}
@@ -1524,7 +1643,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	}
 	existing, ok := get_story(id)
 	if !ok do return 0, "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return 0, "You can only publish your own stories."
+	if !can_edit_story(author_id, id) do return 0, "You can only publish your own stories."
 	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
 	if !body_has_content(body) do return 0, "Write something before publishing."
 	published_at := existing.published_at
@@ -1548,7 +1667,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 unpublish_story :: proc(id, author_id: i64) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	stmt := db_prepare("UPDATE stories SET status = 'draft', updated_at = ?1 WHERE id = ?2")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
@@ -1567,7 +1686,7 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_manage_story(author_id, existing.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	c := strings.trim_space(cover)
 	if len(c) > 0 {
 		if !(strings.has_prefix(c, "/uploads/") || strings.has_prefix(c, "http://") || strings.has_prefix(c, "https://")) {
@@ -1797,7 +1916,7 @@ build_sitemap :: proc() -> string {
 ensure_preview_token :: proc(story_id, actor_id: i64) -> (token: string, err: string) {
 	st, ok := get_story(story_id)
 	if !ok do return "", "Story not found."
-	if !can_manage_story(actor_id, st.author_id) do return "", "You can only edit your own stories."
+	if !can_edit_story(actor_id, story_id) do return "", "You can only edit your own stories."
 	if len(st.preview_token) > 0 do return st.preview_token, ""
 	rnd: [16]u8
 	crypto.rand_bytes(rnd[:])
@@ -2000,7 +2119,7 @@ add_story_note :: proc(story_id, author_id, parent_id: i64, body: string) -> (id
 	if author_id <= 0 do return 0, "Not signed in."
 	st, ok := get_story(story_id)
 	if !ok do return 0, "Story not found."
-	if !can_manage_story(author_id, st.author_id) do return 0, "Only the author or editors can add notes."
+	if !can_edit_story(author_id, story_id) do return 0, "Only the author or editors can add notes."
 	parent := parent_id
 	if parent < 0 do parent = 0
 	if parent > 0 && !note_belongs_to(parent, story_id) do return 0, "Note no longer exists."
@@ -2033,7 +2152,7 @@ set_story_note_resolved :: proc(note_id, actor_id: i64, resolved: bool) -> strin
 	_ = sqlite3_finalize(note_stmt)
 	st, ok := get_story(story_id)
 	if !ok do return "Story not found."
-	if !can_manage_story(actor_id, st.author_id) do return "Only the author or editors can update notes."
+	if !can_edit_story(actor_id, story_id) do return "Only the author or editors can update notes."
 	up := db_prepare("UPDATE story_notes SET resolved = ?1, resolved_at = ?2 WHERE id = ?3")
 	if up == nil do return "Database error."
 	defer _ = sqlite3_finalize(up)
@@ -2138,7 +2257,7 @@ list_story_revisions :: proc(story_id: i64) -> []Story_Revision {
 restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 	st, ok := get_story(story_id)
 	if !ok do return "Story not found."
-	if !can_manage_story(actor_id, st.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
 	stmt := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE id = ?1 AND story_id = ?2")
 	if stmt == nil do return "Database error."
 	_ = sqlite3_bind_int64(stmt, 1, revision_id)
@@ -2173,7 +2292,7 @@ restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 submit_for_review :: proc(story_id, actor_id: i64) -> string {
 	st, ok := get_story(story_id)
 	if !ok do return "Story not found."
-	if !can_manage_story(actor_id, st.author_id) do return "You can only edit your own stories."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
 	if st.status != "draft" do return "Only drafts can be submitted for review."
 	if len(strings.trim_space(st.title)) == 0 do return "Add a title before submitting for review."
 	if !body_has_content(st.body) do return "Write something before submitting for review."

@@ -18,6 +18,8 @@ Story_Item :: struct {
 	is_draft:     bool,
 	is_review:    bool,
 	can_preview:  bool,
+	is_coauthored: bool,
+	owner_text:   string,
 }
 
 Tab :: struct {
@@ -102,6 +104,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			is_draft     = !is_trash && s.status == "draft",
 			is_review    = !is_trash && s.status == "review",
 			can_preview  = !is_trash && s.status != "published",
+			is_coauthored = s.author_id != uid,
+			owner_text   = s.author_id != uid ? fmt.tprintf("by %s", s.author_name) : "",
 		}
 	}
 	tabs := make([]Tab, 5)
@@ -247,6 +251,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<div class="my-meta">
 							<span class={item.badge_class}>{item.status}</span>
 							<span class="meta-text">{item.date}</span>
+							{#if item.is_coauthored}
+								<span class="meta-text">{item.owner_text}</span>
+							{/if}
 						</div>
 						{#if item.can_edit}
 							<a class="my-title-link" href={item.edit_href}>

@@ -79,6 +79,7 @@ State :: struct {
 	comment_draft:   string,
 	reply_parent_raw: string,
 	draft_banner_text: string,
+	coauthor_text:   string,
 	error:           string,
 }
 
@@ -113,6 +114,7 @@ Props :: struct {
 	comment_draft:   string,
 	reply_parent_raw: string,
 	draft_banner_text: string,
+	coauthor_text:   string,
 	error:           string,
 }
 
@@ -149,6 +151,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	for &c in comments {
 		c.can_hide = uid > 0 && (uid == c.author_id || is_staff)
 		c.can_report = uid > 0 && uid != c.author_id
+	}
+	coauthors := app.list_story_collaborators(id)
+	coauthor_text := ""
+	if len(coauthors) > 0 {
+		cb := strings.builder_make()
+		strings.write_string(&cb, "with ")
+		for c, ci in coauthors {
+			if ci > 0 do strings.write_string(&cb, ", ")
+			strings.write_string(&cb, c.display_name)
+		}
+		coauthor_text = strings.to_string(cb)
 	}
 	clap_total := app.clap_total(id)
 	mine_count := app.clap_mine(id, uid)
@@ -190,6 +203,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
 		reply_parent_raw = reply_parent,
 		draft_banner_text = draft_banner_text,
+		coauthor_text    = coauthor_text,
 		comment_draft    = comment_draft,
 		error            = hg.load_form_error(req),
 	}, ""
@@ -265,6 +279,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.comment_draft = props.comment_draft
 	ctx.reply_parent_raw = props.reply_parent_raw
 	ctx.draft_banner_text = props.draft_banner_text
+	ctx.coauthor_text = props.coauthor_text
 	ctx.error = props.error
 }
 
@@ -302,6 +317,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 					<div class="story-byline">
 						<a class="byline-author" href={ctx.author_href}>{ctx.author_name}</a>
+						{#if len(ctx.coauthor_text) > 0}
+							<span class="byline-coauthors">{ctx.coauthor_text}</span>
+						{/if}
 						<span class="meta-dot">·</span>
 						<span class="meta-text">{ctx.date}</span>
 						<span class="meta-dot">·</span>
@@ -434,6 +452,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-dek { font-family: var(--serif); font-size: 21px; line-height: 1.45; color: var(--muted); margin: 0 0 18px; }
 .story-byline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .byline-author { color: var(--ink); font-weight: 600; text-decoration: none; }
+.byline-coauthors { color: var(--muted); font-size: 14px; }
 .byline-edit { margin-left: 8px; color: var(--accent-dark); font-weight: 600; text-decoration: none; font-size: 14px; }
 .story-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .story-tag { display: inline-flex; align-items: center; padding: 4px 11px; border-radius: 999px; background: var(--hover); color: var(--ink-soft); font-size: 13px; text-decoration: none; }

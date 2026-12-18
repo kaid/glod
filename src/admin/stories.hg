@@ -12,6 +12,9 @@ Story_Item :: struct {
 	edit_href:   string,
 	view_href:   string,
 	is_review:   bool,
+	assigned_label: string,
+	assigned_me: bool,
+	unassigned: bool,
 }
 
 State :: struct {
@@ -26,6 +29,7 @@ Props :: struct {
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
+	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
 	stories := app.list_all_stories()
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
@@ -40,6 +44,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			label = "In review"
 			cls = "status-badge status-review"
 		}
+		assigned := app.assigned_editor_name(s.id)
+		assigned_label := "Unassigned"
+		if len(assigned) > 0 do assigned_label = fmt.tprintf("Assigned to %s", assigned)
 		items[i] = Story_Item{
 			id_raw = app.i64_string(s.id),
 			title = title,
@@ -51,6 +58,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			edit_href = app.write_path(s.id),
 			view_href = app.story_path(s.id),
 			is_review = s.status == "review",
+			assigned_label = assigned_label,
+			assigned_me = s.assigned_editor_id == uid && uid > 0,
+			unassigned = s.assigned_editor_id == 0,
 		}
 	}
 	return Props{items = items}, ""
@@ -78,6 +88,8 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 		err = app.approve_story(sid, uid)
 	} else if intent == "request_changes" {
 		err = app.request_changes(sid, uid)
+	} else if intent == "assign_me" {
+		err = app.assign_story_editor(sid, uid, uid)
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 	return server.Form_Result{redirect = "/admin/stories"}
@@ -103,6 +115,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class={item.status_class}>{item.status}</span>
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
+							<span class="story-assigned">{item.assigned_label}</span>
 						</div>
 						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
 					</div>
@@ -117,6 +130,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="story_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="request_changes" />
 								<button class="story-btn" type="submit">Request changes</button>
+							</form>
+						{/if}
+						{#if !item.assigned_me}
+							<form class="story-inline-form" method="POST" action="/admin/stories">
+								<input type="hidden" name="story_id" value={item.id_raw} />
+								<input type="hidden" name="intent" value="assign_me" />
+								<button class="story-btn" type="submit">Assign to me</button>
 							</form>
 						{/if}
 						<a class="story-btn" href={item.edit_href}>Edit</a>
@@ -143,6 +163,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
 .story-date { font-size: 13px; color: var(--muted); }
+.story-assigned { font-size: 12px; color: var(--muted); }
 .story-title-link { text-decoration: none; color: inherit; }
 .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .story-title-link:hover .story-title { color: var(--accent-dark); }

@@ -38,6 +38,13 @@ clap_mine :: proc(story_id, user_id: i64) -> int { _ = story_id; _ = user_id; re
 add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) { _ = story_id; _ = user_id; _ = count; return 0, 0, "unavailable in wasm" }
 story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, ok: bool) { _ = id; return 0, "", false, false }
 can_manage_story :: proc(actor_id, owner_id: i64) -> bool { return actor_id > 0 && actor_id == owner_id }
+can_edit_story :: proc(actor_id, story_id: i64) -> bool { _ = story_id; return actor_id > 0 }
+is_story_collaborator :: proc(actor_id, story_id: i64) -> bool { _ = actor_id; _ = story_id; return false }
+list_story_collaborators :: proc(story_id: i64) -> []Story_Collaborator { _ = story_id; return nil }
+add_story_collaborator :: proc(story_id, actor_id: i64, username: string) -> string { _ = story_id; _ = actor_id; _ = username; return "unavailable in wasm" }
+remove_story_collaborator :: proc(story_id, actor_id, user_id: i64) -> string { _ = story_id; _ = actor_id; _ = user_id; return "unavailable in wasm" }
+assign_story_editor :: proc(story_id, actor_id, editor_id: i64) -> string { _ = story_id; _ = actor_id; _ = editor_id; return "unavailable in wasm" }
+assigned_editor_name :: proc(story_id: i64) -> string { _ = story_id; return "" }
 hide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
 list_users :: proc() -> []User { return nil }
 set_user_role :: proc(actor_id, target_id: i64, role: string) -> string { _ = actor_id; _ = target_id; _ = role; return "unavailable in wasm" }

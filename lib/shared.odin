@@ -37,6 +37,10 @@ notes_path :: proc(id: i64) -> string {
 	return fmt.aprintf("/story/%d/notes", id)
 }
 
+team_path :: proc(id: i64) -> string {
+	return fmt.aprintf("/story/%d/team", id)
+}
+
 me_filter_href :: proc(filter: string) -> string {
 	if len(filter) == 0 do return "/me"
 	return strings.concatenate([]string{"/me?filter=", filter}, context.allocator)
@@ -119,8 +123,15 @@ Story :: struct {
 	cover_image:      string,
 	tags:             []Tag_Ref,
 	preview_token:    string,
+	assigned_editor_id: i64,
 	title_html:       string,
 	excerpt_html:     string,
+}
+
+Story_Collaborator :: struct {
+	user_id:      i64,
+	username:     string,
+	display_name: string,
 }
 
 Tag_Ref :: struct {
@@ -278,6 +289,10 @@ audit_action_label :: proc(action: string) -> string {
 	case "note_reply": return "replied to a note"
 	case "note_resolve": return "resolved a note"
 	case "note_reopen": return "reopened a note"
+	case "collaborator_add": return "added a co-author"
+	case "collaborator_remove": return "removed a co-author"
+	case "story_assign": return "assigned an editor"
+	case "story_unassign": return "unassigned an editor"
 	case "comment_report": return "reported a comment"
 	case "report_dismiss": return "dismissed a report"
 	case "report_hide": return "hid a reported comment"

@@ -106,7 +106,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 7);
+	assert.equal(healthJson.schema, 8);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -813,6 +813,65 @@ try {
 	assert(auditNotes.includes('replied to a note'));
 	assert(auditNotes.includes('resolved a note'));
 	assert(auditNotes.includes('reopened a note'));
+
+	// ---- Co-authors and editorial assignment ----
+	let teamPage = await fetch(base + `/story/${reviewStoryId}/team`, { headers: { Cookie: carol } });
+	assert.equal(teamPage.status, 200);
+	let teamHtml = await teamPage.text();
+	assert(teamHtml.includes('Story team'));
+	assert(teamHtml.includes('Carol'));
+	let addCollab = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'add_collab', username: 'dave' }, carol);
+	assert.equal(addCollab.status, 303);
+	assert.equal(addCollab.res.headers.get('location'), `/story/${reviewStoryId}/team`);
+	const teamWithDave = await (await fetch(base + `/story/${reviewStoryId}/team`, { headers: { Cookie: carol } })).text();
+	assert(teamWithDave.includes('Dave'));
+	const daveProfile = await (await fetch(base + '/u/dave')).text();
+	assert(daveProfile.includes('Review Me'), 'co-authored story should appear on collaborator profile');
+	let daveWrite = await fetch(base + `/write?id=${reviewStoryId}`, { headers: { Cookie: dave } });
+	assert.equal(daveWrite.status, 200, 'co-author should open the editor');
+	let daveAuto = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me', subtitle: 'Coauthored revision', tags: 'review', body: '<p>First version</p>', cover_image: '' }, dave);
+	assert.equal(daveAuto.status, 200, 'co-author should edit the story');
+	const coauthoredStory = await (await fetch(base + `/story/${reviewStoryId}`)).text();
+	assert(coauthoredStory.includes('Coauthored revision'));
+	assert(coauthoredStory.includes('with Dave'));
+	let daveLibrary = await (await fetch(base + '/me?filter=all', { headers: { Cookie: dave } })).text();
+	assert(daveLibrary.includes('Review Me'), 'co-authored story should appear in collaborator library');
+	let daveAddCollab = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'add_collab', username: 'bob' }, dave);
+	assert.equal(daveAddCollab.status, 400);
+	assert.match(daveAddCollab.text, /Only the author or editors/);
+	const userIdMatch = /name="intent" value="remove_collab" \/>\s*<input type="hidden" name="user_id" value="(\d+)"/.exec(teamWithDave)
+		|| /name="user_id" value="(\d+)"/.exec(teamWithDave);
+	assert(userIdMatch, 'collaborator user id should render');
+	let removeCollab = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'remove_collab', user_id: userIdMatch[1] }, carol);
+	assert.equal(removeCollab.status, 303);
+	let daveAutoAfter = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me', subtitle: 'Coauthored revision', tags: 'review', body: '<p>First version</p>', cover_image: '' }, dave);
+	assert.equal(daveAutoAfter.status, 400);
+	assert.match(daveAutoAfter.text, /only edit your own stories/);
+	let assignBob = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'assign_editor', username: 'bob' }, bob);
+	assert.equal(assignBob.status, 303);
+	const teamAssigned = await (await fetch(base + `/story/${reviewStoryId}/team`, { headers: { Cookie: carol } })).text();
+	assert(teamAssigned.includes('Assigned to Bob'));
+	const adminStoriesAssigned = await (await fetch(base + '/admin/stories', { headers: { Cookie: ada } })).text();
+	assert(adminStoriesAssigned.includes('Assigned to Bob'));
+	let assignNonStaff = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'assign_editor', username: 'dave' }, bob);
+	assert.equal(assignNonStaff.status, 400);
+	assert.match(assignNonStaff.text, /Editors must be staff/);
+	let assignUnknown = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'assign_editor', username: 'ghostuser' }, bob);
+	assert.equal(assignUnknown.status, 400);
+	assert.match(assignUnknown.text, /User not found/);
+	let unassign = await postForm(`/story/${reviewStoryId}/team`, { story_id: String(reviewStoryId), intent: 'unassign_editor' }, ada);
+	assert.equal(unassign.status, 303);
+	const teamUnassigned = await (await fetch(base + `/story/${reviewStoryId}/team`, { headers: { Cookie: carol } })).text();
+	assert(teamUnassigned.includes('No editor assigned'));
+	let assignMe = await postForm('/admin/stories', { story_id: String(reviewStoryId), intent: 'assign_me' }, bob);
+	assert.equal(assignMe.status, 303);
+	const teamAssignedMe = await (await fetch(base + `/story/${reviewStoryId}/team`, { headers: { Cookie: carol } })).text();
+	assert(teamAssignedMe.includes('Assigned to Bob'));
+	const auditTeam = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
+	assert(auditTeam.includes('added a co-author'));
+	assert(auditTeam.includes('removed a co-author'));
+	assert(auditTeam.includes('assigned an editor'));
+	assert(auditTeam.includes('unassigned an editor'));
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

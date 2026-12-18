@@ -59,7 +59,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	sid, sok := app.parse_i64(id_raw)
 	if !sok do return {}, "Story not found."
 	st, found := app.get_story(sid)
-	if !found || !app.can_manage_story(uid, st.author_id) do return {}, "Story not found."
+	if !found || !app.can_edit_story(uid, st.id) do return {}, "Story not found."
 	from_text := hg.load_query(req, "from")
 	from_id, fok := app.parse_i64(from_text)
 	if !fok || from_id <= 0 do return Props{found = true, error = "Choose a revision to compare.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
