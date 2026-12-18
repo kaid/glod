@@ -276,8 +276,16 @@ admin_reports_updated_redirect :: proc(return_href: string) -> string {
 	return admin_append_query(base, "updated=1")
 }
 
-admin_comments_bulk_redirect :: proc(count: int) -> string {
-	return fmt.tprintf("/admin/comments?bulk=done&count=%d", count)
+admin_comments_bulk_redirect :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/admin/comments" && !strings.has_prefix(base, "/admin/comments?") do base = "/admin/comments"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
+}
+
+admin_stories_bulk_redirect :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/admin/stories" && !strings.has_prefix(base, "/admin/stories?") do base = "/admin/stories"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 admin_comments_href :: proc(status, q, author: string, page: int) -> string {

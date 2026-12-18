@@ -162,6 +162,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if hg.load_query(req, "bulk") == "done" {
 		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Story updated."
 	} else if hg.load_query(req, "view_deleted") == "1" {
 		flash = "Saved view removed."
 	} else if hg.load_query(req, "view_saved") == "1" {
@@ -224,6 +226,7 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
 	if intent == "save_view" {
 		href := hg.form_get(&fd, "view_href")
 		verr := app.save_story_view(uid, hg.form_get(&fd, "view_name"), href)
@@ -274,7 +277,7 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 			if len(msg) == 0 do msg = "No stories were updated."
 			return server.Form_Result{status = 400, message = msg}
 		}
-		return server.Form_Result{redirect = app.admin_bulk_redirect(count)}
+		return server.Form_Result{redirect = app.admin_stories_bulk_redirect(return_href, count)}
 	}
 	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
 	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
@@ -287,6 +290,7 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 		err = app.assign_story_editor(sid, uid, uid)
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_append_query(return_href, "updated=1")}
 	return server.Form_Result{redirect = "/admin/stories"}
 }
 
@@ -379,6 +383,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</section>
 		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
 				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
@@ -410,11 +415,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<form class="story-menu-form" method="POST" action="/admin/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="approve" />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="story-menu-item story-menu-primary" type="submit">Approve</button>
 								</form>
 								<form class="story-menu-form" method="POST" action="/admin/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="request_changes" />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="story-menu-item" type="submit">Request changes</button>
 								</form>
 							{/if}
@@ -422,6 +429,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<form class="story-menu-form" method="POST" action="/admin/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="assign_me" />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="story-menu-item" type="submit">Assign to me</button>
 								</form>
 							{/if}

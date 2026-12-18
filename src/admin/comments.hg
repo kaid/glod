@@ -39,6 +39,7 @@ State :: struct {
 	next_href:     string,
 	has_prev:      bool,
 	has_next:      bool,
+	current_href:  string,
 }
 
 Props :: struct {
@@ -59,6 +60,7 @@ Props :: struct {
 	has_prev:      bool,
 	has_next:      bool,
 	total:         int,
+	current_href:  string,
 }
 
 valid_comment_status :: proc(raw: string) -> string {
@@ -139,6 +141,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if hg.load_query(req, "bulk") == "done" {
 		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "comment" : "comments")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Comment updated."
 	}
 	return Props{
 		items = items,
@@ -158,6 +162,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		has_prev = page > 1,
 		has_next = page < total_pages,
 		total = total,
+		current_href = app.admin_comments_href(status_filter, q, author, page),
 	}, ""
 }
 
@@ -181,6 +186,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.next_href = props.next_href
 	ctx.has_prev = props.has_prev
 	ctx.has_next = props.has_next
+	ctx.current_href = props.current_href
 	ctx.empty_message = ctx.has_filters ? "No comments match these filters." : "No comments yet."
 }
 
@@ -194,6 +200,7 @@ admin_comments_action :: proc(req: ^server.Request, res: ^server.Response) -> se
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
 	if len(intent) >= 5 && intent[:5] == "bulk_" {
 		ids_raw := hg.form_get(&fd, "comment_ids")
 		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one comment."}
@@ -229,7 +236,7 @@ admin_comments_action :: proc(req: ^server.Request, res: ^server.Response) -> se
 			if len(msg) == 0 do msg = "No comments were updated."
 			return server.Form_Result{status = 400, message = msg}
 		}
-		return server.Form_Result{redirect = app.admin_comments_bulk_redirect(count)}
+		return server.Form_Result{redirect = app.admin_comments_bulk_redirect(return_href, count)}
 	}
 	cid, cok := app.parse_i64(hg.form_get(&fd, "comment_id"))
 	if !cok || cid <= 0 do return server.Form_Result{status = 400, message = "Comment not found."}
@@ -240,6 +247,7 @@ admin_comments_action :: proc(req: ^server.Request, res: ^server.Response) -> se
 		err = app.hide_comment(cid, uid)
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_append_query(return_href, "updated=1")}
 	return server.Form_Result{redirect = "/admin/comments"}
 }
 
@@ -294,6 +302,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<form class="bulk-form" method="POST" action="/admin/comments" data-bulk-form="1" data-bulk-noun="comment" data-bulk-plural="comments">
 			<input type="hidden" name="comment_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
 				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
@@ -321,6 +330,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<form method="POST" action="/admin/comments" class="inline-flex m-0 shrink-0">
 						<input type="hidden" name="comment_id" value={item.id_raw} />
 						<input type="hidden" name="intent" value={item.intent} />
+						<input type="hidden" name="return_href" value={ctx.current_href} />
 						<button class={ctx.action_class} type="submit">{item.action_label}</button>
 					</form>
 				</article>
