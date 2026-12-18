@@ -8,6 +8,7 @@ import "core:crypto/hash"
 import "core:fmt"
 import "core:os"
 import "base:runtime"
+import "core:slice"
 import "core:strings"
 import "core:time"
 import stbi "vendor:stb/image"
@@ -218,6 +219,13 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS media_meta (
+  name TEXT PRIMARY KEY,
+  alt TEXT NOT NULL DEFAULT '',
+  caption TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS story_collaborators (
   story_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL,
@@ -317,7 +325,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 9
+CURRENT_SCHEMA_VERSION :: 10
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -2584,6 +2592,48 @@ enhance_img_srcset :: proc(html: string, sizes := "100vw") -> string {
 	return strings.to_string(b)
 }
 
+write_upload_variants :: proc(dir, name, ext: string, data: []u8) -> (width, height: int, variants: []Upload_Variant) {
+	ext_lower := strings.to_lower(ext)
+	w, h, ch: i32
+	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
+	if pixels == nil do return 0, 0, nil
+	defer stbi.image_free(pixels)
+	if w > 0 && h > 0 {
+		width = int(w)
+		height = int(h)
+	}
+	if (ext_lower == "png" || ext_lower == "jpg" || ext_lower == "jpeg") && w > 0 && h > 0 {
+		vars := make([dynamic]Upload_Variant, 0, 3)
+		for def in UPLOAD_VARIANT_DEFS {
+			if def.width >= int(w) do continue
+			out_w := def.width
+			out_h := int((i64(h) * i64(out_w) + i64(w) - 1) / i64(w))
+			if out_h < 1 do out_h = 1
+			out := make([]u8, out_w * out_h * 4)
+			rp := stbi.resize_uint8_srgb(pixels, i64(w), i64(h), 0, raw_data(out), i64(out_w), i64(out_h), 0, .RGBA)
+			if rp != nil {
+				if vname, ok := variant_file_name(name, def.label); ok {
+					vpath := upload_join(dir, vname)
+					cpath := strings.clone_to_cstring(vpath, context.allocator)
+					ok_write: i32
+					if ext_lower == "png" {
+						ok_write = stbi.write_png(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 0)
+					} else {
+						ok_write = stbi.write_jpg(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 82)
+					}
+					delete(cpath, context.allocator)
+					if ok_write == 1 {
+						append(&vars, Upload_Variant{label = def.label, url = strings.concatenate([]string{"/uploads/", vname}, context.allocator)})
+					}
+				}
+			}
+			delete(out)
+		}
+		variants = vars[:]
+	}
+	return
+}
+
 save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: string) {
 	if len(data) == 0 do return {}, "empty image"
 	dir := uploads_dir()
@@ -2596,46 +2646,33 @@ save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: str
 	path := upload_join(dir, name)
 	if werr := os.write_entire_file(path, data); werr != nil do return {}, "cannot save uploaded image"
 	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	result.width, result.height, result.variants = write_upload_variants(dir, name, ext, data)
+	return result, ""
+}
 
-	ext_lower := strings.to_lower(ext)
-	w, h, ch: i32
-	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
-	if pixels != nil {
-		defer stbi.image_free(pixels)
-		if w > 0 && h > 0 {
-			result.width = int(w)
-			result.height = int(h)
-		}
-		if (ext_lower == "png" || ext_lower == "jpg" || ext_lower == "jpeg") && w > 0 && h > 0 {
-			variants := make([dynamic]Upload_Variant, 0, 3)
-			for def in UPLOAD_VARIANT_DEFS {
-				if def.width >= int(w) do continue
-				out_w := def.width
-				out_h := int((i64(h) * i64(out_w) + i64(w) - 1) / i64(w))
-				if out_h < 1 do out_h = 1
-				out := make([]u8, out_w * out_h * 4)
-				rp := stbi.resize_uint8_srgb(pixels, i64(w), i64(h), 0, raw_data(out), i64(out_w), i64(out_h), 0, .RGBA)
-				if rp != nil {
-					if vname, ok := variant_file_name(name, def.label); ok {
-						vpath := upload_join(dir, vname)
-						cpath := strings.clone_to_cstring(vpath, context.allocator)
-						ok_write: i32
-						if ext_lower == "png" {
-							ok_write = stbi.write_png(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 0)
-						} else {
-							ok_write = stbi.write_jpg(cpath, i32(out_w), i32(out_h), 4, raw_data(out), 82)
-						}
-						delete(cpath, context.allocator)
-						if ok_write == 1 {
-							append(&variants, Upload_Variant{label = def.label, url = strings.concatenate([]string{"/uploads/", vname}, context.allocator)})
-						}
-					}
-				}
-				delete(out)
-			}
-			result.variants = variants[:]
+replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Upload_Result, err: string) {
+	if actor_id <= 0 do return {}, "Not signed in."
+	if !valid_upload_name(name) do return {}, "Image not found."
+	if _, _, is_var := is_variant_file(name); is_var do return {}, "Image not found."
+	dir := uploads_dir()
+	path := upload_join(dir, name)
+	if !os.exists(path) do return {}, "Image not found."
+	old_ext := upload_ext(name)
+	new_ext, _, ok := detect_image(data)
+	if !ok do return {}, "unsupported image format"
+	norm_old := old_ext == "jpeg" ? "jpg" : old_ext
+	norm_new := new_ext == "jpeg" ? "jpg" : new_ext
+	if norm_old != norm_new do return {}, "Replace with the same image format."
+	for def in UPLOAD_VARIANT_DEFS {
+		if vname, okv := variant_file_name(name, def.label); okv {
+			vpath := upload_join(dir, vname)
+			if os.exists(vpath) do _ = os.remove(vpath)
 		}
 	}
+	if werr := os.write_entire_file(path, data); werr != nil do return {}, "cannot replace image"
+	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	result.width, result.height, result.variants = write_upload_variants(dir, name, old_ext, data)
+	record_audit(actor_id, "media_replace", "upload", 0, name)
 	return result, ""
 }
 
@@ -2717,7 +2754,79 @@ upload_in_use :: proc(name: string) -> bool {
 	return false
 }
 
-list_media :: proc() -> []Media_File {
+get_media_meta :: proc(name: string) -> (alt, caption: string) {
+	stmt := db_prepare("SELECT alt, caption FROM media_meta WHERE name = ?1")
+	if stmt == nil do return "", ""
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, name)
+	if sqlite3_step(stmt) == SQLITE_ROW {
+		return stmt_col_text(stmt, 0), stmt_col_text(stmt, 1)
+	}
+	return "", ""
+}
+
+set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	if !valid_upload_name(name) do return "Image not found."
+	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
+	if !os.exists(upload_join(uploads_dir(), name)) do return "Image not found."
+	a := strings.trim_space(alt)
+	c := strings.trim_space(caption)
+	if len(a) > 200 do a = a[:200]
+	if len(c) > 500 do c = c[:500]
+	now := now_unix()
+	stmt := db_prepare("INSERT INTO media_meta (name, alt, caption, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(name) DO UPDATE SET alt = ?2, caption = ?3, updated_at = ?4")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, name)
+	stmt_bind_text(stmt, 2, a)
+	stmt_bind_text(stmt, 3, c)
+	_ = sqlite3_bind_int64(stmt, 4, now)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update media details."
+	record_audit(actor_id, "media_meta", "upload", 0, name)
+	return ""
+}
+
+media_references :: proc(name: string) -> []Media_Use {
+	out := make([dynamic]Media_Use, 0, 4)
+	if len(name) == 0 do return out[:]
+	needle := strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	pattern := strings.concatenate([]string{"%", needle, "%"}, context.allocator)
+	stmt := db_prepare("SELECT id, title, author_id FROM stories WHERE deleted_at = 0 AND (body LIKE ?1 OR cover_image LIKE ?1) ORDER BY updated_at DESC LIMIT 12")
+	if stmt != nil {
+		stmt_bind_text(stmt, 1, pattern)
+		for sqlite3_step(stmt) == SQLITE_ROW {
+			id := sqlite3_column_int64(stmt, 0)
+			title := stmt_col_text(stmt, 1)
+			if len(title) == 0 do title = "Untitled story"
+			append(&out, Media_Use{kind = "story", label = title, href = story_path(id)})
+		}
+		_ = sqlite3_finalize(stmt)
+	}
+	rstmt := db_prepare("SELECT story_id, title, note FROM story_revisions WHERE body LIKE ?1 OR cover_image LIKE ?1 ORDER BY created_at DESC LIMIT 8")
+	if rstmt != nil {
+		stmt_bind_text(rstmt, 1, pattern)
+		for sqlite3_step(rstmt) == SQLITE_ROW {
+			sid := sqlite3_column_int64(rstmt, 0)
+			title := stmt_col_text(rstmt, 1)
+			if len(title) == 0 do title = "Untitled story"
+			append(&out, Media_Use{kind = "revision", label = fmt.tprintf("Revision: %s", title), href = fmt.tprintf("/story/%d/revisions", sid)})
+		}
+		_ = sqlite3_finalize(rstmt)
+	}
+	ustmt := db_prepare("SELECT id, username FROM users WHERE avatar LIKE ?1 LIMIT 8")
+	if ustmt != nil {
+		stmt_bind_text(ustmt, 1, pattern)
+		for sqlite3_step(ustmt) == SQLITE_ROW {
+			uname := stmt_col_text(ustmt, 1)
+			append(&out, Media_Use{kind = "avatar", label = fmt.tprintf("Avatar: @%s", uname), href = fmt.tprintf("/u/%s", uname)})
+		}
+		_ = sqlite3_finalize(ustmt)
+	}
+	return out[:]
+}
+
+list_media_with_meta :: proc() -> []Media_File {
 	out := make([dynamic]Media_File, 0, 16)
 	dir := uploads_dir()
 	if !os.exists(dir) do return out[:]
@@ -2731,18 +2840,92 @@ list_media :: proc() -> []Media_File {
 		ext := upload_ext(e.name)
 		if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
 		used := upload_in_use(e.name)
-		append(&out, Media_File{
+		alt, caption := get_media_meta(e.name)
+		item := Media_File{
 			name = strings.clone(e.name, context.allocator),
 			url = strings.concatenate([]string{"/uploads/", e.name}, context.allocator),
 			size = i64(e.size),
 			size_text = format_bytes(i64(e.size)),
 			date_text = format_date(time.time_to_unix(e.modification_time)),
+			modified_at = time.time_to_unix(e.modification_time),
 			used = used,
 			variants = variant_count(e.name),
-		})
+			alt = alt,
+			caption = caption,
+		}
+		append(&out, item)
 	}
-	// Newest first (name includes random hex; sort by date is handled in template if needed)
 	return out[:]
+}
+
+list_media :: proc() -> []Media_File {
+	return list_media_with_meta()
+}
+
+list_media_query :: proc(query := "", sort := "newest", page := 1, page_size := 12) -> (out: []Media_File, total: int, cur_page: int, pages: int) {
+	all := list_media_with_meta()
+	q := strings.to_lower(strings.trim_space(query), context.allocator)
+	filtered := make([dynamic]Media_File, 0, len(all))
+	for f in all {
+		if len(q) > 0 {
+			hay := strings.to_lower(strings.concatenate([]string{f.name, " ", f.alt, " ", f.caption}, context.allocator), context.allocator)
+			if !strings.contains(hay, q) do continue
+		}
+		append(&filtered, f)
+	}
+	switch sort {
+	case "oldest":
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.modified_at < b.modified_at })
+	case "name":
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.name < b.name })
+	case "size":
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.size > b.size })
+	case:
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.modified_at > b.modified_at })
+	}
+	total = len(filtered)
+	psize := page_size
+	if psize <= 0 do psize = 12
+	pages = (total + psize - 1) / psize
+	if pages < 1 do pages = 1
+	p := page
+	if p < 1 do p = 1
+	if p > pages do p = pages
+	cur_page = p
+	start := (p - 1) * psize
+	end := start + psize
+	if end > total do end = total
+	res := make([dynamic]Media_File, 0, max(0, end - start))
+	if start < total {
+		for i in start..<end {
+			f := filtered[i]
+			f.uses = media_references(f.name)
+			append(&res, f)
+		}
+	}
+	return res[:], total, cur_page, pages
+}
+
+media_storage_stats :: proc() -> (images, variants: int, total_bytes, variant_bytes: i64) {
+	dir := uploads_dir()
+	if !os.exists(dir) do return 0, 0, 0, 0
+	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+	if derr != nil do return 0, 0, 0, 0
+	defer os.file_info_slice_delete(entries, context.allocator)
+	for e in entries {
+		if e.type == .Directory do continue
+		if !valid_upload_name(e.name) do continue
+		if _, _, is_var := is_variant_file(e.name); is_var {
+			variants += 1
+			variant_bytes += i64(e.size)
+		} else {
+			ext := upload_ext(e.name)
+			if ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "webp" && ext != "gif" do continue
+			images += 1
+			total_bytes += i64(e.size)
+		}
+	}
+	return
 }
 
 delete_media :: proc(actor_id: i64, name: string) -> string {
@@ -2759,6 +2942,12 @@ delete_media :: proc(actor_id: i64, name: string) -> string {
 			vpath := upload_join(dir, vname)
 			if os.exists(vpath) do _ = os.remove(vpath)
 		}
+	}
+	stmt := db_prepare("DELETE FROM media_meta WHERE name = ?1")
+	if stmt != nil {
+		stmt_bind_text(stmt, 1, name)
+		_ = sqlite3_step(stmt)
+		_ = sqlite3_finalize(stmt)
 	}
 	record_audit(actor_id, "media_delete", "upload", 0, name)
 	return ""

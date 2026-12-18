@@ -106,7 +106,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 9);
+	assert.equal(healthJson.schema, 10);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -163,6 +163,44 @@ try {
 		assert.equal(vb[0], 0x89, 'variant should be PNG');
 	}
 
+	// ---- Media governance: metadata, search/sort/pagination, references, replace ----
+	const upName = path.basename(upJson.url);
+	let metaSave = await postForm('/media', { name: upName, intent: 'update_meta', alt: 'Blue cover alt', caption: 'Hero caption' }, ada);
+	assert.equal(metaSave.status, 303);
+	let mediaSearch = await (await fetch(base + '/media?q=Blue%20cover', { headers: { Cookie: ada } })).text();
+	assert(mediaSearch.includes('Blue cover alt'));
+	assert(mediaSearch.includes('Hero caption'));
+	let mediaSort = await (await fetch(base + '/media?sort=size', { headers: { Cookie: ada } })).text();
+	assert(mediaSort.includes('Largest'));
+	assert(mediaSort.includes('Largest</a>') || mediaSort.includes('is-active'));
+	let replaceUpload = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: bigPng });
+	const replaceJson = await replaceUpload.json();
+	const replaceName = path.basename(replaceJson.url);
+	const oldLarge = replaceJson.variants.large;
+	const smallerPng = makePng(800, 600);
+	let replaced = await fetch(base + '/api/media/replace?name=' + encodeURIComponent(replaceName), { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: smallerPng });
+	assert.equal(replaced.status, 200);
+	const replacedJson = await replaced.json();
+	assert.equal(replacedJson.url, replaceJson.url);
+	assert.equal(replacedJson.width, 800);
+	assert.equal(replacedJson.height, 600);
+	assert(replacedJson.variants.thumb && replacedJson.variants.medium);
+	assert(!replacedJson.variants.large, 'replacement smaller image should drop large variant');
+	assert.equal((await fetch(base + replaceJson.url)).status, 200);
+	assert.equal((await fetch(base + replacedJson.variants.thumb)).status, 200);
+	assert.equal((await fetch(base + oldLarge)).status, 404, 'old large variant should be removed on replace');
+	let replaceWrongType = await fetch(base + '/api/media/replace?name=' + encodeURIComponent(replaceName), { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/webp' }, body: Buffer.from('RIFF0000WEBP') });
+	assert.equal(replaceWrongType.status, 400);
+	assert.match(await replaceWrongType.text(), /same image format/);
+	// Pagination after enough uploads.
+	for (let i = 0; i < 12; i++) {
+		const u = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: png });
+		assert.equal(u.status, 200);
+	}
+	const mediaPage2 = await (await fetch(base + '/media?page=2', { headers: { Cookie: ada } })).text();
+	assert(mediaPage2.includes('Page 2 of'));
+	assert(mediaPage2.includes('Previous'));
+
 	// ---- CSRF blocks cross-origin POST ----
 	let csrf = await postForm('/api/autosave', { id: '', title: 'x', body: 'x' }, ada, { Origin: 'http://evil.example' });
 	assert.equal(csrf.status, 403);
@@ -207,7 +245,9 @@ try {
 	let mediaHtml = await mediaPage.text();
 	assert(mediaHtml.includes(unusedName));
 	assert(mediaHtml.includes('Unused'));
-	assert(mediaHtml.includes('3 variants'), 'media library should report generated variants');
+	const bigPrefix = path.basename(bigJson.url).slice(0, 8);
+	const bigMediaSearch = await (await fetch(base + '/media?q=' + encodeURIComponent(bigPrefix), { headers: { Cookie: ada } })).text();
+	assert(bigMediaSearch.includes('3 variants'), 'media library should report generated variants');
 	let mediaAnon = await fetch(base + '/media', { redirect: 'manual' });
 	assert.equal(mediaAnon.status, 303);
 	assert.equal(mediaAnon.headers.get('location'), '/login');
@@ -777,6 +817,9 @@ try {
 	assert(variantHtml.includes('_medium.png 640w'));
 	assert(variantHtml.includes('_large.png 1280w'));
 	assert(variantHtml.includes('sizes="(min-width: 760px) 720px, 100vw"'));
+	const mediaRefs = await (await fetch(base + '/media?q=Blue%20cover', { headers: { Cookie: ada } })).text();
+	assert(/Used in \d+ place/.test(mediaRefs));
+	assert(mediaRefs.includes('Admin Edited Title'));
 
 	// ---- Editorial notes: add, reply, resolve/reopen, permissions ----
 	let notesBefore = await fetch(base + `/story/${reviewStoryId}/notes`, { headers: { Cookie: carol } });

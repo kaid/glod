@@ -65,7 +65,6 @@ list_audit :: proc(limit := 120) -> []Audit_Entry { _ = limit; return nil }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
 base_url :: proc() -> string { return "" }
-list_media :: proc() -> []Media_File { return nil }
 delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = user_id; _ = limit; return nil }
 unread_notification_count :: proc(user_id: i64) -> int { _ = user_id; return 0 }
@@ -89,3 +88,10 @@ set_story_note_resolved :: proc(note_id, actor_id: i64, resolved: bool) -> strin
 schedule_story :: proc(story_id, actor_id, scheduled_at: i64) -> string { _ = story_id; _ = actor_id; _ = scheduled_at; return "unavailable in wasm" }
 cancel_scheduled_story :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
 publish_due_stories :: proc() {}
+list_media :: proc() -> []Media_File { return nil }
+list_media_query :: proc(query := "", sort := "newest", page := 1, page_size := 12) -> (out: []Media_File, total: int, cur_page: int, pages: int) { _ = query; _ = sort; _ = page; _ = page_size; return nil, 0, 1, 1 }
+media_storage_stats :: proc() -> (images, variants: int, total_bytes, variant_bytes: i64) { return 0, 0, 0, 0 }
+set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string { _ = actor_id; _ = name; _ = alt; _ = caption; return "unavailable in wasm" }
+replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Upload_Result, err: string) { _ = name; _ = actor_id; _ = data; return {}, "unavailable in wasm" }
+get_media_meta :: proc(name: string) -> (alt, caption: string) { _ = name; return "", "" }
+media_references :: proc(name: string) -> []Media_Use { _ = name; return nil }

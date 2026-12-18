@@ -175,14 +175,24 @@ Story_Revision :: struct {
 	created_at:  i64,
 }
 
+Media_Use :: struct {
+	kind:  string,
+	label: string,
+	href:  string,
+}
+
 Media_File :: struct {
-	name:       string,
-	url:        string,
-	size:       i64,
-	size_text:  string,
-	date_text:  string,
-	used:       bool,
-	variants:   int,
+	name:        string,
+	url:         string,
+	size:        i64,
+	size_text:   string,
+	date_text:   string,
+	used:        bool,
+	variants:    int,
+	modified_at: i64,
+	alt:         string,
+	caption:     string,
+	uses:        []Media_Use,
 }
 
 Upload_Variant :: struct {
@@ -289,6 +299,8 @@ audit_action_label :: proc(action: string) -> string {
 	case "story_request_changes": return "requested changes"
 	case "revision_restore": return "restored revision"
 	case "media_delete": return "deleted media"
+	case "media_replace": return "replaced media"
+	case "media_meta": return "updated media details"
 	case "note_add": return "added a note"
 	case "note_reply": return "replied to a note"
 	case "note_resolve": return "resolved a note"
@@ -1127,4 +1139,30 @@ format_datetime_utc :: proc(ts: i64) -> string {
 	dt, ok := time.time_to_datetime(t)
 	if !ok do return ""
 	return fmt.aprintf("%s %02d:%02d UTC", format_date(ts), int(dt.hour), int(dt.minute))
+}
+
+
+media_href :: proc(q := "", sort := "", page := 1) -> string {
+	b := strings.builder_make()
+	strings.write_byte(&b, '/')
+	if len(q) > 0 {
+		strings.write_string(&b, "media?q=")
+		strings.write_string(&b, url_encode(q))
+	} else if len(sort) > 0 || page > 1 {
+		strings.write_string(&b, "media?")
+	}
+	sep := len(q) > 0
+	if len(sort) > 0 {
+		if sep do strings.write_byte(&b, '&')
+		strings.write_string(&b, "sort=")
+		strings.write_string(&b, url_encode(sort))
+		sep = true
+	}
+	if page > 1 {
+		if sep do strings.write_byte(&b, '&')
+		strings.write_string(&b, "page=")
+		strings.write_string(&b, fmt.tprintf("%d", page))
+	}
+	if !sep do strings.write_string(&b, "media")
+	return strings.to_string(b)
 }
