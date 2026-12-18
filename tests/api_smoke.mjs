@@ -69,7 +69,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 5);
+	assert.equal(healthJson.schema, 6);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -617,6 +617,76 @@ try {
 	assert(sitemapText.includes('<urlset'));
 	assert(sitemapText.includes('<loc>'));
 	assert(sitemapText.includes('/story/'));
+
+	// ---- Comment reports and moderation queue ----
+	let reportOwn = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: bobCommentId, intent: 'report', reason: 'self report' }, bob);
+	assert.equal(reportOwn.status, 400);
+	assert.match(reportOwn.text, /cannot report your own response/);
+	let reportFirst = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: bobCommentId, intent: 'report', reason: 'Spam probe' }, carol);
+	assert.equal(reportFirst.status, 303);
+	assert.equal(reportFirst.res.headers.get('location'), `/story/${storyId}`);
+	let reportDup = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: bobCommentId, intent: 'report', reason: 'again' }, carol);
+	assert.equal(reportDup.status, 400);
+	assert.match(reportDup.text, /already reported/);
+	let carolReports = await fetch(base + '/admin/reports', { headers: { Cookie: carol }, redirect: 'manual' });
+	assert.equal(carolReports.status, 303);
+	assert.equal(carolReports.headers.get('location'), '/');
+	let reportsPage = await fetch(base + '/admin/reports', { headers: { Cookie: ada } });
+	assert.equal(reportsPage.status, 200);
+	let reportsHtml = await reportsPage.text();
+	assert(reportsHtml.includes('Spam probe'));
+	assert(reportsHtml.includes('Notify bob comment probe'));
+	assert(reportsHtml.includes('Carol'));
+	let reportIdMatch = /name="report_id" value="(\d+)"/.exec(reportsHtml);
+	assert(reportIdMatch, 'report id should render');
+	let reportId1 = reportIdMatch[1];
+	let dismissReport = await postForm('/admin/reports', { report_id: reportId1, intent: 'dismiss' }, ada);
+	assert.equal(dismissReport.status, 303);
+	assert.equal(dismissReport.res.headers.get('location'), '/admin/reports');
+	let reportsOpen = await (await fetch(base + '/admin/reports', { headers: { Cookie: ada } })).text();
+	assert(reportsOpen.includes('No reports in this view.'));
+	let reportsResolved = await (await fetch(base + '/admin/reports?filter=resolved', { headers: { Cookie: ada } })).text();
+	assert(reportsResolved.includes('Spam probe'));
+	assert(reportsResolved.includes('Dismissed'));
+	let reportSecond = await postForm(`/story/${storyId}`, { story_id: String(storyId), comment_id: bobCommentId, intent: 'report', reason: 'Hide probe' }, ada);
+	assert.equal(reportSecond.status, 303);
+	let reportsHtml2 = await (await fetch(base + '/admin/reports', { headers: { Cookie: ada } })).text();
+	let reportIdMatch2 = /name="report_id" value="(\d+)"/.exec(reportsHtml2);
+	assert(reportIdMatch2, 'second report id should render');
+	let hideReported = await postForm('/admin/reports', { report_id: reportIdMatch2[1], intent: 'hide' }, ada);
+	assert.equal(hideReported.status, 303);
+	const storyModerated = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(!storyModerated.includes('Notify bob comment probe'), 'actioned report should hide comment');
+	let reportsResolved2 = await (await fetch(base + '/admin/reports?filter=resolved', { headers: { Cookie: ada } })).text();
+	assert(reportsResolved2.includes('Actioned'));
+	let badReport = await postForm('/admin/reports', { report_id: '999999', intent: 'dismiss' }, ada);
+	assert.equal(badReport.status, 400);
+	assert.match(badReport.text, /Report not found/);
+
+	// ---- Draft preview links ----
+	const dave = await register('dave');
+	let draftPreview = await postForm('/write', { id: '', intent: 'save', title: 'Private Draft', subtitle: 'Unlisted', tags: 'notes', body: '<p>Secret draft body</p>', cover_image: '' }, carol);
+	assert.equal(draftPreview.status, 303);
+	const shareDraftId = Number(/id=(\d+)/.exec(draftPreview.res.headers.get('location') || '')[1]);
+	let previewLink = await postForm('/me', { id: String(shareDraftId), filter: 'drafts', intent: 'preview_link' }, carol);
+	assert.equal(previewLink.status, 303);
+	const previewLoc = previewLink.res.headers.get('location') || '';
+	assert.match(previewLoc, /^\/story\/\d+\?preview=[0-9a-f]+$/);
+	let previewAgain = await postForm('/me', { id: String(shareDraftId), filter: 'drafts', intent: 'preview_link' }, carol);
+	assert.equal(previewAgain.res.headers.get('location'), previewLoc, 'preview token should be stable');
+	let previewPage = await fetch(base + previewLoc);
+	assert.equal(previewPage.status, 200);
+	let previewHtml = await previewPage.text();
+	assert(previewHtml.includes('Private Draft'));
+	assert(previewHtml.includes('Secret draft body'));
+	assert(previewHtml.includes('Shared draft preview'));
+	const draftNoToken = await (await fetch(base + `/story/${shareDraftId}`)).text();
+	assert(!draftNoToken.includes('Secret draft body'));
+	const draftBadToken = await (await fetch(base + `/story/${shareDraftId}?preview=deadbeef`)).text();
+	assert(!draftBadToken.includes('Secret draft body'));
+	let davePreview = await postForm('/me', { id: String(shareDraftId), filter: 'drafts', intent: 'preview_link' }, dave);
+	assert.equal(davePreview.status, 400);
+	assert.match(davePreview.text, /only edit your own stories/);
 
 	// ---- Orphan upload cleanup (old unreferenced files; referenced ones survive) ----
 	const uploadsDir = path.join(tmp, 'uploads');

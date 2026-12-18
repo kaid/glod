@@ -19,6 +19,7 @@ Comment_Item :: struct {
 	date:        string,
 	can_reply:   bool,
 	can_hide:    bool,
+	can_report:  bool,
 }
 
 collect_thread :: proc(raw: []app.Comment, parent: i64, depth: int, used: []bool, out: ^[dynamic]Comment_Item) {
@@ -76,6 +77,7 @@ State :: struct {
 	comments_heading: string,
 	comment_draft:   string,
 	reply_parent_raw: string,
+	draft_banner_text: string,
 	error:           string,
 }
 
@@ -108,6 +110,7 @@ Props :: struct {
 	comments_heading: string,
 	comment_draft:   string,
 	reply_parent_raw: string,
+	draft_banner_text: string,
 	error:           string,
 }
 
@@ -121,7 +124,15 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	is_staff := app.is_staff_role(role)
 	is_author := uid > 0 && uid == st.author_id
-	if st.status != "published" && !is_author do return Props{}, ""
+	is_preview := false
+	if st.status != "published" && !is_author {
+		ptoken := hg.load_query(req, "preview")
+		if len(ptoken) > 0 && len(st.preview_token) > 0 && ptoken == st.preview_token {
+			is_preview = true
+		} else {
+			return Props{}, ""
+		}
+	}
 	title := st.title
 	if len(title) == 0 do title = "Untitled"
 	tags := make([]Tag_Item, len(st.tags))
@@ -135,11 +146,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	comments := thread[:]
 	for &c in comments {
 		c.can_hide = uid > 0 && (uid == c.author_id || is_staff)
+		c.can_report = uid > 0 && uid != c.author_id
 	}
 	clap_total := app.clap_total(id)
 	mine_count := app.clap_mine(id, uid)
 	bookmarked := uid > 0 && app.is_bookmarked(uid, id)
 	draft := st.status != "published"
+	draft_banner_text := "Draft preview — only you can see this."
+	if draft && !is_author && is_preview do draft_banner_text = "Shared draft preview — not published yet."
 	comment_draft := ""
 	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
 	reply_parent := "0"
@@ -172,6 +186,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comments_empty   = len(comments) == 0,
 		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
 		reply_parent_raw = reply_parent,
+		draft_banner_text = draft_banner_text,
 		comment_draft    = comment_draft,
 		error            = hg.load_form_error(req),
 	}, ""
@@ -190,6 +205,13 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 	if intent == "bookmark" {
 		_, berr := app.toggle_bookmark(uid, sid)
 		if len(berr) > 0 do return server.Form_Result{status = 400, message = berr}
+		return server.Form_Result{redirect = app.story_path(sid)}
+	}
+	if intent == "report" {
+		cid, _ := app.parse_i64(hg.form_get(&fd, "comment_id"))
+		reason := hg.form_get(&fd, "reason")
+		rerr := app.report_comment(cid, uid, reason)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
 		return server.Form_Result{redirect = app.story_path(sid)}
 	}
 	if intent == "hide" {
@@ -238,6 +260,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.comments_heading = props.comments_heading
 	ctx.comment_draft = props.comment_draft
 	ctx.reply_parent_raw = props.reply_parent_raw
+	ctx.draft_banner_text = props.draft_banner_text
 	ctx.error = props.error
 }
 
@@ -261,8 +284,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.found}
 			{#if ctx.draft}
 				<div class="draft-banner">
-					<span>Draft preview — only you can see this.</span>
-					<a href={ctx.edit_href}>Edit draft →</a>
+					<span>{ctx.draft_banner_text}</span>
+					{#if ctx.is_author}
+						<a href={ctx.edit_href}>Edit draft →</a>
+					{/if}
 				</div>
 			{/if}
 			<article class="story-article">
@@ -357,6 +382,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									{/if}
 								</div>
 								<p class="comment-body">{comment.body}</p>
+								{#if comment.can_report}
+									<details class="comment-report">
+										<summary class="comment-report-toggle">Report</summary>
+										<form class="comment-report-form" method="POST" action={ctx.comment_action}>
+											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+											<input type="hidden" name="comment_id" value={comment.id_raw} />
+											<input type="hidden" name="intent" value="report" />
+											<input class="comment-report-reason" name="reason" placeholder="What's wrong with this response?" maxlength="500" />
+											<button class="comment-report-submit" type="submit">Submit report</button>
+										</form>
+									</details>
+								{/if}
 								{#if comment.can_reply && ctx.can_comment}
 									<details class="comment-reply">
 										<summary class="comment-reply-toggle"><span class="reply-prefix">Reply to</span><span>{comment.author_name}</span></summary>
@@ -430,6 +467,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .comment-hide { border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; text-decoration: underline; }
 .comment-hide:hover { color: var(--danger); }
 .comment-reply-link { margin-left: 12px; font-size: 12px; color: var(--muted); text-decoration: none; }
+.comment-report { margin: 6px 0 4px; }
+.comment-report-toggle { cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; }
+.comment-report-toggle::-webkit-details-marker { display: none; }
+.comment-report-toggle:hover { color: var(--danger); }
+.comment-report-form { display: flex; gap: 6px; margin: 8px 0 0; flex-wrap: wrap; }
+.comment-report-reason { flex: 1; min-width: 180px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 9px; font: 13px var(--sans); background: #fff; color: var(--ink); }
+.comment-report-submit { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 10px; font: 600 12px var(--sans); cursor: pointer; }
 .comment-reply-link:hover { color: var(--accent-dark); }
 .comment-reply { margin-top: 8px; }
 .comment-reply-toggle { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; }

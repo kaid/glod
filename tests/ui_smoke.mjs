@@ -450,6 +450,7 @@ try {
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 5);
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
+	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Preview link')`), 'draft rows should expose preview link action');
 	const trashClicked = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		if (!row) return false;
@@ -502,6 +503,9 @@ try {
 	await send('Page.navigate', { url: base + '/admin/comments' });
 	await wait(`!!document.querySelector('.comment-row') && !!document.querySelector('.comment-row .status-badge')`);
 	await shot('moderation');
+	await send('Page.navigate', { url: base + '/admin/reports' });
+	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Reports'`);
+	assert(await ev(`!!document.querySelector('.admin-sub')`), 'reports page should render');
 
 	// Tag filter on the feed and search form.
 	await send('Page.navigate', { url: base + '/?tag=writing' });

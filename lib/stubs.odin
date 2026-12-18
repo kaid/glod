@@ -69,3 +69,9 @@ list_all_comments :: proc(limit := 200) -> []Comment { _ = limit; return nil }
 is_bookmarked :: proc(user_id, story_id: i64) -> bool { _ = user_id; _ = story_id; return false }
 toggle_bookmark :: proc(user_id, story_id: i64) -> (saved: bool, err: string) { _ = user_id; _ = story_id; return false, "unavailable in wasm" }
 list_bookmarks :: proc(user_id: i64) -> []Story { _ = user_id; return nil }
+ensure_preview_token :: proc(story_id, actor_id: i64) -> (token: string, err: string) { _ = story_id; _ = actor_id; return "", "unavailable in wasm" }
+find_story_by_preview_token :: proc(token: string) -> (story: Story, ok: bool) { _ = token; return {}, false }
+report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string { _ = comment_id; _ = reporter_id; _ = reason; return "unavailable in wasm" }
+list_comment_reports :: proc(filter := "open") -> []Comment_Report { _ = filter; return nil }
+dismiss_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }
+act_on_comment_report :: proc(report_id, actor_id: i64) -> string { _ = report_id; _ = actor_id; return "unavailable in wasm" }

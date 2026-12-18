@@ -17,6 +17,7 @@ Story_Item :: struct {
 	can_edit:     bool,
 	is_draft:     bool,
 	is_review:    bool,
+	can_preview:  bool,
 }
 
 Tab :: struct {
@@ -100,6 +101,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			can_edit     = !is_trash,
 			is_draft     = !is_trash && s.status == "draft",
 			is_review    = !is_trash && s.status == "review",
+			can_preview  = !is_trash && s.status != "published",
 		}
 	}
 	tabs := make([]Tab, 5)
@@ -192,6 +194,13 @@ me_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Re
 	case "submit_review":
 		err = app.submit_for_review(id, uid)
 		filter = "review"
+	case "preview_link":
+		token, perr := app.ensure_preview_token(id, uid)
+		if len(perr) > 0 {
+			err = perr
+		} else {
+			return server.Form_Result{redirect = app.preview_path(id, token)}
+		}
 	}
 	if len(err) > 0 {
 		values := make([]server.Form_Value, 2)
@@ -264,6 +273,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="filter" value={ctx.filter} />
 									<input type="hidden" name="intent" value="submit_review" />
 									<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg><span>Submit for review</span></button>
+								</form>
+							{/if}
+							{#if item.can_preview}
+								<form class="my-inline-form" method="POST" action="/me">
+									<input type="hidden" name="id" value={item.id_raw} />
+									<input type="hidden" name="filter" value={ctx.filter} />
+									<input type="hidden" name="intent" value="preview_link" />
+									<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#eye"></use></svg><span>Preview link</span></button>
 								</form>
 							{/if}
 							<a class={item.action_class} href={item.edit_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg><span>Edit</span></a>

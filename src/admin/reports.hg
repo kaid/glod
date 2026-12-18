@@ -1,0 +1,211 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Report_Item :: struct {
+	id_raw:        string,
+	comment_author: string,
+	comment_href:  string,
+	story_title:   string,
+	story_href:    string,
+	body:          string,
+	reporter_name: string,
+	reason:        string,
+	reason_text:   string,
+	date:          string,
+	status:        string,
+	status_class:  string,
+	row_class:     string,
+	is_open:       bool,
+}
+
+Filter_Tab :: struct {
+	label: string,
+	href:  string,
+	class: string,
+}
+
+State :: struct {
+	items:      []Report_Item,
+	tabs:       []Filter_Tab,
+	filter:     string,
+	empty:      bool,
+	error:      string,
+	hide_class: string,
+	dismiss_class: string,
+}
+
+Props :: struct {
+	items:  []Report_Item,
+	tabs:   []Filter_Tab,
+	filter: string,
+	error:  string,
+}
+
+valid_report_filter :: proc(raw: string) -> string {
+	switch raw {
+	case "resolved": return "resolved"
+	case "all": return "all"
+	}
+	return "open"
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	filter := valid_report_filter(hg.load_query(req, "filter"))
+	rows := app.list_comment_reports(filter)
+	items := make([]Report_Item, len(rows))
+	for r, i in rows {
+		status := "Open"
+		status_class := "status-badge status-open"
+		row_class := "report-row"
+		if r.status != "open" {
+			if r.status == "actioned" {
+				status = "Actioned"
+				status_class = "status-badge status-actioned"
+			} else {
+				status = "Dismissed"
+				status_class = "status-badge status-dismissed"
+			}
+			row_class = "report-row is-resolved"
+		}
+		reason_text := len(r.reason) > 0 ? r.reason : "No reason given"
+		items[i] = Report_Item{
+			id_raw = app.i64_string(r.id),
+			comment_author = r.comment_author,
+			comment_href = fmt.tprintf("/u/%s", r.comment_username),
+			story_title = r.story_title,
+			story_href = app.story_path(r.story_id),
+			body = app.excerpt(r.comment_body, 200),
+			reporter_name = r.reporter_name,
+			reason = r.reason,
+			reason_text = reason_text,
+			date = app.format_date(r.created_at),
+			status = status,
+			status_class = status_class,
+			row_class = row_class,
+			is_open = r.status == "open",
+		}
+	}
+	tabs := make([]Filter_Tab, 3)
+	defs := [3]Filter_Tab{
+		{label = "Open", href = "/admin/reports?filter=open"},
+		{label = "Resolved", href = "/admin/reports?filter=resolved"},
+		{label = "All", href = "/admin/reports?filter=all"},
+	}
+	keys := [3]string{"open", "resolved", "all"}
+	for d, i in defs {
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(keys[i] == filter))
+		if keys[i] == filter do cls = fmt.tprintf("%s is-active", cls)
+		tabs[i] = Filter_Tab{label = d.label, href = d.href, class = cls}
+	}
+	return Props{items = items, tabs = tabs, filter = filter, error = hg.load_form_error(req)}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.tabs = props.tabs
+	ctx.filter = props.filter
+	ctx.empty = len(props.items) == 0
+	ctx.error = props.error
+	ctx.hide_class = app.button_classes_by_name("destructive", "sm", "")
+	ctx.dismiss_class = app.button_classes_by_name("ghost", "sm", "")
+}
+
+@(form_action)
+admin_reports_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := hg.parse_form(req.body)
+	rid, rok := app.parse_i64(hg.form_get(&fd, "report_id"))
+	if !rok || rid <= 0 do return server.Form_Result{status = 400, message = "Report not found."}
+	intent := hg.form_get(&fd, "intent")
+	err := ""
+	if intent == "hide" {
+		err = app.act_on_comment_report(rid, uid)
+	} else {
+		err = app.dismiss_comment_report(rid, uid)
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = "/admin/reports"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Reports — Admin — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<a class="admin-back" href="/admin">← Admin</a>
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
+			<div>
+				<h1 class="admin-title">Reports</h1>
+				<p class="admin-sub">Review reported responses and decide whether to hide them.</p>
+			</div>
+		</div>
+		<Tabs aria_label="Report filters" extra_class="lib-tabs mb-3">
+			{#each ctx.tabs as tab (tab.href)}
+				<a class={tab.class} href={tab.href}>{tab.label}</a>
+			{/each}
+		</Tabs>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if ctx.empty}
+			<p class="admin-empty">No reports in this view.</p>
+		{/if}
+		<div class="report-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class={item.row_class}>
+					<div class="report-main">
+						<div class="report-meta flex items-center gap-2 flex-wrap">
+							<span class={item.status_class}>{item.status}</span>
+							<span class="report-reporter">{item.reporter_name}</span>
+							<span class="text-muted-foreground">reported</span>
+							<a class="report-author" href={item.comment_href}>{item.comment_author}</a>
+							<a class="report-story" href={item.story_href}>{item.story_title}</a>
+							<span class="report-date text-muted-foreground">{item.date}</span>
+						</div>
+						<p class="report-body">{item.body}</p>
+						<p class="report-reason">{item.reason_text}</p>
+					</div>
+					{#if item.is_open}
+						<form method="POST" action="/admin/reports" class="flex gap-2 items-center flex-wrap shrink-0 m-0">
+							<input type="hidden" name="report_id" value={item.id_raw} />
+							<button class={ctx.hide_class} type="submit" name="intent" value="hide">Hide comment</button>
+							<button class={ctx.dismiss_class} type="submit" name="intent" value="dismiss">Dismiss</button>
+						</form>
+					{/if}
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 26px 80px; }
+.admin-back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--muted); }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.admin-empty { color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
+.report-row { display: flex; gap: 18px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
+.report-row.is-resolved { opacity: .68; }
+.report-main { flex: 1; min-width: 0; }
+.report-meta { margin-bottom: 8px; font-size: 13px; }
+.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
+.status-open { background: #fff1d6; color: #7a4b00; }
+.status-actioned { background: var(--accent-soft); color: var(--accent-dark); }
+.status-dismissed { background: var(--hover); color: var(--muted); }
+.report-reporter { font-weight: 700; color: var(--ink); }
+.report-author, .report-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+.report-author:hover, .report-story:hover { color: var(--accent-dark); }
+.report-date { font-size: 12px; }
+.report-body { margin: 0 0 8px; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.report-reason { margin: 0; color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { .report-row { flex-direction: column; gap: 8px; } }
+</style>

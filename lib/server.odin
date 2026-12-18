@@ -142,7 +142,8 @@ CREATE TABLE IF NOT EXISTS stories (
   published_at INTEGER NOT NULL DEFAULT 0,
   cover_image TEXT NOT NULL DEFAULT '',
   subtitle TEXT NOT NULL DEFAULT '',
-  deleted_at INTEGER NOT NULL DEFAULT 0
+  deleted_at INTEGER NOT NULL DEFAULT 0,
+  preview_token TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -211,6 +212,17 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS comment_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  comment_id INTEGER NOT NULL,
+  reporter_id INTEGER NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL,
+  resolved_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_comment_reports_status ON comment_reports(status, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_comment_reports_comment ON comment_reports(comment_id, status);
 CREATE TABLE IF NOT EXISTS bookmarks (
   user_id INTEGER NOT NULL,
   story_id INTEGER NOT NULL,
@@ -250,6 +262,9 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	alter_hidden := "ALTER TABLE comments ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0"
 	csql_alter_hidden, _ := strings.clone_to_cstring(alter_hidden, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_hidden, nil, nil, nil)
+	alter_preview := "ALTER TABLE stories ADD COLUMN preview_token TEXT NOT NULL DEFAULT ''"
+	csql_alter_preview, _ := strings.clone_to_cstring(alter_preview, context.allocator)
+	_ = sqlite3_exec(g_db, csql_alter_preview, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -268,7 +283,7 @@ CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 5
+CURRENT_SCHEMA_VERSION :: 6
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -502,7 +517,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
-STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token FROM stories s JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -518,6 +533,7 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		subtitle = stmt_col_text(stmt, 9),
 		author_username = stmt_col_text(stmt, 10),
 		author_name = stmt_col_text(stmt, 11),
+		preview_token = stmt_col_text(stmt, 12),
 	}
 }
 
@@ -1762,6 +1778,152 @@ build_sitemap :: proc() -> string {
 	}
 	strings.write_string(&b, "</urlset>\n")
 	return strings.to_string(b)
+}
+
+ensure_preview_token :: proc(story_id, actor_id: i64) -> (token: string, err: string) {
+	st, ok := get_story(story_id)
+	if !ok do return "", "Story not found."
+	if !can_manage_story(actor_id, st.author_id) do return "", "You can only edit your own stories."
+	if len(st.preview_token) > 0 do return st.preview_token, ""
+	rnd: [16]u8
+	crypto.rand_bytes(rnd[:])
+	token = hex_encode(rnd[:])
+	up := db_prepare("UPDATE stories SET preview_token = ?1 WHERE id = ?2")
+	if up == nil do return "", "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, token)
+	_ = sqlite3_bind_int64(up, 2, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "", "Could not create preview link."
+	return token, ""
+}
+
+find_story_by_preview_token :: proc(token: string) -> (story: Story, ok: bool) {
+	tok := strings.trim_space(token)
+	if len(tok) == 0 do return {}, false
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.preview_token = ?1 AND s.deleted_at = 0"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, tok)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	s := story_from_row(stmt)
+	attach_story_tags(&s)
+	return s, true
+}
+
+report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string {
+	if reporter_id <= 0 do return "Not signed in."
+	if comment_id <= 0 do return "Comment not found."
+	stmt := db_prepare("SELECT story_id, author_id, body, hidden FROM comments WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, comment_id)
+	if sqlite3_step(stmt) != SQLITE_ROW {
+		_ = sqlite3_finalize(stmt)
+		return "Comment not found."
+	}
+	author_id := sqlite3_column_int64(stmt, 1)
+	hidden := sqlite3_column_int64(stmt, 3) != 0
+	_ = sqlite3_finalize(stmt)
+	if hidden do return "This response has already been hidden."
+	if author_id == reporter_id do return "You cannot report your own response."
+	dup := db_prepare("SELECT COUNT(*) FROM comment_reports WHERE comment_id = ?1 AND reporter_id = ?2 AND status = 'open'")
+	if dup != nil {
+		_ = sqlite3_bind_int64(dup, 1, comment_id)
+		_ = sqlite3_bind_int64(dup, 2, reporter_id)
+		if sqlite3_step(dup) == SQLITE_ROW && sqlite3_column_int64(dup, 0) > 0 {
+			_ = sqlite3_finalize(dup)
+			return "You already reported this response."
+		}
+		_ = sqlite3_finalize(dup)
+	}
+	r := strings.trim_space(reason)
+	if len(r) > 500 do r = r[:500]
+	ins := db_prepare("INSERT INTO comment_reports (comment_id, reporter_id, reason, status, created_at) VALUES (?1, ?2, ?3, 'open', ?4)")
+	if ins == nil do return "Database error."
+	defer _ = sqlite3_finalize(ins)
+	_ = sqlite3_bind_int64(ins, 1, comment_id)
+	_ = sqlite3_bind_int64(ins, 2, reporter_id)
+	stmt_bind_text(ins, 3, r)
+	_ = sqlite3_bind_int64(ins, 4, now_unix())
+	if sqlite3_step(ins) != SQLITE_DONE do return "Could not submit report."
+	record_audit(reporter_id, "comment_report", "comment", comment_id, r)
+	return ""
+}
+
+list_comment_reports :: proc(filter := "open") -> []Comment_Report {
+	out := make([dynamic]Comment_Report, 0, 16)
+	where_sql := "WHERE r.status = 'open'"
+	if filter == "resolved" {
+		where_sql = "WHERE r.status != 'open'"
+	} else if filter == "all" {
+		where_sql = ""
+	}
+	sql := fmt.aprintf(`SELECT r.id, r.comment_id, r.reporter_id, COALESCE(u.display_name, 'Unknown'), r.reason, r.status, r.created_at, COALESCE(c.body, ''), COALESCE(c.hidden, 0), c.author_id, COALESCE(ca.display_name, 'Unknown'), COALESCE(ca.username, ''), c.story_id, COALESCE(s.title, 'Untitled')
+		FROM comment_reports r
+		LEFT JOIN users u ON u.id = r.reporter_id
+		LEFT JOIN comments c ON c.id = r.comment_id
+		LEFT JOIN users ca ON ca.id = c.author_id
+		LEFT JOIN stories s ON s.id = c.story_id
+		%s ORDER BY r.created_at DESC, r.id DESC LIMIT 200`, where_sql)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&out, Comment_Report{
+			id = sqlite3_column_int64(stmt, 0),
+			comment_id = sqlite3_column_int64(stmt, 1),
+			reporter_id = sqlite3_column_int64(stmt, 2),
+			reporter_name = stmt_col_text(stmt, 3),
+			reason = stmt_col_text(stmt, 4),
+			status = stmt_col_text(stmt, 5),
+			created_at = sqlite3_column_int64(stmt, 6),
+			comment_body = stmt_col_text(stmt, 7),
+			comment_hidden = sqlite3_column_int64(stmt, 8) != 0,
+			comment_author = stmt_col_text(stmt, 10),
+			comment_username = stmt_col_text(stmt, 11),
+			story_id = sqlite3_column_int64(stmt, 12),
+			story_title = stmt_col_text(stmt, 13),
+		})
+	}
+	return out[:]
+}
+
+dismiss_comment_report :: proc(report_id, actor_id: i64) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_staff_role(actor.role) do return "Only staff can moderate reports."
+	up := db_prepare("UPDATE comment_reports SET status = 'dismissed', resolved_at = ?1 WHERE id = ?2 AND status = 'open'")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, now_unix())
+	_ = sqlite3_bind_int64(up, 2, report_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update report."
+	if sqlite3_changes(g_db) == 0 do return "Report not found or already resolved."
+	record_audit(actor_id, "report_dismiss", "report", report_id)
+	return ""
+}
+
+act_on_comment_report :: proc(report_id, actor_id: i64) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_staff_role(actor.role) do return "Only staff can moderate reports."
+	sel := db_prepare("SELECT comment_id FROM comment_reports WHERE id = ?1 AND status = 'open'")
+	if sel == nil do return "Database error."
+	_ = sqlite3_bind_int64(sel, 1, report_id)
+	if sqlite3_step(sel) != SQLITE_ROW {
+		_ = sqlite3_finalize(sel)
+		return "Report not found or already resolved."
+	}
+	comment_id := sqlite3_column_int64(sel, 0)
+	_ = sqlite3_finalize(sel)
+	hide_err := hide_comment(comment_id, actor_id)
+	if len(hide_err) > 0 do return hide_err
+	up := db_prepare("UPDATE comment_reports SET status = 'actioned', resolved_at = ?1 WHERE comment_id = ?2 AND status = 'open'")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, now_unix())
+	_ = sqlite3_bind_int64(up, 2, comment_id)
+	_ = sqlite3_step(up)
+	record_audit(actor_id, "report_hide", "comment", comment_id)
+	return ""
 }
 
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {

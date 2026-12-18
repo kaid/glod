@@ -29,6 +29,10 @@ story_path :: proc(id: i64) -> string {
 	return fmt.aprintf("/story/%d", id)
 }
 
+preview_path :: proc(id: i64, token: string) -> string {
+	return fmt.aprintf("/story/%d?preview=%s", id, token)
+}
+
 me_filter_href :: proc(filter: string) -> string {
 	if len(filter) == 0 do return "/me"
 	return strings.concatenate([]string{"/me?filter=", filter}, context.allocator)
@@ -110,6 +114,7 @@ Story :: struct {
 	published_at:     i64,
 	cover_image:      string,
 	tags:             []Tag_Ref,
+	preview_token:    string,
 	title_html:       string,
 	excerpt_html:     string,
 }
@@ -171,6 +176,22 @@ format_bytes :: proc(n: i64) -> string {
 	return fmt.aprintf("%.1f MB", mb)
 }
 
+Comment_Report :: struct {
+	id:                i64,
+	comment_id:        i64,
+	reporter_id:       i64,
+	reporter_name:     string,
+	reason:            string,
+	status:            string,
+	created_at:        i64,
+	comment_body:      string,
+	comment_author:    string,
+	comment_username:  string,
+	comment_hidden:    bool,
+	story_id:          i64,
+	story_title:       string,
+}
+
 Notification :: struct {
 	id:             i64,
 	user_id:        i64,
@@ -217,6 +238,9 @@ audit_action_label :: proc(action: string) -> string {
 	case "story_request_changes": return "requested changes"
 	case "revision_restore": return "restored revision"
 	case "media_delete": return "deleted media"
+	case "comment_report": return "reported a comment"
+	case "report_dismiss": return "dismissed a report"
+	case "report_hide": return "hid a reported comment"
 	}
 	return action
 }
