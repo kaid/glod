@@ -567,40 +567,42 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="my-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="my-actions">
-						{#if item.is_trash}
-							<form class="my-inline-form" method="POST" action="/me">
-								<input type="hidden" name="id" value={item.id_raw} />
-								<input type="hidden" name="filter" value="trash" />
-								<input type="hidden" name="intent" value="restore" />
-								<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
-							</form>
-							<button class={item.danger_class} type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete forever</span></button>
-						{:else}
-							{#if item.is_draft}
-								<form class="my-inline-form" method="POST" action="/me">
+						<Dropdown label="Actions" extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
+							{#if item.is_trash}
+								<form class="my-menu-form" method="POST" action="/me">
+									<input type="hidden" name="id" value={item.id_raw} />
+									<input type="hidden" name="filter" value="trash" />
+									<input type="hidden" name="intent" value="restore" />
+									<button class="my-menu-item" type="submit">Restore</button>
+								</form>
+								<button class="my-menu-item my-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw}>Delete forever</button>
+							{:else}
+								{#if item.is_draft}
+									<form class="my-menu-form" method="POST" action="/me">
+										<input type="hidden" name="id" value={item.id_raw} />
+										<input type="hidden" name="filter" value={ctx.filter} />
+										<input type="hidden" name="intent" value="submit_review" />
+										<button class="my-menu-item" type="submit">Submit for review</button>
+									</form>
+								{/if}
+								{#if item.can_preview}
+									<form class="my-menu-form" method="POST" action="/me">
+										<input type="hidden" name="id" value={item.id_raw} />
+										<input type="hidden" name="filter" value={ctx.filter} />
+										<input type="hidden" name="intent" value="preview_link" />
+										<button class="my-menu-item" type="submit">Preview link</button>
+									</form>
+								{/if}
+								<a class="my-menu-item" href={item.edit_href}>Edit</a>
+								<a class="my-menu-item" href={item.view_href}>Preview</a>
+								<form class="my-menu-form" method="POST" action="/me">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value={ctx.filter} />
-									<input type="hidden" name="intent" value="submit_review" />
-									<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#upload"></use></svg><span>Submit for review</span></button>
+									<input type="hidden" name="intent" value="trash" />
+									<button class="my-menu-item" type="submit">Trash</button>
 								</form>
 							{/if}
-							{#if item.can_preview}
-								<form class="my-inline-form" method="POST" action="/me">
-									<input type="hidden" name="id" value={item.id_raw} />
-									<input type="hidden" name="filter" value={ctx.filter} />
-									<input type="hidden" name="intent" value="preview_link" />
-									<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#eye"></use></svg><span>Preview link</span></button>
-								</form>
-							{/if}
-							<a class={item.action_class} href={item.edit_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg><span>Edit</span></a>
-							<a class={item.action_class} href={item.view_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#eye"></use></svg><span>Preview</span></a>
-							<form class="my-inline-form" method="POST" action="/me">
-								<input type="hidden" name="id" value={item.id_raw} />
-								<input type="hidden" name="filter" value={ctx.filter} />
-								<input type="hidden" name="intent" value="trash" />
-								<button class={item.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Trash</span></button>
-							</form>
-						{/if}
+						</Dropdown>
 					</div>
 				</article>
 			{/each}
@@ -669,7 +671,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .my-title-link:hover .my-title { color: var(--accent-dark); }
 .my-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
 .my-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; flex-wrap: wrap; }
-.my-inline-form { display: inline-flex; margin: 0; }
+.my-actions-menu { position: relative; }
+.my-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.my-actions-trigger:hover { background: var(--hover); }
+.my-actions-dropdown { width: 180px; padding: 4px; }
+.my-menu-form { margin: 0; }
+.my-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
+.my-menu-item:hover { background: var(--hover); }
+.my-menu-danger { color: var(--danger); font-weight: 600; }
 .empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 44px 28px; text-align: center; margin: 18px 0; }
 .empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
 .empty-text { color: var(--text-muted); margin: 0 0 20px; }

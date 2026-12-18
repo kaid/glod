@@ -584,26 +584,52 @@ try {
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
 	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 6`, 3000);
 	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 6, 'Tabs should expose tab roles');
-	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Preview link')`), 'draft rows should expose preview link action');
+	assert(await ev(`!!document.querySelector('.my-story .my-actions-trigger')`), 'library rows should expose an Actions dropdown');
+	const draftMenu = await ev(`(() => {
+		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
+		if (!row) return false;
+		const menu = row.querySelector('.my-actions-menu');
+		if (!menu.open) row.querySelector('.my-actions-trigger').click();
+		const items = Array.from(menu.querySelectorAll('.my-menu-item')).map(b => b.textContent.trim());
+		return items.includes('Preview link') && items.includes('Trash') && items.includes('Submit for review');
+	})()`);
+	assert.equal(draftMenu, true, 'draft row menu should expose preview link, trash and submit review actions');
 	const trashClicked = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		if (!row) return false;
-		const btn = Array.from(row.querySelectorAll('button')).find(b => b.textContent.trim() === 'Trash');
+		const menu = row.querySelector('.my-actions-menu');
+		if (!menu.open) row.querySelector('.my-actions-trigger').click();
+		const btn = Array.from(menu.querySelectorAll('.my-menu-item')).find(b => b.textContent.trim() === 'Trash');
 		if (!btn) return false;
 		btn.click();
 		return true;
 	})()`);
 	assert.equal(trashClicked, true, 'trash action not found for the draft');
 	await wait(`location.search.includes('filter=trash') && !!document.querySelector('.lib-tab.is-active') && document.querySelector('.lib-tab.is-active').textContent.includes('Trash')`, 10000);
-	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Restore')`), 'trash view missing restore action');
-	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Delete forever').click()`);
+	const trashMenu = await ev(`(() => {
+		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
+		if (!row) return false;
+		row.querySelector('.my-actions-trigger').click();
+		const menu = row.querySelector('.my-actions-menu');
+		return menu.open && Array.from(menu.querySelectorAll('.my-menu-item')).some(b => b.textContent.trim() === 'Restore') && Array.from(menu.querySelectorAll('.my-menu-item')).some(b => b.textContent.trim() === 'Delete forever');
+	})()`);
+	assert.equal(trashMenu, true, 'trash row menu should expose restore and delete forever');
+	await ev(`(() => {
+		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
+		row.querySelector('.my-actions-menu [data-dialog-open="delete-dialog"]').click();
+	})()`);
 	await wait(`document.querySelector('#delete-dialog')?.open === true`, 3000);
+	assert.equal(await ev(`document.querySelector('.my-actions-menu')?.open`), false, 'opening delete dialog should close row menu');
 	const confirmID = await ev(`document.querySelector('#delete-dialog [data-confirm-id]').value`);
 	assert(confirmID && confirmID.length > 0, 'delete dialog should receive the story id');
 	await ev(`document.querySelector('#delete-dialog [data-dialog-close]').click()`);
 	await wait(`document.querySelector('#delete-dialog')?.open === false`, 3000);
 	await shot('library');
-	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Restore').click()`);
+	await ev(`(() => {
+		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
+		row.querySelector('.my-actions-trigger').click();
+		Array.from(row.querySelectorAll('.my-menu-item')).find(b => b.textContent.trim() === 'Restore').click();
+	})()`);
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
 	// Author library search, saved view, and bulk selection.

@@ -374,8 +374,8 @@ try {
 	const draftId = JSON.parse(draft.text).id;
 	let meAll = await (await fetch(base + '/me', { headers: { Cookie: ada } })).text();
 	assert(meAll.includes('Trash Me'));
-	assert(meAll.includes('/icons.svg#trash'), 'library action buttons render the trash icon');
-	assert(meAll.includes('>Trash</span></button>'));
+	assert(meAll.includes('my-actions-menu'), 'library rows should expose action dropdown');
+	assert(meAll.includes('>Trash</button>'), 'library action dropdown should expose Trash');
 	const meSearch = await (await fetch(base + '/me?q=Trash', { headers: { Cookie: ada } })).text();
 	assert(meSearch.includes('Trash Me'));
 	assert(meSearch.includes('Search:'));
@@ -433,7 +433,7 @@ try {
 	let meTrash = await (await fetch(base + '/me?filter=trash', { headers: { Cookie: ada } })).text();
 	assert(meTrash.includes('Trash Me'));
 	assert(meTrash.includes('Delete forever'));
-	assert(meTrash.includes('/icons.svg#restore'));
+	assert(meTrash.includes('>Restore</button>'));
 	let hiddenFromDrafts = await (await fetch(base + '/me?filter=drafts', { headers: { Cookie: ada } })).text();
 	assert(!hiddenFromDrafts.includes('Trash Me'));
 	let storyAfterTrash = await (await fetch(base + `/story/${draftId}`, { headers: { Cookie: ada } })).text();
