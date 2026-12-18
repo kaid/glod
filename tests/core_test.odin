@@ -559,6 +559,53 @@ test_resource_pending_and_refresh_stale_value :: proc(t: ^testing.T) {
 	testing.expect_value(t, track.current_memory_allocated, i64(0))
 }
 
+@(test)
+test_optimistic_overlay_commit_rollback :: proc(t: ^testing.T) {
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&track, context.allocator)
+	defer mem.tracking_allocator_destroy(&track)
+	backing := mem.tracking_allocator(&track)
+
+	env: hg.Runtime_Env
+	hg.env_init(&env)
+	defer hg.env_destroy(&env)
+	prev_user_ptr := context.user_ptr
+	context.user_ptr = &env
+	defer context.user_ptr = prev_user_ptr
+
+	root := hg.create_scope(nil, backing)
+	env.current_scope = root
+	base := hg.create_signal(10)
+	opt := hg.create_optimistic(base)
+	testing.expect_value(t, hg.optimistic_value(opt), 10)
+	testing.expect_value(t, hg.optimistic_pending(opt), false)
+
+	hg.set(base, 12)
+	testing.expect_value(t, hg.optimistic_value(opt), 12)
+
+	hg.optimistic_set(opt, 99)
+	testing.expect_value(t, hg.optimistic_value(opt), 99)
+	testing.expect_value(t, hg.optimistic_pending(opt), true)
+	testing.expect_value(t, hg.get_untracked(base), 12)
+
+	// Base updates while pending do not clobber the optimistic overlay.
+	hg.set(base, 13)
+	testing.expect_value(t, hg.optimistic_value(opt), 99)
+
+	hg.optimistic_rollback(opt)
+	testing.expect_value(t, hg.optimistic_value(opt), 13)
+	testing.expect_value(t, hg.optimistic_pending(opt), false)
+
+	hg.optimistic_set(opt, 77)
+	hg.optimistic_commit(opt, 15)
+	testing.expect_value(t, hg.get_untracked(base), 15)
+	testing.expect_value(t, hg.optimistic_value(opt), 15)
+	testing.expect_value(t, hg.optimistic_pending(opt), false)
+
+	hg.destroy_scope(root)
+	testing.expect_value(t, track.current_memory_allocated, i64(0))
+}
+
 // ---------------------------------------------------------------- passing -
 
 expect_true :: proc(t: ^testing.T, ok: bool, loc := #caller_location) {

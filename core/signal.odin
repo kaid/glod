@@ -283,3 +283,60 @@ create_memo :: proc(ctx: $C, fn: proc(_: C) -> $T) -> ^Signal(T) {
 
 	return out
 }
+
+// ---------------------------------------------------------- optimistic -
+
+// Optimistic overlay over a committed signal. Reads mirror the effective value
+// without mutating the source of truth until the server confirms it.
+Optimistic :: struct($T: typeid) {
+	base:    ^Signal(T),
+	overlay: ^Signal(T),
+	active:  ^Signal(bool),
+}
+
+create_optimistic :: proc(base: ^Signal($T)) -> ^Optimistic(T) {
+	env := get_env()
+	scope := env.current_scope
+	assert(scope != nil && !scope.is_cancelled, "Huginn: create_optimistic requires an open current scope")
+	assert(base != nil, "Huginn: create_optimistic requires a base signal")
+	opt := new(Optimistic(T), allocator(scope))
+	opt.base = base
+	opt.overlay = create_signal(T{})
+	opt.active = create_signal(false)
+	return opt
+}
+
+// Read the effective (optimistic or committed) value and subscribe to changes.
+optimistic_value :: proc(opt: ^Optimistic($T)) -> T {
+	base_value := get(opt.base)
+	if get(opt.active) {
+		return get(opt.overlay)
+	}
+	return base_value
+}
+
+// True while an optimistic override is displayed.
+optimistic_pending :: proc(opt: ^Optimistic($T)) -> bool {
+	return get(opt.active)
+}
+
+// Show an optimistic value immediately; base remains untouched.
+optimistic_set :: proc(opt: ^Optimistic($T), value: T) {
+	batch_begin()
+	set(opt.overlay, value)
+	set(opt.active, true)
+	batch_end()
+}
+
+// Discard the optimistic override and return to the committed base value.
+optimistic_rollback :: proc(opt: ^Optimistic($T)) {
+	set(opt.active, false)
+}
+
+// Apply the server-confirmed value and clear the optimistic override atomically.
+optimistic_commit :: proc(opt: ^Optimistic($T), value: T) {
+	batch_begin()
+	set(opt.base, value)
+	set(opt.active, false)
+	batch_end()
+}
