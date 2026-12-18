@@ -3,12 +3,13 @@ import "core:mem"
 
 
 Resource :: struct($T: typeid) {
-	data:    ^Signal(T),
-	loading: ^Signal(bool),
-	pending: ^Signal(bool),
-	tick:    ^Signal(u32),
-	error:   ^Signal(string),
-	version: u32,
+	data:     ^Signal(T),
+	loading:  ^Signal(bool),
+	pending:  ^Signal(bool),
+	has_data: ^Signal(bool),
+	tick:     ^Signal(u32),
+	error:    ^Signal(string),
+	version:  u32,
 }
 
 create_resource :: proc(
@@ -27,6 +28,7 @@ create_resource :: proc(
 	res.data = create_signal(T{})
 	res.loading = create_signal(true)
 	res.pending = create_signal(false)
+	res.has_data = create_signal(false)
 	res.tick = create_signal(u32(0))
 	res.error = create_signal("")
 	res.version = 0
@@ -97,6 +99,7 @@ create_resource :: proc(
 				set(res.data, val)
 				set(res.loading, false)
 				set(res.pending, false)
+				set(res.has_data, true)
 			}
 		}
 		batch_end()

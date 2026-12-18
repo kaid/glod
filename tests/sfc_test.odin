@@ -614,6 +614,7 @@ test_sfc_await_block_codegen_and_errors :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
 	expect_true(t, strings.contains(ssr, "hg.get((ctx.res).loading)"))
+	expect_true(t, strings.contains(ssr, "has_data"))
 	expect_true(t, strings.contains(ssr, "len(hg.get((ctx.res).error)) > 0"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get((ctx.res).error))"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get((ctx.res).data))"))

@@ -539,21 +539,25 @@ test_resource_pending_and_refresh_stale_value :: proc(t: ^testing.T) {
 	res := hg.create_resource(source, build_item_request, parse_item)
 
 	testing.expect_value(t, hg.get_untracked(res.pending), true)
+	testing.expect_value(t, hg.get_untracked(res.has_data), false)
 	testing.expect_value(t, hg.is_pending(res), true)
 	mock_complete(&mock, 0, transmute([]byte)string("1:ada"), "")
 	testing.expect_value(t, hg.is_pending(res), false)
+	testing.expect_value(t, hg.get_untracked(res.has_data), true)
 	testing.expect_value(t, hg.get_untracked(res.data).name, "ada")
 
 	hg.refresh(res)
 	testing.expect_value(t, len(mock.requests), 2)
 	testing.expect_value(t, hg.get_untracked(res.pending), true)
 	testing.expect_value(t, hg.get_untracked(res.loading), true)
+	testing.expect_value(t, hg.get_untracked(res.has_data), true)
 	// Stale-while-revalidate keeps the previous value readable while pending.
 	testing.expect_value(t, hg.get_untracked(res.data).name, "ada")
 
 	mock_complete(&mock, 1, transmute([]byte)string("1:grace"), "")
 	testing.expect_value(t, hg.is_pending(res), false)
 	testing.expect_value(t, hg.get_untracked(res.data).name, "grace")
+	testing.expect_value(t, hg.get_untracked(res.has_data), true)
 
 	hg.destroy_scope(root)
 	testing.expect_value(t, track.current_memory_allocated, i64(0))

@@ -1021,8 +1021,10 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 						inner.cond = strings.concatenate([]string{"len(", err_expr, ") > 0"}, context.temp_allocator)
 						inner.children = catch_nodes
 						inner.else_children = then_nodes
+						// Fetch high, block low: pending branch is only for the initial
+						// load; when stale data exists, keep rendering {:then} while pending.
 						outer := new_node(.If)
-						outer.cond = strings.concatenate([]string{"hg.get((", res_expr, ").loading)"}, context.temp_allocator)
+						outer.cond = strings.concatenate([]string{"hg.get((", res_expr, ").loading) && !hg.get((", res_expr, ").has_data)"}, context.temp_allocator)
 						outer.children = pending_nodes
 						append(&outer.else_children, inner)
 						append(out, outer)
