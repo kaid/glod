@@ -345,3 +345,11 @@ h1, h2, h3 { color: var(--ink); }
 .story-presence .presence-avatar { width: 22px; height: 22px; font-size: 9px; border-width: 1px; }
 .story-presence .presence-label { font-size: 11px; }
 .story-presence .presence-group { gap: 6px; }
+
+/* shared bulk selection toolbar */
+.bulk-form { margin: 0 0 8px; }
+.bulk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+.bulk-select-all input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }

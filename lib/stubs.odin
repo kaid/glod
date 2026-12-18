@@ -16,6 +16,7 @@ list_published :: proc(limit := 30) -> []Story { _ = limit; return nil }
 list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = author_id; _ = filter; return nil }
+list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Story, int) { _ = author_id; _ = filter; return nil, 0 }
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0, 0 }
 trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }

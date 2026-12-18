@@ -970,6 +970,62 @@ list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
 	return out[:]
 }
 
+list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Story, int) {
+	out := make([dynamic]Story, 0, 16)
+	filter_clause, _ := story_filter_where(filter.filter)
+	clauses := make([dynamic]string, 0, 6)
+	args := make([dynamic]string, 0, 6)
+	if len(strings.trim_space(filter.q)) > 0 {
+		pat := fmt.tprintf("%%%s%%", strings.trim_space(filter.q))
+		idx := len(args) + 2
+		append(&clauses, fmt.tprintf("(s.title LIKE ?%d OR s.subtitle LIKE ?%d OR s.body LIKE ?%d)", idx, idx, idx))
+		append(&args, pat)
+	}
+	if len(strings.trim_space(filter.tag)) > 0 {
+		_, slug := normalize_tag(filter.tag)
+		if len(slug) > 0 {
+			idx := len(args) + 2
+			append(&clauses, fmt.tprintf("EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?%d)", idx))
+			append(&args, slug)
+		}
+	}
+	extra := ""
+	if len(clauses) > 0 do extra = strings.concatenate([]string{" AND ", strings.join(clauses[:], " AND ", context.allocator)}, context.allocator)
+	base_where := fmt.tprintf("WHERE (s.author_id = ?1 OR EXISTS (SELECT 1 FROM story_collaborators sc WHERE sc.story_id = s.id AND sc.user_id = ?1))%s%s", filter_clause, extra)
+	total := 0
+	count_sql := fmt.tprintf("SELECT COUNT(*) FROM stories s %s", base_where)
+	cstmt := db_prepare(count_sql)
+	if cstmt != nil {
+		_ = sqlite3_bind_int64(cstmt, 1, author_id)
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 2), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 20
+	if per_page > 100 do per_page = 100
+	offset := (page - 1) * per_page
+	order := "ORDER BY s.updated_at DESC, s.id DESC"
+	switch strings.trim_space(filter.sort) {
+	case "newest": order = "ORDER BY s.created_at DESC, s.id DESC"
+	case "title": order = "ORDER BY s.title COLLATE NOCASE ASC, s.id DESC"
+	}
+	sql := fmt.tprintf("%s%s %s LIMIT %d OFFSET %d", STORY_SELECT, base_where, order, per_page, offset)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:], total
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, author_id)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 2), a)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&out, st)
+	}
+	return out[:], total
+}
+
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) {
 	stmt := db_prepare(`SELECT
 		SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END),
@@ -1369,7 +1425,9 @@ save_story_view :: proc(user_id: i64, name, href: string) -> string {
 	if len(nm) == 0 do return "Name the view first."
 	if len(nm) > 40 do return "View name is too long (max 40 characters)."
 	h := strings.trim_space(href)
-	if h != "/admin/stories" && !strings.has_prefix(h, "/admin/stories?") do return "Invalid view link."
+	is_stories := h == "/admin/stories" || strings.has_prefix(h, "/admin/stories?")
+	is_me := h == "/me" || strings.has_prefix(h, "/me?")
+	if !is_stories && !is_me do return "Invalid view link."
 	if len(h) > 600 do return "View link is too long."
 	stmt := db_prepare("INSERT INTO story_views (user_id, name, href, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, name) DO UPDATE SET href = excluded.href, created_at = excluded.created_at")
 	if stmt == nil do return "Database error."

@@ -41,9 +41,47 @@ team_path :: proc(id: i64) -> string {
 	return fmt.aprintf("/story/%d/team", id)
 }
 
+My_Story_Filter :: struct {
+	filter:   string,
+	q:        string,
+	tag:      string,
+	sort:     string,
+	page:     int,
+	per_page: int,
+}
+
+me_stories_href :: proc(filter, q, tag, sort: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/me")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(filter) > 0 do add(&b, &sep, "filter", filter)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(tag) > 0 do add(&b, &sep, "tag", tag)
+	if len(sort) > 0 && sort != "updated" do add(&b, &sep, "sort", sort)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
+me_bulk_redirect :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/me" && !strings.has_prefix(base, "/me?") do base = "/me"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
+}
+
 me_filter_href :: proc(filter: string) -> string {
 	if len(filter) == 0 do return "/me"
-	return strings.concatenate([]string{"/me?filter=", filter}, context.allocator)
+	return me_stories_href(filter, "", "", "", 1)
 }
 
 url_encode :: proc(s: string) -> string {
@@ -236,7 +274,9 @@ Admin_Story_Filter :: struct {
 
 admin_append_query :: proc(href, query: string) -> string {
 	h := strings.trim_space(href)
-	if h != "/admin" && !strings.has_prefix(h, "/admin/") do h = "/admin/stories"
+	is_admin_href := h == "/admin" || strings.has_prefix(h, "/admin/")
+	is_me_href := h == "/me" || strings.has_prefix(h, "/me?")
+	if !is_admin_href && !is_me_href do h = "/admin/stories"
 	sep := byte('?')
 	for i in 0..<len(h) {
 		if h[i] == '?' {

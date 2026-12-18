@@ -45,8 +45,15 @@ const wait = async (expr, timeout = 9000) => {
 };
 const goto = async url => {
 	const u = new URL(url);
-	try { await ev(`location.assign(${JSON.stringify(url)})`); } catch {}
-	await wait(`location.origin === ${JSON.stringify(u.origin)} && location.pathname === ${JSON.stringify(u.pathname)} && location.search === ${JSON.stringify(u.search)} && document.readyState === 'complete'`, 9000);
+	const cond = `location.origin === ${JSON.stringify(u.origin)} && location.pathname === ${JSON.stringify(u.pathname)} && location.search === ${JSON.stringify(u.search)} && document.readyState === 'complete'`;
+	for (let attempt = 0; attempt < 4; attempt++) {
+		try { await ev(`location.assign(${JSON.stringify(url)})`); } catch {}
+		try { await wait(cond, 2500); return; } catch {}
+		try { await send('Page.navigate', { url }); } catch {}
+		try { await wait(cond, 2500); return; } catch {}
+		await sleep(150);
+	}
+	throw new Error('goto failed: ' + url);
 };
 const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
@@ -599,6 +606,38 @@ try {
 	await ev(`Array.from(document.querySelectorAll('.my-actions button')).find(b => b.textContent.trim() === 'Restore').click()`);
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');
+	// Author library search, saved view, and bulk selection.
+	assert(await ev(`!!document.querySelector('.me-filter-form input[name="q"]') && !!document.querySelector('.me-tag-filter') && !!document.querySelector('.me-sort-filter')`), 'library filters should render');
+	await ev(`(() => {
+		const q = document.querySelector('.me-filter-form input[name="q"]');
+		q.value = 'Draft For Trash'; q.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.me-filter-submit').click();
+	})()`);
+	await wait(`location.search.includes('q=Draft') && location.search.includes('filter=drafts') && Array.from(document.querySelectorAll('.me-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`, 5000);
+	await ev(`Array.from(document.querySelectorAll('.me-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
+	await wait(`location.search.includes('filter=drafts') && !location.search.includes('q=') && !!document.querySelector('.my-story')`, 5000);
+	await ev(`(() => {
+		const name = document.querySelector('.me-saved-view-form input[name="view_name"]');
+		name.value = 'My Drafts'; name.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.me-saved-view-save').click();
+	})()`);
+	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.me-saved-view-link') && document.querySelector('.me-saved-view-link').textContent === 'My Drafts' && document.querySelector('.me-flash')?.textContent.includes('Filter view saved')`, 6000);
+	await goto(base + '/me');
+	await wait(`!!document.querySelector('.me-saved-view-link') && document.querySelector('.me-saved-view-link').textContent === 'My Drafts'`, 4000);
+	await ev(`document.querySelector('.me-saved-view-link').click()`);
+	await wait(`location.search.includes('filter=drafts') && Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`, 5000);
+	await ev(`document.querySelector('.me-saved-view-delete-btn').click()`);
+	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.me-saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.me-flash')?.textContent.includes('Saved view removed')`, 6000);
+	const meBulkTotal = await ev(`document.querySelectorAll('.my-story [data-bulk-select]').length`);
+	assert(meBulkTotal > 0, 'library rows should expose bulk selection');
+	await ev(`document.querySelector('[data-select-all]').click()`);
+	const meBulkAllText = meBulkTotal === 1 ? '1 story selected' : `${meBulkTotal} stories selected`;
+	await wait(`document.querySelector('[data-bulk-count]').textContent === ${JSON.stringify(meBulkAllText)}`, 3000);
+	await ev(`document.querySelector('[data-select-all]').click()`);
+	await wait(`document.querySelector('[data-bulk-count]').textContent === '0 selected'`, 3000);
+	await ev(`document.querySelector('.my-story [data-bulk-select]').click()`);
+	await wait(`document.querySelector('[data-bulk-count]').textContent === '1 story selected'`, 3000);
+	await shot('library_filters');
 
 	// Saved stories page.
 	await goto(base + '/bookmarks');

@@ -29,30 +29,81 @@ Tab :: struct {
 	count_text: string,
 }
 
+Tag_Option :: struct {
+	value: string,
+	label: string,
+}
+
+View_Item :: struct {
+	id_raw: string,
+	name:   string,
+	href:   string,
+}
+
 State :: struct {
-	items:        []Story_Item,
-	tabs:         []Tab,
-	filter:       string,
-	empty:        bool,
-	display_name: string,
-	title:        string,
-	empty_title:  string,
-	empty_text:   string,
-	has_items:    bool,
-	error:        string,
-	ghost_class:  string,
-	danger_class: string,
+	items:         []Story_Item,
+	tabs:          []Tab,
+	filter:        string,
+	empty:         bool,
+	display_name:  string,
+	title:         string,
+	empty_title:   string,
+	empty_text:    string,
+	has_items:     bool,
+	error:         string,
+	flash_text:    string,
+	ghost_class:   string,
+	danger_class:  string,
+	q_value:       string,
+	tag_value:     string,
+	tag_label:     string,
+	sort_value:    string,
+	sort_label:    string,
+	has_filters:   bool,
+	clear_q_href:  string,
+	clear_tag_href: string,
+	clear_sort_href: string,
+	clear_all_href: string,
+	current_href:  string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	tags:          []Tag_Option,
+	views:         []View_Item,
+	has_views:     bool,
 }
 
 Props :: struct {
-	items:        []Story_Item,
-	tabs:         []Tab,
-	filter:       string,
-	display_name: string,
-	title:        string,
-	empty_title:  string,
-	empty_text:   string,
-	error:        string,
+	items:         []Story_Item,
+	tabs:          []Tab,
+	filter:        string,
+	display_name:  string,
+	title:         string,
+	empty_title:   string,
+	empty_text:    string,
+	error:         string,
+	flash_text:    string,
+	q_value:       string,
+	tag_value:     string,
+	tag_label:     string,
+	sort_value:    string,
+	sort_label:    string,
+	has_filters:   bool,
+	clear_q_href:  string,
+	clear_tag_href: string,
+	clear_sort_href: string,
+	clear_all_href: string,
+	current_href:  string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	tags:          []Tag_Option,
+	views:         []View_Item,
+	has_views:     bool,
 }
 
 valid_filter :: proc(raw: string) -> string {
@@ -66,6 +117,22 @@ valid_filter :: proc(raw: string) -> string {
 	return "all"
 }
 
+valid_my_sort :: proc(raw: string) -> string {
+	switch raw {
+	case "newest": return "newest"
+	case "title": return "title"
+	}
+	return "updated"
+}
+
+my_sort_label :: proc(sort: string) -> string {
+	switch sort {
+	case "newest": return "Newest first"
+	case "title": return "Title A–Z"
+	}
+	return "Recently updated"
+}
+
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	uid_raw, ok := hg.load_local_ok(req, "uid")
 	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
@@ -74,9 +141,42 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	user, found := app.find_user_by_id(uid)
 	if !found do return {}, "Account not found."
 	filter := valid_filter(hg.load_query(req, "filter"))
-	stories := app.list_stories_filtered(uid, filter)
-	total, drafts, review, scheduled, published, trash := app.story_counts(uid)
-	_ = total
+	q := app.trim(hg.load_query(req, "q"))
+	raw_tag := app.trim(hg.load_query(req, "tag"))
+	tag_slug := ""
+	tag_label := "All tags"
+	if len(raw_tag) > 0 {
+		name, slug := app.normalize_tag(raw_tag)
+		if len(slug) > 0 {
+			tag_slug = slug
+			tag_label = name
+		}
+	}
+	sort := valid_my_sort(app.trim(hg.load_query(req, "sort")))
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	stories, total := app.list_my_stories_query(uid, app.My_Story_Filter{
+		filter = filter,
+		q = q,
+		tag = tag_slug,
+		sort = sort,
+		page = page,
+		per_page = 20,
+	})
+	total_pages := (total + 19) / 20
+	if total_pages < 1 do total_pages = 1
+	if page > total_pages {
+		page = total_pages
+		stories, total = app.list_my_stories_query(uid, app.My_Story_Filter{
+			filter = filter,
+			q = q,
+			tag = tag_slug,
+			sort = sort,
+			page = page,
+			per_page = 20,
+		})
+	}
+	_, drafts, review, scheduled, published, trash := app.story_counts(uid)
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
 		title := s.title
@@ -117,7 +217,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		count: int,
 	}
 	tab_defs := [6]Tab_Def{
-		{label = "All", key = "all", count = total},
+		{label = "All", key = "all", count = total_count(drafts, review, scheduled, published, trash)},
 		{label = "Drafts", key = "drafts", count = drafts},
 		{label = "Review", key = "review", count = review},
 		{label = "Scheduled", key = "scheduled", count = scheduled},
@@ -129,14 +229,24 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		if d.key == filter do cls = fmt.tprintf("%s is-active", cls)
 		tabs[i] = Tab{
 			label      = d.label,
-			href       = fmt.tprintf("/me?filter=%s", d.key),
+			href       = app.me_stories_href(d.key, q, tag_slug, sort, 1),
 			class      = cls,
-			count_text  = fmt.tprintf("%d", d.count),
+			count_text = fmt.tprintf("%d", d.count),
 		}
 	}
+	all_tags := app.list_tags_with_counts()
+	tags := make([]Tag_Option, len(all_tags))
+	for t, i in all_tags do tags[i] = Tag_Option{value = t.slug, label = fmt.tprintf("%s (%d)", t.name, t.count)}
+	views_raw := app.list_story_views(uid)
+	views := make([]View_Item, len(views_raw))
+	for v, i in views_raw do views[i] = View_Item{id_raw = app.i64_string(v.id), name = v.name, href = v.href}
+	has_filters := len(q) > 0 || len(tag_slug) > 0 || sort != "updated"
 	empty_title := "No stories yet."
 	empty_text := "Your drafts and published stories will show up here."
-	if filter == "drafts" {
+	if has_filters {
+		empty_title = "No matching stories."
+		empty_text = "Try a different search, tag, or sort."
+	} else if filter == "drafts" {
 		empty_title = "No drafts."
 		empty_text = "Start a new story and it will autosave here."
 	} else if filter == "review" {
@@ -152,16 +262,50 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		empty_title = "Trash is empty."
 		empty_text = "Deleted drafts wait here until you restore or remove them."
 	}
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	} else if hg.load_query(req, "view_deleted") == "1" {
+		flash = "Saved view removed."
+	} else if hg.load_query(req, "view_saved") == "1" {
+		flash = "Filter view saved."
+	}
+	current_href := app.me_stories_href(filter, q, tag_slug, sort, page)
 	return Props{
-		items        = items,
-		tabs         = tabs,
-		filter       = filter,
+		items = items,
+		tabs = tabs,
+		filter = filter,
 		display_name = user.display_name,
-		title        = fmt.tprintf("Stories by %s", user.display_name),
-		empty_title  = empty_title,
-		empty_text   = empty_text,
-		error        = hg.load_form_error(req),
+		title = fmt.tprintf("Stories by %s", user.display_name),
+		empty_title = empty_title,
+		empty_text = empty_text,
+		error = hg.load_form_error(req),
+		flash_text = flash,
+		q_value = q,
+		tag_value = tag_slug,
+		tag_label = tag_label,
+		sort_value = sort,
+		sort_label = my_sort_label(sort),
+		has_filters = has_filters,
+		clear_q_href = app.me_stories_href(filter, "", tag_slug, sort, 1),
+		clear_tag_href = app.me_stories_href(filter, q, "", sort, 1),
+		clear_sort_href = app.me_stories_href(filter, q, tag_slug, "updated", 1),
+		clear_all_href = app.me_stories_href(filter, "", "", "updated", 1),
+		current_href = current_href,
+		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
+		prev_href = app.me_stories_href(filter, q, tag_slug, sort, page - 1),
+		next_href = app.me_stories_href(filter, q, tag_slug, sort, page + 1),
+		has_prev = page > 1,
+		has_next = page < total_pages,
+		tags = tags,
+		views = views,
+		has_views = len(views) > 0,
 	}, ""
+}
+
+total_count :: proc(drafts, review, scheduled, published, trash: int) -> int {
+	return drafts + review + scheduled + published + trash
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -175,8 +319,28 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.empty_text = props.empty_text
 	ctx.has_items = len(props.items) > 0
 	ctx.error = props.error
+	ctx.flash_text = props.flash_text
 	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
 	ctx.danger_class = app.button_classes_by_name("destructive", "sm", "")
+	ctx.q_value = props.q_value
+	ctx.tag_value = props.tag_value
+	ctx.tag_label = props.tag_label
+	ctx.sort_value = props.sort_value
+	ctx.sort_label = props.sort_label
+	ctx.has_filters = props.has_filters
+	ctx.clear_q_href = props.clear_q_href
+	ctx.clear_tag_href = props.clear_tag_href
+	ctx.clear_sort_href = props.clear_sort_href
+	ctx.clear_all_href = props.clear_all_href
+	ctx.current_href = props.current_href
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.tags = props.tags
+	ctx.views = props.views
+	ctx.has_views = props.has_views
 }
 
 @(form_action)
@@ -187,6 +351,59 @@ me_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Re
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	if intent == "save_view" {
+		href := hg.form_get(&fd, "view_href")
+		verr := app.save_story_view(uid, hg.form_get(&fd, "view_name"), href)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		return server.Form_Result{redirect = app.admin_append_query(href, "view_saved=1")}
+	}
+	if intent == "delete_view" {
+		vid, vok := app.parse_i64(hg.form_get(&fd, "view_id"))
+		if !vok || vid <= 0 do return server.Form_Result{status = 400, message = "Saved view not found."}
+		verr := app.delete_story_view(uid, vid)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		ret := hg.form_get(&fd, "return_href")
+		return server.Form_Result{redirect = app.admin_append_query(ret, "view_deleted=1")}
+	}
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		ids_raw := hg.form_get(&fd, "story_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one story."}
+		return_href := hg.form_get(&fd, "return_href")
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				sid, sok := app.parse_i64(part)
+				if sok && sid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_trash": berr = app.trash_story(sid, uid)
+					case "bulk_restore": berr = app.restore_story(sid, uid)
+					case "bulk_submit_review": berr = app.submit_for_review(sid, uid)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No stories were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		return server.Form_Result{redirect = app.me_bulk_redirect(return_href, count)}
+	}
 	id, iok := app.parse_i64(hg.form_get(&fd, "id"))
 	if !iok || id <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
 	filter := valid_filter(hg.form_get(&fd, "filter"))
@@ -238,11 +455,88 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="me-error" role="alert">{ctx.error}</div>
 		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="me-flash" role="status">{ctx.flash_text}</div>
+		{/if}
 		<Tabs aria_label="Filter stories" extra_class="lib-tabs">
 			{#each ctx.tabs as tab (tab.href)}
 				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
 			{/each}
 		</Tabs>
+		<form class="me-filter-form" method="GET" action="/me">
+			<input type="hidden" name="filter" value={ctx.filter} />
+			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
+			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="me-filter-input me-filter-q" />
+			<Label text="Tag" for_id="me-filter-tag" extra_class="sr-only" />
+			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="me-tag-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
+				{#each ctx.tags as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
+				{/each}
+			</Combobox>
+			<Label text="Sort" for_id="me-filter-sort" extra_class="sr-only" />
+			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="me-sort-filter">
+				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
+				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
+				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
+			</Combobox>
+			<button class="me-filter-submit" type="submit">Filter</button>
+			{#if ctx.has_filters}
+				<a class="me-filter-clear" href={ctx.clear_all_href}>Clear</a>
+			{/if}
+		</form>
+		{#if ctx.has_filters}
+			<div class="me-filter-chips" aria-label="Active filters">
+				{#if len(ctx.q_value) > 0}
+					<a class="me-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.tag_value) > 0}
+					<a class="me-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if ctx.sort_value != "updated"}
+					<a class="me-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+			</div>
+		{/if}
+		<section class="me-saved-views" aria-label="Saved views">
+			<div class="me-saved-views-head">
+				<h2 class="me-saved-views-title">Saved views</h2>
+				<span class="me-saved-views-hint">Reusable filter shortcuts</span>
+			</div>
+			{#if ctx.has_views}
+				<div class="me-saved-views-list">
+					{#each ctx.views as v (v.id_raw)}
+						<div class="me-saved-view-item">
+							<a class="me-saved-view-link" href={v.href}>{v.name}</a>
+							<form class="me-saved-view-delete" method="POST" action="/me">
+								<input type="hidden" name="intent" value="delete_view" />
+								<input type="hidden" name="view_id" value={v.id_raw} />
+								<input type="hidden" name="return_href" value={ctx.current_href} />
+								<button class="me-saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+							</form>
+						</div>
+					{/each}
+				</div>
+			{/if}
+			<form class="me-saved-view-form" method="POST" action="/me">
+				<input type="hidden" name="intent" value="save_view" />
+				<input type="hidden" name="view_href" value={ctx.current_href} />
+				<Label text="Save view name" for_id="me-view-name" extra_class="sr-only" />
+				<Input id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="me-saved-view-input" />
+				<button class="me-saved-view-save" type="submit">Save view</button>
+			</form>
+		</section>
+		<form class="bulk-form me-bulk-form" method="POST" action="/me" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
+			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
+			<div class="bulk-toolbar">
+				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_submit_review">Submit for review</button>
+				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_trash">Trash selected</button>
+				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_restore">Restore selected</button>
+			</div>
+		</form>
 		{#if ctx.empty}
 			<div class="empty-state">
 				<h2 class="empty-title">{ctx.empty_title}</h2>
@@ -253,6 +547,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="story-list">
 			{#each ctx.items as item (item.id)}
 				<article class="my-story">
+					<label class="my-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select story" /></label>
 					<div class="my-main">
 						<div class="my-meta">
 							<span class={item.badge_class}>{item.status}</span>
@@ -310,6 +605,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</article>
 			{/each}
 		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
 		<Dialog id="delete-dialog" title="Delete forever?" close_label="Close delete dialog">
 			<p class="confirm-copy">This permanently removes the story, its responses, claps, and tags. This cannot be undone.</p>
 			<form slot="footer" method="POST" action="/me" class="confirm-actions">
@@ -327,11 +625,44 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 18px; }
 .me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
 .me-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
+.me-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
 .lib-tabs { margin-bottom: 10px; }
 .lib-count { font-size: 11px; opacity: .65; }
-.my-story { display: flex; gap: 24px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
+.me-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+.me-filter-input { width: 210px; }
+.me-filter-input.me-filter-q { width: 230px; }
+.me-filter-form .me-tag-filter { width: 180px; }
+.me-filter-form .me-sort-filter { width: 190px; }
+.me-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.me-filter-submit:hover { background: var(--hover); }
+.me-filter-clear { font-size: 13px; color: var(--text-muted); }
+.me-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.me-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.me-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.me-filter-chip strong { font-weight: 600; color: var(--ink); }
+.me-saved-views { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+.me-saved-views-head { display: flex; align-items: baseline; gap: 8px; }
+.me-saved-views-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+.me-saved-views-hint { font-size: 12px; color: var(--text-muted); }
+.me-saved-views-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.me-saved-view-item { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); overflow: hidden; }
+.me-saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
+.me-saved-view-link:hover { color: var(--accent-dark); }
+.me-saved-view-delete { margin: 0; display: inline-flex; }
+.me-saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
+.me-saved-view-delete-btn:hover { color: var(--danger); }
+.me-saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-saved-view-input { width: 220px; height: 32px; font-size: 12px; }
+.me-saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.me-saved-view-save:hover { background: var(--hover); }
+.me-bulk-form { margin: 0 0 8px; }
+.me-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.me-bulk-btn:hover { background: var(--hover); }
+.my-story { display: flex; gap: 18px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
+.my-select { display: inline-flex; align-items: center; flex-shrink: 0; }
+.my-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 .my-main { flex: 1; min-width: 0; }
-.my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .my-title-link { text-decoration: none; color: inherit; }
 .my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
 .my-title.is-muted { color: var(--text-muted); }
@@ -344,5 +675,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .empty-text { color: var(--text-muted); margin: 0 0 20px; }
 .confirm-copy { margin: 0; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
-@media (max-width: 640px) { .my-story { flex-direction: column; align-items: flex-start; } .me-head { flex-direction: column; align-items: flex-start; } }
+@media (max-width: 640px) {
+	.my-story { flex-direction: column; align-items: flex-start; }
+	.me-head { flex-direction: column; align-items: flex-start; }
+	.me-filter-form .me-filter-input, .me-filter-form .me-filter-input.me-filter-q, .me-filter-form .me-tag-filter, .me-filter-form .me-sort-filter { width: 100%; }
+}
 </style>
