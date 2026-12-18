@@ -51,6 +51,8 @@ State :: struct {
 	empty_text:   string,
 	head_title:   string,
 	heading:      string,
+	hero_sub:     string,
+	meta_description: string,
 }
 
 Props :: struct {
@@ -78,6 +80,8 @@ Props :: struct {
 	empty_text:   string,
 	head_title:   string,
 	heading:      string,
+	hero_sub:     string,
+	meta_description: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -187,6 +191,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		empty_text  = empty_text,
 		head_title  = head_title,
 		heading     = heading,
+		hero_sub    = len(app.site_description()) > 0 ? app.site_description() : "Read stories from independent writers, and share what you know.",
+		meta_description = len(app.site_description()) > 0 ? app.site_description() : "A quiet place for thoughtful stories, written by people like you.",
 	}, ""
 }
 
@@ -215,12 +221,14 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.empty_text = props.empty_text
 	ctx.head_title = props.head_title
 	ctx.heading = props.heading
+	ctx.hero_sub = props.hero_sub
+	ctx.meta_description = props.meta_description
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	return hg.Head{
 		title       = ctx.head_title,
-		description = "A quiet place for thoughtful stories, written by people like you.",
+		description = ctx.meta_description,
 		canonical   = "/",
 	}
 }
@@ -229,7 +237,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="feed-wrap">
 		<section class="hero">
 			<h1 class="hero-title">Where good ideas find you.</h1>
-			<p class="hero-sub">Read stories from independent writers, and share what you know.</p>
+			<p class="hero-sub">{ctx.hero_sub}</p>
 			<Button label="Start writing" href="/write" />
 		</section>
 		<div class="feed-layout">

@@ -13,6 +13,8 @@ import "core:time"
 Runtime_Config :: struct {
 	setup_complete: bool,
 	site_name:      string,
+	site_tagline:   string,
+	site_description: string,
 	base_url:       string,
 	db:             string,
 	uploads:        string,
@@ -90,6 +92,8 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		switch key {
 		case "setup_complete": cfg.setup_complete = strings.equal_fold(val, "true") || val == "1"
 		case "site_name": if len(val) > 0 do cfg.site_name = strings.clone(val, heap)
+		case "site_tagline": cfg.site_tagline = strings.clone(val, heap)
+		case "site_description": cfg.site_description = strings.clone(val, heap)
 		case "base_url": if len(val) > 0 do cfg.base_url = strings.clone(val, heap)
 		case "db": if len(val) > 0 do cfg.db = strings.clone(val, heap)
 		case "uploads": if len(val) > 0 do cfg.uploads = strings.clone(val, heap)
@@ -145,6 +149,8 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 		strings.write_string(b, "\"\n")
 	}
 	write_kv(&b, "site_name", cfg.site_name)
+	write_kv(&b, "site_tagline", cfg.site_tagline)
+	write_kv(&b, "site_description", cfg.site_description)
 	write_kv(&b, "base_url", cfg.base_url)
 	write_kv(&b, "db", cfg.db)
 	write_kv(&b, "uploads", cfg.uploads)
@@ -176,6 +182,18 @@ site_name :: proc() -> string {
 	cfg := runtime_config()
 	if len(cfg.site_name) > 0 do return cfg.site_name
 	return "Muninn"
+}
+
+site_tagline :: proc() -> string {
+	env := strings.trim_space(os.get_env("MUNINN_SITE_TAGLINE", context.allocator))
+	if len(env) > 0 do return env
+	return runtime_config().site_tagline
+}
+
+site_description :: proc() -> string {
+	env := strings.trim_space(os.get_env("MUNINN_SITE_DESCRIPTION", context.allocator))
+	if len(env) > 0 do return env
+	return runtime_config().site_description
 }
 
 base_url :: proc() -> string {

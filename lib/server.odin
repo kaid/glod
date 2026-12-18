@@ -2732,7 +2732,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -2746,9 +2746,15 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url: string) -> stri
 		for len(bu) > 0 && bu[len(bu) - 1] == '/' do bu = bu[:len(bu) - 1]
 		if len(bu) > 200 do return "Base URL is too long (max 200 characters)."
 	}
+	tagline := strings.trim_space(site_tagline)
+	if len(tagline) > 120 do return "Site tagline is too long (max 120 characters)."
+	desc := strings.trim_space(site_description)
+	if len(desc) > 400 do return "Site description is too long (max 400 characters)."
 	cfg := runtime_config()
 	cfg.site_name = name
 	cfg.base_url = bu
+	cfg.site_tagline = tagline
+	cfg.site_description = desc
 	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
 	record_audit(actor_id, "settings_update", "settings", 0, "site")
 	return ""

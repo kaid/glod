@@ -56,7 +56,7 @@ list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story { _ = filt
 list_story_views :: proc(user_id: i64) -> []Story_View { _ = user_id; return nil }
 save_story_view :: proc(user_id: i64, name, href: string) -> string { _ = user_id; _ = name; _ = href; return "unavailable in wasm" }
 delete_story_view :: proc(user_id, view_id: i64) -> string { _ = user_id; _ = view_id; return "unavailable in wasm" }
-update_site_settings :: proc(actor_id: i64, site_name, base_url: string) -> string { _ = actor_id; _ = site_name; _ = base_url; return "unavailable in wasm" }
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string) -> string { _ = actor_id; _ = site_name; _ = base_url; _ = site_tagline; _ = site_description; return "unavailable in wasm" }
 runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB"} }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
@@ -79,6 +79,8 @@ merge_tags :: proc(source_id, target_id, actor_id: i64) -> string { _ = source_i
 delete_tag :: proc(tag_id, actor_id: i64) -> string { _ = tag_id; _ = actor_id; return "unavailable in wasm" }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
+site_tagline :: proc() -> string { return "" }
+site_description :: proc() -> string { return "" }
 base_url :: proc() -> string { return "" }
 delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = user_id; _ = limit; return nil }

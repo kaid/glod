@@ -3,6 +3,8 @@ import app "muninn:lib"
 
 State :: struct {
 	site_name: string,
+	site_tagline: string,
+	site_description: string,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -11,6 +13,8 @@ State :: struct {
 
 Props :: struct {
 	site_name: string,
+	site_tagline: string,
+	site_description: string,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -20,11 +24,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_admin_role(role) do return {}, "Forbidden."
 	site_name := app.site_name()
+	site_tagline := app.site_tagline()
+	site_description := app.site_description()
 	base_url := app.base_url()
 	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
+	if v, has := hg.load_form_value(req, "site_tagline"); has do site_tagline = v
+	if v, has := hg.load_form_value(req, "site_description"); has do site_description = v
 	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
 	return Props{
 		site_name = site_name,
+		site_tagline = site_tagline,
+		site_description = site_description,
 		base_url = base_url,
 		error = hg.load_form_error(req),
 		saved = hg.load_query(req, "saved") == "1",
@@ -33,6 +43,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.site_name = props.site_name
+	ctx.site_tagline = props.site_tagline
+	ctx.site_description = props.site_description
 	ctx.base_url = props.base_url
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -48,11 +60,15 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	fd := hg.parse_form(req.body)
 	site_name := hg.form_get(&fd, "site_name")
 	base_url := hg.form_get(&fd, "base_url")
-	err := app.update_site_settings(uid, site_name, base_url)
+	site_tagline := hg.form_get(&fd, "site_tagline")
+	site_description := hg.form_get(&fd, "site_description")
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 2)
+		values := make([]server.Form_Value, 4)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
+		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
+		values[3] = server.Form_Value{name = "site_description", value = site_description}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/admin/settings/general?saved=1"}
@@ -84,6 +100,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<p class="admin-settings-hint">Shown in the header, page titles, feeds and footer.</p>
 				</div>
 				<div class="admin-settings-field">
+					<Label text="Site tagline" for_id="admin-site-tagline" />
+					<Input id="admin-site-tagline" name="site_tagline" value={ctx.site_tagline} placeholder="Stories worth reading" />
+					<p class="admin-settings-hint">Short line used in the footer and across sharing surfaces.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Site description" for_id="admin-site-description" />
+					<Textarea id="admin-site-description" name="site_description" value={ctx.site_description} rows="3" placeholder="A quiet place for thoughtful stories." />
+					<p class="admin-settings-hint">Used as the homepage hero subtitle and default meta description.</p>
+				</div>
+				<div class="admin-settings-field">
 					<Label text="Base URL" for_id="admin-base-url" />
 					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
 					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
@@ -95,7 +121,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 			<div class="admin-settings-note">
 				<strong>Environment overrides</strong>
-				<span>Values set through <code>MUNINN_SITE_NAME</code> or <code>MUNINN_BASE_URL</code> take precedence over what is saved here.</span>
+				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code> or <code>MUNINN_BASE_URL</code> take precedence over what is saved here.</span>
 			</div>
 		</form>
 	</div>

@@ -45,7 +45,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),
-		footer_text  = fmt.tprintf("%s — stories worth reading.", app.site_name()),
+		footer_text  = len(app.site_tagline()) > 0 ? fmt.tprintf("%s — %s", app.site_name(), app.site_tagline()) : fmt.tprintf("%s — stories worth reading.", app.site_name()),
 		inbox_label  = inbox_label,
 		admin_shell  = admin_shell,
 	}, ""
