@@ -55,15 +55,15 @@ button_size_from_name :: proc(name: string) -> string {
 }
 
 button_recipe := rune.Recipe{
-	base = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+	base = "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
 	variants = []rune.Recipe_Variant{
 		{
 			name = "variant",
 			options = []rune.Recipe_Option{
-				{value = "default", classes = "bg-primary text-primary-foreground hover:bg-primary/90"},
-				{value = "destructive", classes = "bg-destructive text-destructive-foreground hover:bg-destructive/90"},
-				{value = "outline", classes = "border border-input bg-background hover:bg-accent hover:text-accent-foreground"},
-				{value = "secondary", classes = "bg-secondary text-secondary-foreground hover:bg-secondary/80"},
+				{value = "default", classes = "bg-primary text-primary-foreground shadow hover:bg-primary/90"},
+				{value = "destructive", classes = "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90"},
+				{value = "outline", classes = "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground"},
+				{value = "secondary", classes = "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80"},
 				{value = "ghost", classes = "hover:bg-accent hover:text-accent-foreground"},
 				{value = "link", classes = "text-primary underline-offset-4 hover:underline"},
 			},
@@ -71,10 +71,10 @@ button_recipe := rune.Recipe{
 		{
 			name = "size",
 			options = []rune.Recipe_Option{
-				{value = "default", classes = "h-10 px-4 py-2"},
-				{value = "sm", classes = "h-9 rounded-md px-3"},
-				{value = "lg", classes = "h-11 rounded-md px-8"},
-				{value = "icon", classes = "h-10 w-10"},
+				{value = "default", classes = "h-9 px-4 py-2"},
+				{value = "sm", classes = "h-8 rounded-md px-3 text-xs"},
+				{value = "lg", classes = "h-10 rounded-md px-8"},
+				{value = "icon", classes = "h-9 w-9"},
 			},
 		},
 	},
@@ -98,28 +98,48 @@ button_classes_by_name :: proc(variant: string, size: string, extra := "") -> st
 	return rune.cx(base, extra)
 }
 
-INPUT_CLASS :: "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+INPUT_CLASS :: "flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 
 input_class :: proc(extra := "") -> string {
 	return rune.cx(INPUT_CLASS, extra)
 }
 
-TEXTAREA_CLASS :: "flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+TEXTAREA_CLASS :: "flex min-h-[60px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 
 textarea_class :: proc(extra := "") -> string {
 	return rune.cx(TEXTAREA_CLASS, extra)
 }
 
 label_class :: proc(extra := "") -> string {
-	return rune.cx("text-sm font-medium leading-none", extra)
+	return rune.cx("text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70", extra)
+}
+
+badge_variant_from_name :: proc(name: string) -> string {
+	switch name {
+	case "secondary", "destructive", "outline": return name
+	case: return "default"
+	}
 }
 
 badge_classes :: proc(extra := "") -> string {
-	return rune.cx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2", extra)
+	return badge_classes_by_name("default", extra)
+}
+
+badge_classes_by_name :: proc(variant: string, extra := "") -> string {
+	base := "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+	switch badge_variant_from_name(variant) {
+	case "secondary":
+		return rune.cx(base, "border-transparent bg-secondary text-secondary-foreground shadow hover:bg-secondary/80", extra)
+	case "destructive":
+		return rune.cx(base, "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80", extra)
+	case "outline":
+		return rune.cx(base, "text-foreground", extra)
+	}
+	return rune.cx(base, "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80", extra)
 }
 
 card_class :: proc(extra := "") -> string {
-	return rune.cx("rounded-lg border border-border bg-card text-card-foreground shadow-sm", extra)
+	return rune.cx("rounded-xl border border-border bg-card text-card-foreground shadow", extra)
 }
 
 form_error_class :: proc(extra := "") -> string {
@@ -131,15 +151,15 @@ form_error_class :: proc(extra := "") -> string {
 // ---------------------------------------------------------------------------
 
 tabs_class :: proc(extra := "") -> string {
-	return rune.cx("flex items-center gap-1.5 flex-wrap", extra)
+	return rune.cx("inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground", extra)
 }
 
 tab_item_class :: proc(active := false, extra := "") -> string {
-	base := "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors"
+	base := "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50"
 	if active {
-		return rune.cx(base, "border-foreground bg-card font-semibold text-foreground", extra)
+		return rune.cx(base, "bg-background text-foreground shadow-sm", extra)
 	}
-	return rune.cx(base, "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground", extra)
+	return rune.cx(base, "hover:text-foreground", extra)
 }
 
 dropdown_class :: proc(extra := "") -> string {
@@ -151,7 +171,7 @@ dropdown_trigger_class :: proc(extra := "") -> string {
 }
 
 dropdown_menu_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-dropdown-menu hidden group-open:block absolute right-0 z-50 mt-2 min-w-[11rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md", extra)
+	return rune.cx("andvari-dropdown-menu hidden group-open:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md", extra)
 }
 
 toast_region_class :: proc(extra := "") -> string {
@@ -159,5 +179,43 @@ toast_region_class :: proc(extra := "") -> string {
 }
 
 dialog_panel_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-dialog-panel overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-lg", extra)
+	return rune.cx("andvari-dialog-panel relative rounded-xl border border-border bg-background p-6 text-foreground shadow-lg", extra)
+}
+
+// ---------------------------------------------------------------------------
+// shadcn new-york aligned primitives (Badge / Alert / Avatar / Skeleton)
+// ---------------------------------------------------------------------------
+
+alert_classes :: proc(variant := "default", extra := "") -> string {
+	base := "relative w-full rounded-lg border px-4 py-3 text-sm"
+	if variant == "destructive" {
+		return rune.cx(base, "border-destructive/50 text-destructive", extra)
+	}
+	return rune.cx(base, "bg-background text-foreground", extra)
+}
+
+alert_title_class :: proc(extra := "") -> string {
+	return rune.cx("mb-1 font-medium leading-none tracking-tight", extra)
+}
+
+alert_description_class :: proc(extra := "") -> string {
+	return rune.cx("text-sm leading-relaxed", extra)
+}
+
+avatar_class :: proc(size := "default", extra := "") -> string {
+	base := "relative flex shrink-0 overflow-hidden rounded-full bg-muted select-none"
+	switch size {
+	case "sm": return rune.cx(base, "h-8 w-8 text-xs", extra)
+	case "lg": return rune.cx(base, "h-12 w-12 text-base", extra)
+	case "xl": return rune.cx(base, "h-20 w-20 text-2xl", extra)
+	}
+	return rune.cx(base, "h-10 w-10 text-sm", extra)
+}
+
+avatar_fallback_class :: proc(extra := "") -> string {
+	return rune.cx("flex h-full w-full items-center justify-center rounded-full bg-muted font-medium text-muted-foreground", extra)
+}
+
+skeleton_class :: proc(extra := "") -> string {
+	return rune.cx("animate-pulse rounded-md bg-primary/10", extra)
 }

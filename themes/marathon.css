@@ -47,13 +47,13 @@
 	/* Application-level legacy tokens used by scoped styles */
 	--ink: #090909;
 	--ink-soft: #141414;
-	--muted: #2a2a2a;
+	--text-muted: #2a2a2a;
 	--paper: #fbf9f2;
 	--page: #f3f0e6;
 	--line: #090909;
 	--line-strong: #090909;
 	--hover: #d7ff00;
-	--accent: #d7ff00;
+	--brand: #d7ff00;
 	--accent-dark: #090909;
 	--accent-soft: #d7ff00;
 	--danger: #ff3b30;
@@ -154,7 +154,7 @@
 }
 .theme-marathon .avatar {
 	border: 2px solid var(--ink);
-	background: var(--accent);
+	background: var(--brand);
 	color: var(--ink);
 	border-radius: 0;
 	font-family: var(--font-sans);
@@ -191,7 +191,7 @@
 	letter-spacing: -0.03em;
 }
 .theme-marathon .story-body blockquote {
-	border-left: 6px solid var(--accent);
+	border-left: 6px solid var(--brand);
 	background: var(--primary);
 	padding: 14px 18px;
 	color: var(--ink);

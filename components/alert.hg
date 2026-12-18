@@ -1,0 +1,43 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:          string,
+	title:          string,
+	description:    string,
+	title_class:    string,
+	desc_class:     string,
+	has_title:      bool,
+	has_description: bool,
+}
+
+Props :: struct {
+	title:       string,
+	description: string,
+	variant:     string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.alert_classes(props.variant, props.extra_class)
+	ctx.title = props.title
+	ctx.description = props.description
+	ctx.has_title = len(props.title) > 0
+	ctx.has_description = len(props.description) > 0
+	ctx.title_class = andvari.alert_title_class()
+	ctx.desc_class = andvari.alert_description_class()
+}
+</script>
+<template>
+	<div class={ctx.class} role="alert" data-slot="alert">
+		{#if ctx.has_title}
+			<h5 class={ctx.title_class}>{ctx.title}</h5>
+		{/if}
+		{#if ctx.has_description}
+			<div class={ctx.desc_class}>{ctx.description}</div>
+		{/if}
+		<slot />
+	</div>
+</template>
+<style>
+</style>
