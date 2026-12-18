@@ -5,6 +5,8 @@ import "core:mem"
 Resource :: struct($T: typeid) {
 	data:    ^Signal(T),
 	loading: ^Signal(bool),
+	pending: ^Signal(bool),
+	tick:    ^Signal(u32),
 	error:   ^Signal(string),
 	version: u32,
 }
@@ -24,6 +26,8 @@ create_resource :: proc(
 	res := new(Resource(T), alloc)
 	res.data = create_signal(T{})
 	res.loading = create_signal(true)
+	res.pending = create_signal(false)
+	res.tick = create_signal(u32(0))
 	res.error = create_signal("")
 	res.version = 0
 
@@ -81,15 +85,18 @@ create_resource :: proc(
 		if err != "" {
 			set(res.error, err)
 			set(res.loading, false)
+			set(res.pending, false)
 		} else {
 			val, perr := st.parser(body)
 			if perr != "" {
 				set(res.error, perr)
 				set(res.loading, false)
+				set(res.pending, false)
 			} else {
 				set(res.error, "")
 				set(res.data, val)
 				set(res.loading, false)
+				set(res.pending, false)
 			}
 		}
 		batch_end()
@@ -124,6 +131,7 @@ create_resource :: proc(
 
 		batch_begin()
 		set(res.loading, true)
+		set(res.pending, true)
 		set(res.error, "")
 		batch_end()
 
@@ -182,8 +190,21 @@ create_resource :: proc(
 	// The source effect re-triggers on every source change (and runs once now).
 	create_effect(st, proc(s: ^State) {
 		src_val := get(s.src)
+		_ = get(s.res.tick)
 		trigger(s, src_val)
 	})
 
 	return res
+}
+
+// Stale-while-revalidate indicator: true while a resource request is pending.
+is_pending :: proc(res: ^Resource($T)) -> bool {
+	if res == nil || res.pending == nil do return false
+	return get(res.pending)
+}
+
+// Manually revalidate the resource using the current source value.
+refresh :: proc(res: ^Resource($T)) {
+	if res == nil || res.tick == nil do return
+	set(res.tick, get_untracked(res.tick) + 1)
 }

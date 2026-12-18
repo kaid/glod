@@ -510,6 +510,55 @@ test_resource_fetch_stale_completion_and_scope_cancel :: proc(t: ^testing.T) {
 	testing.expect_value(t, track.current_memory_allocated, i64(0))
 }
 
+@(test)
+test_resource_pending_and_refresh_stale_value :: proc(t: ^testing.T) {
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&track, context.allocator)
+	defer mem.tracking_allocator_destroy(&track)
+	backing := mem.tracking_allocator(&track)
+
+	env: hg.Runtime_Env
+	hg.env_init(&env)
+	defer hg.env_destroy(&env)
+
+	prev_user_ptr := context.user_ptr
+	context.user_ptr = &env
+	defer context.user_ptr = prev_user_ptr
+
+	mock := Mock_Net{}
+	defer delete(mock.requests)
+	net: hg.Net_Capability
+	net.data = &mock
+	net.fetch = mock_fetch
+	net.cancel = mock_cancel
+	env.net = &net
+
+	root := hg.create_scope(nil, backing)
+	env.current_scope = root
+	source := hg.create_signal(1)
+	res := hg.create_resource(source, build_item_request, parse_item)
+
+	testing.expect_value(t, hg.get_untracked(res.pending), true)
+	testing.expect_value(t, hg.is_pending(res), true)
+	mock_complete(&mock, 0, transmute([]byte)string("1:ada"), "")
+	testing.expect_value(t, hg.is_pending(res), false)
+	testing.expect_value(t, hg.get_untracked(res.data).name, "ada")
+
+	hg.refresh(res)
+	testing.expect_value(t, len(mock.requests), 2)
+	testing.expect_value(t, hg.get_untracked(res.pending), true)
+	testing.expect_value(t, hg.get_untracked(res.loading), true)
+	// Stale-while-revalidate keeps the previous value readable while pending.
+	testing.expect_value(t, hg.get_untracked(res.data).name, "ada")
+
+	mock_complete(&mock, 1, transmute([]byte)string("1:grace"), "")
+	testing.expect_value(t, hg.is_pending(res), false)
+	testing.expect_value(t, hg.get_untracked(res.data).name, "grace")
+
+	hg.destroy_scope(root)
+	testing.expect_value(t, track.current_memory_allocated, i64(0))
+}
+
 // ---------------------------------------------------------------- passing -
 
 expect_true :: proc(t: ^testing.T, ok: bool, loc := #caller_location) {
