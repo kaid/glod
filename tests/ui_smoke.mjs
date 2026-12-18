@@ -150,6 +150,22 @@ try {
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
+	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="command-dialog"]')`), 'header command palette trigger should render');
+	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
+	await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
+	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
+	const paletteFiltered = await ev(`(() => {
+		const input = document.querySelector('#command-dialog [data-andvari-command-input]');
+		input.value = 'settings';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		const visible = Array.from(document.querySelectorAll('#command-dialog [data-command-item]')).filter(el => el.style.display !== 'none');
+		return visible.length === 1 && visible[0].textContent.includes('Settings');
+	})()`);
+	assert.equal(paletteFiltered, true, 'command palette should filter to the Settings action');
+	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
+	assert.equal(await ev(`document.querySelector('#command-dialog [data-andvari-command-input]').value`), '', 'closing command palette should reset its query');
+	await ev(`document.querySelector('.nav-command-trigger').click()`); await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
+	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
@@ -515,10 +531,11 @@ try {
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);
 	assert(await ev(`!!document.querySelector('[data-andvari-command] input')`), 'admin command menu should render');
 	const commandFiltered = await ev(`(() => {
-		const input = document.querySelector('[data-andvari-command-input]');
+		const wrap = document.querySelector('.admin-command-wrap');
+		const input = wrap.querySelector('[data-andvari-command-input]');
 		input.value = 'users';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
-		const visible = Array.from(document.querySelectorAll('[data-command-item]')).filter(el => el.style.display !== 'none');
+		const visible = Array.from(wrap.querySelectorAll('[data-command-item]')).filter(el => el.style.display !== 'none');
 		const result = visible.length === 1 && visible[0].textContent.includes('Users');
 		input.value = '';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
