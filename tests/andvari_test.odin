@@ -64,6 +64,8 @@ test_button_and_form_helpers :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(andvari.sheet_panel_class(), "bg-background"))
 	testing.expect(t, strings.contains(andvari.command_item_class(), "rounded-sm"))
 	testing.expect(t, strings.contains(andvari.combobox_trigger_class(), "h-9"))
+	testing.expect(t, strings.contains(andvari.tooltip_class("tip"), "andvari-tooltip"))
+	testing.expect(t, strings.contains(andvari.tooltip_class("tip"), "tip"))
 	trigger := andvari.dropdown_trigger_class()
 	testing.expect(t, strings.contains(trigger, "cursor-pointer"))
 	menu := andvari.dropdown_menu_class()

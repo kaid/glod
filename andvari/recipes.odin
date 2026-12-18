@@ -302,3 +302,7 @@ combobox_trigger_class :: proc(extra := "") -> string {
 combobox_content_class :: proc(extra := "") -> string {
 	return rune.cx("absolute left-0 z-50 mt-2 w-72 rounded-md border border-border bg-popover p-0 text-popover-foreground shadow-md outline-none", extra)
 }
+
+tooltip_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-tooltip relative inline-flex", extra)
+}
