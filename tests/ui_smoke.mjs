@@ -459,6 +459,7 @@ try {
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
 	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
+	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 6, 'Tabs should expose tab roles');
 	assert(await ev(`Array.from(document.querySelectorAll('.my-actions button')).some(b => b.textContent.trim() === 'Preview link')`), 'draft rows should expose preview link action');
 	const trashClicked = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
@@ -512,6 +513,18 @@ try {
 	// Admin pages (first registered user is admin).
 	await send('Page.navigate', { url: base + '/admin' });
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Admin'`);
+	assert(await ev(`!!document.querySelector('[data-andvari-command] input')`), 'admin command menu should render');
+	const commandFiltered = await ev(`(() => {
+		const input = document.querySelector('[data-andvari-command-input]');
+		input.value = 'users';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		const visible = Array.from(document.querySelectorAll('[data-command-item]')).filter(el => el.style.display !== 'none');
+		const result = visible.length === 1 && visible[0].textContent.includes('Users');
+		input.value = '';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		return result;
+	})()`);
+	assert.equal(commandFiltered, true, 'command menu should filter items and keep one active result');
 	await shot('admin');
 	await send('Page.navigate', { url: base + '/admin/users' });
 	await wait(`!!document.querySelector('.user-row')`);
