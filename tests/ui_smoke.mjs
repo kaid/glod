@@ -765,6 +765,9 @@ try {
 	await wait(`!!document.querySelector('.story-page .clap-btn')`, 5000);
 	assert(await ev(`document.querySelector('.comments')?.getClientRects().length === 0`), 'comments should be visually hidden when disabled');
 	assert(await ev(`!!document.querySelector('.story-page .bookmark-btn')`), 'disabling comments should keep bookmark controls');
+	await goto(base + '/admin/comments');
+	await wait(`!!document.querySelector('.admin-comments-note')`, 5000);
+	assert(await ev(`document.querySelector('.admin-comments-note')?.getClientRects().length > 0 && document.querySelector('.admin-comments-note').textContent.includes('Comments are disabled')`), 'moderation page should visibly note comments are disabled');
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
 	await ev(`(() => {
@@ -780,6 +783,47 @@ try {
 	await goto(base + '/story/1');
 	await wait(`!!document.querySelector('.story-page .comments')`, 5000);
 	assert(await ev(`document.querySelector('.comments')?.getClientRects().length > 0`), 'comments should be visible again after re-enabling');
+	// Registration entry points follow open / invite / closed modes.
+	await goto(base + '/admin/settings/general');
+	await wait(`!!document.querySelector('#admin-registration-mode')`);
+	await ev(`(() => {
+		document.querySelector('#admin-registration-mode').value = 'invite';
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'invite'`, 5000);
+	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
+	await goto(base + '/login');
+	await wait(`!!document.querySelector('.auth-card')`);
+	assert(await ev(`document.querySelector('.auth-card a[href="/register"]')?.getClientRects().length > 0`), 'invite mode should keep a visible signup link');
+	assert(await ev(`document.querySelector('.auth-card .auth-foot')?.textContent.includes('invite')`), 'invite mode signup link should mention the invite');
+	await goto(base + '/');
+	await wait(`!!document.querySelector('.site-header')`);
+	assert.equal(await ev(`document.querySelector('.site-header a[href="/register"]')?.textContent.trim()`), 'Join with invite', 'invite mode header CTA should mention the invite');
+	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
+	await goto(base + '/admin/settings/general');
+	await wait(`!!document.querySelector('#admin-registration-mode')`);
+	await ev(`(() => {
+		document.querySelector('#admin-registration-mode').value = 'closed';
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'closed'`, 5000);
+	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
+	await goto(base + '/login');
+	await wait(`!!document.querySelector('.auth-card')`);
+	assert(await ev(`(() => { const el = document.querySelector('.auth-card a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the login signup link');
+	assert(await ev(`document.querySelector('.auth-foot-note')?.getClientRects().length > 0 && document.querySelector('.auth-foot-note').textContent.includes('Registration is currently closed')`), 'closed mode login should explain registration is closed');
+	await goto(base + '/');
+	await wait(`!!document.querySelector('.site-header')`);
+	assert(await ev(`(() => { const el = document.querySelector('.site-header a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the header signup link');
+	assert(await ev(`Array.from(document.querySelectorAll('.feed-side .text-muted-foreground')).some(e => e.getClientRects().length > 0 && e.textContent.includes('Registration is currently closed.'))`), 'closed mode home welcome card should note registration is closed');
+	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
+	await goto(base + '/admin/settings/general');
+	await wait(`!!document.querySelector('#admin-registration-mode')`);
+	await ev(`(() => {
+		document.querySelector('#admin-registration-mode').value = 'open';
+		document.querySelector('.admin-settings-form button[type="submit"]').click();
+	})()`);
+	await wait(`location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'open'`, 5000);
 	await goto(base + '/admin/settings/advanced');
 	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');

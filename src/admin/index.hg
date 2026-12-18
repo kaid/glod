@@ -6,6 +6,7 @@ State :: struct {
 	stories_text:   string,
 	published_text: string,
 	comments_text:  string,
+	comments_note:  string,
 }
 
 Props :: struct {
@@ -13,13 +14,16 @@ Props :: struct {
 	stories:   int,
 	published: int,
 	comments:  int,
+	comments_note: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
 	users, stories, published, comments := app.admin_stats()
-	return Props{users = users, stories = stories, published = published, comments = comments}, ""
+	note := ""
+	if !app.comments_enabled() do note = "Comments are disabled site-wide. Existing comments can still be moderated."
+	return Props{users = users, stories = stories, published = published, comments = comments, comments_note = note}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -27,6 +31,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.stories_text = fmt.tprintf("%d", props.stories)
 	ctx.published_text = fmt.tprintf("%d", props.published)
 	ctx.comments_text = fmt.tprintf("%d", props.comments)
+	ctx.comments_note = props.comments_note
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -47,6 +52,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="stat-card"><span class="stat-label">Published</span><strong class="stat-value">{ctx.published_text}</strong></div>
 			<div class="stat-card"><span class="stat-label">Comments</span><strong class="stat-value">{ctx.comments_text}</strong></div>
 		</div>
+		{#if len(ctx.comments_note) > 0}
+			<p class="admin-comments-note">{ctx.comments_note}</p>
+		{/if}
 		<div class="admin-links">
 			<a class="admin-link" href="/admin/stories">Manage stories →</a>
 			<a class="admin-link" href="/admin/settings/collaboration">Staff & roles →</a>
@@ -83,6 +91,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .stat-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); padding: 24px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); font-weight: 700; }
 .stat-value { font-family: var(--serif); font-size: 32px; line-height: 1; }
+.admin-comments-note { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
 .admin-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .admin-link { display: inline-flex; height: 36px; align-items: center; padding: 0 16px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); text-decoration: none; color: var(--ink); font-size: 14px; font-weight: 500; background: var(--background, var(--paper)); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .admin-link:hover { background: var(--hover); }

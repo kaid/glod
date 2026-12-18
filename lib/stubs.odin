@@ -63,6 +63,8 @@ admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> 
 login_rate_limited :: proc(username: string) -> bool { _ = username; return false }
 clear_login_rate :: proc(username: string) { _ = username }
 register_rate_limited :: proc(username: string) -> bool { _ = username; return false }
+invite_rate_limited :: proc() -> bool { return false }
+clear_invite_rate :: proc() {}
 clear_register_rate :: proc(username: string) { _ = username }
 list_story_revisions :: proc(story_id: i64) -> []Story_Revision { _ = story_id; return nil }
 restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string { _ = story_id; _ = revision_id; _ = actor_id; return "unavailable in wasm" }

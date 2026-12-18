@@ -40,6 +40,7 @@ State :: struct {
 	has_prev:      bool,
 	has_next:      bool,
 	current_href:  string,
+	comments_disabled: bool,
 }
 
 Props :: struct {
@@ -61,6 +62,7 @@ Props :: struct {
 	has_next:      bool,
 	total:         int,
 	current_href:  string,
+	comments_disabled: bool,
 }
 
 valid_comment_status :: proc(raw: string) -> string {
@@ -163,6 +165,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		has_next = page < total_pages,
 		total = total,
 		current_href = app.admin_comments_href(status_filter, q, author, page),
+		comments_disabled = !app.comments_enabled(),
 	}, ""
 }
 
@@ -187,6 +190,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.has_prev = props.has_prev
 	ctx.has_next = props.has_next
 	ctx.current_href = props.current_href
+	ctx.comments_disabled = props.comments_disabled
 	ctx.empty_message = ctx.has_filters ? "No comments match these filters." : "No comments yet."
 }
 
@@ -271,6 +275,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
+		{#if ctx.comments_disabled}
+			<div class="admin-comments-note" role="status">Comments are disabled site-wide. Existing comments can still be moderated; enable comments in General settings to reopen responses.</div>
+		{/if}
 		<form class="comment-filter-form" method="GET" action="/admin/comments">
 			<Label text="Status" for_id="comment-filter-status" extra_class="sr-only" />
 			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="comment-status-filter">
@@ -345,6 +352,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
+.admin-comments-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
 .admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
 .admin-empty { color: var(--text-muted); }

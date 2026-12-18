@@ -12,6 +12,8 @@ State :: struct {
 	inbox_label:   string,
 	admin_shell:   bool,
 	main_class:    string,
+	can_register:  bool,
+	signup_label:  string,
 }
 
 Props :: struct {
@@ -24,6 +26,8 @@ Props :: struct {
 	footer_text:  string,
 	inbox_label:  string,
 	admin_shell:  bool,
+	can_register: bool,
+	signup_label: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -38,6 +42,10 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
 	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
 	admin_shell := strings.has_prefix(req.path, "/admin")
+	mode := app.registration_mode()
+	can_register := mode != "closed"
+	signup_label := "Get started"
+	if mode == "invite" do signup_label = "Join with invite"
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
@@ -48,6 +56,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		footer_text  = len(app.site_tagline()) > 0 ? fmt.tprintf("%s — %s", app.site_name(), app.site_tagline()) : fmt.tprintf("%s — stories worth reading.", app.site_name()),
 		inbox_label  = inbox_label,
 		admin_shell  = admin_shell,
+		can_register = can_register,
+		signup_label = signup_label,
 	}, ""
 }
 
@@ -63,6 +73,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.inbox_label = props.inbox_label
 	ctx.admin_shell = props.admin_shell
 	ctx.main_class = props.admin_shell ? "admin-main" : "site-main"
+	ctx.can_register = props.can_register
+	ctx.signup_label = props.signup_label
 }
 </script>
 <template>
@@ -98,7 +110,9 @@ setup :: proc(ctx: ^State, props: Props) {
 						</Dropdown>
 					{:else}
 						<a class="nav-link" href="/login">Sign in</a>
-						<a class={ctx.signup_class} href="/register">Get started</a>
+						{#if ctx.can_register}
+						<a class={ctx.signup_class} href="/register">{ctx.signup_label}</a>
+						{/if}
 					{/if}
 				</nav>
 				<Tooltip text="Menu" side="bottom" extra_class="mobile-nav-tooltip">
@@ -132,7 +146,9 @@ setup :: proc(ctx: ^State, props: Props) {
 						{/if}
 					{:else}
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/login">Sign in <span class="ml-auto text-xs text-muted-foreground">/login</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/register">Create account <span class="ml-auto text-xs text-muted-foreground">/register</span></a>
+						{#if ctx.can_register}
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/register">{ctx.signup_label} <span class="ml-auto text-xs text-muted-foreground">/register</span></a>
+						{/if}
 					{/if}
 				</div>
 			</Command>
@@ -155,7 +171,9 @@ setup :: proc(ctx: ^State, props: Props) {
 					</form>
 				{:else}
 					<a class="mobile-nav-link" href="/login">Sign in</a>
-					<a class="mobile-nav-link" href="/register">Get started</a>
+					{#if ctx.can_register}
+					<a class="mobile-nav-link" href="/register">{ctx.signup_label}</a>
+					{/if}
 				{/if}
 			</nav>
 		</Sheet>

@@ -8,6 +8,9 @@ State :: struct {
 	submit_class: string,
 	label_class: string,
 	error_class: string,
+	can_register: bool,
+	closed_registration: bool,
+	signup_text: string,
 }
 
 Props :: struct {
@@ -17,6 +20,7 @@ Props :: struct {
 	submit_class: string,
 	label_class:  string,
 	error_class:  string,
+	registration_mode: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -28,6 +32,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		submit_class = app.button_classes_by_name("default", "default", "w-full"),
 		label_class = app.label_class(),
 		error_class = app.error_class(),
+		registration_mode = app.registration_mode(),
 	}, ""
 }
 
@@ -38,6 +43,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.submit_class = props.submit_class
 	ctx.label_class = props.label_class
 	ctx.error_class = props.error_class
+	ctx.can_register = props.registration_mode != "closed"
+	ctx.closed_registration = props.registration_mode == "closed"
+	ctx.signup_text = props.registration_mode == "invite" ? "Create an account with an invite" : "Create an account"
 }
 
 @(form_action)
@@ -82,7 +90,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
 				<button class={ctx.submit_class} type="submit">Sign in</button>
 			</form>
-			<p class="auth-foot">New to Muninn? <a href="/register">Create an account</a></p>
+			{#if ctx.can_register}
+				<p class="auth-foot"><span>New to Muninn?</span><a href="/register">{ctx.signup_text}</a></p>
+			{:else}
+				<p class="auth-foot auth-foot-note">Registration is currently closed.</p>
+			{/if}
 		</div>
 	</div>
 </template>
@@ -93,5 +105,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-sub { color: var(--text-muted); margin: 0 0 22px; }
 .auth-form { display: flex; flex-direction: column; gap: 8px; }
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
+.auth-foot-note { font-weight: 500; }
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
 </style>

@@ -146,7 +146,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<option value="invite" selected={ctx.reg_invite}>Invite only — requires an invite code</option>
 						<option value="closed" selected={ctx.reg_closed}>Closed — no new accounts</option>
 					</select>
-					<p class="admin-settings-hint">Invite codes are created under Collaboration. Invite-only and closed hide the public registration form.</p>
+					<p class="admin-settings-hint">Invite codes are created under Collaboration. Invite only asks for an invite code; Closed hides the public registration form and disables new accounts.</p>
 				</div>
 				<div class="admin-settings-field">
 					<label class="admin-settings-toggle">

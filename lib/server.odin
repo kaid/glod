@@ -1548,6 +1548,14 @@ clear_register_rate :: proc(username: string) {
 	rate_clear(key)
 }
 
+invite_rate_limited :: proc() -> bool {
+	return rate_limited("invite:attempt", 8, 60)
+}
+
+clear_invite_rate :: proc() {
+	rate_clear("invite:attempt")
+}
+
 update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string {
 	if id <= 0 do return "Not signed in."
 	display := strings.trim_space(display_name)

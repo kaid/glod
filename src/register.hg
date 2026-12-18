@@ -77,6 +77,7 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	if mode == "closed" do return server.Form_Result{status = 400, message = "Registration is currently closed."}
 	invite_id: i64 = 0
 	if mode == "invite" {
+		if app.invite_rate_limited() do return server.Form_Result{status = 429, message = "Too many invite attempts. Try again shortly."}
 		iid, ierr := app.find_invite(invite_code)
 		if len(ierr) > 0 do return fail(ierr, username, display_name, invite_code)
 		invite_id = iid
@@ -87,6 +88,7 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	if invite_id > 0 {
 		merr := app.mark_invite_used(invite_id, id)
 		if len(merr) > 0 do return fail(merr, username, display_name, invite_code)
+		app.clear_invite_rate()
 	}
 	app.clear_register_rate(username)
 	server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(id), app.SESSION_MAX_AGE, server.Cookie_Options{

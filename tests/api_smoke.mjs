@@ -32,6 +32,11 @@ async function waitServer() {
 	throw new Error('server did not start');
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// SSR emits inactive {#if} branches inside <huginn-if style="display:none">;
+// strip simple hidden branches to assert what a visitor can actually see.
+function visibleHtml(html) {
+	return html.replace(/<huginn-if style="display:none">(?:(?!<\/?huginn-if)[\s\S])*?<\/huginn-if>/g, '');
+}
 function cookieOf(res) {
 	const list = typeof res.headers.getSetCookie === 'function'
 		? res.headers.getSetCookie()
@@ -646,6 +651,11 @@ try {
 	const inviteRegHtml = await (await fetch(base + '/register')).text();
 	assert(inviteRegHtml.includes('name="invite_code"'), 'invite-only register page should ask for an invite code');
 	assert(inviteRegHtml.includes('Have an invite code?'));
+	const inviteLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
+	assert(inviteLoginHtml.includes('href="/register"'), 'invite mode login should keep a signup link');
+	assert(inviteLoginHtml.includes('Create an account with an invite'), 'invite mode login should mention the invite requirement');
+	const inviteHomeHtml = visibleHtml(await (await fetch(base + '/')).text());
+	assert(inviteHomeHtml.includes('Join with invite'), 'invite mode header/sidebar CTA should mention the invite');
 	let regNoInvite = await postForm('/register', { username: 'invitee', display_name: 'Invitee', password: 'secret12' });
 	assert.equal(regNoInvite.status, 400);
 	assert.match(regNoInvite.text, /Invite code is required/);
@@ -685,12 +695,29 @@ try {
 	let regRevoked = await postForm('/register', { username: 'invitee3', display_name: 'Invitee Three', password: 'secret12', invite_code: revokedRow[1] });
 	assert.equal(regRevoked.status, 400);
 	assert.match(regRevoked.text, /invalid, used, or revoked/);
+	let sawInvite429 = false;
+	for (let i = 0; i < 12; i++) {
+		const r = await postForm('/register', { username: `inv_brute_${i}`, display_name: 'Invite Brute', password: 'secret12', invite_code: `badinvite_${i}` });
+		if (r.status === 429) {
+			sawInvite429 = true;
+			assert.match(r.text, /Too many invite attempts/);
+			break;
+		}
+		assert.equal(r.status, 400);
+	}
+	assert(sawInvite429, 'repeated invalid invite codes should be rate limited');
 	// Closed registration hides the form and rejects accounts.
 	let closeReg = await postForm('/admin/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', registration_mode: 'closed' }, ada);
 	assert.equal(closeReg.status, 303);
 	const closedRegHtml = await (await fetch(base + '/register')).text();
 	assert(closedRegHtml.includes('Registration is closed'), 'closed mode should explain registration is closed');
 	assert(!closedRegHtml.match(/<form[^>]*class="auth-form"[^>]*style="display:\s*none/), 'closed mode should hide the registration form visually');
+	const closedLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
+	assert(!closedLoginHtml.includes('href="/register"'), 'closed mode should hide the login signup link');
+	assert(closedLoginHtml.includes('Registration is currently closed.'), 'closed mode login should explain registration is closed');
+	const closedHomeHtml = visibleHtml(await (await fetch(base + '/')).text());
+	assert(!closedHomeHtml.includes('href="/register"'), 'closed mode should hide home signup links');
+	assert(closedHomeHtml.includes('Registration is currently closed.'), 'closed mode home welcome card should note registration is closed');
 	let regClosed = await postForm('/register', { username: 'closedprobe', display_name: 'Closed', password: 'secret12' });
 	assert.equal(regClosed.status, 400);
 	assert.match(regClosed.text, /Registration is currently closed/);
@@ -718,6 +745,10 @@ try {
 	assert.match(saveSiteBadUrl.text, /Base URL must start with http/);
 	let restoreSite = await postForm('/admin/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(restoreSite.status, 303);
+	const restoredLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
+	assert(restoredLoginHtml.includes('Create an account'), 'open mode login should restore the plain signup link');
+	const restoredHomeHtml = visibleHtml(await (await fetch(base + '/')).text());
+	assert(restoredHomeHtml.includes('href="/register"') && restoredHomeHtml.includes('Get started'), 'open mode home should restore signup links');
 	const auditAfterSettings = await (await fetch(base + '/admin/audit', { headers: { Cookie: ada } })).text();
 	assert(auditAfterSettings.includes('updated site settings'), 'settings change should be audited');
 
@@ -1452,6 +1483,10 @@ try {
 	const disabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(/<huginn-if style="display:none"><section[^>]*class="comments"/.test(disabledStoryHtml), 'disabled comments should hide the comments section');
 	assert(disabledStoryHtml.includes('clap-btn'), 'disabling comments should keep claps');
+	const disabledAdminHtml = await (await fetch(base + '/admin', { headers: { Cookie: ada } })).text();
+	assert(disabledAdminHtml.includes('Comments are disabled site-wide'), 'admin dashboard should note disabled comments');
+	const disabledModHtml = await (await fetch(base + '/admin/comments', { headers: { Cookie: ada } })).text();
+	assert(disabledModHtml.includes('Comments are disabled site-wide'), 'comment moderation should note disabled comments');
 	let blockedComment = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: '0', body: 'Should not post while disabled' }, ada);
 	assert.equal(blockedComment.status, 400);
 	assert.match(blockedComment.text, /Comments are disabled/);
