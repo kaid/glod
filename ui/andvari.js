@@ -74,6 +74,196 @@
     });
   }
 
+
+  /* ---- Command / Combobox filtering + keyboard navigation ---- */
+  function filterItems(root, query, itemSelector, groupSelector) {
+    var q = String(query || '').trim().toLowerCase();
+    var items = Array.prototype.slice.call(root.querySelectorAll(itemSelector));
+    var visible = [];
+    items.forEach(function (el) {
+      var text = (el.textContent || '').toLowerCase();
+      var match = q.length === 0 || text.indexOf(q) >= 0;
+      el.style.display = match ? '' : 'none';
+      el.classList.remove('bg-accent', 'text-accent-foreground');
+      if (el.setAttribute) el.setAttribute('aria-selected', 'false');
+      if (match) visible.push(el);
+    });
+    if (groupSelector) {
+      root.querySelectorAll(groupSelector).forEach(function (group) {
+        var has = Array.prototype.some.call(group.querySelectorAll(itemSelector), function (el) {
+          return el.style.display !== 'none';
+        });
+        group.style.display = has ? '' : 'none';
+      });
+    }
+    return visible;
+  }
+
+  function setActiveItem(items, index) {
+    items.forEach(function (el, i) {
+      var on = i === index;
+      el.classList.toggle('bg-accent', on);
+      el.classList.toggle('text-accent-foreground', on);
+      if (el.setAttribute) el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  function initCommand(root) {
+    if (root.dataset.commandBound === '1') return;
+    root.dataset.commandBound = '1';
+    var input = root.querySelector('[data-andvari-command-input]');
+    var empty = root.querySelector('[data-andvari-command-empty]');
+    var items = [];
+    var active = -1;
+    function refresh() {
+      items = filterItems(root, input ? input.value : '', '[data-command-item]', '[data-command-group]');
+      active = items.length > 0 ? 0 : -1;
+      if (active >= 0) setActiveItem(items, active);
+      if (empty) empty.style.display = items.length > 0 ? 'none' : 'block';
+    }
+    if (input) {
+      input.addEventListener('input', refresh);
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (items.length === 0) return;
+          active = (active + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          setActiveItem(items, active);
+          if (items[active].scrollIntoView) items[active].scrollIntoView({ block: 'nearest' });
+        } else if (ev.key === 'Enter') {
+          ev.preventDefault();
+          if (active >= 0 && items[active]) items[active].click();
+        } else if (ev.key === 'Escape') {
+          input.value = '';
+          refresh();
+        }
+      });
+    }
+    root.querySelectorAll('[data-command-item]').forEach(function (el) {
+      el.addEventListener('mouseenter', function () {
+        var idx = items.indexOf(el);
+        if (idx >= 0) { active = idx; setActiveItem(items, active); }
+      });
+    });
+    refresh();
+  }
+
+  function initCombobox(root) {
+    if (root.dataset.comboboxBound === '1') return;
+    root.dataset.comboboxBound = '1';
+    var input = root.querySelector('[data-combobox-input]');
+    var hidden = root.querySelector('[data-combobox-value]');
+    var label = root.querySelector('[data-combobox-label]');
+    var empty = root.querySelector('[data-combobox-empty]');
+    var items = [];
+    var active = -1;
+    function refresh() {
+      items = filterItems(root, input ? input.value : '', '[data-combobox-item]');
+      active = items.length > 0 ? 0 : -1;
+      if (active >= 0) setActiveItem(items, active);
+      if (empty) empty.style.display = items.length > 0 ? 'none' : 'block';
+    }
+    function selectItem(el) {
+      if (!el) return;
+      var value = el.getAttribute('data-value');
+      if (value === null) value = (el.textContent || '').trim();
+      if (hidden) hidden.value = value;
+      if (label) label.textContent = el.getAttribute('data-label') || (el.textContent || '').trim();
+      items.forEach(function (it) { it.classList.remove('font-semibold'); });
+      el.classList.add('font-semibold');
+      root.removeAttribute('open');
+    }
+    if (input) {
+      input.addEventListener('input', refresh);
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (items.length === 0) return;
+          active = (active + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          setActiveItem(items, active);
+        } else if (ev.key === 'Enter') {
+          ev.preventDefault();
+          if (active >= 0 && items[active]) selectItem(items[active]);
+        }
+      });
+    }
+    root.querySelectorAll('[data-combobox-item]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        selectItem(el);
+      });
+      el.addEventListener('mouseenter', function () {
+        var idx = items.indexOf(el);
+        if (idx >= 0) { active = idx; setActiveItem(items, active); }
+      });
+    });
+    root.addEventListener('toggle', function () {
+      if (root.open && input) { input.value = ''; refresh(); setTimeout(function () { input.focus(); }, 0); }
+    });
+    refresh();
+  }
+
+  function initTabs(root) {
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('a, button'));
+    if (tabs.length === 0) return;
+    var activeIdx = tabs.findIndex(function (el) { return el.classList.contains('is-active') || el.getAttribute('aria-selected') === 'true'; });
+    if (activeIdx < 0) activeIdx = 0;
+    tabs.forEach(function (el, i) {
+      if (!el.hasAttribute('role')) el.setAttribute('role', 'tab');
+      el.setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
+      el.setAttribute('tabindex', i === activeIdx ? '0' : '-1');
+    });
+    root.dataset.tabsBound = '1';
+  }
+
+  function initDropdownKeys(root) {
+    if (root.dataset.dropdownKeysBound === '1') return;
+    root.dataset.dropdownKeysBound = '1';
+    var summary = root.querySelector('summary');
+    if (summary) {
+      summary.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' && !root.open) {
+          ev.preventDefault();
+          root.setAttribute('open', '');
+          var first = root.querySelector('.andvari-dropdown-menu a, .andvari-dropdown-menu button');
+          if (first) first.focus();
+        }
+      });
+    }
+    root.addEventListener('keydown', function (ev) {
+      if (!root.open) return;
+      var focusables = Array.prototype.slice.call(root.querySelectorAll('.andvari-dropdown-menu a, .andvari-dropdown-menu button')).filter(function (el) {
+        return !el.disabled && el.offsetParent !== null;
+      });
+      if (focusables.length === 0) return;
+      var idx = focusables.indexOf(document.activeElement);
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        idx = (idx + 1 + focusables.length) % focusables.length;
+        focusables[idx].focus();
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        idx = (idx - 1 + focusables.length) % focusables.length;
+        focusables[idx].focus();
+      } else if (ev.key === 'Home') {
+        ev.preventDefault(); focusables[0].focus();
+      } else if (ev.key === 'End') {
+        ev.preventDefault(); focusables[focusables.length - 1].focus();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        root.removeAttribute('open');
+        if (summary) summary.focus();
+      }
+    });
+  }
+
+  function scanEnhancements() {
+    document.querySelectorAll('[data-andvari-command]').forEach(initCommand);
+    document.querySelectorAll('[data-andvari-combobox]').forEach(initCombobox);
+    document.querySelectorAll('[data-andvari-tabs]').forEach(initTabs);
+    document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
+  }
+
   window.Andvari = window.Andvari || {};
   window.Andvari.openDialog = openDialog;
   window.Andvari.closeDialog = closeDialog;
@@ -109,11 +299,34 @@
     }
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { scanFlash(document); });
-  } else {
+  document.addEventListener('keydown', function (ev) {
+    var tab = ev.target && ev.target.closest ? ev.target.closest('[data-andvari-tabs] > a, [data-andvari-tabs] > button') : null;
+    if (!tab) return;
+    var root = tab.closest('[data-andvari-tabs]');
+    var tabs = Array.prototype.slice.call(root.querySelectorAll(':scope > a, :scope > button'));
+    if (tabs.length === 0) return;
+    var idx = tabs.indexOf(tab);
+    var next = -1;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') next = (idx + 1) % tabs.length;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (ev.key === 'Home') next = 0;
+    else if (ev.key === 'End') next = tabs.length - 1;
+    if (next >= 0) {
+      ev.preventDefault();
+      tabs[next].focus();
+      if (tabs[next].click && tabs[next].tagName !== 'SUMMARY') tabs[next].click();
+    }
+  });
+
+  function initAll() {
     scanFlash(document);
+    scanEnhancements();
   }
-  var observer = new MutationObserver(function () { scanFlash(document); });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
+  }
+  var observer = new MutationObserver(function () { scanFlash(document); scanEnhancements(); });
   observer.observe(document.documentElement || document, { childList: true, subtree: true });
 })();

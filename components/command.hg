@@ -1,0 +1,37 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	placeholder: string,
+	empty_text:  string,
+	active_class: string,
+}
+
+Props :: struct {
+	placeholder: string,
+	empty_text:  string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.command_class(props.extra_class)
+	ctx.placeholder = len(props.placeholder) > 0 ? props.placeholder : "Type a command or search…"
+	ctx.empty_text = len(props.empty_text) > 0 ? props.empty_text : "No results found."
+	ctx.active_class = andvari.command_active_class()
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-command="1">
+		<div class="flex items-center gap-2 border-b border-border px-3">
+			<svg class="icon icon-sm shrink-0 opacity-50" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+			<input class="flex h-10 w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground" data-andvari-command-input="1" placeholder={ctx.placeholder} aria-label={ctx.placeholder} />
+		</div>
+		<div class="max-h-[300px] overflow-y-auto p-1" data-andvari-command-list="1" role="listbox">
+			<slot />
+		</div>
+		<div class="hidden py-6 text-center text-sm text-muted-foreground" data-andvari-command-empty="1">{ctx.empty_text}</div>
+	</div>
+</template>
+<style>
+</style>

@@ -274,3 +274,31 @@ table_cell_class :: proc(extra := "") -> string { return rune.cx("p-2 align-midd
 sheet_panel_class :: proc(extra := "") -> string {
 	return rune.cx("andvari-sheet-panel flex h-full flex-col gap-4 border-l border-border bg-background p-6 text-foreground shadow-lg", extra)
 }
+
+command_class :: proc(extra := "") -> string {
+	return rune.cx("flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-popover p-0 text-popover-foreground shadow-sm", extra)
+}
+
+command_item_class :: proc(extra := "") -> string {
+	return rune.cx("relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none", extra)
+}
+
+command_active_class :: proc(extra := "") -> string {
+	return rune.cx("bg-accent text-accent-foreground", extra)
+}
+
+command_group_class :: proc(extra := "") -> string {
+	return rune.cx("py-1", extra)
+}
+
+combobox_class :: proc(extra := "") -> string {
+	return rune.cx("relative inline-block text-left", extra)
+}
+
+combobox_trigger_class :: proc(extra := "") -> string {
+	return rune.cx("flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background focus:outline-none focus:ring-1 focus:ring-ring", extra)
+}
+
+combobox_content_class :: proc(extra := "") -> string {
+	return rune.cx("absolute left-0 z-50 mt-2 w-72 rounded-md border border-border bg-popover p-0 text-popover-foreground shadow-md outline-none", extra)
+}
