@@ -17,4 +17,4 @@ collections = "andvari=../andvari"
 [runes]
 bin = "../runes/bin/rune"
 content = "../andvari/andvari,../andvari/components,lib"
-theme = "../andvari/themes/marathon.css"
+theme = "theme-marathon.css"
