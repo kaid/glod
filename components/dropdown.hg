@@ -30,7 +30,5 @@ setup :: proc(ctx: ^State, props: Props) {
 </template>
 <style>
 details[data-andvari-dropdown] > summary::-webkit-details-marker { display: none; }
-details[data-andvari-dropdown] > .andvari-dropdown-menu { display: none; }
-details[data-andvari-dropdown][open] > .andvari-dropdown-menu { display: block; }
 .andvari-dropdown-menu > a, .andvari-dropdown-menu > button, .andvari-dropdown-menu > form > button { width: 100%; text-align: left; }
 </style>
