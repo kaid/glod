@@ -249,8 +249,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								</div>
 							</details>
 						{/if}
-						<details class="media-edit">
-							<summary>Edit details</summary>
+						<Popover label="Edit details" extra_class="media-edit">
 							<form method="POST" action="/media" class="media-edit-form">
 								<input type="hidden" name="name" value={item.name} />
 								<input type="hidden" name="intent" value="update_meta" />
@@ -258,7 +257,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input class="media-meta-input" name="caption" value={item.caption} placeholder="Caption" />
 								<button class="media-meta-save" type="submit">Save details</button>
 							</form>
-						</details>
+						</Popover>
 						<label class="media-replace-label">
 							<span>Replace image</span>
 							<input class="media-replace-input sr-only" type="file" accept="image/*" data-media-replace={item.name} />
@@ -304,8 +303,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .media-sort .sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
 .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
-.media-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.05); display: flex; flex-direction: column; }
-.media-thumb { aspect-ratio: 4 / 3; background: var(--hover); overflow: hidden; }
+.media-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); overflow: visible; box-shadow: 0 1px 2px rgba(0,0,0,.05); display: flex; flex-direction: column; }
+.media-thumb { aspect-ratio: 4 / 3; background: var(--hover); overflow: hidden; border-radius: 12px 12px 0 0; }
 .media-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .media-info { padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 4px; }
 .media-name { font-size: 12px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
@@ -314,10 +313,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .media-caption { font-size: 12px; color: var(--text-muted); font-style: italic; }
 .media-status { align-self: flex-start; text-transform: uppercase; letter-spacing: .04em; font-size: 10px; padding: 2px 8px; }
 .media-uses, .media-edit { font-size: 12px; color: var(--text-muted); }
-.media-uses summary, .media-edit summary { cursor: pointer; }
+.media-uses summary { cursor: pointer; }
 .media-use-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .media-use-list a { color: var(--accent-dark); text-decoration: none; overflow-wrap: anywhere; }
-.media-edit-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.media-edit-form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .media-meta-input { height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: transparent; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .media-meta-save { align-self: flex-start; height: 28px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; padding: 0 10px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .media-replace-label { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-top: 6px; }
