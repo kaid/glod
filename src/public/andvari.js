@@ -2,9 +2,22 @@
 (function () {
   'use strict';
 
+  function initDialogFocus(dialog) {
+    if (!dialog || dialog.dataset.andvariFocusBound === '1') return;
+    dialog.dataset.andvariFocusBound = '1';
+    dialog.addEventListener('close', function () {
+      var trigger = dialog.__andvariTrigger;
+      dialog.__andvariTrigger = null;
+      if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+        try { trigger.focus(); } catch (e) {}
+      }
+    });
+  }
+
   function openDialog(id, trigger) {
     var dialog = document.getElementById(id);
     if (!dialog) return null;
+    initDialogFocus(dialog);
     if (trigger && trigger.getAttribute) {
       var confirmId = trigger.getAttribute('data-confirm-id');
       if (confirmId != null && confirmId !== '') {
@@ -13,10 +26,13 @@
         });
       }
     }
-    if (typeof dialog.showModal === 'function') {
-      if (!dialog.open) dialog.showModal();
-    } else {
-      dialog.setAttribute('open', '');
+    if (!dialog.open) {
+      dialog.__andvariTrigger = trigger || document.activeElement || null;
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
     }
     return dialog;
   }
@@ -262,6 +278,7 @@
     document.querySelectorAll('[data-andvari-combobox]').forEach(initCombobox);
     document.querySelectorAll('[data-andvari-tabs]').forEach(initTabs);
     document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
+    document.querySelectorAll('[data-andvari-dialog]').forEach(initDialogFocus);
   }
 
   window.Andvari = window.Andvari || {};

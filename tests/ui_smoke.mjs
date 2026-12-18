@@ -558,6 +558,17 @@ try {
 	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
 	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
 	await shot('home');
+
+	// Mobile navigation Sheet + focus restore + desktop nav hidden at mobile width.
+	await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+	await send('Page.navigate', { url: base + '/' });
+	await wait(`!!document.querySelector('.mobile-nav-trigger') && getComputedStyle(document.querySelector('.mobile-nav-trigger')).display !== 'none' && getComputedStyle(document.querySelector('.nav')).display === 'none'`);
+	assert(await ev(`document.querySelector('.mobile-nav-trigger').getAttribute('data-dialog-open') === 'mobile-nav'`), 'mobile menu trigger should target Sheet');
+	await ev(`document.querySelector('.mobile-nav-trigger').click()`); await wait(`document.getElementById('mobile-nav')?.open === true`, 3000);
+	assert(await ev(`!!document.querySelector('#mobile-nav .mobile-nav-link[href="/settings"]')`), 'mobile sheet should contain nav links');
+	await ev(`document.querySelector('#mobile-nav [data-dialog-close]').click()`); await wait(`document.getElementById('mobile-nav')?.open === false`, 3000);
+	await wait(`document.activeElement === document.querySelector('.mobile-nav-trigger')`, 2000);
+	await send('Emulation.clearDeviceMetricsOverride');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}

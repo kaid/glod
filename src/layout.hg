@@ -81,8 +81,32 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a class={ctx.signup_class} href="/register">Get started</a>
 					{/if}
 				</nav>
+				<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation">
+					<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+				</button>
 			</div>
 		</header>
+		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
+			<nav class="mobile-nav-list" aria-label="Mobile navigation">
+				{#if ctx.logged_in}
+					<a class="mobile-nav-link" href="/write">Write</a>
+					<a class="mobile-nav-link" href="/me">Your stories</a>
+					<a class="mobile-nav-link" href="/media">Media</a>
+					<a class="mobile-nav-link" href="/notifications">{ctx.inbox_label}</a>
+					<a class="mobile-nav-link" href="/bookmarks">Saved</a>
+					{#if ctx.is_staff}
+						<a class="mobile-nav-link" href="/admin">Admin</a>
+					{/if}
+					<a class="mobile-nav-link" href="/settings">Settings</a>
+					<form method="POST" action="/api/logout" class="mobile-nav-form">
+						<button class="nav-btn mobile-nav-signout" type="submit">Sign out</button>
+					</form>
+				{:else}
+					<a class="mobile-nav-link" href="/login">Sign in</a>
+					<a class="mobile-nav-link" href="/register">Get started</a>
+				{/if}
+			</nav>
+		</Sheet>
 		<main class="site-main"><slot /></main>
 		<footer class="site-footer">
 			<span>{ctx.footer_text}</span>
