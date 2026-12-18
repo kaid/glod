@@ -15,7 +15,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		allowed := strings.equal_fold(req.path, "/setup") || strings.equal_fold(req.path, "/healthz") ||
 			strings.equal_fold(req.path, "/app.css") || strings.equal_fold(req.path, "/runes.css") ||
 			strings.equal_fold(req.path, "/huginn.js") || strings.equal_fold(req.path, "/app.wasm") ||
-			strings.equal_fold(req.path, "/icons.svg") || strings.equal_fold(req.path, "/andvari.js") || strings.equal_fold(req.path, "/presence.js") || strings.equal_fold(req.path, "/presence-list.js")
+			strings.equal_fold(req.path, "/icons.svg") || strings.equal_fold(req.path, "/andvari.js") || strings.equal_fold(req.path, "/presence.js") || strings.equal_fold(req.path, "/presence-list.js") || strings.equal_fold(req.path, "/admin-stories.js")
 		if !allowed {
 			if req.method == .GET || req.method == .HEAD {
 				server.respond_redirect(res, "/setup")

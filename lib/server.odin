@@ -1220,24 +1220,59 @@ admin_stats :: proc() -> (users, stories, published, comments: int) {
 	return
 }
 
-list_all_stories_filtered :: proc(status: string) -> []Story {
+list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story {
 	out := make([dynamic]Story, 0, 16)
-	st := strings.trim_space(status)
-	if st != "draft" && st != "review" && st != "published" && st != "scheduled" do st = ""
-	sql: string
-	if len(st) > 0 {
-		sql = strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 AND s.status = ?1 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
-	} else {
-		sql = strings.concatenate([]string{STORY_SELECT, "WHERE s.deleted_at = 0 ORDER BY s.updated_at DESC, s.id DESC LIMIT 200"}, context.allocator)
+	clauses := make([dynamic]string, 0, 8)
+	args := make([dynamic]string, 0, 8)
+	append(&clauses, "s.deleted_at = 0")
+	st := strings.trim_space(filter.status)
+	if st == "draft" || st == "review" || st == "published" || st == "scheduled" {
+		append(&clauses, "s.status = ?")
+		append(&args, st)
 	}
+	author := strings.trim_space(filter.author)
+	if len(author) > 0 {
+		append(&clauses, "u.username = ? COLLATE NOCASE")
+		append(&args, author)
+	}
+	tag_raw := strings.trim_space(filter.tag)
+	if len(tag_raw) > 0 {
+		_, slug := normalize_tag(tag_raw)
+		if len(slug) > 0 {
+			append(&clauses, "EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
+			append(&args, slug)
+		}
+	}
+	q := strings.trim_space(filter.q)
+	if len(q) > 0 {
+		pat := fmt.tprintf("%%%s%%", q)
+		append(&clauses, "(s.title LIKE ? OR s.subtitle LIKE ? OR s.body LIKE ?)")
+		append(&args, pat)
+		append(&args, pat)
+		append(&args, pat)
+	}
+	order := "ORDER BY s.updated_at DESC, s.id DESC"
+	switch strings.trim_space(filter.sort) {
+	case "newest": order = "ORDER BY s.created_at DESC, s.id DESC"
+	case "oldest": order = "ORDER BY s.created_at ASC, s.id ASC"
+	case "title": order = "ORDER BY s.title COLLATE NOCASE ASC, s.id DESC"
+	}
+	where_sql := strings.join(clauses[:], " AND ", context.allocator)
+	sql := fmt.tprintf("%sWHERE %s %s LIMIT 200", STORY_SELECT, where_sql, order)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
-	if len(st) > 0 do stmt_bind_text(stmt, 1, st)
+	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
 	for sqlite3_step(stmt) == SQLITE_ROW {
 		append(&out, story_from_row(stmt))
 	}
+	delete(clauses)
+	delete(args)
 	return out[:]
+}
+
+list_all_stories_filtered :: proc(status: string) -> []Story {
+	return list_all_stories_query(Admin_Story_Filter{status = status})
 }
 
 list_all_stories :: proc() -> []Story {

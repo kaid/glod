@@ -108,6 +108,41 @@ Runtime_Summary :: struct {
 	max_upload:      string,
 }
 
+Admin_Story_Filter :: struct {
+	status: string,
+	author: string,
+	tag:    string,
+	q:      string,
+	sort:   string,
+}
+
+admin_bulk_redirect :: proc(count: int) -> string {
+	return fmt.tprintf("/admin/stories?bulk=done&count=%d", count)
+}
+
+admin_stories_href :: proc(status, author, tag, q, sort: string) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/admin/stories")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(status) > 0 do add(&b, &sep, "status", status)
+	if len(author) > 0 do add(&b, &sep, "author", author)
+	if len(tag) > 0 do add(&b, &sep, "tag", tag)
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(sort) > 0 && sort != "updated" do add(&b, &sep, "sort", sort)
+	return strings.to_string(b)
+}
+
 User :: struct {
 	id:           i64,
 	username:     string,

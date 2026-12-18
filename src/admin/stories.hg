@@ -18,25 +18,55 @@ Story_Item :: struct {
 }
 
 State :: struct {
-	items: []Story_Item,
-	empty: bool,
+	items:        []Story_Item,
+	empty:        bool,
 	empty_message: string,
 	status_value: string,
 	status_label: string,
-	filtered: bool,
+	sort_value:   string,
+	sort_label:   string,
+	author_value: string,
+	tag_value:    string,
+	q_value:      string,
+	has_filters:  bool,
+	filtered:     bool,
+	clear_status_href: string,
+	clear_author_href: string,
+	clear_tag_href:    string,
+	clear_q_href:      string,
+	flash_text:   string,
+	error:        string,
 }
 
 Props :: struct {
-	items: []Story_Item,
+	items:        []Story_Item,
 	status_value: string,
 	status_label: string,
-	filtered: bool,
+	sort_value:   string,
+	sort_label:   string,
+	author_value: string,
+	tag_value:    string,
+	q_value:      string,
+	has_filters:  bool,
+	filtered:     bool,
+	clear_status_href: string,
+	clear_author_href: string,
+	clear_tag_href:    string,
+	clear_q_href:      string,
+	flash_text:   string,
+	error:        string,
 }
 
 valid_admin_status :: proc(raw: string) -> string {
 	s := strings.trim_space(raw)
 	if s == "draft" || s == "review" || s == "published" || s == "scheduled" do return s
 	return ""
+}
+
+valid_admin_sort :: proc(raw: string) -> string {
+	s := strings.trim_space(raw)
+	if s == "newest" || s == "oldest" || s == "title" || s == "updated" do return s
+	return "updated"
 }
 
 status_display_label :: proc(status: string) -> string {
@@ -49,12 +79,31 @@ status_display_label :: proc(status: string) -> string {
 	return "All statuses"
 }
 
+sort_display_label :: proc(sort: string) -> string {
+	switch sort {
+	case "newest": return "Newest first"
+	case "oldest": return "Oldest first"
+	case "title": return "Title A–Z"
+	}
+	return "Recently updated"
+}
+
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
 	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
 	status_filter := valid_admin_status(hg.load_query(req, "status"))
-	stories := app.list_all_stories_filtered(status_filter)
+	author := app.trim(hg.load_query(req, "author"))
+	tag := app.trim(hg.load_query(req, "tag"))
+	q := app.trim(hg.load_query(req, "q"))
+	sort := valid_admin_sort(hg.load_query(req, "sort"))
+	stories := app.list_all_stories_query(app.Admin_Story_Filter{
+		status = status_filter,
+		author = author,
+		tag = tag,
+		q = q,
+		sort = sort,
+	})
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
 		title := s.title
@@ -90,21 +139,51 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
+	has_filters := len(status_filter) > 0 || len(author) > 0 || len(tag) > 0 || len(q) > 0
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	}
 	return Props{
 		items = items,
 		status_value = status_filter,
 		status_label = status_display_label(status_filter),
-		filtered = len(status_filter) > 0,
+		sort_value = sort,
+		sort_label = sort_display_label(sort),
+		author_value = author,
+		tag_value = tag,
+		q_value = q,
+		has_filters = has_filters,
+		filtered = has_filters,
+		clear_status_href = app.admin_stories_href("", author, tag, q, sort),
+		clear_author_href = app.admin_stories_href(status_filter, "", tag, q, sort),
+		clear_tag_href = app.admin_stories_href(status_filter, author, "", q, sort),
+		clear_q_href = app.admin_stories_href(status_filter, author, tag, "", sort),
+		flash_text = flash,
+		error = hg.load_form_error(req),
 	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
+	ctx.has_filters = props.has_filters
 	ctx.filtered = props.filtered
 	ctx.status_value = props.status_value
 	ctx.status_label = props.status_label
-	ctx.empty_message = ctx.filtered ? "No stories match this status." : "No stories yet."
+	ctx.sort_value = props.sort_value
+	ctx.sort_label = props.sort_label
+	ctx.author_value = props.author_value
+	ctx.tag_value = props.tag_value
+	ctx.q_value = props.q_value
+	ctx.clear_status_href = props.clear_status_href
+	ctx.clear_author_href = props.clear_author_href
+	ctx.clear_tag_href = props.clear_tag_href
+	ctx.clear_q_href = props.clear_q_href
+	ctx.flash_text = props.flash_text
+	ctx.error = props.error
+	ctx.empty_message = ctx.has_filters ? "No stories match these filters." : "No stories yet."
 }
 
 @(form_action)
@@ -116,9 +195,47 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	role := server.get_local(req, "role")
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		ids_raw := hg.form_get(&fd, "story_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one story."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				sid, sok := app.parse_i64(part)
+				if sok && sid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_approve": berr = app.approve_story(sid, uid)
+					case "bulk_request_changes": berr = app.request_changes(sid, uid)
+					case "bulk_assign_me": berr = app.assign_story_editor(sid, uid, uid)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No stories were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		return server.Form_Result{redirect = app.admin_bulk_redirect(count)}
+	}
 	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
 	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
-	intent := hg.form_get(&fd, "intent")
 	err := ""
 	if intent == "approve" {
 		err = app.approve_story(sid, uid)
@@ -138,19 +255,67 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap">
-		<h1 class="admin-title">All stories</h1>
+		<header class="admin-stories-head">
+			<span class="admin-stories-kicker">Content</span>
+			<h1 class="admin-title">All stories</h1>
+		</header>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="admin-flash" role="status">{ctx.flash_text}</div>
+		{/if}
 		<form class="admin-filter-form" method="GET" action="/admin/stories">
-			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found.">
+			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="admin-status-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
 				<div data-combobox-item="1" data-value="draft" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Draft</div>
 				<div data-combobox-item="1" data-value="review" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">In review</div>
 				<div data-combobox-item="1" data-value="scheduled" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Scheduled</div>
 				<div data-combobox-item="1" data-value="published" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Published</div>
 			</Combobox>
+			<Label text="Search" for_id="admin-filter-q" extra_class="sr-only" />
+			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="admin-filter-input admin-filter-q" />
+			<Label text="Author" for_id="admin-filter-author" extra_class="sr-only" />
+			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="admin-filter-input" />
+			<Label text="Tag" for_id="admin-filter-tag" extra_class="sr-only" />
+			<Input id="admin-filter-tag" name="tag" value={ctx.tag_value} placeholder="Tag" extra_class="admin-filter-input admin-filter-tag" />
+			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="admin-sort-filter">
+				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
+				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
+				<div data-combobox-item="1" data-value="oldest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Oldest first</div>
+				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
+			</Combobox>
 			<button class="admin-filter-submit" type="submit">Filter</button>
-			{#if ctx.filtered}
+			{#if ctx.has_filters}
 				<a class="admin-filter-clear" href="/admin/stories">Clear</a>
 			{/if}
+		</form>
+		{#if ctx.has_filters}
+			<div class="admin-filter-chips" aria-label="Active filters">
+				{#if len(ctx.status_value) > 0}
+					<a class="admin-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.q_value) > 0}
+					<a class="admin-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.author_value) > 0}
+					<a class="admin-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.tag_value) > 0}
+					<a class="admin-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+			</div>
+		{/if}
+		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1">
+			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
+			<div class="bulk-toolbar">
+				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<button class="story-btn" type="submit" name="intent" value="bulk_approve">Approve selected</button>
+				<button class="story-btn" type="submit" name="intent" value="bulk_request_changes">Request changes</button>
+				<button class="story-btn" type="submit" name="intent" value="bulk_assign_me">Assign to me</button>
+			</div>
 		</form>
 		{#if ctx.empty}
 			<p class="admin-empty">{ctx.empty_message}</p>
@@ -158,6 +323,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="story-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class="story-row">
+					<label class="story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" aria-label="Select story" /></label>
 					<div class="story-main">
 						<div class="story-meta">
 							<span class={item.status_class}>{item.status}</span>
@@ -198,15 +364,34 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
-.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
-.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 20px; letter-spacing: -0.02em; }
+.admin-stories-head { margin-bottom: 4px; }
+.admin-stories-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 6px 0 14px; letter-spacing: -0.02em; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
 .admin-empty { color: var(--text-muted); }
-.admin-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 20px; }
+.admin-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 12px; }
 .admin-filter-form [data-andvari-combobox] { width: 220px; }
+.admin-filter-form .admin-status-filter { width: 170px; }
+.admin-filter-form .admin-sort-filter { width: 190px; }
+.admin-filter-input { width: 170px; }
+.admin-filter-input.admin-filter-q { width: 230px; }
+.admin-filter-input.admin-filter-tag { width: 130px; }
 .admin-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
 .admin-filter-submit:hover { background: var(--hover); }
 .admin-filter-clear { font-size: 13px; color: var(--text-muted); }
-.story-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
+.admin-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.admin-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.admin-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.admin-filter-chip strong { font-weight: 600; color: var(--ink); }
+.bulk-form { margin: 0 0 4px; }
+.bulk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+.bulk-select-all input, .story-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
+.story-row { display: flex; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
+.story-select { display: inline-flex; align-items: center; flex-shrink: 0; }
 .story-main { flex: 1; min-width: 200px; }
 .story-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
 .status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
@@ -222,7 +407,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-title-link { text-decoration: none; color: inherit; }
 .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .story-title-link:hover .story-title { color: var(--accent-dark); }
-.story-actions { display: flex; gap: 8px; }
-.story-btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; text-decoration: none; color: var(--ink); background: var(--paper); }
+.story-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.story-btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; text-decoration: none; color: var(--ink); background: var(--paper); cursor: pointer; }
 .story-btn:hover { background: var(--hover); }
+@media (max-width: 760px) {
+	.admin-filter-form .admin-filter-input, .admin-filter-form .admin-filter-input.admin-filter-q, .admin-filter-form .admin-filter-input.admin-filter-tag, .admin-filter-form .admin-status-filter, .admin-filter-form .admin-sort-filter { width: 100%; }
+}
 </style>
