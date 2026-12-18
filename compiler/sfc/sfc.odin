@@ -3341,7 +3341,40 @@ event_needs_item_builder :: proc(script: string, events: []Event_Binding) -> boo
 	return false
 }
 
+
+// A plain `ctx.field` reference cannot be reactive by itself: mutations do not
+// notify effects. SSR already rendered its value, so hydrate can skip a one-shot
+// effect for it (attributes/text/boolean conditionals).
+expr_is_plain_ctx_field :: proc(expr: string) -> bool {
+	s := strings.trim_space(expr)
+	if !strings.has_prefix(s, "ctx.") || len(s) <= 4 do return false
+	for i in 4..<len(s) {
+		c := s[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+		if !ok do return false
+	}
+	return true
+}
+
 gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, slot_names: []string, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
+	hy_texts := make([dynamic]Text_Binding, 0, len(texts))
+	defer delete(hy_texts)
+	for t in texts {
+		if expr_is_plain_ctx_field(t.expr) do continue
+		append(&hy_texts, t)
+	}
+	hy_attrs := make([dynamic]Attr_Binding, 0, len(attrs))
+	defer delete(hy_attrs)
+	for a in attrs {
+		if expr_is_plain_ctx_field(a.expr) do continue
+		append(&hy_attrs, a)
+	}
+	hy_ifs := make([dynamic]If_Binding, 0, len(ifs))
+	defer delete(hy_ifs)
+	for f in ifs {
+		if expr_is_plain_ctx_field(f.cond) do continue
+		append(&hy_ifs, f)
+	}
 	sb := strings.builder_make()
 	strings.write_string(&sb, "#+build js\n")
 	strings.write_string(&sb, "package ")
@@ -3349,15 +3382,15 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	strings.write_string(&sb, "\n\n")
 
 	all_exprs := strings.builder_make()
-	for t in texts {
+	for t in hy_texts {
 		strings.write_string(&all_exprs, t.expr)
 		strings.write_byte(&all_exprs, '\n')
 	}
-	for a in attrs {
+	for a in hy_attrs {
 		strings.write_string(&all_exprs, a.expr)
 		strings.write_byte(&all_exprs, '\n')
 	}
-	for f in ifs {
+	for f in hy_ifs {
 		strings.write_string(&all_exprs, f.cond)
 		strings.write_byte(&all_exprs, '\n')
 	}
@@ -3452,7 +3485,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		emit_each_codegen(&sb, e, i, scope_attr, comp.script, &next_each_id, &defs)
 	}
 
-	for f, i in ifs {
+	for f, i in hy_ifs {
 		name := fmt.tprintf("_If_%d", i)
 		run := fmt.tprintf("_if_%d_run", i)
 		strings.write_string(&sb, "@(private=\"file\")\n")
@@ -3467,7 +3500,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\n\tdom.set_display(b.then_node, _cond)\n\tdom.set_display(b.else_node, !_cond)\n}\n\n")
 	}
 
-	for a, i in attrs {
+	for a, i in hy_attrs {
 		name := fmt.tprintf("_Attr_%d", i)
 		run := fmt.tprintf("_attr_%d_run", i)
 		strings.write_string(&sb, "@(private=\"file\")\n")
@@ -3501,7 +3534,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		}
 	}
 
-	for t, i in texts {
+	for t, i in hy_texts {
 		name := fmt.tprintf("_Bind_%d", i)
 		run := fmt.tprintf("_bind_%d_run", i)
 		strings.write_string(&sb, "@(private=\"file\")\n")
@@ -3545,7 +3578,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 	strings.write_string(&sb, " :: proc(root: dom.DOM_Node, ctx: ^State) {\n")
 	strings.write_string(&sb, "\t_ = ctx\n\t_huginn_root_set(ctx, root)\n\t_ = hg.on_cleanup(hg.get_env().current_scope, _huginn_root_clear, rawptr(ctx))\n")
 
-	for t, i in texts {
+	for t, i in hy_texts {
 		node_var := fmt.tprintf("_n%d", i)
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
@@ -3560,7 +3593,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\t}\n")
 	}
 
-	for a, i in attrs {
+	for a, i in hy_attrs {
 		node_var := fmt.tprintf("_a%d", i)
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
@@ -3575,7 +3608,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\t}\n")
 	}
 
-	for f, i in ifs {
+	for f, i in hy_ifs {
 		t_var := fmt.tprintf("_if_t%d", i)
 		e_var := fmt.tprintf("_if_e%d", i)
 		strings.write_string(&sb, "\t{\n")

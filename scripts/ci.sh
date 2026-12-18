@@ -26,8 +26,8 @@ echo "== Wasm size budget"
 (cd "$HUGINN" && ./scripts/wasm_size_report.sh "$MUNINN")
 raw=$(wc -c < "$MUNINN/gen/app.wasm" | tr -d ' ')
 gz=$(gzip -9 -c "$MUNINN/gen/app.wasm" | wc -c | tr -d ' ')
-if [ "$raw" -gt 150000 ] || [ "$gz" -gt 45000 ]; then
-  echo "wasm size budget exceeded: raw=$raw gz=$gz (budget 150000/45000)" >&2
+if [ "$raw" -gt 110000 ] || [ "$gz" -gt 32000 ]; then
+  echo "wasm size budget exceeded: raw=$raw gz=$gz (budget 110000/32000)" >&2
   exit 1
 fi
 

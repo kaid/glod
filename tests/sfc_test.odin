@@ -89,8 +89,7 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.has_prefix(hydrate, "#+build js\npackage components\n"))
 	expect_true(t, strings.contains(hydrate, "hydrate_Counter :: proc(root: dom.DOM_Node, ctx: ^State)"))
 	expect_true(t, strings.contains(hydrate, "_Bind_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, "_Attr_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, `dom.set_attr(b.node, "class", hg.text(b.ctx.kind))`))
+	expect_true(t, !strings.contains(hydrate, "_Attr_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, hg.text(hg.get(b.ctx.count)))"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_n0, 0)"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_e0, 1)"))
@@ -138,8 +137,8 @@ test_sfc_compiler_compiles_example_file :: proc(t: ^testing.T) {
 
 @(test)
 test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
-	src := `<script lang="odin">State :: struct { show: bool }</script>
-<template><div>{#if ctx.show}<span>yes</span>{:else}<span>no</span>{/if}</div></template>`
+	src := `<script lang="odin">State :: struct { show: ^hg.Signal(bool) }</script>
+<template><div>{#if hg.get(ctx.show)}<span>yes</span>{:else}<span>no</span>{/if}</div></template>`
 	files, err := sfc.compile(src, SFC_OPTS)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
@@ -149,16 +148,16 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(ssr, "_display_write(sb, ctx.show)"))
-	expect_true(t, strings.contains(ssr, "_display_write(sb, !(ctx.show))"))
+	expect_true(t, strings.contains(ssr, "_display_write(sb, hg.get(ctx.show))"))
+	expect_true(t, strings.contains(ssr, "_display_write(sb, !(hg.get(ctx.show)))"))
 	expect_true(t, strings.contains(ssr, "<huginn-if"))
 	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "dom.set_display(b.then_node, _cond)"))
 	expect_true(t, strings.contains(hydrate, "dom.set_display(b.else_node, !_cond)"))
 
 	// {:else if ...} compiles into nested If nodes
-	chain := `<script lang="odin">State :: struct { a: bool, b: bool }</script>
-<template><div>{#if ctx.a}<span>a</span>{:else if ctx.b}<span>b</span>{:else}<span>c</span>{/if}</div></template>`
+	chain := `<script lang="odin">State :: struct { a: ^hg.Signal(bool), b: ^hg.Signal(bool) }</script>
+<template><div>{#if hg.get(ctx.a)}<span>a</span>{:else if hg.get(ctx.b)}<span>b</span>{:else}<span>c</span>{/if}</div></template>`
 	chain_files, chain_err := sfc.compile(chain, SFC_OPTS)
 	testing.expect_value(t, chain_err, "")
 	chain_hydrate := ""
