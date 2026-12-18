@@ -13,6 +13,8 @@ main :: proc() {
 	}
 	content := make([dynamic]string, context.allocator)
 	defer delete(content)
+	safelist_files := make([dynamic]string, context.allocator)
+	defer delete(safelist_files)
 	out_path := "runes.css"
 	theme_path := ""
 	preflight := true
@@ -27,6 +29,13 @@ main :: proc() {
 			i += 2
 		} else if strings.has_prefix(a, "--content=") {
 			append(&content, a[len("--content="):])
+			i += 1
+		} else if a == "--safelist" || a == "-s" {
+			if i + 1 >= len(args) { fail("--safelist requires a file path") }
+			append(&safelist_files, args[i + 1])
+			i += 2
+		} else if strings.has_prefix(a, "--safelist=") {
+			append(&safelist_files, a[len("--safelist="):])
 			i += 1
 		} else if a == "--out" || a == "-o" {
 			if i + 1 >= len(args) { fail("--out requires a file path") }
@@ -72,7 +81,24 @@ main :: proc() {
 	}
 	defer rbuild.free_scan_result(&scan)
 
-	result := rbuild.generate_css(scan.candidates, rbuild.Generate_Options{
+	extra := make([dynamic]string, 0, 32)
+	defer {
+		for e in extra do delete(e)
+		delete(extra)
+	}
+	for sf in safelist_files {
+		part, sok := rbuild.scan_safelist_file(sf)
+		if !sok {
+			fail(fmt.tprintf("cannot read safelist %s", sf))
+		}
+		for e in part do append(&extra, e)
+		delete(part)
+	}
+	all_candidates := make([]string, len(scan.candidates) + len(extra), context.allocator)
+	copy(all_candidates[:len(scan.candidates)], scan.candidates[:])
+	copy(all_candidates[len(scan.candidates):], extra[:])
+	defer delete(all_candidates)
+	result := rbuild.generate_css(all_candidates, rbuild.Generate_Options{
 		preflight = preflight,
 		theme_css = theme_css,
 		unlayered_utilities = unlayered_utilities,
@@ -86,7 +112,7 @@ main :: proc() {
 		fail(fmt.tprintf("cannot write %s: %v", out_path, err))
 	}
 	fmt.printfln("rune: scanned %d files, %d candidates, %d rules -> %s (%d bytes)",
-		scan.files, len(scan.candidates), result.rules, out_path, len(result.css))
+		scan.files, len(all_candidates), result.rules, out_path, len(result.css))
 }
 
 parent_dir :: proc(path: string) -> string {
@@ -97,7 +123,7 @@ parent_dir :: proc(path: string) -> string {
 }
 
 usage :: proc() {
-	fmt.eprintln("usage: rune build [--content <dir>]... [--out <file>] [--theme <css>] [--no-preflight] [--unlayered-utilities]")
+	fmt.eprintln("usage: rune build [--content <dir>]... [--safelist <file>]... [--out <file>] [--theme <css>] [--no-preflight] [--unlayered-utilities]")
 }
 
 fail :: proc(message: string) {

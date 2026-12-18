@@ -636,7 +636,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 	}
 	if starts_with(b, "z-") {
 		val := after_prefix(b, "z-")
-		if is_num_str(val) || val == "auto" || val[0] == '[' {
+		if is_num_str(val) || val == "auto" || (len(val) > 0 && val[0] == '[') {
 			bldr := strings.builder_make(); emit_decl(&bldr, "z-index", val, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 30, ok = true}
 		}
@@ -658,7 +658,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 	// Grid/flex sizing.
 	if starts_with(b, "grid-cols-") {
 		val := after_prefix(b, "grid-cols-")
-		if is_num_str(val) || val[0] == '[' {
+		if is_num_str(val) || (len(val) > 0 && val[0] == '[') {
 			bldr := strings.builder_make()
 			emit_decl(&bldr, "grid-template-columns", fmt.aprintf("repeat(%s, minmax(0, 1fr))", val), important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 35, ok = true}
@@ -666,7 +666,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 	}
 	if starts_with(b, "grid-rows-") {
 		val := after_prefix(b, "grid-rows-")
-		if is_num_str(val) || val[0] == '[' {
+		if is_num_str(val) || (len(val) > 0 && val[0] == '[') {
 			bldr := strings.builder_make()
 			emit_decl(&bldr, "grid-template-rows", fmt.aprintf("repeat(%s, minmax(0, 1fr))", val), important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 35, ok = true}

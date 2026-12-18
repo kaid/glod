@@ -158,3 +158,57 @@ test_dialog_and_utility_rules :: proc(t: ^testing.T) {
 	testing.expect(t, has(css, "color-mix(in srgb, #000000 80%, transparent)"))
 	testing.expect(t, has(css, "place-items: center"))
 }
+
+@(test)
+test_extra_variants_and_safelist :: proc(t: ^testing.T) {
+	cands := []string{
+		"max-md:flex", "motion-safe:animate-spin", "motion-reduce:hidden",
+		"print:hidden", "group-focus-visible:underline", "rtl:ml-2",
+		"selected:bg-primary", "aria-[expanded=true]:block",
+	}
+	res := rbuild.generate_css(cands, rbuild.Generate_Options{unlayered_utilities = true})
+	css := res.css
+	has :: proc(h: string, n: string) -> bool { return strings.contains(h, n) }
+	testing.expect(t, has(css, "@media (max-width: 47.999rem)"))
+	testing.expect(t, has(css, "@media (prefers-reduced-motion: no-preference)"))
+	testing.expect(t, has(css, "@media (prefers-reduced-motion: reduce)"))
+	testing.expect(t, has(css, "@media print"))
+	testing.expect(t, has(css, ".group:focus-visible"))
+	testing.expect(t, has(css, "[dir=\"rtl\"]"))
+	testing.expect(t, has(css, ":selected"))
+	testing.expect(t, has(css, "[aria-expanded=\"true\"]"))
+
+	expanded := rbuild.safelist_expand("p-*")
+	defer {
+		for e in expanded do delete(e)
+		delete(expanded)
+	}
+	found4 := false
+	found12 := false
+	for e in expanded {
+		if e == "p-4" do found4 = true
+		if e == "p-12" do found12 = true
+	}
+	testing.expect(t, found4)
+	testing.expect(t, found12)
+	colors := rbuild.safelist_expand("bg-*")
+	defer {
+		for e in colors do delete(e)
+		delete(colors)
+	}
+	foundPrimary := false
+	for e in colors {
+		if e == "bg-primary" do foundPrimary = true
+	}
+	testing.expect(t, foundPrimary)
+	opac := rbuild.safelist_expand("opacity-*")
+	defer {
+		for e in opac do delete(e)
+		delete(opac)
+	}
+	found50 := false
+	for e in opac {
+		if e == "opacity-50" do found50 = true
+	}
+	testing.expect(t, found50)
+}

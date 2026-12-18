@@ -19,6 +19,7 @@ Generated_Rule :: struct {
 	token:       string,
 	rule:        string,
 	media_level: int,
+	media_query: string,
 	state_rank:  int,
 	priority:    int,
 }
@@ -95,10 +96,21 @@ attr_query_selector :: proc(prefix: string, raw: string) -> (string, bool) {
 	return fmt.aprintf("[%s%s]", prefix, inner), true
 }
 
-apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, state_rank: ^int) -> bool {
+apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int) -> bool {
+	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
+		media_level^ = max(media_level^, level)
+		if len(media_query^) == 0 {
+			media_query^ = query
+		} else if !strings.contains(media_query^, query) {
+			q := strings.trim_prefix(media_query^, "@media ")
+			media_query^ = strings.concatenate([]string{"@media ", q, " and ", strings.trim_prefix(query, "@media ")}, context.allocator)
+		}
+	}
 	switch mod {
 	case "hover", "focus", "focus-visible", "focus-within", "active", "disabled", "checked", "visited",
-	     "placeholder-shown", "required", "valid", "invalid", "read-only", "empty", "enabled":
+	     "placeholder-shown", "required", "valid", "invalid", "read-only", "empty", "enabled",
+	     "selected", "indeterminate", "autofill", "read-write", "user-valid", "user-invalid",
+	     "in-range", "out-of-range":
 		strings.write_byte(suffix, ':')
 		strings.write_string(suffix, mod)
 		state_rank^ = max(state_rank^, 1)
@@ -126,27 +138,61 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		state_rank^ = max(state_rank^, 2)
 		return true
 	case "sm":
-		media_level^ = max(media_level^, 1); return true
+		set_media(1, "@media (min-width: 40rem)", media_level, media_query); return true
 	case "md":
-		media_level^ = max(media_level^, 2); return true
+		set_media(2, "@media (min-width: 48rem)", media_level, media_query); return true
 	case "lg":
-		media_level^ = max(media_level^, 3); return true
+		set_media(3, "@media (min-width: 64rem)", media_level, media_query); return true
 	case "xl":
-		media_level^ = max(media_level^, 4); return true
+		set_media(4, "@media (min-width: 80rem)", media_level, media_query); return true
 	case "2xl":
-		media_level^ = max(media_level^, 5); return true
+		set_media(5, "@media (min-width: 96rem)", media_level, media_query); return true
+	case "max-sm":
+		set_media(10, "@media (max-width: 39.999rem)", media_level, media_query); return true
+	case "max-md":
+		set_media(11, "@media (max-width: 47.999rem)", media_level, media_query); return true
+	case "max-lg":
+		set_media(12, "@media (max-width: 63.999rem)", media_level, media_query); return true
+	case "max-xl":
+		set_media(13, "@media (max-width: 79.999rem)", media_level, media_query); return true
+	case "max-2xl":
+		set_media(14, "@media (max-width: 95.999rem)", media_level, media_query); return true
+	case "print":
+		set_media(20, "@media print", media_level, media_query); return true
+	case "motion-safe":
+		set_media(21, "@media (prefers-reduced-motion: no-preference)", media_level, media_query); return true
+	case "motion-reduce":
+		set_media(22, "@media (prefers-reduced-motion: reduce)", media_level, media_query); return true
+	case "portrait":
+		set_media(23, "@media (orientation: portrait)", media_level, media_query); return true
+	case "landscape":
+		set_media(24, "@media (orientation: landscape)", media_level, media_query); return true
+	case "rtl":
+		strings.write_string(prefix, "[dir=\"rtl\"] "); return true
+	case "ltr":
+		strings.write_string(prefix, "[dir=\"ltr\"] "); return true
 	case "group-hover":
 		strings.write_string(prefix, ".group:hover "); state_rank^ = max(state_rank^, 1); return true
 	case "group-focus":
 		strings.write_string(prefix, ".group:focus "); state_rank^ = max(state_rank^, 1); return true
+	case "group-focus-visible":
+		strings.write_string(prefix, ".group:focus-visible "); state_rank^ = max(state_rank^, 1); return true
+	case "group-focus-within":
+		strings.write_string(prefix, ".group:focus-within "); state_rank^ = max(state_rank^, 1); return true
 	case "group-active":
 		strings.write_string(prefix, ".group:active "); state_rank^ = max(state_rank^, 1); return true
+	case "group-disabled":
+		strings.write_string(prefix, ".group:disabled "); state_rank^ = max(state_rank^, 1); return true
 	case "peer-checked":
 		strings.write_string(prefix, ".peer:checked ~ "); state_rank^ = max(state_rank^, 2); return true
 	case "peer-focus":
 		strings.write_string(prefix, ".peer:focus ~ "); state_rank^ = max(state_rank^, 2); return true
+	case "peer-focus-visible":
+		strings.write_string(prefix, ".peer:focus-visible ~ "); state_rank^ = max(state_rank^, 2); return true
 	case "peer-disabled":
 		strings.write_string(prefix, ".peer:disabled ~ "); state_rank^ = max(state_rank^, 2); return true
+	case "peer-open":
+		strings.write_string(prefix, ".peer[open] ~ "); state_rank^ = max(state_rank^, 2); return true
 	}
 	if strings.has_prefix(mod, "data-") {
 		sel, ok := attr_query_selector("data-", mod[len("data-"):])
@@ -197,10 +243,11 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		prefix_b := strings.builder_make()
 		suffix_b := strings.builder_make()
 		media_level := 0
+		media_query := ""
 		state_rank := 0
 		mods_ok := true
 		for mod in mods {
-			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &state_rank) {
+			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank) {
 				mods_ok = false
 				break
 			}
@@ -225,6 +272,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 			token = strings.clone(token, context.allocator),
 			rule = rule,
 			media_level = media_level,
+			media_query = media_query,
 			state_rank = state_rank,
 			priority = decl.priority,
 		})
@@ -256,20 +304,20 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	if !opts.unlayered_utilities do strings.write_string(&out, "@layer rune.utilities {\n")
 	indent := opts.unlayered_utilities ? "" : "  "
 	if len(rules) > 0 {
-		current_media := 0
+		current_media := ""
 		for r in rules {
-			if r.media_level != current_media {
-				if current_media > 0 do strings.write_string(&out, "}\n")
-				current_media = r.media_level
-				if current_media > 0 {
-					strings.write_string(&out, media_query_for_level(current_media))
+			if r.media_query != current_media {
+				if len(current_media) > 0 do strings.write_string(&out, "}\n")
+				current_media = r.media_query
+				if len(current_media) > 0 {
+					strings.write_string(&out, current_media)
 					strings.write_string(&out, " {\n")
 				}
 			}
-			if current_media > 0 do strings.write_string(&out, indent)
+			if len(current_media) > 0 do strings.write_string(&out, indent)
 			strings.write_string(&out, r.rule)
 		}
-		if current_media > 0 do strings.write_string(&out, "}\n")
+		if len(current_media) > 0 do strings.write_string(&out, "}\n")
 	}
 	if needs_animations {
 		strings.write_string(&out, "@keyframes rune-spin { to { transform: rotate(360deg); } }\n")
