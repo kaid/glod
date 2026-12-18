@@ -1846,7 +1846,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 				if a.name == "innerHTML" do raw_expr = a.value
 			}
 			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-raw style=\\\"display:contents\\\">\")\n")
-			strings.write_string(sb, "\tstrings.write_string(sb, fmt.tprintf(\"%v\", ")
+			strings.write_string(sb, "\tstrings.write_string(sb, hg.text(")
 			strings.write_string(sb, raw_expr)
 			strings.write_string(sb, "))\n")
 			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-raw>\")\n")
@@ -1906,7 +1906,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 			for a in node.attrs {
 				if a.name != "value" || a.event do continue
 				if a.is_dynamic {
-					strings.write_string(sb, "\t_esc_write(sb, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, "\t_esc_write(sb, hg.text(")
 					strings.write_string(sb, a.value)
 					strings.write_string(sb, "))\n")
 				} else {
@@ -2141,7 +2141,7 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 		strings.write_byte(&exprs, '\n')
 	}
 	need_fmt := tree_needs_fmt(root)
-	need_hg := tree_uses_hg(root)
+	need_hg := true
 	has_if := tree_has_if(root)
 	has_bool_attr := tree_has_bool_attr(root)
 	has_child := tree_has_child(root)
@@ -2797,7 +2797,7 @@ emit_build_node :: proc(
 		strings.write_string(sb, rname)
 		strings.write_string(sb, " :: proc(b: ")
 		strings.write_string(sb, bname)
-		strings.write_string(sb, ") { dom.set_text(b.node, fmt.tprintf(\"%v\", ")
+		strings.write_string(sb, ") { dom.set_text(b.node, hg.text(")
 		strings.write_string(sb, rewrite_items_expr(node.text, items, "b"))
 		strings.write_string(sb, ")) }\n")
 		strings.write_string(sb, "\t_ = hg.create_effect(")
@@ -2920,17 +2920,17 @@ emit_build_node :: proc(
 					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 					strings.write_string(sb, ") }\n")
 				} else if a.name == "value" {
-					strings.write_string(sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, "dom.set_value(b.node, hg.text(")
 					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 					strings.write_string(sb, ")) }\n")
 				} else if a.name == "innerHTML" {
-					strings.write_string(sb, "dom.set_html(b.node, fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, "dom.set_html(b.node, hg.text(")
 					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 					strings.write_string(sb, ")) }\n")
 				} else {
 					strings.write_string(sb, "dom.set_attr(b.node, ")
 					write_odin_string(sb, a.name)
-					strings.write_string(sb, ", fmt.tprintf(\"%v\", ")
+					strings.write_string(sb, ", hg.text(")
 					strings.write_string(sb, rewrite_items_expr(a.value, items, "b"))
 					strings.write_string(sb, ")) }\n")
 				}
@@ -3242,9 +3242,9 @@ emit_keyed_each_defs :: proc(
 	strings.write_string(out, item_name)
 	strings.write_string(out, " in ")
 	strings.write_string(out, list_expr_rewritten)
-	strings.write_string(out, " {\n\t\t_key := fmt.tprintf(\"%v\", ")
+	strings.write_string(out, " {\n\t\t_key := hg.text(")
 	strings.write_string(out, key_expr_rewritten)
-	strings.write_string(out, ")\n\t\t_sig := fmt.tprintf(\"%v\", ")
+	strings.write_string(out, ")\n\t\t_sig := hg.text(")
 	strings.write_string(out, item_name)
 	strings.write_string(out, ")\n\t\t_found := -1\n\t\tfor _old, _oi in b.entries {\n\t\t\tif _old.key == _key {\n\t\t\t\t_used := false\n\t\t\t\tfor _ne in _next {\n\t\t\t\t\tif _ne.node == _old.node {\n\t\t\t\t\t\t_used = true\n\t\t\t\t\t\tbreak\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tif !_used {\n\t\t\t\t\t_found = _oi\n\t\t\t\t\tbreak\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif _found >= 0 && b.entries[_found].sig == _sig {\n\t\t\tappend(&_next, b.entries[_found])\n\t\t} else {\n\t\t\t_sc := hg.create_scope(b.scope, context.allocator)\n\t\t\t_env.current_scope = _sc\n\t\t\t_node := ")
 	strings.write_string(out, build)
@@ -3368,10 +3368,10 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	need_form_value := tree_uses_form_value(root)
 	need_form_checked := tree_uses_form_checked(root)
 	need_form_data := tree_uses_form_data(root)
-	need_fmt := tree_needs_fmt(root) || tree_has_keyed_each(root)
+	need_fmt := false
 	need_strings := tree_event_uses_input_value(root) || tree_has_keyed_each(root) || need_form_value
 	can_render := !tree_needs_dynamic_child(root, opts.children) && !event_needs_item_builder(comp.script, events)
-	need_hg := (len(texts) > 0) || (len(attrs) > 0) || (len(ifs) > 0) || (len(eachs) > 0) || event_needs_node || need_form_value || need_form_data || contains(strings.to_string(all_exprs), "hg.") || can_render
+	need_hg := true
 	write_imports(&sb, need_strings = need_strings, need_fmt = need_fmt, need_hg = need_hg, need_dom = true, opts = opts)
 	for ch in opts.children {
 		if ch.has_render && contains_tree_child(root, ch.tag) {
@@ -3485,17 +3485,17 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, ")\n}\n\n")
 		} else if a.name == "value" {
-			strings.write_string(&sb, "dom.set_value(b.node, fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, "dom.set_value(b.node, hg.text(")
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, "))\n}\n\n")
 		} else if a.name == "innerHTML" {
-			strings.write_string(&sb, "dom.set_html(b.node, fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, "dom.set_html(b.node, hg.text(")
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, "))\n}\n\n")
 		} else {
 			strings.write_string(&sb, "dom.set_attr(b.node, ")
 			write_odin_string(&sb, a.name)
-			strings.write_string(&sb, ", fmt.tprintf(\"%v\", ")
+			strings.write_string(&sb, ", hg.text(")
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, "))\n}\n\n")
 		}
@@ -3511,7 +3511,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, run)
 		strings.write_string(&sb, " :: proc(b: ")
 		strings.write_string(&sb, name)
-		strings.write_string(&sb, ") {\n\tdom.set_text(b.node, fmt.tprintf(\"%v\", ")
+		strings.write_string(&sb, ") {\n\tdom.set_text(b.node, hg.text(")
 		strings.write_string(&sb, replace_ctx(t.expr))
 		strings.write_string(&sb, "))\n}\n\n")
 	}

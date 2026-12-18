@@ -90,8 +90,8 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "hydrate_Counter :: proc(root: dom.DOM_Node, ctx: ^State)"))
 	expect_true(t, strings.contains(hydrate, "_Bind_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "_Attr_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, `dom.set_attr(b.node, "class", fmt.tprintf("%v", b.ctx.kind))`))
-	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, fmt.tprintf(\"%v\", hg.get(b.ctx.count)))"))
+	expect_true(t, strings.contains(hydrate, `dom.set_attr(b.node, "class", hg.text(b.ctx.kind))`))
+	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, hg.text(hg.get(b.ctx.count)))"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_n0, 0)"))
 	expect_true(t, strings.contains(hydrate, "dom.child_at(_e0, 1)"))
 	expect_true(t, strings.contains(hydrate, `dom.on_event(_e0, "click", proc(data: rawptr) { increment(cast(^State)data) }, rawptr(ctx))`))
@@ -197,7 +197,7 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "_each_0_build :: proc(ctx: ^State, item: $T_Item_0) -> dom.DOM_Node"))
 	expect_true(t, strings.contains(hydrate, "dom.clear_children(b.wrapper)"))
 	expect_true(t, strings.contains(hydrate, `dom.create_element("li")`))
-	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", b.item_0)`))
+	expect_true(t, strings.contains(hydrate, `hg.text(b.item_0)`))
 
 	// each body must have a single root element
 	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>a</li><li>b</li>{/each}</ul></template>`
@@ -219,7 +219,7 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(nested_ssr, "for sub in ctx.sub {"))
 	expect_true(t, strings.contains(nested_hy, "_EachRun_1 :: struct"))
 	expect_true(t, strings.contains(nested_hy, "_each_1_build :: proc(ctx: ^State, item: $T_Item_0, sub: $T_Item_1)"))
-	expect_true(t, strings.contains(nested_hy, `dom.set_attr(b.node, "title", fmt.tprintf("%v", b.item_0))`))
+	expect_true(t, strings.contains(nested_hy, `dom.set_attr(b.node, "title", hg.text(b.item_0))`))
 	free_files(nested_files)
 }
 
@@ -237,7 +237,7 @@ test_sfc_keyed_each_codegen :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "import \"core:strings\""))
 	expect_true(t, strings.contains(hydrate, "_Each_0_Entry :: struct"))
 	expect_true(t, strings.contains(hydrate, "entries: [dynamic]_Each_0_Entry"))
-	expect_true(t, strings.contains(hydrate, `fmt.tprintf("%v", item.id)`))
+	expect_true(t, strings.contains(hydrate, `hg.text(item.id)`))
 	expect_true(t, strings.contains(hydrate, "strings.clone(_key, hg.allocator(_sc))"))
 	expect_true(t, strings.contains(hydrate, "_each_0_cleanup"))
 	expect_true(t, strings.contains(hydrate, "hg.destroy_scope(_old.child)"))
@@ -261,7 +261,7 @@ test_sfc_bind_directives_and_event_modifiers :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
 	expect_true(t, strings.contains(hydrate, `dom.on_event(_e0, "submit", proc(data: rawptr) { save(cast(^State)data) }, rawptr(ctx), true, true)`))
-	expect_true(t, strings.contains(hydrate, `dom.set_value(b.node, fmt.tprintf("%v", hg.get(b.ctx.name)))`))
+	expect_true(t, strings.contains(hydrate, `dom.set_value(b.node, hg.text(hg.get(b.ctx.name)))`))
 	expect_true(t, strings.contains(hydrate, `hg.set(_d.ctx.name, _val)`))
 	expect_true(t, strings.contains(hydrate, `dom.set_bool_attr(b.node, "checked", hg.get(b.ctx.agree))`))
 	expect_true(t, strings.contains(hydrate, `hg.set(_d.ctx.agree, _checked)`))
@@ -829,7 +829,7 @@ save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result 
 	expect_true(t, strings.contains(ssr, "huginn-raw style="))
 	expect_true(t, strings.contains(ssr, "ctx.html"))
 	expect_true(t, !strings.contains(ssr, "_esc_write(sb, ctx.html"))
-	expect_true(t, strings.contains(hydrate, "dom.set_html(b.node, fmt.tprintf(\"%v\", b.ctx.html))"))
+	expect_true(t, strings.contains(hydrate, "dom.set_html(b.node, hg.text(b.ctx.html))"))
 	expect_true(t, strings.contains(script, `import app "probe:lib"`))
 	expect_true(t, strings.contains(form, `import app "probe:lib"`))
 }
