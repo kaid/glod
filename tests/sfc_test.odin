@@ -523,6 +523,52 @@ test_sfc_client_render_calls_renderable_child :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_static_child_ssr_inlining :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	child := [1]sfc.Child_Descriptor{{tag = "Badge", alias = "badge", import_path = "../badge"}}
+	opts.component_name = "Page"
+	opts.file_stem = "page"
+	opts.package_name = "page"
+	opts.children = child[:]
+	opts.inline_static_children = true
+	src := `<script lang="odin">State :: struct { label: string }</script><template><div><Badge label={ctx.label} /></div></template>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	for f in files do if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+	expect_true(t, strings.contains(ssr, "badge.ssr_Badge(sb, _child_ctx_0)"))
+	expect_true(t, !strings.contains(ssr, "<huginn-island"))
+	expect_true(t, !strings.contains(ssr, "base64.encode"))
+	expect_true(t, !strings.contains(ssr, "encode_typed"))
+	expect_true(t, !strings.contains(ssr, "core:encoding/base64"))
+
+	// An interactive child inside a static parent still needs its island wrapper.
+	interactive_child := [1]sfc.Child_Descriptor{{tag = "Badge", alias = "badge", import_path = "../badge", has_render = true, interactive = true}}
+	interactive_opts := opts
+	interactive_opts.children = interactive_child[:]
+	iso_files, iso_err := sfc.compile(src, interactive_opts)
+	testing.expect_value(t, iso_err, "")
+	defer free_files(iso_files)
+	iso_ssr := ""
+	for f in iso_files do if strings.has_suffix(f.name, "_ssr.gen.odin") do iso_ssr = f.content
+	expect_true(t, strings.contains(iso_ssr, `<huginn-island name=\"Badge\"`))
+	expect_true(t, strings.contains(iso_ssr, "data-props"))
+	expect_true(t, strings.contains(iso_ssr, "base64.encode"))
+
+	// Interactive parents keep child wrappers so hydration paths stay aligned.
+	hydrating_opts := opts
+	hydrating_opts.inline_static_children = false
+	hy_files, hy_err := sfc.compile(src, hydrating_opts)
+	testing.expect_value(t, hy_err, "")
+	defer free_files(hy_files)
+	hy_ssr := ""
+	for f in hy_files do if strings.has_suffix(f.name, "_ssr.gen.odin") do hy_ssr = f.content
+	expect_true(t, strings.contains(hy_ssr, `<huginn-island name=\"Badge\"`))
+	expect_true(t, strings.contains(hy_ssr, "data-props"))
+}
+
+@(test)
 test_sfc_child_component_codegen_and_validation :: proc(t: ^testing.T) {
 	opts := SFC_OPTS
 	child := [1]sfc.Child_Descriptor{{tag = "Counter", alias = "counter", import_path = "../counter"}}

@@ -28,6 +28,7 @@ Child_Descriptor :: struct {
 	import_path: string, // relative import from the parent generated subpackage
 	has_slot:    bool,   // child template contains <slot />
 	has_render:  bool,   // child has a generated client render function
+	interactive: bool,   // child needs wasm hydration
 }
 
 Compile_Options :: struct {
@@ -41,6 +42,10 @@ Compile_Options :: struct {
 	is_layout:        bool,
 	user_imports:     string,
 	minify:           bool, // minify scoped CSS in style_*.gen.odin
+	// When the parent component is SSR-only, non-interactive child components
+	// can be emitted directly into the parent HTML instead of wrapped in a
+	// <huginn-island> with base64-encoded props.
+	inline_static_children: bool,
 }
 
 Generated_File :: struct {
@@ -81,6 +86,8 @@ T_Node :: struct {
 	child_import:   string,
 	child_has_slot: bool,
 	child_has_render: bool,
+	child_is_interactive: bool,
+	child_inline_ssr: bool,
 	slot_id:        int,
 	slot_name:      string,
 	slot_groups:    [dynamic]Slot_Group,
@@ -336,6 +343,7 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 					node.child_import = ch.import_path
 					node.child_has_slot = ch.has_slot
 					node.child_has_render = ch.has_render
+					node.child_is_interactive = ch.interactive
 					break
 				}
 			}
@@ -343,6 +351,12 @@ mark_children :: proc(node: ^T_Node, children: []Child_Descriptor) {
 	}
 	for c in node.children do mark_children(c, children)
 	for c in node.else_children do mark_children(c, children)
+}
+
+mark_static_children :: proc(node: ^T_Node, enabled: bool) {
+	if node.is_child do node.child_inline_ssr = enabled && !node.child_is_interactive
+	for c in node.children do mark_static_children(c, enabled)
+	for c in node.else_children do mark_static_children(c, enabled)
 }
 
 validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false, in_slot: bool = false, allow_slot_attr: bool = false, allow_child_in_each: bool = false) -> string {
@@ -526,6 +540,17 @@ tree_has_slot :: proc(node: ^T_Node) -> bool {
 	if node.kind == .Slot do return true
 	for c in node.children do if tree_has_slot(c) do return true
 	for c in node.else_children do if tree_has_slot(c) do return true
+	return false
+}
+
+tree_has_encoded_child :: proc(node: ^T_Node) -> bool {
+	if node.is_child && !node.child_inline_ssr do return true
+	for c in node.children {
+		if tree_has_encoded_child(c) do return true
+	}
+	for c in node.else_children {
+		if tree_has_encoded_child(c) do return true
+	}
 	return false
 }
 
@@ -1639,6 +1664,7 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	ctxv := fmt.tprintf("_child_ctx_%d", id)
 	html := fmt.tprintf("_child_html_%d", id)
 	enc := fmt.tprintf("_child_enc_%d", id)
+	inline_ssr := node.child_inline_ssr
 	strings.write_string(sb, "\t{\n\t\t")
 	strings.write_string(sb, pname)
 	strings.write_string(sb, " := ")
@@ -1658,6 +1684,75 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 		}
 	}
 	strings.write_string(sb, "}\n\t\t")
+	if inline_ssr {
+		strings.write_string(sb, ctxv)
+		strings.write_string(sb, " := new(")
+		strings.write_string(sb, alias)
+		strings.write_string(sb, ".State, hg.allocator(hg.get_env().current_scope))\n\t\t")
+		strings.write_string(sb, alias)
+		strings.write_string(sb, ".setup(")
+		strings.write_string(sb, ctxv)
+		strings.write_string(sb, ", ")
+		strings.write_string(sb, pname)
+		strings.write_string(sb, ")\n\t\t")
+		slots_var := fmt.tprintf("_child_slots_%d", id)
+		has_children := len(node.children) > 0
+		if has_children {
+			for grp, gi in node.slot_groups {
+				buf := fmt.tprintf("_child_slot_%d_%d", id, gi)
+				strings.write_string(sb, buf)
+				strings.write_string(sb, " := strings.builder_make()\n\t\t")
+				strings.write_string(sb, "_huginn_slot_")
+				strings.write_string(sb, fmt.tprintf("%d", grp.helper_id))
+				strings.write_string(sb, "_ssr(&")
+				strings.write_string(sb, buf)
+				strings.write_string(sb, ", ctx")
+				for item in grp.items {
+					strings.write_string(sb, ", ")
+					strings.write_string(sb, item)
+				}
+				strings.write_string(sb, ")\n\t\t")
+			}
+			strings.write_string(sb, slots_var)
+			strings.write_string(sb, " := [")
+			strings.write_string(sb, fmt.tprintf("%d", len(node.slot_groups)))
+			strings.write_string(sb, "]hg.Slot_Content{")
+			for grp, gi in node.slot_groups {
+				if gi > 0 do strings.write_string(sb, ", ")
+				strings.write_string(sb, "{name = ")
+				write_odin_string(sb, grp.name)
+				strings.write_string(sb, ", html = strings.to_string(")
+				strings.write_string(sb, fmt.tprintf("_child_slot_%d_%d", id, gi))
+				strings.write_string(sb, ")}")
+			}
+			strings.write_string(sb, "}\n\t\t")
+		}
+		strings.write_string(sb, alias)
+		strings.write_string(sb, ".ssr_")
+		strings.write_string(sb, node.tag)
+		strings.write_string(sb, "(sb, ")
+		strings.write_string(sb, ctxv)
+		if node.child_has_slot {
+			if has_children {
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, slots_var)
+				strings.write_string(sb, "[:]")
+			} else {
+				strings.write_string(sb, ", nil")
+			}
+		}
+		strings.write_string(sb, ")\n")
+		if len(node.children) > 0 {
+			for grp, gi in node.slot_groups {
+				_ = grp
+				strings.write_string(sb, "\t\tstrings.builder_destroy(&")
+				strings.write_string(sb, fmt.tprintf("_child_slot_%d_%d", id, gi))
+				strings.write_string(sb, ")\n")
+			}
+		}
+		strings.write_string(sb, "\t}\n")
+		return
+	}
 	strings.write_string(sb, w)
 	strings.write_string(sb, " := hg.writer_init()\n\t\t_ = hg.encode_typed(&")
 	strings.write_string(sb, w)
@@ -2151,7 +2246,9 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 	need_hg = need_hg || has_child || (has_slot && !opts.is_layout)
 	write_imports(&sb, need_strings = true, need_fmt = need_fmt, need_hg = need_hg, need_dom = false, opts = opts)
 	if has_child {
-		strings.write_string(&sb, "import base64 \"core:encoding/base64\"\n")
+		if tree_has_encoded_child(root) {
+			strings.write_string(&sb, "import base64 \"core:encoding/base64\"\n")
+		}
 		seen := make([dynamic]string, context.temp_allocator)
 		for ch in opts.children {
 			if contains_tree_child(root, ch.tag) {
@@ -3844,6 +3941,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	defer destroy_tree(root)
 
 	mark_children(root, opts.children)
+	mark_static_children(root, opts.inline_static_children)
 	allow_child_in_each := !component_has_reactive(comp.script, comp.template)
 	if verr := validate_tree(root, nil, false, false, false, allow_child_in_each); len(verr) > 0 do return nil, verr
 	declared_slots := make([dynamic]string)

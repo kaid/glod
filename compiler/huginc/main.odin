@@ -2672,7 +2672,9 @@ run_project :: proc(args: []string) -> bool {
 	for c, ci in comps {
 		data, rerr := os.read_entire_file(c.file, context.allocator)
 		if rerr == nil {
-			comps[ci].has_slot = strings.contains(string(data), "<slot")
+			text := string(data)
+			comps[ci].has_slot = strings.contains(text, "<slot")
+			comps[ci].interactive = component_is_interactive(text)
 			delete(data)
 		}
 	}
@@ -2687,6 +2689,7 @@ run_project :: proc(args: []string) -> bool {
 				import_path = strings.concatenate([]string{"../", other.stem}, context.allocator),
 				has_slot    = other.has_slot,
 				has_render  = component_can_render_source(other.file, comps[:], 0),
+				interactive = other.interactive,
 			})
 		}
 		src, rerr := os.read_entire_file(c.file, context.allocator)
@@ -2717,6 +2720,7 @@ run_project :: proc(args: []string) -> bool {
 			driver_js_import = len(driver_js_import) > 0 ? prefix_import(driver_js_import) : "",
 			children        = children[:],
 			is_layout       = c.is_layout,
+			inline_static_children = !c.interactive,
 		})
 		delete(src)
 		for ch in children do delete(ch.import_path)
