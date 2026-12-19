@@ -76,9 +76,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !found || !app.can_edit_story(uid, st.id) do return {}, "Story not found."
 	from_text := hg.load_query(req, "from")
 	from_id, fok := app.parse_i64(from_text)
-	if !fok || from_id <= 0 do return Props{found = true, error = "Choose a revision to compare.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+	if !fok || from_id <= 0 do return Props{found = true, error = "Choose a revision to compare.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
 	from_rev, rok := app.get_story_revision(sid, from_id)
-	if !rok do return Props{found = true, error = "Revision not found.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+	if !rok do return Props{found = true, error = "Revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
 
 	to_title_text := st.title
 	to_subtitle := st.subtitle
@@ -90,9 +90,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	to_id_text := strings.trim_space(hg.load_query(req, "to"))
 	if len(to_id_text) > 0 {
 		to_id, tok := app.parse_i64(to_id_text)
-		if !tok || to_id <= 0 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		if !tok || to_id <= 0 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
 		to_rev, tok2 := app.get_story_revision(sid, to_id)
-		if !tok2 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		if !tok2 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
 		to_title_text = to_rev.title
 		to_subtitle = to_rev.subtitle
 		to_tags = to_rev.tags
@@ -132,10 +132,10 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		from_value = app.i64_string(from_rev.id),
 		to_value = to_value,
 		to_options = to_options[:],
-		form_action = fmt.tprintf("/story/%d/revisions/compare", sid),
+		form_action = fmt.tprintf("/workspace/story/%d/revisions/compare", sid),
 		sections = sections[:],
 		edit_href = app.write_path(sid),
-		back_href = fmt.tprintf("/story/%d/revisions", sid),
+		back_href = fmt.tprintf("/workspace/story/%d/revisions", sid),
 	}, ""
 }
 
@@ -210,7 +210,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 920px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 920px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }

@@ -990,8 +990,14 @@
         }
       }
       if (data.id) {
+        form.querySelectorAll('[data-editor-story-link]').forEach(function (el) { el.classList.remove('is-hidden'); });
+        var sid = encodeURIComponent(data.id);
         var histLink = form.querySelector('[data-editor-history]');
-        if (histLink) histLink.setAttribute('href', '/story/' + encodeURIComponent(data.id) + '/revisions');
+        if (histLink) histLink.setAttribute('href', '/workspace/story/' + sid + '/revisions');
+        var notesLink = form.querySelector('[data-editor-notes]');
+        if (notesLink) notesLink.setAttribute('href', '/workspace/story/' + sid + '/notes');
+        var teamLink = form.querySelector('[data-editor-team]');
+        if (teamLink) teamLink.setAttribute('href', '/workspace/story/' + sid + '/team');
       }
       var now = new Date();
       var hh = String(now.getHours()).padStart(2, '0');
@@ -1524,8 +1530,11 @@
     if (target.closest('[data-drag-handle]')) return;
     var content = target.closest('[data-editor-content]');
     if (!content) {
-      var hoverForm = target.closest('form[data-editor-form]');
-      if (hoverForm && handleNearPointer(ev, hoverForm)) return;
+      var nearHandle = false;
+      document.querySelectorAll('form[data-editor-form]').forEach(function (f) {
+        if (!nearHandle && handleNearPointer(ev, f)) nearHandle = true;
+      });
+      if (nearHandle) return;
       document.querySelectorAll('[data-drag-handle]').forEach(function (h) { h.style.display = 'none'; });
       return;
     }

@@ -181,6 +181,8 @@ try {
 	await goto(base + '/workspace/write');
 	await stableEditor();
 	await sleep(200);
+	assert(await ev(`Array.from(document.querySelectorAll('.editor-actions button[value="publish"]')).some(b => b.getClientRects().length > 0) && !Array.from(document.querySelectorAll('.editor-actions button[value="unpublish"]')).some(b => b.getClientRects().length > 0)`), 'draft editor should show Publish and not Unpublish');
+	assert(await ev(`['history','notes','team'].every(k => document.querySelector('[data-editor-' + k + ']')?.classList.contains('is-hidden'))`), 'new draft should hide History/Notes/Team until saved');
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
@@ -209,7 +211,7 @@ try {
 	})()`);
 	await wait(`document.querySelector('input[name="tags"]')?.value === 'Writing, Huginn' && document.querySelectorAll('.andvari-tag-input [data-tag-chip]').length === 2`, 3000);
 	assert(await ev(`!document.querySelector('input[type="datetime-local"]') && !!document.querySelector('[data-andvari-datetime-picker]')`), 'schedule should use the custom date-time picker');
-	await ev(`document.querySelector('.editor-schedule-row').scrollIntoView({ block: 'center' })`);
+	await ev(`document.querySelector('.editor-meta-row').scrollIntoView({ block: 'center' })`);
 	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
 	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false && document.querySelectorAll('[data-dtp-day]').length >= 28`, 3000);
 	assert(await ev(`!!document.querySelector('[data-dtp-month]')?.textContent.trim()`), 'calendar should render the current month');
@@ -229,7 +231,7 @@ try {
 	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false`, 3000);
 	await ev(`document.querySelector('[data-dtp-today]').click()`);
 	await wait(`/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(document.querySelector('input[name="scheduled_at"]')?.value || '') && document.querySelector('[data-dtp-panel]')?.hidden === true`, 3000);
-	await ev(`document.querySelector('.editor-schedule-row').scrollIntoView({ block: 'center' }); window.scrollTo(0, 0)`);
+	await ev(`document.querySelector('.editor-meta-row').scrollIntoView({ block: 'center' }); window.scrollTo(0, 0)`);
 	await sleep(120);
 	// Icon sprite: workspace shell, active Write nav, and inline SVG symbols from /icons.svg.
 	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
@@ -437,10 +439,10 @@ try {
 	assert.equal(await ev(`document.querySelector('[data-drag-handle]')?.style.display`), 'flex', 'drag handle should appear on hover');
 	const handleGutter = await ev(`(() => {
 		const c = document.querySelector('[data-editor-content]');
-		const f = c.closest('form[data-editor-form]');
+		const outside = document.querySelector('.admin-content');
 		const h = document.querySelector('[data-drag-handle]');
 		const hr = h.getBoundingClientRect();
-		f.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: hr.right + 10, clientY: hr.top + 10 }));
+		outside.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: hr.right + 10, clientY: hr.top + 10 }));
 		return h.style.display;
 	})()`);
 	assert.equal(handleGutter, 'flex', 'drag handle should stay visible while moving across the gutter to the handle');
@@ -596,9 +598,12 @@ try {
 	assert(await ev(`!!document.querySelector('button[value="submit_review"]')`), 'submit-for-review button should render in editor');
 	const savedId = await ev(`document.querySelector('[data-editor-form] input[name="id"]').value`);
 	assert(savedId, 'autosave should assign a story id');
-	assert.equal(await ev(`document.querySelector('.editor-actions a[href*="/revisions"]')?.getAttribute('href')`), `/story/${savedId}/revisions`, 'history link should point at nested revision route');
+	assert.equal(await ev(`document.querySelector('.editor-actions a[href*="/revisions"]')?.getAttribute('href')`), `/workspace/story/${savedId}/revisions`, 'history link should point at nested revision route');
+	assert.equal(await ev(`document.querySelector('[data-editor-notes]')?.getAttribute('href')`), `/workspace/story/${savedId}/notes`, 'notes link should point at nested workspace note route');
+	assert.equal(await ev(`document.querySelector('[data-editor-team]')?.getAttribute('href')`), `/workspace/story/${savedId}/team`, 'team link should point at nested workspace team route');
+	assert(await ev(`!document.querySelector('[data-editor-history]')?.classList.contains('is-hidden') && !document.querySelector('[data-editor-notes]')?.classList.contains('is-hidden') && !document.querySelector('[data-editor-team]')?.classList.contains('is-hidden')`), 'saved draft should reveal History/Notes/Team links');
 	assert(await ev(`!!document.querySelector('[data-editor-presence]')`), 'editor should expose presence slot');
-	const addPeerCollab = await fetch(base + `/story/${savedId}/team`, {
+	const addPeerCollab = await fetch(base + `/workspace/story/${savedId}/team`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
 		body: new URLSearchParams({ story_id: savedId, intent: 'add_collab', username: 'presence_peer' }).toString(),
@@ -662,7 +667,7 @@ try {
 		return [await save('<p>Revision compare body A</p>'), await save('<p>Revision compare body B</p>')];
 	})()`);
 	assert.deepEqual(savedRevisions, [200, 200], 'should create revisions via autosave');
-	await goto(base + '/story/' + savedId + '/revisions');
+	await goto(base + '/workspace/story/' + savedId + '/revisions');
 	await wait(`!!document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]')`, 5000);
 	const compareHref = await ev(`document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]').getAttribute('href')`);
 	await goto(base + compareHref);
@@ -686,14 +691,11 @@ try {
 	assert(await ev(`document.querySelector('.diff-side-new .diff-side-value')?.textContent.includes('Revision #')`), 'target label should show the selected revision');
 	await shot('revisions_compare');
 	await goto(base + '/workspace/stories?scope=mine');
-	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
+	await wait(`!!document.querySelector('.me-status-filter') && !!document.querySelector('.my-story')`);
 	assert(await ev(`document.querySelector('.my-story')?.classList.contains('stories-row') && document.querySelector('.me-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.me-saved-views')?.classList.contains('stories-saved-views')`), 'personal stories should use unified stories layout classes');
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
-	assert.equal(await ev(`document.querySelectorAll('.me-filter-tabs .lib-tab').length`), 6);
-	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].me-filter-tabs')`), 'Tabs component should wrap the library filters');
-	await wait(`document.querySelectorAll('[data-andvari-tabs].me-filter-tabs [role="tab"]').length === 6`, 3000);
-	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs].me-filter-tabs [role="tab"]').length`), 6, 'Tabs should expose tab roles');
+	assert(await ev(`document.querySelector('.me-status-filter')?.closest('.stories-filter-form') && document.querySelector('.me-status-filter [data-combobox-label]')?.textContent === 'All statuses'`), 'personal status filter should live inside the toolbar as a multi-select combobox');
 	assert(await ev(`!!document.querySelector('.my-story .my-actions-trigger')`), 'library rows should expose an Actions dropdown');
 	const draftMenu = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
@@ -715,7 +717,7 @@ try {
 		return true;
 	})()`);
 	assert.equal(trashClicked, true, 'trash action not found for the draft');
-	await wait(`location.search.includes('filter=trash') && !!document.querySelector('.lib-tab.is-active') && document.querySelector('.lib-tab.is-active').textContent.includes('Trash')`, 10000);
+	await wait(`location.search.includes('filter=trash') && document.querySelector('.me-status-filter [data-combobox-label]')?.textContent.includes('Trash')`, 10000);
 	const trashMenu = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		if (!row) return false;
@@ -802,12 +804,12 @@ try {
 	await shot('media');
 
 	// Editorial notes page for the author.
-	await goto(base + '/story/1/notes');
+	await goto(base + '/workspace/story/1/notes');
 	await wait(`!!document.querySelector('.notes-wrap') && document.querySelector('.admin-title')?.textContent === 'Editorial notes'`);
 	assert(await ev(`!!document.querySelector('.notes-add-input')`), 'notes page should show the add-note form');
 
 	// Story team page.
-	await goto(base + '/story/1/team');
+	await goto(base + '/workspace/story/1/team');
 	await wait(`!!document.querySelector('.team-wrap') && document.querySelector('.admin-title')?.textContent === 'Story team'`);
 	assert(await ev(`!!document.querySelector('.team-add-form')`), 'team page should show collaboration controls');
 
@@ -999,7 +1001,7 @@ try {
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories?scope=mine"]').click()`);
-	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.me-filter-tabs') && !!document.querySelector('.my-story')`, 5000);
+	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.me-status-filter') && !!document.querySelector('.my-story')`, 5000);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'My stories', 'scope switch should mark My stories active');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories"]').click()`);
 	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && !!document.querySelector('.admin-filter-form')`, 5000);
@@ -1007,14 +1009,35 @@ try {
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'scope switch should return to All stories');
 	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
 	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-tag-filter')`), 'admin story filter inputs should render');
-	assert.equal(await ev(`document.querySelectorAll('.admin-filter-tabs .lib-tab').length`), 5, 'all stories should expose the same status tab row');
-	assert(await ev(`document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`), 'all stories should default to the All tab');
-	await ev(`document.querySelector('.admin-filter-tabs a[href*="status=published"]').click()`);
+	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter')`), 'all stories status filter should live in the toolbar');
+	assert(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`), 'all stories should default to All statuses');
+	await ev(`document.querySelector('.admin-status-filter summary').click()`);
+	await wait(`document.querySelector('.admin-status-filter')?.open === true`, 2000);
+	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="published"]').click()`);
+	await wait(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === 'published' && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'Published'`, 2000);
+	assert(await ev(`document.querySelector('.admin-status-filter')?.open === true`), 'multi-select status should stay open after selection');
+	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="draft"]').click()`);
+	await wait(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === 'published,draft' && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'Published, Drafts'`, 2000);
+	assert(await ev(`Array.from(document.querySelectorAll('.admin-status-filter [data-combobox-item].is-selected')).length === 2`), 'multi-select status should mark selected options');
+	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="draft"]').click()`);
+	await wait(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === 'published'`, 2000);
+	await ev(`document.querySelector('.admin-status-filter summary').click()`);
+	await wait(`document.querySelector('.admin-status-filter')?.open === false`, 2000);
+	await ev(`document.querySelector('.admin-filter-submit').click()`);
 	await wait(`location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.stories-title')?.textContent === 'Stories'`, 5000);
-	assert(await ev(`document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('Published')`), 'status tab should mark Published active');
-	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published tab should retain published story');
-	await ev(`Array.from(document.querySelectorAll('.admin-filter-tabs .lib-tab')).find(a => a.textContent.includes('All')).click()`);
-	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`, 5000);
+	assert(await ev(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === 'published'`), 'status filter should preserve the selected value');
+	assert(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'Published'`), 'status filter should show the selected label');
+	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published filter should retain published story');
+	await ev(`document.querySelector('.admin-status-filter summary').click()`);
+	await wait(`document.querySelector('.admin-status-filter')?.open === true`, 2000);
+	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="published"]').click()`);
+	await wait(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === '' && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`, 2000);
+	await ev(`document.querySelector('.admin-status-filter summary').click()`);
+	await wait(`document.querySelector('.admin-status-filter')?.open === false`, 2000);
+	await ev(`document.querySelector('.admin-filter-submit').click()`);
+	await wait(`location.pathname === '/workspace/stories' && !location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`, 5000);
+	await goto(base + '/workspace/stories');
+	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row')`, 5000);
 	// Combined search + tag filters with active chips and chip removal.
 	await ev(`(() => {
 		const q = document.querySelector('.admin-filter-input[name="q"]');
@@ -1030,7 +1053,7 @@ try {
 	await ev(`Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).find(a => a.textContent.includes('Search:')).click()`);
 	await wait(`!location.search.includes('q=') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1`, 5000);
 	await ev(`document.querySelector('.admin-filter-clear').click()`);
-	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 0 && document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`, 5000);
+	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 0 && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`, 5000);
 	// Sort combobox URL sync.
 	await ev(`document.querySelector('.admin-sort-filter summary').click()`);
 	await wait(`document.querySelector('.admin-sort-filter')?.open === true`, 2000);
@@ -1167,6 +1190,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
 	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
 	await shot('home');
+	assert(await ev(`!Array.from(document.querySelectorAll('.feed-side h3')).some(h => h.getClientRects().length > 0 && (h.textContent.includes('Welcome to Muninn') || h.textContent.includes('Writing tip')))`), 'logged-in home should not show signup or editor tip cards');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
 	assert.equal(await ev(`document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
@@ -1215,7 +1239,7 @@ try {
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/stories' && a.getClientRects().length > 0)`), 'author workspace should show Stories');
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/media' && a.getClientRects().length > 0)`), 'author workspace should show Media');
 	assert(await ev(`!Array.from(document.querySelectorAll('.admin-sidebar a[href="/workspace/overview"], .admin-sidebar a[href="/workspace/comments"], .admin-sidebar a[href="/workspace/tags"], .admin-sidebar a[href="/workspace/settings"], .admin-sidebar a[href="/workspace/audit"]')).some(a => a.getClientRects().length > 0)`), 'author workspace should hide staff entries');
-	assert(await ev(`!!document.querySelector('.me-filter-tabs') && !!document.querySelector('.my-story')`), 'author should land on personal stories list');
+	assert(await ev(`!!document.querySelector('.me-status-filter') && !!document.querySelector('.my-story')`), 'author should land on personal stories list');
 	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/stories', 'author brand should link to personal workspace');
 	assert.equal(await ev(`document.querySelector('.admin-brand-text small')?.textContent`), 'Workspace');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });

@@ -14,5 +14,5 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_text(res, 404, "not found")
 		return
 	}
-	server.respond_redirect(res, fmt.tprintf("/story/%s/revisions", id), 302)
+	server.respond_redirect(res, fmt.tprintf("/workspace/story/%s/revisions", id), 302)
 }

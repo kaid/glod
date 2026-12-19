@@ -363,6 +363,7 @@ h1, h2, h3 { color: var(--ink); }
 .stories-filter-form .stories-filter-input.me-filter-q,
 .stories-filter-form .stories-filter-input.admin-filter-q { width: 210px; }
 .stories-filter-form .stories-tag-filter { width: 160px; }
+.stories-filter-form .stories-status-filter { width: 170px; }
 .stories-filter-form .me-sort-filter,
 .stories-filter-form .admin-sort-filter { width: 175px; }
 .stories-saved-view-form .stories-saved-view-input { width: 220px; height: 32px; font-size: 12px; }
@@ -371,6 +372,7 @@ h1, h2, h3 { color: var(--ink); }
   .stories-filter-form .stories-filter-input.me-filter-q,
   .stories-filter-form .stories-filter-input.admin-filter-q,
   .stories-filter-form .stories-tag-filter,
+  .stories-filter-form .stories-status-filter,
   .stories-filter-form .me-sort-filter,
   .stories-filter-form .admin-sort-filter { width: 100%; }
 }

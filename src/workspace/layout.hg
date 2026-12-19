@@ -26,6 +26,7 @@ active_nav_for :: proc(path: string) -> Active_Nav {
 	case strings.has_prefix(p, "/workspace/write"): return .Write
 	case strings.has_prefix(p, "/workspace/overview"): return .Overview
 	case strings.has_prefix(p, "/workspace/stories"): return .Stories
+	case strings.has_prefix(p, "/workspace/story/"): return .Stories
 	case strings.has_prefix(p, "/workspace/media"): return .Media
 	case strings.has_prefix(p, "/workspace/tags"): return .Tags
 	case strings.has_prefix(p, "/workspace/comments"): return .Comments

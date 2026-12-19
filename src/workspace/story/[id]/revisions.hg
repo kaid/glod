@@ -59,7 +59,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			date = app.format_date(r.created_at),
 			meta_text = fmt.tprintf("%s · %s · Revision #%d%s", r.editor_name, app.format_date(r.created_at), r.id, len(r.note) > 0 ? fmt.tprintf(" · %s", r.note) : ""),
 			has_subtitle = len(r.subtitle) > 0,
-			compare_href = fmt.tprintf("/story/%d/revisions/compare?from=%d", sid, r.id),
+			compare_href = fmt.tprintf("/workspace/story/%d/revisions/compare?from=%d", sid, r.id),
 		}
 	}
 	title := st.title
@@ -83,7 +83,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.edit_href = props.edit_href
 	ctx.error = props.error
 	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
-	ctx.restore_action = fmt.tprintf("/story/%s/revisions", props.story_id_raw)
+	ctx.restore_action = fmt.tprintf("/workspace/story/%s/revisions", props.story_id_raw)
 }
 
 @(form_action)
@@ -141,7 +141,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 900px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }

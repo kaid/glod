@@ -953,19 +953,44 @@ list_stories_by_author :: proc(author_id: i64) -> []Story {
 
 // filter: "all" | "drafts" | "published" | "trash"
 story_filter_where :: proc(filter: string) -> (clause: string, ok: bool) {
-	switch filter {
-	case "drafts", "draft":
-		return " AND s.status = 'draft' AND s.deleted_at = 0", true
-	case "published", "published_stories":
-		return " AND s.status = 'published' AND s.deleted_at = 0", true
-	case "review":
-		return " AND s.status = 'review' AND s.deleted_at = 0", true
-	case "scheduled":
-		return " AND s.status = 'scheduled' AND s.deleted_at = 0", true
-	case "trash", "deleted":
+	parts := strings.split(filter, ",", context.temp_allocator)
+	want_trash := false
+	statuses := make([dynamic]string, 0, 4, context.temp_allocator)
+	add_status :: proc(statuses: ^[dynamic]string, value: string) {
+		for x in statuses^ do if x == value do return
+		append(statuses, value)
+	}
+	for part in parts {
+		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
+		switch t {
+		case "", "all":
+			continue
+		case "drafts", "draft":
+			add_status(&statuses, "draft")
+		case "published", "published_stories":
+			add_status(&statuses, "published")
+		case "review":
+			add_status(&statuses, "review")
+		case "scheduled":
+			add_status(&statuses, "scheduled")
+		case "trash", "deleted":
+			want_trash = true
+		}
+	}
+	if want_trash {
 		return " AND s.deleted_at > 0", true
 	}
-	return " AND s.deleted_at = 0", true
+	if len(statuses) == 0 do return " AND s.deleted_at = 0", true
+	b := strings.builder_make()
+	strings.write_string(&b, " AND s.deleted_at = 0 AND s.status IN (")
+	for st, i in statuses {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_byte(&b, '\'')
+		strings.write_string(&b, st)
+		strings.write_byte(&b, '\'')
+	}
+	strings.write_byte(&b, ')')
+	return strings.to_string(b), true
 }
 
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story {
@@ -1382,10 +1407,26 @@ list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story {
 	clauses := make([dynamic]string, 0, 8)
 	args := make([dynamic]string, 0, 8)
 	append(&clauses, "s.deleted_at = 0")
-	st := strings.trim_space(filter.status)
-	if st == "draft" || st == "review" || st == "published" || st == "scheduled" {
+	for part in strings.split(strings.trim_space(filter.status), ",", context.temp_allocator) {
+		st := strings.trim_space(part)
+		if st == "draft" || st == "review" || st == "published" || st == "scheduled" {
+			dup := false
+			for x in args do if x == st do dup = true
+			if dup do continue
+			append(&args, st)
+		}
+	}
+	status_count := 0
+	for a in args do if a == "draft" || a == "review" || a == "published" || a == "scheduled" do status_count += 1
+	if status_count == 1 {
 		append(&clauses, "s.status = ?")
-		append(&args, st)
+	} else if status_count > 1 {
+		placeholders := strings.builder_make()
+		for i in 0..<status_count {
+			if i > 0 do strings.write_string(&placeholders, ", ")
+			strings.write_byte(&placeholders, '?')
+		}
+		append(&clauses, fmt.tprintf("s.status IN (%s)", strings.to_string(placeholders)))
 	}
 	author := strings.trim_space(filter.author)
 	if len(author) > 0 {
@@ -3713,7 +3754,7 @@ media_references :: proc(name: string) -> []Media_Use {
 			sid := sqlite3_column_int64(rstmt, 0)
 			title := stmt_col_text(rstmt, 1)
 			if len(title) == 0 do title = "Untitled story"
-			append(&out, Media_Use{kind = "revision", label = fmt.tprintf("Revision: %s", title), href = fmt.tprintf("/story/%d/revisions", sid)})
+			append(&out, Media_Use{kind = "revision", label = fmt.tprintf("Revision: %s", title), href = fmt.tprintf("/workspace/story/%d/revisions", sid)})
 		}
 		_ = sqlite3_finalize(rstmt)
 	}

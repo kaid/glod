@@ -55,6 +55,7 @@ State :: struct {
 	meta_description: string,
 	can_register: bool,
 	signup_label: string,
+	logged_in: bool,
 }
 
 Props :: struct {
@@ -86,6 +87,7 @@ Props :: struct {
 	meta_description: string,
 	can_register: bool,
 	signup_label: string,
+	logged_in: bool,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -170,6 +172,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		head_title = fmt.tprintf("Stories by @%s — Muninn", author)
 	}
 
+	uid_raw, uid_ok := hg.load_local_ok(req, "uid")
+	logged_in := uid_ok && len(uid_raw) > 0
 	return Props{
 		cards       = cards,
 		tags        = tags,
@@ -199,6 +203,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		meta_description = len(app.site_description()) > 0 ? app.site_description() : "A quiet place for thoughtful stories, written by people like you.",
 		can_register = app.registration_mode() != "closed",
 		signup_label = app.registration_mode() == "invite" ? "Join with invite" : "Get started",
+		logged_in = logged_in,
 	}, ""
 }
 
@@ -231,6 +236,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.meta_description = props.meta_description
 	ctx.can_register = props.can_register
 	ctx.signup_label = props.signup_label
+	ctx.logged_in = props.logged_in
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -334,6 +340,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</div>
 					</Card>
 				{/if}
+				{#if !ctx.logged_in}
 				<Card extra_class="p-6">
 					<h3 class="mb-2 text-base font-semibold">Welcome to Muninn</h3>
 					<p class="mb-3 text-sm leading-6 text-muted-foreground">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
@@ -343,10 +350,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="text-sm leading-6 text-muted-foreground">Registration is currently closed.</p>
 					{/if}
 				</Card>
-				<Card extra_class="p-6 bg-transparent shadow-none">
-					<h3 class="mb-2 text-base font-semibold">Writing tip</h3>
-					<p class="mb-3 text-sm leading-6 text-muted-foreground">Type / in the editor for headings, quotes, code blocks, and lists.</p>
-				</Card>
+				{/if}
 			</aside>
 		</div>
 	</div>

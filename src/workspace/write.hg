@@ -22,6 +22,7 @@ State :: struct {
 	form_action: string,
 	btn_ghost:   string,
 	btn_primary: string,
+	story_links_class: string,
 	btn_danger:  string,
 	error_class: string,
 	cover_image: string,
@@ -121,9 +122,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_scheduled = is_scheduled,
 		show_review = show_review,
 		scheduled_label = scheduled_label,
-		history_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/revisions", story_id) : "/workspace/stories",
-		notes_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/notes", story_id) : "/workspace/stories",
-		team_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/team", story_id) : "/workspace/stories",
+		history_href = len(story_id) > 0 ? fmt.tprintf("/workspace/story/%s/revisions", story_id) : "/workspace/stories",
+		notes_href = len(story_id) > 0 ? fmt.tprintf("/workspace/story/%s/notes", story_id) : "/workspace/stories",
+		team_href = len(story_id) > 0 ? fmt.tprintf("/workspace/story/%s/team", story_id) : "/workspace/stories",
 		meta = fmt.tprintf("%d words · %d min read", app.word_count(body), app.reading_time(body)),
 		save_note = save_note,
 		form_action = len(story_id) > 0 ? app.write_path(app.parse_i64_or_zero(story_id)) : "/workspace/write",
@@ -155,6 +156,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.form_action = props.form_action
 	ctx.btn_ghost = props.btn_ghost
 	ctx.btn_primary = props.btn_primary
+	ctx.story_links_class = len(props.story_id) > 0 ? props.btn_ghost : fmt.tprintf("%s is-hidden", props.btn_ghost)
 	ctx.btn_danger = props.btn_danger
 	ctx.error_class = props.error_class
 	ctx.cover_image = props.cover_image
@@ -355,15 +357,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Tooltip text="Redo (⇧⌘Z)">
 						<button class={ctx.btn_ghost} type="button" data-editor-redo="1" disabled="disabled">Redo</button>
 					</Tooltip>
-					<a class={ctx.btn_ghost} href={ctx.history_href} data-editor-history="1">History</a>
-					<a class={ctx.btn_ghost} href={ctx.notes_href} data-editor-notes="1">Notes</a>
-					<a class={ctx.btn_ghost} href={ctx.team_href} data-editor-team="1">Team</a>
+					<a class={ctx.story_links_class} href={ctx.history_href} data-editor-story-link="1" data-editor-history="1">History</a>
+					<a class={ctx.story_links_class} href={ctx.notes_href} data-editor-story-link="1" data-editor-notes="1">Notes</a>
+					<a class={ctx.story_links_class} href={ctx.team_href} data-editor-story-link="1" data-editor-team="1">Team</a>
 					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1">Cover</button>
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
 					{#if ctx.show_review}
 						<button class={ctx.btn_ghost} type="submit" name="intent" value="submit_review">Submit for review</button>
 					{/if}
-					<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
+					{#if ctx.published}
+						<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish">Unpublish</button>
+					{:else}
+						<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
+					{/if}
 				</div>
 			</div>
 			{#if len(ctx.error) > 0}
@@ -374,9 +380,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="editor-meta-row">
 				<label class="editor-tags-label" for="editor-tags">Tags</label>
 				<div class="editor-tags-wrap">
-					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder="Add a tag and press Enter (up to 5)" max="5" extra_class="editor-tags-input" />
+					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder="Add tags…" max="5" extra_class="editor-tags-input" />
 				</div>
+				{#if !ctx.published}
+				<div class="editor-schedule-inline">
+					<label class="editor-tags-label" for="editor-schedule">Schedule</label>
+					<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
+					<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
+					{#if ctx.is_scheduled}
+						<button class={ctx.btn_ghost} type="submit" name="intent" value="unschedule">Unschedule</button>
+					{/if}
+				</div>
+				{/if}
 			</div>
+			{#if ctx.is_scheduled}
+				<div class="editor-scheduled-note"><span class="editor-status">{ctx.scheduled_label}</span></div>
+			{/if}
 			<input type="hidden" name="cover_image" value={ctx.cover_image} data-cover-value="1" />
 			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
 			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
@@ -410,19 +429,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>Remove</span></button>
 			</div>
 			<div class="editor-footer">
-				{#if ctx.published}
-					<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish">Unpublish</button>
-				{/if}
 				<span class="editor-hint">Autosaves as a draft while you write.</span>
-			</div>
-			<div class="editor-schedule-row">
-				<label class="editor-tags-label" for="editor-schedule">Schedule</label>
-				<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
-				<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
-				{#if ctx.is_scheduled}
-					<button class={ctx.btn_ghost} type="submit" name="intent" value="unschedule">Unschedule</button>
-					<span class="editor-status">{ctx.scheduled_label}</span>
-				{/if}
 			</div>
 		</form>
 	</div>
@@ -431,18 +438,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-page { max-width: 960px; margin: 0; padding: 0; }
 .editor-form { display: block; }
 .editor-topbar { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 26px; flex-wrap: wrap; }
-.editor-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
-.editor-status { color: var(--accent-dark); font-size: 13px; font-weight: 600; }
-.editor-words { color: var(--text-muted); font-size: 13px; }
+.editor-back { color: var(--text-muted); text-decoration: none; font-size: 14px; display: inline-flex; align-items: center; height: 32px; line-height: 1; }
+.editor-status { color: var(--accent-dark); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; height: 32px; line-height: 1; }
+.editor-words { color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; height: 32px; line-height: 1; }
 .editor-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .editor-actions button[disabled] { opacity: .4; cursor: default; }
 .editor-title { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: clamp(34px, 5vw, 48px); line-height: 1.12; letter-spacing: -0.03em; color: var(--ink); padding: 0 0 14px; }
 .editor-title::placeholder { color: #c6c8ca; }
 .editor-subtitle { width: 100%; border: 0; outline: 0; background: transparent; font-family: var(--serif); font-size: 22px; color: var(--text-muted); padding: 0 0 12px; }
 .editor-subtitle::placeholder { color: #c6c8ca; }
-.editor-meta-row { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.editor-meta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
 .editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
-.editor-tags-wrap { flex: 1; min-width: 0; max-width: 560px; }
+.editor-tags-wrap { flex: 1 1 240px; min-width: 220px; }
+.editor-schedule-inline { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+.editor-scheduled-note { display: flex; justify-content: flex-end; margin: -6px 0 12px; }
 .editor-source { display: none; }
 .editor-wysiwyg { margin-top: 18px; width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
 .editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
@@ -480,7 +489,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .image-toolbar button { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: 600 12px var(--sans); padding: 6px 9px; cursor: pointer; }
 .image-toolbar button:hover { background: rgba(255,255,255,.16); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
-.editor-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .editor-hint { color: var(--text-muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
 </style>

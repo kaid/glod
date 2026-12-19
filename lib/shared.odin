@@ -46,11 +46,11 @@ preview_path :: proc(id: i64, token: string) -> string {
 }
 
 notes_path :: proc(id: i64) -> string {
-	return fmt.aprintf("/story/%d/notes", id)
+	return fmt.aprintf("/workspace/story/%d/notes", id)
 }
 
 team_path :: proc(id: i64) -> string {
-	return fmt.aprintf("/story/%d/team", id)
+	return fmt.aprintf("/workspace/story/%d/team", id)
 }
 
 My_Story_Filter :: struct {

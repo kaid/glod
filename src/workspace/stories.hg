@@ -30,6 +30,7 @@ Story_Item :: struct {
 
 Tab :: struct {
 	label:      string,
+	value:      string,
 	href:       string,
 	class:      string,
 	count_text: string,
@@ -140,14 +141,62 @@ Props :: struct {
 }
 
 valid_filter :: proc(raw: string) -> string {
-	switch raw {
-	case "drafts", "draft": return "drafts"
-	case "review": return "review"
-	case "scheduled": return "scheduled"
-	case "published": return "published"
-	case "trash": return "trash"
+	if len(strings.trim_space(raw)) == 0 do return "all"
+	seen: [4]bool
+	saw_trash := false
+	for part in strings.split(raw, ",", context.temp_allocator) {
+		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
+		switch t {
+		case "all": return "all"
+		case "drafts", "draft": seen[0] = true
+		case "review": seen[1] = true
+		case "scheduled": seen[2] = true
+		case "published", "published_stories": seen[3] = true
+		case "trash", "deleted": saw_trash = true
+		}
 	}
-	return "all"
+	if saw_trash do return "trash"
+	if !seen[0] && !seen[1] && !seen[2] && !seen[3] do return "all"
+	b := strings.builder_make()
+	keys := [4]string{"drafts", "review", "scheduled", "published"}
+	for k, i in keys {
+		if !seen[i] do continue
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, k)
+	}
+	return strings.to_string(b)
+}
+
+filter_has :: proc(filter, key: string) -> bool {
+	for part in strings.split(filter, ",", context.temp_allocator) {
+		if strings.trim_space(part) == key do return true
+	}
+	return false
+}
+
+filter_count :: proc(filter: string) -> int {
+	n := 0
+	for part in strings.split(filter, ",", context.temp_allocator) {
+		if len(strings.trim_space(part)) > 0 do n += 1
+	}
+	return n
+}
+
+my_filter_label :: proc(filter: string) -> string {
+	if filter == "all" || len(filter) == 0 do return "All statuses"
+	b := strings.builder_make()
+	keys := [4]string{"drafts", "review", "scheduled", "published"}
+	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	for k, i in keys {
+		if !filter_has(filter, k) do continue
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, labels[i])
+	}
+	if filter_has(filter, "trash") {
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, "Trash")
+	}
+	return strings.builder_len(b) > 0 ? strings.to_string(b) : "All statuses"
 }
 
 valid_my_sort :: proc(raw: string) -> string {
@@ -167,9 +216,37 @@ my_sort_label :: proc(sort: string) -> string {
 }
 
 valid_admin_status :: proc(raw: string) -> string {
-	s := strings.trim_space(raw)
-	if s == "draft" || s == "review" || s == "published" || s == "scheduled" do return s
-	return ""
+	seen: [4]bool
+	order := [4]string{"draft", "review", "scheduled", "published"}
+	for part in strings.split(raw, ",", context.temp_allocator) {
+		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
+		switch t {
+		case "draft", "drafts": seen[0] = true
+		case "review": seen[1] = true
+		case "scheduled": seen[2] = true
+		case "published": seen[3] = true
+		}
+	}
+	b := strings.builder_make()
+	for k, i in order {
+		if !seen[i] do continue
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, k)
+	}
+	return strings.to_string(b)
+}
+
+admin_status_label :: proc(status: string) -> string {
+	if len(status) == 0 do return "All statuses"
+	b := strings.builder_make()
+	keys := [4]string{"draft", "review", "scheduled", "published"}
+	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	for k, i in keys {
+		if !filter_has(status, k) do continue
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, labels[i])
+	}
+	return strings.builder_len(b) > 0 ? strings.to_string(b) : "All statuses"
 }
 
 valid_admin_sort :: proc(raw: string) -> string {
@@ -249,7 +326,7 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 	for s, i in stories {
 		title := s.title
 		if len(title) == 0 do title = "Untitled story"
-		is_trash := filter == "trash"
+		is_trash := filter_has(filter, "trash")
 		label := "Draft"
 		if s.status == "review" do label = "In review"
 		if s.status == "scheduled" do label = "Scheduled"
@@ -289,14 +366,13 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 			unassigned   = s.assigned_editor_id == 0,
 		}
 	}
-	tabs := make([]Tab, 6)
+	tabs := make([]Tab, 5)
 	Tab_Def :: struct {
 		label: string,
 		key:   string,
 		count: int,
 	}
-	tab_defs := [6]Tab_Def{
-		{label = "All", key = "all", count = total_count(drafts, review, scheduled, published, trash)},
+	tab_defs := [5]Tab_Def{
 		{label = "Drafts", key = "drafts", count = drafts},
 		{label = "Review", key = "review", count = review},
 		{label = "Scheduled", key = "scheduled", count = scheduled},
@@ -304,10 +380,11 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		{label = "Trash", key = "trash", count = trash},
 	}
 	for d, i in tab_defs {
-		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(d.key == filter))
-		if d.key == filter do cls = fmt.tprintf("%s is-active", cls)
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(filter_has(filter, d.key)))
+		if filter_has(filter, d.key) do cls = fmt.tprintf("%s is-active", cls)
 		tabs[i] = Tab{
 			label      = d.label,
+			value      = d.key,
 			href       = app.me_stories_href(d.key, q, tag_slug, sort, 1),
 			class      = cls,
 			count_text = fmt.tprintf("%d", d.count),
@@ -325,21 +402,26 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 	if has_filters {
 		empty_title = "No matching stories."
 		empty_text = "Try a different search, tag, or sort."
-	} else if filter == "drafts" {
-		empty_title = "No drafts."
-		empty_text = "Start a new story and it will autosave here."
-	} else if filter == "review" {
-		empty_title = "Nothing in review."
-		empty_text = "Submit a draft when it is ready for an editor to review."
-	} else if filter == "scheduled" {
-		empty_title = "Nothing scheduled."
-		empty_text = "Set a publish time from the editor to schedule a draft."
-	} else if filter == "published" {
-		empty_title = "Nothing published yet."
-		empty_text = "Publish a draft when it is ready for readers."
-	} else if filter == "trash" {
-		empty_title = "Trash is empty."
-		empty_text = "Deleted drafts wait here until you restore or remove them."
+	} else if filter != "all" {
+		if filter_has(filter, "trash") {
+			empty_title = "Trash is empty."
+			empty_text = "Deleted drafts wait here until you restore or remove them."
+		} else if filter_has(filter, "drafts") && filter_count(filter) == 1 {
+			empty_title = "No drafts."
+			empty_text = "Start a new story and it will autosave here."
+		} else if filter_has(filter, "review") && filter_count(filter) == 1 {
+			empty_title = "Nothing in review."
+			empty_text = "Submit a draft when it is ready for an editor to review."
+		} else if filter_has(filter, "scheduled") && filter_count(filter) == 1 {
+			empty_title = "Nothing scheduled."
+			empty_text = "Set a publish time from the editor to schedule a draft."
+		} else if filter_has(filter, "published") && filter_count(filter) == 1 {
+			empty_title = "Nothing published yet."
+			empty_text = "Publish a draft when it is ready for readers."
+		} else {
+			empty_title = "No matching stories."
+			empty_text = "Try selecting different statuses."
+		}
 	}
 	flash := ""
 	if hg.load_query(req, "bulk") == "done" {
@@ -382,6 +464,8 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		tag_label = tag_label,
 		sort_value = sort,
 		sort_label = my_sort_label(sort),
+		status_value = filter == "all" ? "" : filter,
+		status_label = my_filter_label(filter),
 		has_filters = has_filters,
 		clear_q_href = app.me_stories_href(filter, "", tag_slug, sort, 1),
 		clear_tag_href = app.me_stories_href(filter, q, "", sort, 1),
@@ -461,24 +545,24 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		}
 	}
 	all_count, draft_count, review_count, scheduled_count, published_count := app.admin_story_counts()
-	tabs := make([]Tab, 5)
+	tabs := make([]Tab, 4)
 	Tab_Def :: struct {
 		label: string,
 		key:   string,
 		count: int,
 	}
-	tab_defs := [5]Tab_Def{
-		{label = "All", key = "", count = all_count},
+	tab_defs := [4]Tab_Def{
 		{label = "Drafts", key = "draft", count = draft_count},
 		{label = "Review", key = "review", count = review_count},
 		{label = "Scheduled", key = "scheduled", count = scheduled_count},
 		{label = "Published", key = "published", count = published_count},
 	}
 	for d, i in tab_defs {
-		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(d.key == status_filter))
-		if d.key == status_filter do cls = fmt.tprintf("%s is-active", cls)
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(filter_has(status_filter, d.key)))
+		if filter_has(status_filter, d.key) do cls = fmt.tprintf("%s is-active", cls)
 		tabs[i] = Tab{
 			label = d.label,
+			value = d.key,
 			href = app.admin_stories_href(d.key, author, tag, q, sort),
 			class = cls,
 			count_text = fmt.tprintf("%d", d.count),
@@ -511,7 +595,7 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_staff = true,
 		all_items = items,
 		status_value = status_filter,
-		status_label = status_display_label(status_filter),
+		status_label = admin_status_label(status_filter),
 		sort_value = sort,
 		sort_label = sort_display_label(sort),
 		author_value = author,
@@ -527,8 +611,8 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		clear_all_href = clear_all_href,
 		empty_action_label = has_filters ? "Clear filters" : "",
 		empty_action_href = has_filters ? clear_all_href : "",
-		empty_title = has_filters ? "No matching stories." : (status_filter == "draft" ? "No drafts." : (status_filter == "review" ? "Nothing in review." : (status_filter == "scheduled" ? "Nothing scheduled." : (status_filter == "published" ? "Nothing published yet." : "No stories yet.")))),
-		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : (status_filter == "draft" ? "Draft stories will appear here once authors start writing." : (status_filter == "review" ? "Submit a story for review and it will appear here." : (status_filter == "scheduled" ? "Scheduled stories will appear here." : (status_filter == "published" ? "Publish a story and it will appear here." : "Stories will appear here once authors create them.")))),
+		empty_title = has_filters ? "No matching stories." : (status_filter == "draft" && filter_count(status_filter) == 1 ? "No drafts." : (status_filter == "review" && filter_count(status_filter) == 1 ? "Nothing in review." : (status_filter == "scheduled" && filter_count(status_filter) == 1 ? "Nothing scheduled." : (status_filter == "published" && filter_count(status_filter) == 1 ? "Nothing published yet." : (len(status_filter) > 0 ? "No matching stories." : "No stories yet."))))),
+		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : (status_filter == "draft" && filter_count(status_filter) == 1 ? "Draft stories will appear here once authors start writing." : (status_filter == "review" && filter_count(status_filter) == 1 ? "Submit a story for review and it will appear here." : (status_filter == "scheduled" && filter_count(status_filter) == 1 ? "Scheduled stories will appear here." : (status_filter == "published" && filter_count(status_filter) == 1 ? "Publish a story and it will appear here." : (len(status_filter) > 0 ? "Try selecting different statuses." : "Stories will appear here once authors create them."))))),
 		flash_text = flash,
 		tabs = tabs,
 		tag_label = tag_label,
@@ -754,14 +838,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		{#if ctx.scope_mine}
 			<div class="stories-body">
-		<Tabs aria_label="Filter stories" extra_class="lib-tabs me-filter-tabs">
-			{#each ctx.tabs as tab (tab.href)}
-				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
-			{/each}
-		</Tabs>
 		<form class="stories-filter-form me-filter-form" method="GET" action="/workspace/stories">
 			<input type="hidden" name="scope" value="mine" />
-			<input type="hidden" name="filter" value={ctx.filter} />
+			<Label text="Status" for_id="me-filter-status" extra_class="sr-only" />
+			<Combobox name="filter" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter me-status-filter">
+				{#each ctx.tabs as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} data-label={opt.label} class="relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}<span class="lib-count">{opt.count_text}</span></div>
+				{/each}
+			</Combobox>
 			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
 			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input me-filter-input me-filter-q" />
 			<Label text="Tag" for_id="me-filter-tag" extra_class="sr-only" />
@@ -916,15 +1000,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 		{:else}
 			<div class="stories-body">
-		<Tabs aria_label="Filter stories" extra_class="lib-tabs admin-filter-tabs">
-			{#each ctx.tabs as tab (tab.href)}
-				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
-			{/each}
-		</Tabs>
 		<form class="stories-filter-form admin-filter-form" method="GET" action="/workspace/stories">
-			{#if len(ctx.status_value) > 0}
-				<input type="hidden" name="status" value={ctx.status_value} />
-			{/if}
+			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter admin-status-filter">
+				{#each ctx.tabs as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} data-label={opt.label} class="relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}<span class="lib-count">{opt.count_text}</span></div>
+				{/each}
+			</Combobox>
 			<Label text="Search" for_id="admin-filter-q" extra_class="sr-only" />
 			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input admin-filter-input admin-filter-q" />
 			<Label text="Author" for_id="admin-filter-author" extra_class="sr-only" />
@@ -1114,7 +1196,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .status-trash { background: #fde8e8; color: #b42318; }
 .stories-title-link { text-decoration: none; color: inherit; }
 .my-title, .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
-.my-title { margin-bottom: 6px; }
 .my-title.is-muted { color: var(--text-muted); }
 .my-title-link:hover .my-title, .stories-title-link:hover .story-title { color: var(--accent-dark); }
 .stories-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
