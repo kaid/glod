@@ -46,7 +46,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	}
 	role := server.get_local(req, "role")
 	workspace_path := strings.has_prefix(req.path, "/workspace")
-	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/notifications") || strings.equal_fold(req.path, "/bookmarks") || workspace_path
+	needs_auth := strings.equal_fold(req.path, "/notifications") || strings.equal_fold(req.path, "/bookmarks") || workspace_path
 	if needs_auth && !logged_in {
 		server.respond_redirect(res, "/login")
 		return true

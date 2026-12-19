@@ -246,7 +246,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<section class="hero">
 			<h1 class="hero-title">Where good ideas find you.</h1>
 			<p class="hero-sub">{ctx.hero_sub}</p>
-			<Button label="Start writing" href="/write" />
+			<Button label="Start writing" href="/workspace/write" />
 		</section>
 		<div class="feed-layout">
 			<section class="feed">
@@ -276,7 +276,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#if ctx.has_filter}
 						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Clear filters" action_href="/" />
 					{:else}
-						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Write the first story" action_href="/write" />
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Write the first story" action_href="/workspace/write" />
 					{/if}
 				{/if}
 				{#each ctx.cards as story (story.id)}

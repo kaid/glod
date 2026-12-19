@@ -355,7 +355,7 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 	current_href := app.me_stories_href(filter, q, tag_slug, sort, page)
 	clear_all_href := app.me_stories_href(filter, "", "", "updated", 1)
 	empty_action_label := "Start writing"
-	empty_action_href := "/write"
+	empty_action_href := "/workspace/write"
 	if has_filters {
 		empty_action_label = "Clear filters"
 		empty_action_href = clear_all_href
@@ -743,7 +743,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class={ctx.scope_mine_class} href="/workspace/stories?scope=mine">My stories</a>
 					</div>
 				{/if}
-				<Button label="New story" href="/write" />
+				<Button label="New story" href="/workspace/write" />
 			</div>
 		</header>
 		{#if len(ctx.error) > 0}

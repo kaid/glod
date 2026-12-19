@@ -34,7 +34,7 @@ input_text :: proc(s: string) -> string {
 }
 
 write_path :: proc(id: i64) -> string {
-	return fmt.aprintf("/write?id=%d", id)
+	return fmt.aprintf("/workspace/write?id=%d", id)
 }
 
 story_path :: proc(id: i64) -> string {

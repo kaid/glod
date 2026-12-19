@@ -96,7 +96,7 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		http_only = true,
 		same_site = "Lax",
 	})
-	return server.Form_Result{redirect = "/write"}
+	return server.Form_Result{redirect = "/workspace/write"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {

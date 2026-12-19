@@ -3,6 +3,7 @@ import app "muninn:lib"
 
 Active_Nav :: enum u8 {
 	None,
+	Write,
 	Overview,
 	Stories,
 	Media,
@@ -22,6 +23,7 @@ nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
 active_nav_for :: proc(path: string) -> Active_Nav {
 	p := strings.trim_space(path)
 	switch {
+	case strings.has_prefix(p, "/workspace/write"): return .Write
 	case strings.has_prefix(p, "/workspace/overview"): return .Overview
 	case strings.has_prefix(p, "/workspace/stories"): return .Stories
 	case strings.has_prefix(p, "/workspace/media"): return .Media
@@ -86,6 +88,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<nav class="admin-nav">
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Create</h2>
+					<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write"><Icon name="edit" size="sm" /><span>Write</span></a>
 					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
 					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
 				</div>
@@ -113,7 +116,6 @@ setup :: proc(ctx: ^State, props: Props) {
 					<span class="admin-account-text"><strong>{ctx.display_name}</strong><small>{ctx.role_label}</small></span>
 				</div>
 				<a class="admin-side-link" href="/"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
-				<a class="admin-side-link" href="/write"><Icon name="edit" size="sm" /><span>Write a story</span></a>
 				<a class="admin-side-link" href="/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
 				<a class="admin-side-link" href="/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
 				<a class="admin-side-link" href="/workspace/account"><Icon name="settings" size="sm" /><span>Account settings</span></a>
@@ -138,6 +140,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		</div>
 		<Sheet id="admin-sidebar" title="Workspace menu" close_label="Close workspace navigation">
 			<nav class="admin-mobile-nav" aria-label="Workspace navigation">
+				<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write">Write</a>
 				<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories">Stories</a>
 				<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media">Media</a>
 				{#if ctx.is_staff}

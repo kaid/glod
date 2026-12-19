@@ -98,7 +98,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				</div>
 				<nav class="nav">
 					{#if ctx.logged_in}
-						<a class="nav-link" href="/write">Write</a>
+						<a class="nav-link" href="/workspace/write">Write</a>
 						<a class="nav-link" href="/workspace">Workspace</a>
 						<a class="nav-link" href="/notifications">{ctx.inbox_label}</a>
 						<a class="nav-link" href="/bookmarks">Saved</a>
@@ -128,7 +128,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<div data-command-group="1" class="py-1">
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">Home <span class="ml-auto text-xs text-muted-foreground">/</span></a>
 					{#if ctx.logged_in}
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/write</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/notifications</span></a>
@@ -158,7 +158,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
 			<nav class="mobile-nav-list" aria-label="Mobile navigation">
 				{#if ctx.logged_in}
-					<a class="mobile-nav-link" href="/write">Write</a>
+					<a class="mobile-nav-link" href="/workspace/write">Write</a>
 					<a class="mobile-nav-link" href="/workspace">Workspace</a>
 					<a class="mobile-nav-link" href="/notifications">{ctx.inbox_label}</a>
 					<a class="mobile-nav-link" href="/bookmarks">Saved</a>

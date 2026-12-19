@@ -75,7 +75,7 @@ const chooseCombobox = async (rootSelector, value) => {
 	await ev(`(() => { const root = document.querySelector(${JSON.stringify(rootSelector)}); const item = Array.from(root.querySelectorAll('[data-combobox-item]')).find(el => el.getAttribute('data-value') === ${JSON.stringify(value)}); if (!item) return false; item.click(); return true; })()`);
 	await wait(`document.querySelector(${JSON.stringify(rootSelector)})?.querySelector('[data-combobox-value]')?.value === ${JSON.stringify(value)}`, 3000);
 };
-const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
+const EDITOR_READY = `location.pathname === '/workspace/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
 // document that survives a short observation window before driving the editor.
 const stableEditor = async (timeout = 15000) => {
@@ -178,7 +178,7 @@ try {
 	const peerMatch = /muninn_session=([^;]+)/.exec(peerRaw);
 	if (!peerMatch) throw new Error('no peer session cookie');
 	const peerCookie = 'muninn_session=' + peerMatch[1];
-	await goto(base + '/write');
+	await goto(base + '/workspace/write');
 	await stableEditor();
 	await sleep(200);
 	await ev(`(() => {
@@ -192,25 +192,11 @@ try {
 		document.execCommand('insertText', false, 'Hello world sample');
 	})()`);
 	await sleep(150);
-	// Icon sprite: selection toolbar and components use inline SVG symbols from /icons.svg.
+	// Icon sprite: workspace shell, active Write nav, and inline SVG symbols from /icons.svg.
 	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
-	assert.equal(await ev(`document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
-	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
-	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
-	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'block', 'open dropdown menu should be visible via Runes group-open');
-	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
-	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
-	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="command-dialog"]')`), 'header command palette trigger should render');
-	assert(await ev(`!!document.querySelector('.header-left .andvari-tooltip .nav-command-trigger')`), 'header command trigger should be wrapped in Andvari Tooltip');
-	assert(await ev(`document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')?.classList.contains('is-bottom')`), 'header tooltip should use bottom placement');
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should start hidden');
-	await ev(`document.querySelector('.nav-command-trigger').focus()`);
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'visible', 'tooltip should become visible on focus');
-	await ev(`document.querySelector('.nav-command-trigger').blur()`);
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should hide on blur');
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.mobile-nav-tooltip')).display`), 'none', 'mobile tooltip wrapper hidden on desktop');
+	assert.equal(await ev(`document.querySelector('.admin-sidebar a[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar a.is-active[href="/workspace/write"]')`), 'editor should live inside the workspace shell with Write active');
+	assert(await ev(`!!document.querySelector('.admin-topbar-search[data-dialog-open="command-dialog"]')`), 'workspace command palette trigger should render');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
 	await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
@@ -228,13 +214,13 @@ try {
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing command palette should restore body scroll');
 	assert.equal(await ev(`document.body.hasAttribute('data-andvari-scroll-lock')`), false);
 	assert.equal(await ev(`document.querySelector('#command-dialog [data-andvari-command-input]').value`), '', 'closing command palette should reset its query');
-	await ev(`document.querySelector('.nav-command-trigger').click()`); await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
+	await ev(`document.querySelector('.admin-topbar-search').click()`); await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
 	await ev(`document.querySelector('#command-dialog [data-dialog-close]').click()`); await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	// Fallback dialog path (no showModal): open attr, Tab wrap, Escape close, focus restore.
 	const fallbackOpened = await ev(`(() => {
 		const dialog = document.getElementById('command-dialog');
-		const trigger = document.querySelector('.nav-command-trigger');
+		const trigger = document.querySelector('.admin-topbar-search');
 		dialog.showModal = undefined;
 		trigger.focus();
 		trigger.click();
@@ -265,7 +251,7 @@ try {
 	})()`);
 	await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing fallback dialog should restore body scroll');
-	await wait(`document.activeElement === document.querySelector('.nav-command-trigger')`, 2000);
+	await wait(`document.activeElement === document.querySelector('.admin-topbar-search')`, 2000);
 	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
@@ -559,7 +545,7 @@ try {
 	await shot('profile');
 
 	// Draft library filters and trash/restore: make a draft, trash it, restore it.
-	await goto(base + '/write');
+	await goto(base + '/workspace/write');
 	await stableEditor();
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
@@ -586,7 +572,7 @@ try {
 		body: new URLSearchParams({ story_id: savedId, tab_id: 'peer-tab', editing: '1', wants_lease: '1' }).toString(),
 	});
 	assert.equal(peerPresence.status, 200, 'peer presence should be accepted');
-	await goto(base + '/write?id=' + savedId);
+	await goto(base + '/workspace/write?id=' + savedId);
 	await stableEditor();
 	await wait(`!!document.querySelector('[data-editor-presence] .presence-lease')`, 6000);
 	assert(await ev(`document.querySelector('[data-editor-presence] .presence-lease').textContent.includes('Pat Presence')`), 'presence lease banner should name the other editor');
@@ -917,12 +903,12 @@ try {
 	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')?.checked === false && document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'off'`, 5000);
 	assert(await ev(`document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'off'`), 'SSR root should expose prefetch off');
 	await goto(base + '/');
-	await wait(`!!document.querySelector('.site-header a[href="/write"]')`, 5000);
+	await wait(`!!document.querySelector('.site-header a[href="/workspace/write"]')`, 5000);
 	const prefetchOffEntries = await ev(`(async () => {
-		const a = document.querySelector('.site-header a[href="/write"]');
+		const a = document.querySelector('.site-header a[href="/workspace/write"]');
 		a.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 		await new Promise(r => setTimeout(r, 350));
-		return performance.getEntriesByType('resource').filter(e => { try { return new URL(e.name).pathname === '/write'; } catch { return false; } }).length;
+		return performance.getEntriesByType('resource').filter(e => { try { return new URL(e.name).pathname === '/workspace/write'; } catch { return false; } }).length;
 	})()`);
 	assert.equal(prefetchOffEntries, 0, 'disabled prefetch must not fetch links on hover');
 	await goto(base + '/workspace/settings/general');
@@ -934,9 +920,9 @@ try {
 	})()`);
 	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')?.checked === true && document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'on'`, 5000);
 	await goto(base + '/');
-	await wait(`!!document.querySelector('.site-header a[href="/write"]')`, 5000);
-	await ev(`document.querySelector('.site-header a[href="/write"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
-	await wait(`performance.getEntriesByType('resource').some(e => { try { return new URL(e.name).pathname === '/write'; } catch { return false; } })`, 5000);
+	await wait(`!!document.querySelector('.site-header a[href="/workspace/write"]')`, 5000);
+	await ev(`document.querySelector('.site-header a[href="/workspace/write"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+	await wait(`performance.getEntriesByType('resource').some(e => { try { return new URL(e.name).pathname === '/workspace/write'; } catch { return false; } })`, 5000);
 	await goto(base + '/workspace/settings/advanced');
 	await wait(`!!document.querySelector('.admin-runtime-list') && document.querySelector('.admin-settings-title')?.textContent.includes('Runtime')`);
 	assert(await ev(`document.querySelector('.admin-runtime-list').textContent.includes('filesystem')`), 'advanced settings should show storage backend');
@@ -1142,6 +1128,24 @@ try {
 	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
 	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
 	await shot('home');
+	// Public header: account dropdown, tooltip, and command trigger work on public pages.
+	assert.equal(await ev(`document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
+	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'block', 'open dropdown menu should be visible via Runes group-open');
+	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
+	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="command-dialog"]')`), 'header command palette trigger should render');
+	assert(await ev(`!!document.querySelector('.header-left .andvari-tooltip .nav-command-trigger')`), 'header command trigger should be wrapped in Andvari Tooltip');
+	assert(await ev(`document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')?.classList.contains('is-bottom')`), 'header tooltip should use bottom placement');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should start hidden');
+	await ev(`document.querySelector('.nav-command-trigger').focus()`);
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'visible', 'tooltip should become visible on focus');
+	await ev(`document.querySelector('.nav-command-trigger').blur()`);
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should hide on blur');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.mobile-nav-tooltip')).display`), 'none', 'mobile tooltip wrapper hidden on desktop');
 
 	// Mobile navigation Sheet + focus restore + desktop nav hidden at mobile width.
 	await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });

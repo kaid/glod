@@ -95,7 +95,7 @@ function makePng(w, h) {
 async function register(name) {
 	const r = await postForm('/register', { username: name, display_name: name.charAt(0).toUpperCase() + name.slice(1), password: 'secret12' });
 	assert.equal(r.status, 303, 'register should redirect');
-	assert.equal(r.res.headers.get('location'), '/write');
+	assert.equal(r.res.headers.get('location'), '/workspace/write');
 	assert(r.cookie, 'register should set session cookie');
 	return r.cookie;
 }
@@ -160,18 +160,18 @@ try {
 		admin_username: 'ada', admin_display_name: 'Ada Lovelace', admin_password: 'secret12',
 	});
 	assert.equal(setupRes.status, 303);
-	assert.equal(setupRes.res.headers.get('location'), '/write');
+	assert.equal(setupRes.res.headers.get('location'), '/workspace/write');
 	assert(setupRes.cookie, 'setup should sign in the first admin');
 	let ada = setupRes.cookie;
 	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
 	let setupAgain = await fetch(base + '/setup');
 	assert((await setupAgain.text()).includes('Setup complete'));
-	let rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
+	let rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(rw.status, 200);
 	await stopServer();
 	startServer();
 	await waitServer();
-	rw = await fetch(base + '/write', { headers: { Cookie: ada }, redirect: 'manual' });
+	rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(rw.status, 200, 'session should survive server restart');
 
 	// ---- Upload auth / validation / serving / traversal ----
@@ -264,7 +264,7 @@ try {
 	let autoJson = JSON.parse(auto.text);
 	assert.equal(autoJson.ok, true);
 	const storyId = autoJson.id;
-	let pub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security, Web Dev, #writing, 写作', body: malicious, cover_image: upJson.url }, ada);
+	let pub = await postForm('/workspace/write', { id: String(storyId), intent: 'publish', title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security, Web Dev, #writing, 写作', body: malicious, cover_image: upJson.url }, ada);
 	assert.equal(pub.status, 303);
 	assert.equal(pub.res.headers.get('location'), `/story/${storyId}`);
 	const storyHtml = await (await fetch(base + `/story/${storyId}`)).text();
@@ -323,7 +323,7 @@ try {
 
 	// ---- Empty publish validation ----
 	const bob = await register('bob');
-	let empty = await postForm('/write', { id: '', intent: 'publish', title: 'Only title', body: '<p><br></p>', cover_image: '' }, bob);
+	let empty = await postForm('/workspace/write', { id: '', intent: 'publish', title: 'Only title', body: '<p><br></p>', cover_image: '' }, bob);
 	assert.equal(empty.status, 400);
 	assert.match(empty.text, /Write something before publishing/);
 
@@ -331,7 +331,7 @@ try {
 	let bobAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
 	assert.equal(bobAuto.status, 400);
 	assert.match(bobAuto.text, /only edit your own stories/);
-	let bobPub = await postForm('/write', { id: String(storyId), intent: 'publish', title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
+	let bobPub = await postForm('/workspace/write', { id: String(storyId), intent: 'publish', title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
 	assert.equal(bobPub.status, 400);
 	const afterStory = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(afterStory.includes('Safe Title'));
@@ -514,7 +514,7 @@ try {
 		const title = i === 0 ? 'Search Needle Story' : `Extra Story ${i}`;
 		const subtitle = i === 0 ? 'Findable subtitle' : '';
 		const tags = i === 0 ? 'Life, Notes' : 'Notes';
-		const r = await postForm('/write', {
+		const r = await postForm('/workspace/write', {
 			id: '', intent: 'publish', title, subtitle, tags,
 			body: `<p>Body number ${i} about thoughtful things.</p>`, cover_image: '',
 		}, ada);
@@ -578,7 +578,7 @@ try {
 	assert.equal(bobOverviewForbidden.headers.get('location'), '/workspace/stories');
 	let oldAdminUsers = await fetch(base + '/workspace/users', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(oldAdminUsers.status, 404, 'legacy /workspace/users route should be removed');
-	for (const deadPath of ['/admin', '/me', '/media', '/settings']) {
+	for (const deadPath of ['/admin', '/me', '/media', '/settings', '/write']) {
 		const deadRes = await fetch(base + deadPath, { headers: { Cookie: ada }, redirect: 'manual' });
 		assert.equal(deadRes.status, 404, `old route ${deadPath} should be removed in favor of /workspace`);
 	}
@@ -725,7 +725,7 @@ try {
 	assert(inviteCode, 'created invite code should render');
 	let regInvite = await postForm('/register', { username: 'invitee', display_name: 'Invitee', password: 'secret12', invite_code: inviteCode });
 	assert.equal(regInvite.status, 303);
-	assert.equal(regInvite.res.headers.get('location'), '/write');
+	assert.equal(regInvite.res.headers.get('location'), '/workspace/write');
 	assert(regInvite.cookie, 'invite registration should sign in');
 	const collabUsed = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(collabUsed.includes('Used by Invitee'), 'invite should show who used it');
@@ -958,9 +958,9 @@ try {
 
 	// ---- Editorial workflow, revisions, and audit log ----
 	const carol = await register('carol');
-	let carolDraft = await postForm('/write', { id: '', intent: 'save', title: 'Review Me', subtitle: 'Needs review', tags: 'review', body: '<p>First version</p>', cover_image: '' }, carol);
+	let carolDraft = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Review Me', subtitle: 'Needs review', tags: 'review', body: '<p>First version</p>', cover_image: '' }, carol);
 	assert.equal(carolDraft.status, 303);
-	assert.match(carolDraft.res.headers.get('location') || '', /^\/write\?id=\d+$/);
+	assert.match(carolDraft.res.headers.get('location') || '', /^\/workspace\/write\?id=\d+$/);
 	const reviewStoryId = Number(/id=(\d+)/.exec(carolDraft.res.headers.get('location') || '')[1]);
 	let submitReview = await postForm('/workspace/stories', { id: String(reviewStoryId), filter: 'drafts', intent: 'submit_review' }, carol);
 	assert.equal(submitReview.status, 303);
@@ -996,7 +996,7 @@ try {
 	assert(revMatch, 'revision list should expose a revision id');
 	let restoreRev = await postForm(`/story/${reviewStoryId}/revisions`, { story_id: String(reviewStoryId), revision_id: revMatch[1] }, carol);
 	assert.equal(restoreRev.status, 303);
-	assert.equal(restoreRev.res.headers.get('location'), `/write?id=${reviewStoryId}`);
+	assert.equal(restoreRev.res.headers.get('location'), `/workspace/write?id=${reviewStoryId}`);
 	const restoredStory = await (await fetch(base + `/story/${reviewStoryId}`)).text();
 	assert(restoredStory.includes('Review Me'));
 	assert(!restoredStory.includes('Review Me v2'));
@@ -1372,7 +1372,7 @@ try {
 
 	// ---- Draft preview links ----
 	const dave = await register('dave');
-	let draftPreview = await postForm('/write', { id: '', intent: 'save', title: 'Private Draft', subtitle: 'Unlisted', tags: 'notes', body: '<p>Secret draft body</p>', cover_image: '' }, carol);
+	let draftPreview = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Private Draft', subtitle: 'Unlisted', tags: 'notes', body: '<p>Secret draft body</p>', cover_image: '' }, carol);
 	assert.equal(draftPreview.status, 303);
 	const shareDraftId = Number(/id=(\d+)/.exec(draftPreview.res.headers.get('location') || '')[1]);
 	let previewLink = await postForm('/workspace/stories', { id: String(shareDraftId), filter: 'drafts', intent: 'preview_link' }, carol);
@@ -1396,7 +1396,7 @@ try {
 	assert.match(davePreview.text, /only edit your own stories/);
 
 	// ---- Responsive image srcset in story HTML/cover ----
-	let variantStory = await postForm('/write', {
+	let variantStory = await postForm('/workspace/write', {
 		id: '', intent: 'publish', title: 'Variant Story', subtitle: 'Responsive images',
 		tags: 'media', body: `<figure><img src="${bigJson.url}" alt="wide"></figure><p>Wide image body</p>`, cover_image: bigJson.url,
 	}, ada);
@@ -1463,7 +1463,7 @@ try {
 	assert(teamWithDave.includes('Dave'));
 	const daveProfile = await (await fetch(base + '/u/dave')).text();
 	assert(daveProfile.includes('Review Me'), 'co-authored story should appear on collaborator profile');
-	let daveWrite = await fetch(base + `/write?id=${reviewStoryId}`, { headers: { Cookie: dave } });
+	let daveWrite = await fetch(base + `/workspace/write?id=${reviewStoryId}`, { headers: { Cookie: dave } });
 	assert.equal(daveWrite.status, 200, 'co-author should open the editor');
 	let daveAuto = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me', subtitle: 'Coauthored revision', tags: 'review', body: '<p>First version</p>', cover_image: '' }, dave);
 	assert.equal(daveAuto.status, 200, 'co-author should edit the story');
@@ -1510,26 +1510,26 @@ try {
 	assert(auditTeam.includes('unassigned an editor'));
 
 	// ---- Scheduled publishing state machine ----
-	let schedDraft = await postForm('/write', { id: '', intent: 'save', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '' }, carol);
+	let schedDraft = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '' }, carol);
 	assert.equal(schedDraft.status, 303);
 	const schedId = Number(/id=(\d+)/.exec(schedDraft.res.headers.get('location') || '')[1]);
-	let schedPast = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: '2020-01-01T00:00' }, carol);
+	let schedPast = await postForm('/workspace/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: '2020-01-01T00:00' }, carol);
 	assert.equal(schedPast.status, 400);
 	assert.match(schedPast.text, /future/);
 	const futureLocal = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 16);
-	let schedSet = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
+	let schedSet = await postForm('/workspace/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
 	assert.equal(schedSet.status, 303);
-	assert.equal(schedSet.res.headers.get('location'), `/write?id=${schedId}`);
+	assert.equal(schedSet.res.headers.get('location'), `/workspace/write?id=${schedId}`);
 	const scheduledLib = await (await fetch(base + '/workspace/stories?scope=mine&filter=scheduled', { headers: { Cookie: carol } })).text();
 	assert(scheduledLib.includes('Scheduled Story'));
 	const homeBeforeDue = await (await fetch(base + '/')).text();
 	assert(!homeBeforeDue.includes('Scheduled Story'), 'scheduled story should not be published before due time');
-	let schedCancel = await postForm('/write', { id: String(schedId), intent: 'unschedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
+	let schedCancel = await postForm('/workspace/write', { id: String(schedId), intent: 'unschedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: futureLocal }, carol);
 	assert.equal(schedCancel.status, 303);
 	const draftAfterCancel = await (await fetch(base + '/workspace/stories?scope=mine&filter=drafts', { headers: { Cookie: carol } })).text();
 	assert(draftAfterCancel.includes('Scheduled Story'));
 	const soonLocal = new Date(Date.now() + 1000).toISOString().slice(0, 19);
-	let schedSoon = await postForm('/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: soonLocal }, carol);
+	let schedSoon = await postForm('/workspace/write', { id: String(schedId), intent: 'schedule', title: 'Scheduled Story', subtitle: 'Timed release', tags: 'plan', body: '<p>Queued body</p>', cover_image: '', scheduled_at: soonLocal }, carol);
 	assert.equal(schedSoon.status, 303);
 	await sleep(1400);
 	await fetch(base + '/');
@@ -1543,7 +1543,7 @@ try {
 	assert(scheduledAudit.includes('unscheduled story'));
 
 	// ---- Tag management: search, rename, merge, delete guard ----
-	let tagStory = await postForm('/write', { id: '', intent: 'publish', title: 'Tag Admin Probe', subtitle: 'Tags', tags: 'tagprobe', body: '<p>Tag body</p>', cover_image: '' }, ada);
+	let tagStory = await postForm('/workspace/write', { id: '', intent: 'publish', title: 'Tag Admin Probe', subtitle: 'Tags', tags: 'tagprobe', body: '<p>Tag body</p>', cover_image: '' }, ada);
 	assert.equal(tagStory.status, 303);
 	let tagListHtml = await (await fetch(base + '/workspace/tags', { headers: { Cookie: ada } })).text();
 	assert(tagListHtml.includes('tagprobe'));

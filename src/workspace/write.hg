@@ -126,7 +126,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		team_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/team", story_id) : "/workspace/stories",
 		meta = fmt.tprintf("%d words · %d min read", app.word_count(body), app.reading_time(body)),
 		save_note = save_note,
-		form_action = len(story_id) > 0 ? app.write_path(app.parse_i64_or_zero(story_id)) : "/write",
+		form_action = len(story_id) > 0 ? app.write_path(app.parse_i64_or_zero(story_id)) : "/workspace/write",
 		btn_ghost = app.button_classes_by_name("ghost", "sm", ""),
 		btn_primary = app.button_classes_by_name("default", "sm", ""),
 		btn_danger = app.button_classes_by_name("destructive", "sm", ""),
@@ -426,7 +426,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.editor-page { max-width: 820px; margin: 0 auto; padding: 28px 24px 80px; }
+.editor-page { max-width: 960px; margin: 0; padding: 0; }
 .editor-form { display: block; }
 .editor-topbar { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--line); margin-bottom: 26px; flex-wrap: wrap; }
 .editor-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }

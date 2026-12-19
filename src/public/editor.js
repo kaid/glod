@@ -984,9 +984,9 @@
       form.removeAttribute('data-save-conflict');
       if (data.id && !idField.value) {
         idField.value = String(data.id);
-        form.setAttribute('action', '/write?id=' + encodeURIComponent(data.id));
+        form.setAttribute('action', '/workspace/write?id=' + encodeURIComponent(data.id));
         if (window.history && history.replaceState) {
-          history.replaceState({}, '', '/write?id=' + encodeURIComponent(data.id));
+          history.replaceState({}, '', '/workspace/write?id=' + encodeURIComponent(data.id));
         }
       }
       if (data.id) {
