@@ -529,7 +529,7 @@ try {
 	let orphanReply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: '999999', body: 'orphan' }, ada);
 	assert.equal(orphanReply.status, 400);
 	assert.match(orphanReply.text, /Reply target no longer exists/);
-	const threaded = await (await fetch(base + `/story/${storyId}`)).text();
+	const threaded = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
 	assert(threaded.includes('Responses (4)'));
 	const replyIdx = threaded.indexOf('A reply to the first response');
 	const deepIdx = threaded.indexOf('Deep reply text');
@@ -544,10 +544,10 @@ try {
 		const body = `Deep chain level ${level}`;
 		const r = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: String(chainParent), body }, bob);
 		assert.equal(r.status, 303);
-		const html = await (await fetch(base + `/story/${storyId}`)).text();
+		const html = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
 		chainParent = replyIdFromStory(html, body);
 	}
-	const threadedDeep = await (await fetch(base + `/story/${storyId}`)).text();
+	const threadedDeep = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
 	assert(threadedDeep.includes('Deep chain level 4'), 'deeply nested reply should render');
 	assert(threadedDeep.includes('--comment-depth: 5'), 'deep replies should carry depth for indentation');
 	assert(threadedDeep.includes('comment-item is-reply'), 'deep replies should be classed as nested');
@@ -587,13 +587,14 @@ try {
 	let tagLife = await (await fetch(base + '/?tag=life')).text();
 	assert(tagLife.includes('Search Needle Story'));
 	assert(!tagLife.includes('Safe Title'));
+	const stripMarks = html => html.replace(/<\/?mark>/g, '');
 	let searchNeedle = await (await fetch(base + '/?q=Needle')).text();
-	assert(searchNeedle.includes('Search Needle Story'));
-	assert(searchNeedle.includes('Findable subtitle'));
+	assert(stripMarks(searchNeedle).includes('Search Needle Story'));
+	assert(searchNeedle.includes('Body number 0'), 'search result should show the matching body excerpt');
 	assert(searchNeedle.includes('<mark>Needle</mark>'), 'FTS title should highlight matched term');
 	assert(!searchNeedle.includes('Safe Title'));
 	let searchEncoded = await (await fetch(base + '/?q=Search%20Needle')).text();
-	assert(searchEncoded.includes('Search Needle Story'));
+	assert(stripMarks(searchEncoded).includes('Search Needle Story'));
 	let searchBody = await (await fetch(base + '/?q=world')).text();
 	assert(searchBody.includes('Safe Title'));
 	assert(searchBody.includes('<mark>world</mark>'), 'FTS body snippet should highlight matched term');
@@ -604,7 +605,7 @@ try {
 	let searchNone = await (await fetch(base + '/?q=zzzznotfound')).text();
 	assert(searchNone.includes('No matching stories.'));
 	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
-	assert(combined.includes('Safe Title'));
+	assert(stripMarks(combined).includes('Safe Title'));
 	let authorFilter = await (await fetch(base + '/?author=ada')).text();
 	assert(authorFilter.includes('Search Needle Story'));
 	let authorPage2 = await (await fetch(base + '/?author=ada&page=2')).text();
@@ -964,7 +965,7 @@ try {
 	const editedStory = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(editedStory.includes('Admin Edited Title'));
 	const searchEdited = await (await fetch(base + '/?q=Admin%20Edited')).text();
-	assert(searchEdited.includes('Admin Edited Title'), 'FTS index should update after edits');
+	assert(stripMarks(searchEdited).includes('Admin Edited Title'), 'FTS index should update after edits');
 	let lastAdmin = await postForm('/workspace/settings/collaboration', { user_id: '1', role: 'author' }, ada);
 	assert.equal(lastAdmin.status, 400);
 	assert.match(lastAdmin.text, /Cannot remove the last admin/);
@@ -1695,11 +1696,12 @@ try {
 
 	// ---- Global comments toggle hides UI and rejects new responses ----
 	const enabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
-	assert(/<huginn-if style="display:contents"><section[^>]*class="comments"/.test(enabledStoryHtml), 'comments section should be visible while enabled');
+	assert(/<section[^>]*class="comments"/.test(enabledStoryHtml), 'comments section should be visible while enabled');
+	assert(!enabledStoryHtml.includes('<huginn-if'), 'SSR-only story page should not emit conditional wrappers');
 	let disableComments = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(disableComments.status, 303);
 	const disabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
-	assert(/<huginn-if style="display:none"><section[^>]*class="comments"/.test(disabledStoryHtml), 'disabled comments should hide the comments section');
+	assert(!/<section[^>]*class="comments"/.test(disabledStoryHtml), 'disabled comments should omit the comments section');
 	assert(disabledStoryHtml.includes('clap-btn'), 'disabling comments should keep claps');
 	const disabledAdminHtml = await (await fetch(base + '/workspace/overview', { headers: { Cookie: ada } })).text();
 	assert(disabledAdminHtml.includes('Comments are disabled site-wide'), 'admin dashboard should note disabled comments');
@@ -1713,7 +1715,7 @@ try {
 	let reenableComments = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(reenableComments.status, 303);
 	const reenabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
-	assert(/<huginn-if style="display:contents"><section[^>]*class="comments"/.test(reenabledStoryHtml), 'comments should reappear once re-enabled');
+	assert(/<section[^>]*class="comments"/.test(reenabledStoryHtml), 'comments should reappear once re-enabled');
 
 	// ---- Link prefetch control (SSR marker read by Huginn.load) ----
 	let disablePrefetch = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);

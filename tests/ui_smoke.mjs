@@ -919,7 +919,7 @@ try {
 	await wait(`location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]')?.checked === false`, 5000);
 	await goto(base + '/story/1');
 	await wait(`!!document.querySelector('.story-page .clap-btn')`, 5000);
-	assert(await ev(`document.querySelector('.comments')?.getClientRects().length === 0`), 'comments should be visually hidden when disabled');
+	assert(await ev(`!document.querySelector('.comments')`), 'comments should be omitted when disabled');
 	assert(await ev(`!!document.querySelector('.story-page .bookmark-btn')`), 'disabling comments should keep bookmark controls');
 	await goto(base + '/workspace/comments');
 	await wait(`!!document.querySelector('.admin-comments-note')`, 5000);

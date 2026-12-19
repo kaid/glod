@@ -126,6 +126,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !ok do return Props{}, ""
 	st, found := app.get_story(id)
 	if !found do return Props{}, ""
+	if _, _, deleted, mok := app.story_meta(id); !mok || deleted do return Props{}, ""
 	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
 	role := hg.load_local(req, "role")
 	is_staff := app.is_staff_role(role)
@@ -372,12 +373,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<a class="bookmark-link" href="/login">Bookmark</a>
 						{/if}
 					</div>
+					{#if len(ctx.error) > 0}
+						<div class="comment-error" role="alert">{ctx.error}</div>
+					{/if}
 					{#if ctx.comments_enabled}
 					<section class="comments" id="comments">
 						<h2 class="comments-heading">{ctx.comments_heading}</h2>
-						{#if len(ctx.error) > 0}
-							<div class="comment-error">{ctx.error}</div>
-						{/if}
 						{#if ctx.can_comment}
 							<form class="comment-form" method="POST" action={ctx.comment_action}>
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
