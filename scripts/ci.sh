@@ -8,7 +8,9 @@ ANDVARI="$GARDEN/andvari"
 MUNINN="$GARDEN/muninn"
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"; rm -f "$MUNINN/muninn.toml"' EXIT
+# Never touch the developer's local muninn/muninn.toml; all tests run in temp dirs
+# and pass MUNINN_CONFIG there explicitly.
+trap 'rm -rf "$tmp"' EXIT
 artifact_dir="${CI_ARTIFACT_DIR:-}"
 if [[ -n "$artifact_dir" ]]; then
   mkdir -p "$artifact_dir"
