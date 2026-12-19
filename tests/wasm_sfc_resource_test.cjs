@@ -61,8 +61,14 @@ function encodeProps(initial, url) {
 			async arrayBuffer() { return new TextEncoder().encode(body).buffer; },
 		};
 	};
+	const fakeDocument = {
+		createElement(tag) { return new FakeNode(1, tag); },
+		createTextNode(text) { return new FakeNode(3, "#text", text); },
+		createComment(text) { return new FakeNode(8, "#comment", text); },
+	};
 	const loader = await Huginn.load(fs.readFileSync(wasmPath), {
 		auto: false,
+		document: fakeDocument,
 		fetchImpl,
 	});
 
@@ -71,27 +77,24 @@ function encodeProps(initial, url) {
 	island.attrs["data-props"] = encodeProps(0, "mock://data");
 	const div = new FakeNode(1, "div");
 	const btn = new FakeNode(1, "button");
-	const thenNode = new FakeNode(1, "huginn-if");
-	const elseNode = new FakeNode(1, "huginn-if");
+	btn.attrs["data-hg-id"] = "1";
+	const ifStart = new FakeNode(8, "#comment", "hg-if:1");
 	const statusSpan = new FakeNode(1, "span");
 	const statusText = new FakeNode(3, "#text", "loading");
 	statusSpan.append(statusText);
-	thenNode.append(statusSpan);
-	const valueSpan = new FakeNode(1, "span");
-	const valueText = new FakeNode(3, "#text", "0");
-	valueSpan.append(valueText);
-	elseNode.append(valueSpan);
+	const ifEnd = new FakeNode(8, "#comment", "hg-eif:1");
 	div.append(btn);
-	div.append(thenNode);
-	div.append(elseNode);
+	div.append(ifStart);
+	div.append(statusSpan);
+	div.append(ifEnd);
 	island.append(div);
 
+	await loader.ensureWasm();
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(visibleText(div), "loading");
+	assert.ok(!div.childNodes.some(n => n.nodeType === 1 && n.tagName === "huginn-if"));
 	await tick();
 	assert.strictEqual(visibleText(div), "41");
-	assert.strictEqual(thenNode.style.display, "none");
-	assert.strictEqual(elseNode.style.display, "contents");
 
 	btn.click();
 	assert.strictEqual(visibleText(div), "loading");

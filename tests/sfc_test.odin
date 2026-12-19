@@ -85,14 +85,14 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(ssr, "strings.write_string(sb, \"+1\")"))
 	expect_true(t, !strings.contains(ssr, "@click"))
 
-	// hydrate: walker paths [0,0,0] for span text and [0,1] for button event
+	// hydrate locates SSR nodes by comment markers / hydration ids instead of fragile child-index paths
 	expect_true(t, strings.has_prefix(hydrate, "#+build js\npackage components\n"))
 	expect_true(t, strings.contains(hydrate, "hydrate_Counter :: proc(root: dom.DOM_Node, ctx: ^State)"))
 	expect_true(t, strings.contains(hydrate, "_Bind_0 :: struct"))
 	expect_true(t, !strings.contains(hydrate, "_Attr_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "dom.set_text(b.node, hg.text(hg.get(b.ctx.count)))"))
-	expect_true(t, strings.contains(hydrate, "dom.child_at(_n0, 0)"))
-	expect_true(t, strings.contains(hydrate, "dom.child_at(_e0, 1)"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-t:"))
+	expect_true(t, strings.contains(hydrate, "dom.find_attr(root, \"data-hg-id\", "))
 	expect_true(t, strings.contains(hydrate, `dom.on_event(_e0, "click", proc(data: rawptr) { increment(cast(^State)data) }, rawptr(ctx))`))
 }
 
@@ -178,12 +178,18 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(ssr, "_display_write(sb, hg.get(ctx.show))"))
-	expect_true(t, strings.contains(ssr, "_display_write(sb, !(hg.get(ctx.show)))"))
-	expect_true(t, strings.contains(ssr, "<huginn-if"))
-	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, "dom.set_display(b.then_node, _cond)"))
-	expect_true(t, strings.contains(hydrate, "dom.set_display(b.else_node, !_cond)"))
+	expect_true(t, strings.contains(ssr, "<!--hg-if:1-->"))
+	expect_true(t, strings.contains(ssr, "<!--hg-eif:1-->"))
+	expect_true(t, strings.contains(ssr, "if hg.get(ctx.show) {"))
+	expect_true(t, !strings.contains(ssr, "<huginn-if"))
+	expect_true(t, !strings.contains(ssr, "_display_write"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-if:1\")"))
+	expect_true(t, strings.contains(hydrate, "dom.create_fragment"))
+	expect_true(t, strings.contains(hydrate, "dom.branch_capture"))
+	expect_true(t, strings.contains(hydrate, "dom.branch_restore"))
+	expect_true(t, strings.contains(hydrate, "_if_1_build_t"))
+	expect_true(t, strings.contains(hydrate, "_if_1_build_e"))
+	expect_true(t, !strings.contains(hydrate, "dom.set_display"))
 
 	// {:else if ...} compiles into nested If nodes
 	chain := `<script lang="odin">State :: struct { a: ^hg.Signal(bool), b: ^hg.Signal(bool) }</script>
@@ -194,8 +200,8 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 	for f in chain_files {
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do chain_hydrate = f.content
 	}
-	expect_true(t, strings.contains(chain_hydrate, "_If_0"))
-	expect_true(t, strings.contains(chain_hydrate, "_If_1"))
+	expect_true(t, strings.contains(chain_hydrate, "_if_1_build_t"))
+	expect_true(t, strings.contains(chain_hydrate, "_if_2_build_t"))
 	free_files(chain_files)
 
 	// Unclosed {#if}
@@ -238,7 +244,7 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<huginn-each>")`))
+	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<huginn-each data-hg-id=`))
 	expect_true(t, strings.contains(ssr, "for item in hg.get(ctx.items) {"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, item)"))
 
@@ -716,8 +722,8 @@ test_sfc_await_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(ssr, "_write_val(sb, hg.get((ctx.res).data))"))
 	expect_true(t, strings.contains(hydrate, "hg.get((b.ctx.res).error)"))
 	expect_true(t, strings.contains(hydrate, "hg.get((b.ctx.res).data)"))
-	expect_true(t, strings.contains(hydrate, "_If_0 :: struct"))
-	expect_true(t, strings.contains(hydrate, "_If_1 :: struct"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-if:"))
+	expect_true(t, strings.contains(hydrate, "_if_") && strings.contains(hydrate, "_build_t"))
 
 	// {:then} without catch is allowed.
 	no_catch := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script><template><div>{#await ctx.res}{:then v}<span>{v}</span>{/await}</div></template>`
@@ -761,7 +767,7 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr :: proc(sb: ^strings.Builder, ctx: ^State)"))
 	expect_true(t, strings.contains(ssr, "_huginn_slot_0_ssr(&_child_slot_0_0, ctx)"))
 	expect_true(t, strings.contains(ssr, "card.ssr_Card(&_child_html_0, _child_ctx_0, _child_slots_0[:])"))
-	expect_true(t, strings.contains(hydrate, "dom.find_slot("))
+	expect_true(t, strings.contains(hydrate, "dom.find_attr(root, \"data-hg-id\", ") || strings.contains(hydrate, "dom.find_comment(root, \"hg-t:"))
 
 	// A non-layout component with <slot /> wraps it in <huginn-slot>.
 	card_opts := SFC_OPTS
@@ -798,7 +804,7 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-content>")`))
 	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-fallback")`))
 	expect_true(t, strings.contains(fb_ssr, `style=\"display:none\"`))
-	expect_true(t, strings.contains(fb_hy, "dom.child_at(_n0, 1)"))
+	expect_true(t, strings.contains(fb_hy, "dom.find_comment(root, \"hg-t:"))
 	expect_true(t, strings.contains(fb_hy, "hg.get(b.ctx.title)"))
 
 	// Layouts do not support slot fallback yet.

@@ -37,6 +37,16 @@ class FakeNode {
 	click() { for (const fn of this.listeners["click"] || []) fn({}); }
 }
 
+function findButton(node, cls) {
+	if (!node) return null;
+	if (node.nodeType === 1 && node.tagName === "button" && node.attrs.class === cls) return node;
+	for (const c of node.childNodes || []) {
+		const got = findButton(c, cls);
+		if (got) return got;
+	}
+	return null;
+}
+
 function visibleText(node) {
 	if (!node) return "";
 	if (node.nodeType === 3) return node.nodeValue || "";
@@ -47,56 +57,73 @@ function visibleText(node) {
 	return out;
 }
 
+function comment(value) {
+	const n = new FakeNode(8, "#comment", value);
+	return n;
+}
+
 function buildIsland(propsBase64) {
 	const island = new FakeNode(1, "huginn-island");
 	island.attrs.name = "Counter";
 	if (propsBase64 !== undefined) island.attrs["data-props"] = propsBase64;
 
 	const div = new FakeNode(1, "div");
+	div.attrs.class = "counter";
 
 	const span = new FakeNode(1, "span");
 	span.attrs.class = "value";
+	span.append(comment("hg-t:1"));
 	const text = new FakeNode(3, "#text", "0");
 	span.append(text);
 
 	const btn = new FakeNode(1, "button");
 	btn.attrs.class = "inc";
+	btn.attrs["data-hg-id"] = "2";
 	btn.append(new FakeNode(3, "#text", "+1"));
 
 	const toggleBtn = new FakeNode(1, "button");
 	toggleBtn.attrs.class = "toggle";
+	toggleBtn.attrs["data-hg-id"] = "3";
 	toggleBtn.append(new FakeNode(3, "#text", "toggle"));
 
-	const thenNode = new FakeNode(1, "huginn-if");
-	thenNode.append(new FakeNode(1, "span"));
-	const elseNode = new FakeNode(1, "huginn-if");
-	elseNode.append(new FakeNode(1, "span"));
+	const ifStart = comment("hg-if:1");
+	const activeBranch = new FakeNode(1, "span");
+	activeBranch.attrs.class = "then";
+	activeBranch.append(new FakeNode(3, "#text", "shown"));
+	const ifEnd = comment("hg-eif:1");
 
 	const addBtn = new FakeNode(1, "button");
 	addBtn.attrs.class = "add";
+	addBtn.attrs["data-hg-id"] = "4";
 	addBtn.append(new FakeNode(3, "#text", "add"));
 
 	const doubleBtn = new FakeNode(1, "button");
 	doubleBtn.attrs.class = "double";
+	doubleBtn.attrs["data-hg-id"] = "5";
 	doubleBtn.append(new FakeNode(3, "#text", "x2"));
 
 	const resetBtn = new FakeNode(1, "button");
 	resetBtn.attrs.class = "reset";
+	resetBtn.attrs["data-hg-id"] = "6";
 	resetBtn.append(new FakeNode(3, "#text", "reset"));
 
 	const list = new FakeNode(1, "ul");
 	list.attrs.class = "list";
 	const input = new FakeNode(1, "input");
 	input.attrs.class = "name";
+	input.attrs["data-hg-id"] = "8";
 	const nameOut = new FakeNode(1, "span");
 	nameOut.attrs.class = "name_out";
+	nameOut.append(comment("hg-t:9"));
 	const nameText = new FakeNode(3, "#text", "odin");
 	nameOut.append(nameText);
 	const checkbox = new FakeNode(1, "input");
 	checkbox.attrs.class = "check";
 	checkbox.attrs.type = "checkbox";
+	checkbox.attrs["data-hg-id"] = "10";
 	checkbox.checked = false;
 	const eachWrapper = new FakeNode(1, "huginn-each");
+	eachWrapper.attrs["data-hg-id"] = "7";
 	const li1 = new FakeNode(1, "li");
 	li1.append(new FakeNode(3, "#text", "alpha"));
 	const li2 = new FakeNode(1, "li");
@@ -108,8 +135,9 @@ function buildIsland(propsBase64) {
 	div.append(span);
 	div.append(btn);
 	div.append(toggleBtn);
-	div.append(thenNode);
-	div.append(elseNode);
+	div.append(ifStart);
+	div.append(activeBranch);
+	div.append(ifEnd);
 	div.append(addBtn);
 	div.append(doubleBtn);
 	div.append(resetBtn);
@@ -118,7 +146,7 @@ function buildIsland(propsBase64) {
 	div.append(nameOut);
 	div.append(checkbox);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox };
+	return { island, div, text, btn, toggleBtn, ifStart, ifEnd, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox };
 }
 
 (async () => {
@@ -152,25 +180,26 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, thenNode, elseNode, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox } =
+	const { island, div, text, btn, toggleBtn, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox } =
 		buildIsland(props10.toString("base64"));
+	await loader.ensureWasm();
 	assert.strictEqual(loader.hydrateElement(island), 1);
 	assert.strictEqual(text.nodeValue, "10");
-	// dynamic attribute binding ran via the effect
+	// SSR static attribute stays intact after hydration
 	assert.strictEqual(div.attrs.class, "counter");
-	// {#if} wrapper visibility
-	assert.strictEqual(thenNode.style.display, "contents");
-	assert.strictEqual(elseNode.style.display, "none");
+	// {#if} branches render between comment anchors without any huginn-if elements
+	assert.ok(!div.childNodes.some(n => n.nodeType === 1 && n.tagName === "huginn-if"), "huginn-if nodes should not exist");
+	assert.ok(div.childNodes.some(n => n.nodeType === 8 && n.nodeValue === "hg-if:1"));
+	assert.ok(div.childNodes.some(n => n.nodeType === 8 && n.nodeValue === "hg-eif:1"));
+	assert.ok(visibleText(div).includes("shown") && !visibleText(div).includes("hidden"));
 	btn.click();
 	assert.strictEqual(text.nodeValue, "11");
 	btn.click();
 	assert.strictEqual(text.nodeValue, "12");
 	toggleBtn.click();
-	assert.strictEqual(thenNode.style.display, "none");
-	assert.strictEqual(elseNode.style.display, "contents");
+	assert.ok(visibleText(div).includes("hidden") && !visibleText(div).includes("shown"));
 	toggleBtn.click();
-	assert.strictEqual(thenNode.style.display, "contents");
-	assert.strictEqual(elseNode.style.display, "none");
+	assert.ok(visibleText(div).includes("shown") && !visibleText(div).includes("hidden"));
 
 	// {#each} rendered two items (rebuild replaced SSR children with fresh nodes)
 	assert.strictEqual(eachWrapper.childNodes.length, 2);
@@ -182,7 +211,7 @@ function buildIsland(propsBase64) {
 
 	// per-item event handler receives (ctx, item): remove the first "alpha" item
 	const firstLi = eachWrapper.childNodes[0];
-	const removeBtn = firstLi.childNodes[2];
+	const removeBtn = findButton(firstLi, "rm");
 	assert.strictEqual(removeBtn.tagName, "button");
 	removeBtn.click();
 	assert.strictEqual(eachWrapper.childNodes.length, 2);
@@ -215,12 +244,10 @@ function buildIsland(propsBase64) {
 	assert.strictEqual(checkbox.checked, true);
 	checkbox.checked = false;
 	for (const fn of checkbox.listeners["change"] || []) fn({});
-	assert.strictEqual(thenNode.style.display, "none");
-	assert.strictEqual(elseNode.style.display, "contents");
+	assert.ok(visibleText(div).includes("hidden") && !visibleText(div).includes("shown"));
 	toggleBtn.click();
 	assert.strictEqual(checkbox.checked, true);
-	assert.strictEqual(thenNode.style.display, "contents");
-	assert.strictEqual(elseNode.style.display, "none");
+	assert.ok(visibleText(div).includes("shown") && !visibleText(div).includes("hidden"));
 	console.log("sfc wasm test: OK");
 })().catch((err) => {
 	console.error(err);

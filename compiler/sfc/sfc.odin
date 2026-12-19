@@ -95,6 +95,10 @@ T_Node :: struct {
 	slot_id:        int,
 	slot_name:      string,
 	slot_groups:    [dynamic]Slot_Group,
+	hydrate_id:     int,
+	if_id:          int,
+	dynamic_if:     bool,
+	builders_emitted: bool,
 }
 
 Component :: struct {
@@ -124,36 +128,36 @@ Form_Action_Decl :: struct {
 Binding_Path :: []int
 
 Text_Binding :: struct {
-	path: Binding_Path,
-	expr: string,
+	hydrate_id: int,
+	expr:       string,
 }
 
 Event_Binding :: struct {
-	path:    Binding_Path,
-	event:   string,
-	handler: string,
-	prevent: bool,
-	stop:    bool,
+	hydrate_id: int,
+	event:      string,
+	handler:    string,
+	prevent:    bool,
+	stop:       bool,
 }
 
 Attr_Binding :: struct {
-	path: Binding_Path,
-	name: string,
-	expr: string,
+	hydrate_id: int,
+	name:       string,
+	expr:       string,
 }
 
 If_Binding :: struct {
-	then_path: Binding_Path,
-	else_path: Binding_Path,
-	cond:      string,
+	hydrate_id: int,
+	cond:       string,
+	node:       ^T_Node,
 }
 
 Each_Binding :: struct {
-	path:      Binding_Path,
-	list_expr: string,
-	item_name: string,
-	key_expr:  string,
-	item_root: ^T_Node,
+	hydrate_id: int,
+	list_expr:  string,
+	item_name:  string,
+	key_expr:   string,
+	item_root:  ^T_Node,
 }
 
 Stop_Kind :: enum { None, Close_Tag, Else, Else_If, End_Block, Await_Then, Await_Catch }
@@ -1523,119 +1527,121 @@ slot_name_id :: proc(names: ^[dynamic]string, name: string) -> int {
 
 collect_bindings :: proc(
 	node: ^T_Node,
-	path: ^[dynamic]int,
 	texts: ^[dynamic]Text_Binding,
 	events: ^[dynamic]Event_Binding,
 	attrs: ^[dynamic]Attr_Binding,
 	ifs: ^[dynamic]If_Binding,
 	eachs: ^[dynamic]Each_Binding,
-	slot_names: ^[dynamic]string,
 ) {
 	if node.kind == .Expr {
-		append(texts, Text_Binding{path = copy_path_with(path), expr = node.text})
+		if node.hydrate_id > 0 && !expr_is_plain_ctx_field(node.text) {
+			append(texts, Text_Binding{hydrate_id = node.hydrate_id, expr = node.text})
+		}
 		return
 	}
 	if node.is_child {
 		for a in node.attrs {
 			if a.event {
-				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
+				append(events, Event_Binding{hydrate_id = node.hydrate_id, event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
 			}
 		}
-		if len(node.children) > 0 {
-			// Group slot content by slot name and enter each named <huginn-slot>.
-			for child, ci in node.children {
-				name := child.slot_name
-				dup := false
-				for j in 0..<ci {
-					if node.children[j].slot_name == name {
-						dup = true
-						break
-					}
-				}
-				if dup do continue
-				sid := slot_name_id(slot_names, name)
-				append(path, -(sid + 1))
-				offset := 0
-				for c2 in node.children {
-					if c2.slot_name != name do continue
-					append(path, offset)
-					collect_bindings(c2, path, texts, events, attrs, ifs, eachs, slot_names)
-					pop(path)
-					offset += dom_node_count(c2)
-				}
-				pop(path)
-			}
-		}
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
 		return
 	}
 	if node.kind == .Slot {
-		if len(node.children) > 0 {
-			append(path, 1) // fallback wrapper is second child of <huginn-slot>
-			offset := 0
-			for child in node.children {
-				append(path, offset)
-				collect_bindings(child, path, texts, events, attrs, ifs, eachs, slot_names)
-				pop(path)
-				offset += dom_node_count(child)
-			}
-			pop(path)
-		}
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
 		return
 	}
 	if node.kind == .Element {
 		for a in node.attrs {
 			if a.event {
-				append(events, Event_Binding{path = copy_path_with(path), event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
-			} else if a.is_dynamic {
-				append(attrs, Attr_Binding{path = copy_path_with(path), name = a.name, expr = a.value})
+				append(events, Event_Binding{hydrate_id = node.hydrate_id, event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
+			} else if a.is_dynamic && !expr_is_plain_ctx_field(a.value) {
+				append(attrs, Attr_Binding{hydrate_id = node.hydrate_id, name = a.name, expr = a.value})
 			}
 		}
-		offset := 0
-		for child in node.children {
-			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs, eachs, slot_names)
-			pop(path)
-			offset += dom_node_count(child)
-		}
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
 		return
 	}
 	if node.kind == .If {
-		then_path := copy_path_with(path)
-		else_path := copy_path_with(path)
-		else_path[len(else_path) - 1] += 1
-		append(ifs, If_Binding{then_path = then_path, else_path = else_path, cond = node.cond})
-
-		// path currently points at the then wrapper; children are relative to it.
-		offset := 0
-		for child in node.children {
-			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs, eachs, slot_names)
-			pop(path)
-			offset += dom_node_count(child)
+		if node.dynamic_if {
+			append(ifs, If_Binding{hydrate_id = node.if_id, cond = node.cond, node = node})
+			return
 		}
-		// switch to the else wrapper (the very next sibling)
-		last := len(path^) - 1
-		path^[last] += 1
-		offset = 0
-		for child in node.else_children {
-			append(path, offset)
-			collect_bindings(child, path, texts, events, attrs, ifs, eachs, slot_names)
-			pop(path)
-			offset += dom_node_count(child)
-		}
-		path^[last] -= 1
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
+		for child in node.else_children do collect_bindings(child, texts, events, attrs, ifs, eachs)
 		return
 	}
 	if node.kind == .Each {
 		if len(node.children) == 1 {
 			append(eachs, Each_Binding{
-				path      = copy_path_with(path),
-				list_expr = node.cond,
-				item_name = node.item_name,
-				key_expr  = node.key_expr,
-				item_root = node.children[0],
+				hydrate_id = node.hydrate_id,
+				list_expr  = node.cond,
+				item_name  = node.item_name,
+				key_expr   = node.key_expr,
+				item_root  = node.children[0],
 			})
 		}
+	}
+}
+
+// Assign stable per-component IDs used by hydration: hydrate_id for DOM nodes
+// looked up by attribute/comment marker, and if_id for every conditional block
+// (including nested branch builders generated in client code).
+assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if: ^int, global_ok: bool) {
+	if node.is_child {
+		if global_ok {
+			has_event := false
+			for a in node.attrs do if a.event do has_event = true
+			if has_event {
+				next_hydrate^ += 1
+				node.hydrate_id = next_hydrate^
+			}
+		}
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+		return
+	}
+	switch node.kind {
+	case .Expr:
+		if global_ok && !expr_is_plain_ctx_field(node.text) {
+			next_hydrate^ += 1
+			node.hydrate_id = next_hydrate^
+		}
+	case .Element:
+		if global_ok {
+			need := false
+			for a in node.attrs {
+				if a.event do need = true
+				else if a.is_dynamic && !expr_is_plain_ctx_field(a.value) do need = true
+			}
+			if need {
+				next_hydrate^ += 1
+				node.hydrate_id = next_hydrate^
+			}
+		}
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+	case .If:
+		next_if^ += 1
+		node.if_id = next_if^
+		is_dyn := !expr_is_plain_ctx_field(node.cond)
+		node.dynamic_if = is_dyn && global_ok
+		if is_dyn && global_ok {
+			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, false)
+			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, false)
+		} else {
+			inner_global := global_ok && !is_dyn
+			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, inner_global)
+			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, inner_global)
+		}
+	case .Each:
+		if global_ok && len(node.children) == 1 {
+			next_hydrate^ += 1
+			node.hydrate_id = next_hydrate^
+		}
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, false)
+	case .Slot:
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+	case .Text:
 	}
 }
 
@@ -1842,6 +1848,9 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, w)
 	strings.write_string(sb, "), allocator = context.allocator)\n\t\t_ = _child_err\n")
 	open := strings.concatenate([]string{"<huginn-island name=\"", node.tag, "\""}, context.temp_allocator)
+	if node.hydrate_id > 0 {
+		open = strings.concatenate([]string{open, fmt.tprintf(" data-hg-id=\"%d\"", node.hydrate_id)}, context.temp_allocator)
+	}
 	strings.write_string(sb, "\t\tstrings.write_string(sb, ")
 	write_odin_string(sb, open)
 	strings.write_string(sb, ")\n\t\tif len(")
@@ -1891,6 +1900,11 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, ")\n")
 
 	case .Expr:
+		if node.hydrate_id > 0 {
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, fmt.tprintf("<!--hg-t:%d-->", node.hydrate_id))
+			strings.write_string(sb, ")\n")
+		}
 		strings.write_string(sb, "\t_write_val(sb, ")
 		strings.write_string(sb, node.text)
 		strings.write_string(sb, ")\n")
@@ -1927,7 +1941,13 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		}
 
 	case .Each:
-		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
+		if node.hydrate_id > 0 {
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, fmt.tprintf("<huginn-each data-hg-id=\"%d\">", node.hydrate_id))
+			strings.write_string(sb, ")\n")
+		} else {
+			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
+		}
 		strings.write_string(sb, "\tfor ")
 		strings.write_string(sb, node.item_name)
 		strings.write_string(sb, " in ")
@@ -1938,7 +1958,8 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
 	case .If:
-		if ssr_only {
+		if ssr_only || !node.dynamic_if {
+			// Static conditional: only the active branch is emitted; no wrapper.
 			strings.write_string(sb, "\tif ")
 			strings.write_string(sb, node.cond)
 			strings.write_string(sb, " {\n")
@@ -1951,20 +1972,25 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 			}
 			strings.write_string(sb, "\n")
 		} else {
-			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
-			strings.write_string(sb, "\t_display_write(sb, ")
-			strings.write_string(sb, node.cond)
+			// Dynamic conditional: comment anchors bracket the active branch;
+			// the client lazily renders branches into cached fragments.
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, fmt.tprintf("<!--hg-if:%d-->", node.if_id))
 			strings.write_string(sb, ")\n")
-			strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-			for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
-			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
-			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
-			strings.write_string(sb, "\t_display_write(sb, !(")
+			strings.write_string(sb, "\tif ")
 			strings.write_string(sb, node.cond)
-			strings.write_string(sb, "))\n")
-			strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-			for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
-			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
+			strings.write_string(sb, " {\n")
+			for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+			strings.write_string(sb, "\t}")
+			if len(node.else_children) > 0 {
+				strings.write_string(sb, " else {\n")
+				for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+				strings.write_string(sb, "\t}")
+			}
+			strings.write_string(sb, "\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, fmt.tprintf("<!--hg-eif:%d-->", node.if_id))
+			strings.write_string(sb, ")\n")
 		}
 
 	case .Element:
@@ -1973,7 +1999,13 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 			for a in node.attrs {
 				if a.name == "innerHTML" do raw_expr = a.value
 			}
-			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-raw style=\\\"display:contents\\\">\")\n")
+			if node.hydrate_id > 0 {
+				strings.write_string(sb, "\tstrings.write_string(sb, ")
+				write_odin_string(sb, fmt.tprintf("<huginn-raw data-hg-id=\"%d\" style=\"display:contents\">", node.hydrate_id))
+				strings.write_string(sb, ")\n")
+			} else {
+				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-raw style=\\\"display:contents\\\">\")\n")
+			}
 			strings.write_string(sb, "\tstrings.write_string(sb, hg.text(")
 			strings.write_string(sb, raw_expr)
 			strings.write_string(sb, "))\n")
@@ -1986,6 +2018,9 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		if len(scope_attr) > 0 {
 			strings.write_byte(&chunk, ' ')
 			strings.write_string(&chunk, scope_attr)
+		}
+		if node.hydrate_id > 0 {
+			strings.write_string(&chunk, fmt.tprintf(" data-hg-id=\"%d\"", node.hydrate_id))
 		}
 
 		flush_chunk :: proc(sb: ^strings.Builder, chunk: ^strings.Builder) {
@@ -2270,7 +2305,6 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 	}
 	need_fmt := tree_needs_fmt(root)
 	need_hg := true
-	has_if := tree_has_if(root) && !opts.ssr_only
 	has_bool_attr := tree_has_bool_attr(root)
 	has_child := tree_has_child(root)
 	has_slot := tree_has_slot(root)
@@ -2347,14 +2381,6 @@ _write_attr_val :: proc(sb: ^strings.Builder, v: any) {
 `)
 	}
 
-	if has_if {
-		strings.write_string(&sb, `@(private="file")
-_display_write :: proc(sb: ^strings.Builder, visible: bool) {
-	strings.write_string(sb, visible ? "contents" : "none")
-}
-
-`)
-	}
 	if has_bool_attr {
 		strings.write_string(&sb, `@(private="file")
 _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
@@ -2700,6 +2726,229 @@ emit_items_call_args :: proc(sb: ^strings.Builder, items: []Item_Binding, target
 		if i > 0 do strings.write_string(sb, ", ")
 		strings.write_string(sb, fmt.tprintf("%s.item_%d", target, i))
 	}
+}
+
+emit_if_builder_defs :: proc(
+	out_defs: ^strings.Builder,
+	node: ^T_Node,
+	items: []Item_Binding,
+	scope_attr, script: string,
+	next_each_id: ^int,
+	defs: ^strings.Builder,
+	slots_var: string,
+) {
+	if node.builders_emitted do return
+	node.builders_emitted = true
+	id := node.if_id
+	for bi in 0..<2 {
+		body := strings.builder_make()
+		bc := 0
+		children: []^T_Node
+		if bi == 0 {
+			children = node.children[:]
+		} else {
+			children = node.else_children[:]
+		}
+		for child in children {
+			cvar := fmt.tprintf("_n%d", bc)
+			bc += 1
+			emit_build_node(&body, child, "parent", cvar, items, &bc, scope_attr, script, next_each_id, defs, slots_var)
+		}
+		suffix := bi == 0 ? "t" : "e"
+		strings.write_string(out_defs, "@(private=\"file\")\n")
+		strings.write_string(out_defs, fmt.tprintf("_if_%d_build_%s :: proc(ctx: ^State, parent: dom.DOM_Node", id, suffix))
+		for it, i in items {
+			strings.write_string(out_defs, ", ")
+			strings.write_string(out_defs, it.name)
+			strings.write_string(out_defs, ": $")
+			strings.write_string(out_defs, fmt.tprintf("T_Item_%d", i))
+		}
+		strings.write_string(out_defs, ") {\n")
+		strings.write_string(out_defs, strings.to_string(body))
+		strings.write_string(out_defs, "}\n\n")
+		strings.builder_destroy(&body)
+	}
+}
+
+emit_if_call :: proc(sb: ^strings.Builder, id: int, suffix, fragment, ctx_expr: string, items: []Item_Binding) {
+	strings.write_string(sb, fmt.tprintf("_if_%d_build_%s(", id, suffix))
+	strings.write_string(sb, ctx_expr)
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, fragment)
+	for _, i in items {
+		strings.write_string(sb, fmt.tprintf(", b.item_%d", i))
+	}
+	strings.write_string(sb, ")")
+}
+
+emit_if_runtime :: proc(
+	sb: ^strings.Builder,
+	node: ^T_Node,
+	items: []Item_Binding,
+	parent_var, root_var: string,
+	create_anchors: bool,
+	scope_attr, script: string,
+	next_each_id: ^int,
+	defs: ^strings.Builder,
+	slots_var: string,
+) {
+	id := node.if_id
+	id_str := fmt.tprintf("%d", id)
+	emit_if_builder_defs(defs, node, items, scope_attr, script, next_each_id, defs, slots_var)
+	strings.write_string(sb, "\t{\n")
+	if create_anchors {
+		strings.write_string(sb, fmt.tprintf("\t_if_s%s := dom.create_comment(", id_str))
+		write_odin_string(sb, fmt.tprintf("hg-if:%s", id_str))
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, fmt.tprintf("\t_if_e%s := dom.create_comment(", id_str))
+		write_odin_string(sb, fmt.tprintf("hg-eif:%s", id_str))
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, "\tdom.append_child(")
+		strings.write_string(sb, parent_var)
+		strings.write_string(sb, ", _if_s")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, "\tdom.append_child(")
+		strings.write_string(sb, parent_var)
+		strings.write_string(sb, ", _if_e")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, ")\n")
+	} else {
+		strings.write_string(sb, fmt.tprintf("\t_if_s%s := dom.find_comment(", id_str))
+		strings.write_string(sb, root_var)
+		strings.write_string(sb, ", ")
+		write_odin_string(sb, fmt.tprintf("hg-if:%s", id_str))
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, fmt.tprintf("\t_if_e%s := dom.find_comment(", id_str))
+		strings.write_string(sb, root_var)
+		strings.write_string(sb, ", ")
+		write_odin_string(sb, fmt.tprintf("hg-eif:%s", id_str))
+		strings.write_string(sb, ")\n")
+		strings.write_string(sb, "\tif _if_s")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, " != 0 && _if_e")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, " != 0 {\n")
+		strings.write_string(sb, "\t\tdom.branch_clear(_if_s")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, ", _if_e")
+		strings.write_string(sb, id_str)
+		strings.write_string(sb, ")\n")
+	}
+	indent := create_anchors ? "\t" : "\t\t"
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_if_tf")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, " := dom.create_fragment()\n")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_if_ef")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, " := dom.create_fragment()\n")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_IfState_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, " :: struct { ")
+	emit_items_struct_fields(sb, items)
+	strings.write_string(sb, "start: dom.DOM_Node, end: dom.DOM_Node, tf: dom.DOM_Node, ef: dom.DOM_Node, ready: bool, shown: bool, tb: bool, eb: bool }\n")
+	// effect run procedure
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_if_run_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, " :: proc(b: ^_IfState_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ") {\n")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "\t_cond := ")
+	strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
+	strings.write_string(sb, "\n")
+	// helper closures generated inline as plain lines
+	write_if_line := proc(sb: ^strings.Builder, indent: string, text: string) {
+		strings.write_string(sb, indent)
+		strings.write_string(sb, "\t")
+		strings.write_string(sb, text)
+		strings.write_string(sb, "\n")
+	}
+	write_if_line(sb, indent, "if !b.ready {")
+	write_if_line(sb, indent, "\tb.ready = true")
+	write_if_line(sb, indent, "\tb.shown = _cond")
+	write_if_line(sb, indent, "\tif _cond {")
+	write_if_line(sb, indent, "\t\tb.tb = true")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "\t\t")
+	emit_if_call(sb, id, "t", "b.tf", "b.ctx", items)
+	strings.write_string(sb, "\n")
+	write_if_line(sb, indent, "\t\tdom.branch_restore(b.start, b.end, b.tf)")
+	write_if_line(sb, indent, "\t} else {")
+	write_if_line(sb, indent, "\t\tb.eb = true")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "\t\t")
+	emit_if_call(sb, id, "e", "b.ef", "b.ctx", items)
+	strings.write_string(sb, "\n")
+	write_if_line(sb, indent, "\t\tdom.branch_restore(b.start, b.end, b.ef)")
+	write_if_line(sb, indent, "\t}")
+	write_if_line(sb, indent, "\treturn")
+	write_if_line(sb, indent, "}")
+	write_if_line(sb, indent, "if _cond == b.shown do return")
+	write_if_line(sb, indent, "if b.shown {")
+	write_if_line(sb, indent, "\tdom.branch_capture(b.start, b.end, b.tf)")
+	write_if_line(sb, indent, "} else {")
+	write_if_line(sb, indent, "\tdom.branch_capture(b.start, b.end, b.ef)")
+	write_if_line(sb, indent, "}")
+	write_if_line(sb, indent, "if _cond {")
+	write_if_line(sb, indent, "\tif !b.tb {")
+	write_if_line(sb, indent, "\t\tb.tb = true")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "\t\t")
+	emit_if_call(sb, id, "t", "b.tf", "b.ctx", items)
+	strings.write_string(sb, "\n")
+	write_if_line(sb, indent, "\t}")
+	write_if_line(sb, indent, "\tdom.branch_restore(b.start, b.end, b.tf)")
+	write_if_line(sb, indent, "} else {")
+	write_if_line(sb, indent, "\tif !b.eb {")
+	write_if_line(sb, indent, "\t\tb.eb = true")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "\t\t")
+	emit_if_call(sb, id, "e", "b.ef", "b.ctx", items)
+	strings.write_string(sb, "\n")
+	write_if_line(sb, indent, "\t}")
+	write_if_line(sb, indent, "\tdom.branch_restore(b.start, b.end, b.ef)")
+	write_if_line(sb, indent, "}")
+	write_if_line(sb, indent, "b.shown = _cond")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "}\n")
+	// state + effect
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_if_st")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, " := new(_IfState_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_if_st")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, "^ = _IfState_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, "{")
+	emit_items_init_fields(sb, items)
+	strings.write_string(sb, "start = _if_s")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ", end = _if_e")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ", tf = _if_tf")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ", ef = _if_ef")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, "}\n")
+	strings.write_string(sb, indent)
+	strings.write_string(sb, "_ = hg.create_effect(_if_st")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ", _if_run_")
+	strings.write_string(sb, id_str)
+	strings.write_string(sb, ")\n")
+	if !create_anchors {
+		strings.write_string(sb, "\t}\n")
+	}
+	strings.write_string(sb, "\t}\n")
 }
 
 emit_build_node :: proc(
@@ -3090,71 +3339,7 @@ emit_build_node :: proc(
 		}
 
 	case .If:
-		id := counter^
-		counter^ += 1
-		then_var := fmt.tprintf("_if_t%d", id)
-		else_var := fmt.tprintf("_if_e%d", id)
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, then_var)
-		strings.write_string(sb, " := dom.create_element(\"huginn-if\")\n")
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, else_var)
-		strings.write_string(sb, " := dom.create_element(\"huginn-if\")\n")
-		if len(scope_attr) > 0 {
-			vars := [2]string{then_var, else_var}
-			for v in vars {
-				strings.write_string(sb, "\tdom.set_attr(")
-				strings.write_string(sb, v)
-				strings.write_string(sb, ", ")
-				write_odin_string(sb, scope_attr)
-				strings.write_string(sb, ", \"\")\n")
-			}
-		}
-		if len(parent_var) > 0 {
-			vars := [2]string{then_var, else_var}
-			for v in vars {
-				strings.write_string(sb, "\tdom.append_child(")
-				strings.write_string(sb, parent_var)
-				strings.write_string(sb, ", ")
-				strings.write_string(sb, v)
-				strings.write_string(sb, ")\n")
-			}
-		}
-		bname := fmt.tprintf("_IfItem_%d", id)
-		rname := fmt.tprintf("_ifitem_%d_run", id)
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, bname)
-		strings.write_string(sb, " :: struct { ")
-		emit_items_struct_fields(sb, items)
-		strings.write_string(sb, "then_node: dom.DOM_Node, else_node: dom.DOM_Node }\n")
-		strings.write_string(sb, "\t")
-		strings.write_string(sb, rname)
-		strings.write_string(sb, " :: proc(b: ")
-		strings.write_string(sb, bname)
-		strings.write_string(sb, ") {\n\t\t_cond := ")
-		strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
-		strings.write_string(sb, "\n\t\tdom.set_display(b.then_node, _cond)\n\t\tdom.set_display(b.else_node, !_cond)\n\t}\n")
-		strings.write_string(sb, "\t_ = hg.create_effect(")
-		strings.write_string(sb, bname)
-		strings.write_string(sb, "{")
-		emit_items_init_fields(sb, items)
-		strings.write_string(sb, "then_node = ")
-		strings.write_string(sb, then_var)
-		strings.write_string(sb, ", else_node = ")
-		strings.write_string(sb, else_var)
-		strings.write_string(sb, "}, ")
-		strings.write_string(sb, rname)
-		strings.write_string(sb, ")\n")
-		for c in node.children {
-			child_var := fmt.tprintf("_n%d", counter^)
-			counter^ += 1
-			emit_build_node(sb, c, then_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
-		}
-		for c in node.else_children {
-			child_var := fmt.tprintf("_n%d", counter^)
-			counter^ += 1
-			emit_build_node(sb, c, else_var, child_var, items, counter, scope_attr, script, next_each_id, defs, slots_var)
-		}
+		emit_if_runtime(sb, node, items, parent_var, "", true, scope_attr, script, next_each_id, defs, slots_var)
 
 	case .Each:
 		if len(node.children) != 1 do return
@@ -3477,6 +3662,16 @@ event_needs_item_builder :: proc(script: string, events: []Event_Binding) -> boo
 // effect for it (attributes/text/boolean conditionals).
 expr_is_plain_ctx_field :: proc(expr: string) -> bool {
 	s := strings.trim_space(expr)
+	// Boolean negation of a plain (non-signal) field is also static.
+	for len(s) > 0 && s[0] == '!' {
+		s = strings.trim_space(s[1:])
+	}
+	if len(s) >= 2 && s[0] == '(' && s[len(s) - 1] == ')' {
+		s = strings.trim_space(s[1:len(s) - 1])
+		for len(s) > 0 && s[0] == '!' {
+			s = strings.trim_space(s[1:])
+		}
+	}
 	if !strings.has_prefix(s, "ctx.") || len(s) <= 4 do return false
 	for i in 4..<len(s) {
 		c := s[i]
@@ -3615,20 +3810,6 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		emit_each_codegen(&sb, e, i, scope_attr, comp.script, &next_each_id, &defs)
 	}
 
-	for f, i in hy_ifs {
-		name := fmt.tprintf("_If_%d", i)
-		run := fmt.tprintf("_if_%d_run", i)
-		strings.write_string(&sb, "@(private=\"file\")\n")
-		strings.write_string(&sb, name)
-		strings.write_string(&sb, " :: struct {\n\tctx: ^State,\n\tthen_node: dom.DOM_Node,\n\telse_node: dom.DOM_Node,\n}\n\n")
-		strings.write_string(&sb, "@(private=\"file\")\n")
-		strings.write_string(&sb, run)
-		strings.write_string(&sb, " :: proc(b: ")
-		strings.write_string(&sb, name)
-		strings.write_string(&sb, ") {\n\t_cond := ")
-		strings.write_string(&sb, replace_ctx(f.cond))
-		strings.write_string(&sb, "\n\tdom.set_display(b.then_node, _cond)\n\tdom.set_display(b.else_node, !_cond)\n}\n\n")
-	}
 
 	for a, i in hy_attrs {
 		name := fmt.tprintf("_Attr_%d", i)
@@ -3693,7 +3874,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "\tctx := new(State, hg.allocator(hg.get_env().current_scope))\n\tsetup(ctx, props)\n")
 		strings.write_string(&sb, "\t_counter := 0\n")
 		counter := 0
-		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, nil, nil, "_slots")
+		emit_build_node(&sb, root, "parent", "_root", nil, &counter, scope_attr, comp.script, &next_each_id, &defs, "_slots")
 		strings.write_string(&sb, "\t_huginn_root_set(ctx, _root)\n\t_ = hg.on_cleanup(hg.get_env().current_scope, _huginn_root_clear, rawptr(ctx))\n")
 		if has_mount do strings.write_string(&sb, "\ton_mount(ctx)\n")
 		if has_destroy {
@@ -3710,49 +3891,48 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 
 	for t, i in hy_texts {
 		node_var := fmt.tprintf("_n%d", i)
+		marker := fmt.tprintf("hg-t:%d", t.hydrate_id)
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
-		emit_path_walk(&sb, node_var, "root", t.path, slot_names)
-		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, fmt.tprintf("\t\t_t%d := dom.find_comment(root, ", i))
+		write_odin_string(&sb, marker)
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, fmt.tprintf("\t\tif _t%d != 0 ", i))
+		strings.write_string(&sb, "{\n")
+		strings.write_string(&sb, fmt.tprintf("\t\t\t%s := dom.next_sibling(_t%d)\n", node_var, i))
+		strings.write_string(&sb, fmt.tprintf("\t\t\tif %s != 0 ", node_var))
+		strings.write_string(&sb, "{\n")
+		strings.write_string(&sb, "\t\t\t\t_ = hg.create_effect(")
 		strings.write_string(&sb, fmt.tprintf("_Bind_%d", i))
 		strings.write_string(&sb, "{ctx = ctx, node = ")
 		strings.write_string(&sb, node_var)
 		strings.write_string(&sb, "}, ")
 		strings.write_string(&sb, fmt.tprintf("_bind_%d_run", i))
 		strings.write_string(&sb, ")\n")
-		strings.write_string(&sb, "\t}\n")
+		strings.write_string(&sb, "\t\t\t}\n\t\t}\n\t}\n")
 	}
 
 	for a, i in hy_attrs {
 		node_var := fmt.tprintf("_a%d", i)
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
-		emit_path_walk(&sb, node_var, "root", a.path, slot_names)
-		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
+		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_attr(root, \"data-hg-id\", ", node_var))
+		write_odin_string(&sb, fmt.tprintf("%d", a.hydrate_id))
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, fmt.tprintf("\t\tif %s != 0 ", node_var))
+		strings.write_string(&sb, "{\n")
+		strings.write_string(&sb, "\t\t\t_ = hg.create_effect(")
 		strings.write_string(&sb, fmt.tprintf("_Attr_%d", i))
 		strings.write_string(&sb, "{ctx = ctx, node = ")
 		strings.write_string(&sb, node_var)
 		strings.write_string(&sb, "}, ")
 		strings.write_string(&sb, fmt.tprintf("_attr_%d_run", i))
 		strings.write_string(&sb, ")\n")
-		strings.write_string(&sb, "\t}\n")
+		strings.write_string(&sb, "\t\t}\n\t}\n")
 	}
 
-	for f, i in hy_ifs {
-		t_var := fmt.tprintf("_if_t%d", i)
-		e_var := fmt.tprintf("_if_e%d", i)
-		strings.write_string(&sb, "\t{\n")
-		emit_path_walk(&sb, t_var, "root", f.then_path, slot_names)
-		emit_path_walk(&sb, e_var, "root", f.else_path, slot_names)
-		strings.write_string(&sb, "\t\t_ = hg.create_effect(")
-		strings.write_string(&sb, fmt.tprintf("_If_%d", i))
-		strings.write_string(&sb, "{ctx = ctx, then_node = ")
-		strings.write_string(&sb, t_var)
-		strings.write_string(&sb, ", else_node = ")
-		strings.write_string(&sb, e_var)
-		strings.write_string(&sb, "}, ")
-		strings.write_string(&sb, fmt.tprintf("_if_%d_run", i))
-		strings.write_string(&sb, ")\n\t}\n")
+	for f in hy_ifs {
+		emit_if_runtime(&sb, f.node, nil, "", "root", false, scope_attr, comp.script, &next_each_id, &defs, "")
 	}
 
 	for e, i in eachs {
@@ -3760,8 +3940,12 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		s_var := fmt.tprintf("_each_s%d", i)
 		ename := fmt.tprintf("_Each_%d", i)
 		strings.write_string(&sb, "\t{\n")
-		emit_path_walk(&sb, w_var, "root", e.path, slot_names)
-		strings.write_string(&sb, "\t\t")
+		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_attr(root, \"data-hg-id\", ", w_var))
+		write_odin_string(&sb, fmt.tprintf("%d", e.hydrate_id))
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, fmt.tprintf("\t\tif %s != 0 ", w_var))
+		strings.write_string(&sb, "{\n")
+		strings.write_string(&sb, "\t\t\t")
 		strings.write_string(&sb, s_var)
 		strings.write_string(&sb, " := new(")
 		strings.write_string(&sb, ename)
@@ -3788,14 +3972,18 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, s_var)
 		strings.write_string(&sb, ", ")
 		strings.write_string(&sb, fmt.tprintf("_each_%d_run", i))
-		strings.write_string(&sb, ")\n\t}\n")
+		strings.write_string(&sb, ")\n\t\t}\n\t}\n")
 	}
 
 	for e, i in events {
 		node_var := fmt.tprintf("_e%d", i)
 		strings.write_byte(&sb, '\t')
 		strings.write_string(&sb, "{\n")
-		emit_path_walk(&sb, node_var, "root", e.path, slot_names)
+		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_attr(root, \"data-hg-id\", ", node_var))
+		write_odin_string(&sb, fmt.tprintf("%d", e.hydrate_id))
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, fmt.tprintf("\t\tif %s != 0 ", node_var))
+		strings.write_string(&sb, "{\n")
 		needs_node := !is_ident(e.handler) && event_uses_input_state(e.handler)
 		if needs_node {
 			ty := fmt.tprintf("_EvNode_%d", i)
@@ -3850,7 +4038,7 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 			append_event_flags(&sb, e.prevent, e.stop)
 			strings.write_string(&sb, ")\n")
 		}
-		strings.write_string(&sb, "\t}\n")
+		strings.write_string(&sb, "\t\t}\n\t}\n")
 	}
 
 	strings.write_string(&sb, "}\n")
@@ -3986,6 +4174,10 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	scope_attr := fmt.tprintf("data-huginn-%08x", fnv1a(comp.script))
 
+	next_hydrate := 0
+	next_if := 0
+	assign_hydrate_ids(root, &next_hydrate, &next_if, !opts.ssr_only)
+
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
 	attrs := make([dynamic]Attr_Binding)
@@ -3994,10 +4186,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	slot_names := make([dynamic]string)
 	defer delete(slot_names)
 	append(&slot_names, "") // slot id 0 is the default slot
-	path := make([dynamic]int)
-	append(&path, 0) // the template root is the first child of <huginn-island>
-	collect_bindings(root, &path, &texts, &events, &attrs, &ifs, &eachs, &slot_names)
-	delete(path)
+	collect_bindings(root, &texts, &events, &attrs, &ifs, &eachs)
 
 	count := 5
 	if len(actions) > 0 do count += 1
@@ -4053,14 +4242,6 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	}
 	delete(actions)
 
-	for t in texts do delete(t.path)
-	for e in events do delete(e.path)
-	for a in attrs do delete(a.path)
-	for f in ifs {
-		delete(f.then_path)
-		delete(f.else_path)
-	}
-	for e in eachs do delete(e.path)
 	delete(texts)
 	delete(events)
 	delete(attrs)

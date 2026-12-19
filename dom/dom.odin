@@ -30,6 +30,13 @@ foreign env {
 	dom_set_display  :: proc(node: u32, visible: i32) ---
 	dom_create_element :: proc(tag_ptr: [^]u8, tag_len: i32) -> u32 ---
 	dom_create_text    :: proc(ptr: [^]u8, len: i32) -> u32 ---
+	dom_create_comment :: proc(ptr: [^]u8, len: i32) -> u32 ---
+	dom_create_fragment :: proc() -> u32 ---
+	dom_find_attr      :: proc(node: u32, name_ptr: [^]u8, name_len: i32, val_ptr: [^]u8, val_len: i32) -> u32 ---
+	dom_find_comment   :: proc(node: u32, text_ptr: [^]u8, text_len: i32) -> u32 ---
+	dom_branch_clear   :: proc(start: u32, end: u32) -> i32 ---
+	dom_branch_capture :: proc(start: u32, end: u32, frag: u32) -> i32 ---
+	dom_branch_restore :: proc(start: u32, end: u32, frag: u32) -> i32 ---
 	dom_append_child   :: proc(parent: u32, child: u32) -> i32 ---
 	dom_remove_child   :: proc(parent: u32, child: u32) -> i32 ---
 	dom_reorder_children :: proc(parent: u32, ids: [^]u32, len: i32) ---
@@ -66,6 +73,38 @@ create_element :: proc(tag: string) -> DOM_Node {
 create_text :: proc(text: string) -> DOM_Node {
 	if len(text) == 0 do return DOM_Node(dom_create_text(nil, 0))
 	return DOM_Node(dom_create_text(raw_data(text), i32(len(text))))
+}
+
+create_comment :: proc(text: string) -> DOM_Node {
+	if len(text) == 0 do return DOM_Node(dom_create_comment(nil, 0))
+	return DOM_Node(dom_create_comment(raw_data(text), i32(len(text))))
+}
+
+create_fragment :: proc() -> DOM_Node {
+	return DOM_Node(dom_create_fragment())
+}
+
+find_attr :: proc(node: DOM_Node, name: string, value: string) -> DOM_Node {
+	if len(name) == 0 do return 0
+	vptr := len(value) > 0 ? raw_data(value) : nil
+	return DOM_Node(dom_find_attr(u32(node), raw_data(name), i32(len(name)), vptr, i32(len(value))))
+}
+
+find_comment :: proc(node: DOM_Node, text: string) -> DOM_Node {
+	if len(text) == 0 do return 0
+	return DOM_Node(dom_find_comment(u32(node), raw_data(text), i32(len(text))))
+}
+
+branch_clear :: proc(start, end: DOM_Node) {
+	_ = dom_branch_clear(u32(start), u32(end))
+}
+
+branch_capture :: proc(start, end, frag: DOM_Node) {
+	_ = dom_branch_capture(u32(start), u32(end), u32(frag))
+}
+
+branch_restore :: proc(start, end, frag: DOM_Node) {
+	_ = dom_branch_restore(u32(start), u32(end), u32(frag))
 }
 
 append_child :: proc(parent, child: DOM_Node) -> bool {

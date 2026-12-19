@@ -242,6 +242,99 @@
 			return n;
 		}
 
+		function nodeParent(node) {
+			return node ? (node.parentNode || node.parent || null) : null;
+		}
+
+		function detachNode(node) {
+			const p = nodeParent(node);
+			if (!p) return;
+			if (typeof p.removeChild === "function") {
+				try { p.removeChild(node); } catch (err) {}
+			} else if (Array.isArray(p.childNodes)) {
+				const i = p.childNodes.indexOf(node);
+				if (i >= 0) p.childNodes.splice(i, 1);
+			}
+			if (node.parentNode === p) node.parentNode = null;
+			if (node.parent === p) node.parent = null;
+		}
+
+		function attachNode(parent, node, ref) {
+			if (!parent || !node) return;
+			if (nodeParent(node)) detachNode(node);
+			if (ref && typeof parent.insertBefore === "function") {
+				parent.insertBefore(node, ref);
+				return;
+			}
+			if (ref && Array.isArray(parent.childNodes)) {
+				const i = parent.childNodes.indexOf(ref);
+				if (i >= 0) parent.childNodes.splice(i, 0, node);
+				else parent.childNodes.push(node);
+				node.parentNode = parent;
+				node.parent = parent;
+				return;
+			}
+			if (typeof parent.appendChild === "function") {
+				parent.appendChild(node);
+				return;
+			}
+			if (Array.isArray(parent.childNodes)) {
+				parent.childNodes.push(node);
+				node.parentNode = parent;
+				node.parent = parent;
+			}
+		}
+
+		function walkDom(node, visit) {
+			if (!node) return null;
+			const hit = visit(node);
+			if (hit) return hit;
+			const kids = node.childNodes || [];
+			for (const c of kids) {
+				const found = walkDom(c, visit);
+				if (found) return found;
+			}
+			return null;
+		}
+
+		function makeFragment() {
+			if (documentRef && typeof documentRef.createDocumentFragment === "function") {
+				return documentRef.createDocumentFragment();
+			}
+			const frag = {
+				nodeType: 11,
+				tagName: "#fragment",
+				childNodes: [],
+				parentNode: null,
+				get firstChild() { return this.childNodes[0] || null; },
+				get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; },
+				appendChild(child) {
+					if (nodeParent(child)) detachNode(child);
+					this.childNodes.push(child);
+					child.parentNode = this;
+					child.parent = this;
+					return child;
+				},
+				insertBefore(child, ref) {
+					if (nodeParent(child)) detachNode(child);
+					const i = ref ? this.childNodes.indexOf(ref) : -1;
+					if (i >= 0) this.childNodes.splice(i, 0, child);
+					else this.childNodes.push(child);
+					child.parentNode = this;
+					child.parent = this;
+					return child;
+				},
+				removeChild(child) {
+					const i = this.childNodes.indexOf(child);
+					if (i >= 0) this.childNodes.splice(i, 1);
+					if (child.parentNode === this) child.parentNode = null;
+					if (child.parent === this) child.parent = null;
+					return child;
+				},
+			};
+			return frag;
+		}
+
 		const imports = {
 			env: {
 				dom_first_child(node) {
@@ -420,6 +513,76 @@
 					if (!documentRef || typeof documentRef.createTextNode !== "function") return 0;
 					const text = readString(ptr, len);
 					return register(documentRef.createTextNode(text));
+				},
+				dom_create_comment(ptr, len) {
+					const text = readString(ptr, len);
+					if (documentRef && typeof documentRef.createComment === "function") {
+						return register(documentRef.createComment(text));
+					}
+					return register({ nodeType: 8, nodeValue: text, parentNode: null, childNodes: [] });
+				},
+				dom_create_fragment() {
+					return register(makeFragment());
+				},
+				dom_find_attr(node, namePtr, nameLen, valPtr, valLen) {
+					const root = handles[node];
+					if (!root) return 0;
+					const name = readString(namePtr, nameLen);
+					const value = readString(valPtr, valLen);
+					const found = walkDom(root, (el) => {
+						if (el && el.nodeType === 1 && typeof el.getAttribute === "function" && el.getAttribute(name) === value) return el;
+						return null;
+					});
+					return found ? register(found) : 0;
+				},
+				dom_find_comment(node, textPtr, textLen) {
+					const root = handles[node];
+					if (!root) return 0;
+					const text = readString(textPtr, textLen);
+					const found = walkDom(root, (el) => {
+						if (el && el.nodeType === 8 && String(el.nodeValue || el.textContent || "") === text) return el;
+						return null;
+					});
+					return found ? register(found) : 0;
+				},
+				dom_branch_clear(start, end) {
+					const s = handles[start];
+					const e = handles[end];
+					if (!s || !e) return 0;
+					let n = s.nextSibling;
+					while (n && n !== e) {
+						const next = n.nextSibling;
+						releaseNode(n);
+						detachNode(n);
+						n = next;
+					}
+					return 1;
+				},
+				dom_branch_capture(start, end, frag) {
+					const s = handles[start];
+					const e = handles[end];
+					const f = handles[frag];
+					if (!s || !e || !f) return 0;
+					let n = s.nextSibling;
+					while (n && n !== e) {
+						const next = n.nextSibling;
+						attachNode(f, n, null);
+						n = next;
+					}
+					return 1;
+				},
+				dom_branch_restore(start, end, frag) {
+					const s = handles[start];
+					const e = handles[end];
+					const f = handles[frag];
+					if (!s || !e || !f) return 0;
+					const parent = nodeParent(e);
+					if (!parent) return 0;
+					while (f.firstChild) {
+						const n = f.firstChild;
+						attachNode(parent, n, e);
+					}
+					return 1;
 				},
 				dom_append_child(parent, child) {
 					const p = handles[parent];

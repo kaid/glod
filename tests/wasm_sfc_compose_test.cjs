@@ -35,7 +35,13 @@ function propsI64(n) {
 
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_compose.wasm";
-	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false });
+	const fakeDocument = {
+		createElement(tag) { return new FakeNode(1, tag); },
+		createTextNode(text) { return new FakeNode(3, "#text", text); },
+		createComment(text) { return new FakeNode(8, "#comment", text); },
+	};
+	const loader = await Huginn.load(fs.readFileSync(wasmPath), { auto: false, document: fakeDocument });
+	await loader.ensureWasm();
 
 	// SSR DOM: <huginn-island name="Page"><div class="page"><h1>Compose</h1>
 	//   <span class="base">5</span>
@@ -49,6 +55,7 @@ function propsI64(n) {
 	const h1 = new FakeNode(1, "h1");
 	h1.append(new FakeNode(3, "#text", "Compose"));
 	const baseSpan = new FakeNode(1, "span");
+	baseSpan.append(new FakeNode(8, "#comment", "hg-t:1"));
 	const baseText = new FakeNode(3, "#text", "5");
 	baseSpan.append(baseText);
 
@@ -57,9 +64,11 @@ function propsI64(n) {
 	counterIsland.attrs["data-props"] = propsI64(5);
 	const counterDiv = new FakeNode(1, "div");
 	const valueSpan = new FakeNode(1, "span");
+	valueSpan.append(new FakeNode(8, "#comment", "hg-t:1"));
 	const valueText = new FakeNode(3, "#text", "5");
 	valueSpan.append(valueText);
 	const incBtn = new FakeNode(1, "button");
+	incBtn.attrs["data-hg-id"] = "2";
 	incBtn.append(new FakeNode(3, "#text", "+1"));
 	counterDiv.append(valueSpan);
 	counterDiv.append(incBtn);
