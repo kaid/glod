@@ -398,3 +398,6 @@ h1, h2, h3 { color: var(--ink); }
   .audit-filter-form .audit-filter-input, .audit-filter-form .audit-filter-input.audit-filter-q,
   .audit-filter-form .audit-action-filter, .audit-filter-form .audit-target-filter, .audit-filter-form .audit-period-filter { width: 100%; }
 }
+
+/* Editor toolbar row: keep tag input, date picker, schedule and icon buttons the same height. */
+.editor-schedule-inline .editor-schedule-btn { height: 36px; }

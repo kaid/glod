@@ -23,6 +23,7 @@ State :: struct {
 	btn_ghost:   string,
 	btn_primary: string,
 	story_links_class: string,
+	schedule_btn_class: string,
 	btn_danger:  string,
 	error_class: string,
 	cover_image: string,
@@ -157,6 +158,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.btn_ghost = props.btn_ghost
 	ctx.btn_primary = props.btn_primary
 	ctx.story_links_class = len(props.story_id) > 0 ? props.btn_ghost : fmt.tprintf("%s is-hidden", props.btn_ghost)
+	ctx.schedule_btn_class = fmt.tprintf("%s editor-schedule-btn", props.btn_ghost)
 	ctx.btn_danger = props.btn_danger
 	ctx.error_class = props.error_class
 	ctx.cover_image = props.cover_image
@@ -351,12 +353,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>
 				<div class="editor-actions">
-					<Tooltip text="Undo (⌘Z)">
-						<button class={ctx.btn_ghost} type="button" data-editor-undo="1" disabled="disabled">Undo</button>
-					</Tooltip>
-					<Tooltip text="Redo (⇧⌘Z)">
-						<button class={ctx.btn_ghost} type="button" data-editor-redo="1" disabled="disabled">Redo</button>
-					</Tooltip>
 					<a class={ctx.story_links_class} href={ctx.history_href} data-editor-story-link="1" data-editor-history="1">History</a>
 					<a class={ctx.story_links_class} href={ctx.notes_href} data-editor-story-link="1" data-editor-notes="1">Notes</a>
 					<a class={ctx.story_links_class} href={ctx.team_href} data-editor-story-link="1" data-editor-team="1">Team</a>
@@ -384,14 +380,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">
-					<label class="editor-tags-label" for="editor-schedule">Publish time</label>
 					<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
-					<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
+					<button class={ctx.schedule_btn_class} type="submit" name="intent" value="schedule">Schedule</button>
 					{#if ctx.is_scheduled}
-						<button class={ctx.btn_ghost} type="submit" name="intent" value="unschedule">Unschedule</button>
+						<button class={ctx.schedule_btn_class} type="submit" name="intent" value="unschedule">Unschedule</button>
 					{/if}
 				</div>
 				{/if}
+				<div class="editor-history-actions">
+					<button class="editor-icon-btn" type="button" data-editor-undo="1" disabled="disabled" aria-label="Undo" title="Undo (⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#undo"></use></svg></button>
+					<button class="editor-icon-btn" type="button" data-editor-redo="1" disabled="disabled" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#redo"></use></svg></button>
+				</div>
 			</div>
 			{#if ctx.is_scheduled}
 				<div class="editor-scheduled-note"><span class="editor-status">{ctx.scheduled_label}</span></div>
@@ -451,6 +450,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
 .editor-tags-wrap { flex: 1 1 240px; min-width: 220px; }
 .editor-schedule-inline { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+.editor-history-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.editor-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.editor-icon-btn:hover:not(:disabled) { background: var(--hover); }
+.editor-icon-btn:disabled { opacity: .38; cursor: default; }
 .editor-scheduled-note { display: flex; justify-content: flex-end; margin: -6px 0 12px; }
 .editor-source { display: none; }
 .editor-wysiwyg { margin-top: 18px; width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }

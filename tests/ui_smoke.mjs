@@ -183,6 +183,7 @@ try {
 	await sleep(200);
 	assert(await ev(`Array.from(document.querySelectorAll('.editor-actions button[value="publish"]')).some(b => b.getClientRects().length > 0) && !Array.from(document.querySelectorAll('.editor-actions button[value="unpublish"]')).some(b => b.getClientRects().length > 0)`), 'draft editor should show Publish and not Unpublish');
 	assert(await ev(`['history','notes','team'].every(k => document.querySelector('[data-editor-' + k + ']')?.classList.contains('is-hidden'))`), 'new draft should hide History/Notes/Team until saved');
+	assert(await ev(`document.querySelector('.editor-meta-row [data-editor-undo] use')?.getAttribute('href') === '/icons.svg#undo' && document.querySelector('.editor-meta-row [data-editor-redo] use')?.getAttribute('href') === '/icons.svg#redo' && !document.querySelector('.editor-meta-row')?.textContent.includes('PUBLISH TIME')`), 'undo/redo icon buttons should live in the meta row');
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
