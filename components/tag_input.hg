@@ -63,7 +63,7 @@ setup :: proc(ctx: ^State, props: Props) {
 </template>
 <style>
 .andvari-tag-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--input, var(--line-strong, #d6d2c8)); border-radius: 8px; background: var(--paper, #fff); cursor: text; }
-.andvari-tag-input:focus-within { border-color: var(--ring, var(--ink, #111827)); box-shadow: 0 0 0 1px var(--ring, var(--ink, #111827)); }
+.andvari-tag-input:focus-within { border-color: var(--accent-dark, var(--ring, #64748b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 14%, transparent); }
 .andvari-tag-chips { display: contents; }
 .andvari-tag-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: 999px; background: var(--accent-soft, #e8f5e7); color: var(--accent-dark, #146c12); font: 600 12px/1.2 var(--sans, sans-serif); }
 .andvari-tag-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -11,6 +11,8 @@ State :: struct {
 	name:           string,
 	value:          string,
 	active_class:   string,
+	multiple_attr:  string,
+	placeholder_attr: string,
 }
 
 Props :: struct {
@@ -21,6 +23,7 @@ Props :: struct {
 	search_placeholder: string,
 	empty_text:         string,
 	extra_class:        string,
+	multiple:           string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -33,10 +36,12 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.search_placeholder = len(props.search_placeholder) > 0 ? props.search_placeholder : "Search…"
 	ctx.empty_text = len(props.empty_text) > 0 ? props.empty_text : "No results found."
 	ctx.active_class = andvari.command_active_class()
+	ctx.multiple_attr = props.multiple == "1" || props.multiple == "true" ? "1" : ""
+	ctx.placeholder_attr = len(props.placeholder) > 0 ? props.placeholder : ctx.display_label
 }
 </script>
 <template>
-	<details class={ctx.class} data-andvari-combobox="1" data-andvari-popover="1">
+	<details class={ctx.class} data-andvari-combobox="1" data-andvari-popover="1" data-multiple={ctx.multiple_attr} data-placeholder={ctx.placeholder_attr}>
 		<summary class={ctx.trigger_class}>
 			<span data-combobox-label="1">{ctx.display_label}</span>
 			<svg class="icon icon-sm opacity-50" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
