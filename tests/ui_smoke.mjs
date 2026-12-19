@@ -576,6 +576,33 @@ try {
 	await wait(`!document.querySelector('[data-editor-form]')?.hasAttribute('data-save-conflict') && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved')`, 8000);
 	assert.equal(await ev(`document.querySelector('input[name="title"]').value`), 'Draft For Trash v2');
 	await shot('editor_presence');
+	// Revision history compare page target selector.
+	const savedRevisions = await ev(`(async () => {
+		const save = async body => {
+			const fd = new URLSearchParams({ id: ${JSON.stringify(savedId)}, title: 'Draft For Trash v2', subtitle: '', tags: '', body, cover_image: '' });
+			const r = await fetch('/api/autosave', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: fd.toString() });
+			return r.status;
+		};
+		return [await save('<p>Revision compare body A</p>'), await save('<p>Revision compare body B</p>')];
+	})()`);
+	assert.deepEqual(savedRevisions, [200, 200], 'should create revisions via autosave');
+	await goto(base + '/story/' + savedId + '/revisions');
+	await wait(`!!document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]')`, 5000);
+	const compareHref = await ev(`document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]').getAttribute('href')`);
+	await goto(base + compareHref);
+	await wait(`!!document.querySelector('.diff-controls #diff-to') && !!document.querySelector('.diff-section')`, 5000);
+	const toOptions = await ev(`Array.from(document.querySelectorAll('#diff-to option')).map(o => ({ value: o.value, label: o.textContent, selected: o.selected }))`);
+	assert(toOptions.some(o => o.value === '' && o.label === 'Current draft' && o.selected), 'compare page should default to current draft');
+	const otherOption = toOptions.find(o => o.value !== '');
+	assert(otherOption, 'compare page should list other revisions as target options');
+	await ev(`(() => {
+		const sel = document.querySelector('#diff-to');
+		sel.value = ${JSON.stringify(otherOption.value)};
+		document.querySelector('.diff-apply').click();
+	})()`);
+	await wait(`location.search.includes('to=${otherOption.value}') && document.querySelector('#diff-to')?.value === ${JSON.stringify(otherOption.value)} && !!document.querySelector('.diff-section')`, 5000);
+	assert(await ev(`document.querySelector('.diff-side-new .diff-side-value')?.textContent.includes('Revision #')`), 'target label should show the selected revision');
+	await shot('revisions_compare');
 	await goto(base + '/me');
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);

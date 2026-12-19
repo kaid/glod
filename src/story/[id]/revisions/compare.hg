@@ -9,12 +9,22 @@ Diff_Section :: struct {
 	badge_class: string,
 }
 
+Diff_Option :: struct {
+	value:    string,
+	label:    string,
+	selected: bool,
+}
+
 State :: struct {
 	found:       bool,
 	error:       string,
 	story_title: string,
 	from_label:  string,
 	to_label:    string,
+	from_value:  string,
+	to_value:    string,
+	to_options:  []Diff_Option,
+	form_action: string,
 	sections:    []Diff_Section,
 	edit_href:   string,
 	back_href:   string,
@@ -26,6 +36,10 @@ Props :: struct {
 	story_title: string,
 	from_label:  string,
 	to_label:    string,
+	from_value:  string,
+	to_value:    string,
+	to_options:  []Diff_Option,
+	form_action: string,
 	sections:    []Diff_Section,
 	edit_href:   string,
 	back_href:   string,
@@ -72,16 +86,31 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	to_cover := st.cover_image
 	to_body := st.body
 	to_label := "Current draft"
-	to_id_text := hg.load_query(req, "to")
-	if to_id, tok := app.parse_i64(to_id_text); tok && to_id > 0 {
-		if to_rev, tok2 := app.get_story_revision(sid, to_id); tok2 {
-			to_title_text = to_rev.title
-			to_subtitle = to_rev.subtitle
-			to_tags = to_rev.tags
-			to_cover = to_rev.cover_image
-			to_body = to_rev.body
-			to_label = fmt.tprintf("Revision #%d", to_rev.id)
-		}
+	to_value := ""
+	to_id_text := strings.trim_space(hg.load_query(req, "to"))
+	if len(to_id_text) > 0 {
+		to_id, tok := app.parse_i64(to_id_text)
+		if !tok || to_id <= 0 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		to_rev, tok2 := app.get_story_revision(sid, to_id)
+		if !tok2 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		to_title_text = to_rev.title
+		to_subtitle = to_rev.subtitle
+		to_tags = to_rev.tags
+		to_cover = to_rev.cover_image
+		to_body = to_rev.body
+		to_value = app.i64_string(to_rev.id)
+		to_label = fmt.tprintf("Revision #%d (%s)", to_rev.id, app.format_date(to_rev.created_at))
+		if len(to_rev.note) > 0 do to_label = fmt.tprintf("%s · %s", to_label, to_rev.note)
+	}
+	all_revs := app.list_story_revisions(sid)
+	to_options := make([dynamic]Diff_Option, 0, len(all_revs) + 1)
+	append(&to_options, Diff_Option{value = "", label = "Current draft", selected = to_value == ""})
+	for r in all_revs {
+		if r.id == from_rev.id do continue
+		label := fmt.tprintf("Revision #%d · %s · %s", r.id, app.format_date(r.created_at), r.editor_name)
+		if len(r.note) > 0 do label = fmt.tprintf("%s · %s", label, r.note)
+		id_text := app.i64_string(r.id)
+		append(&to_options, Diff_Option{value = id_text, label = label, selected = to_value == id_text})
 	}
 
 	sections := make([dynamic]Diff_Section, 0, 6)
@@ -100,6 +129,10 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		story_title = story_title,
 		from_label = from_label,
 		to_label = to_label,
+		from_value = app.i64_string(from_rev.id),
+		to_value = to_value,
+		to_options = to_options[:],
+		form_action = fmt.tprintf("/story/%d/revisions/compare", sid),
 		sections = sections[:],
 		edit_href = app.write_path(sid),
 		back_href = fmt.tprintf("/story/%d/revisions", sid),
@@ -112,6 +145,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.story_title = props.story_title
 	ctx.from_label = props.from_label
 	ctx.to_label = props.to_label
+	ctx.from_value = props.from_value
+	ctx.to_value = props.to_value
+	ctx.to_options = props.to_options
+	ctx.form_action = props.form_action
 	ctx.sections = props.sections
 	ctx.edit_href = props.edit_href
 	ctx.back_href = props.back_href
@@ -141,6 +178,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<span class="diff-side-value">{ctx.to_label}</span>
 				</div>
 			</div>
+			<form class="diff-controls" method="GET" action={ctx.form_action}>
+				<input type="hidden" name="from" value={ctx.from_value} />
+				<label class="diff-controls-label" for="diff-to">Compare with</label>
+				<select class="diff-select" id="diff-to" name="to">
+					{#each ctx.to_options as opt (opt.value)}
+						<option value={opt.value} selected={opt.selected}>{opt.label}</option>
+					{/each}
+				</select>
+				<button class="diff-apply" type="submit">Update diff</button>
+			</form>
 			{#each ctx.sections as section (section.label)}
 				<section class="diff-section">
 					<header class="diff-section-head">
@@ -171,6 +218,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .diff-side-label { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
 .diff-side-value { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 .diff-arrow { font-size: 20px; color: var(--text-muted); }
+.diff-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 22px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.diff-controls-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.diff-select { flex: 1; min-width: 220px; height: 34px; border: 1px solid var(--line-strong); border-radius: 7px; padding: 0 8px; font: 13px var(--sans); background: var(--paper); color: var(--ink); }
+.diff-apply { height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
+.diff-apply:hover { background: var(--hover); }
 .diff-section { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 16px; background: var(--paper); }
 .diff-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--hover); }
 .diff-section-title { margin: 0; font-family: var(--serif); font-size: 18px; }

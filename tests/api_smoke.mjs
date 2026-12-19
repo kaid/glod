@@ -970,6 +970,27 @@ try {
 	assert(compareHtml.includes('First version'));
 	assert(compareHtml.includes('diff-del'));
 	assert(compareHtml.includes('diff-add'));
+	assert(compareHtml.includes('id="diff-to"') && compareHtml.includes('name="to"'), 'compare page should expose target revision selector');
+	assert(compareHtml.includes('Compare with'));
+	assert(/<option[^>]*value=""[^>]*selected/.test(compareHtml), 'current draft should be the default target');
+	// Build another revision, then compare older revisions via the to parameter.
+	let addCompareRev = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me v3', subtitle: 'Needs review', tags: 'review', body: '<p>Third version</p>', cover_image: '' }, carol);
+	assert.equal(addCompareRev.status, 200);
+	const revsForSelector = await (await fetch(base + `/story/${reviewStoryId}/revisions`, { headers: { Cookie: carol } })).text();
+	const selectorIds = [...new Set([...revsForSelector.matchAll(/name="revision_id" value="(\d+)"/g)].map(m => m[1]))];
+	assert(selectorIds.length >= 2, 'need two revisions for target selector check');
+	const compareFromSel = selectorIds[0];
+	const compareToSel = selectorIds[1];
+	let compareToPage = await fetch(base + `/story/${reviewStoryId}/revisions/compare?from=${compareFromSel}&to=${compareToSel}`, { headers: { Cookie: carol } });
+	assert.equal(compareToPage.status, 200);
+	const compareToHtml = await compareToPage.text();
+	assert(compareToHtml.includes('Compare revisions'));
+	assert(new RegExp(`<option[^>]*value="${compareToSel}"[^>]*selected`).test(compareToHtml), 'selected target revision should stay selected');
+	assert(compareToHtml.includes('diff-del') && compareToHtml.includes('diff-add'));
+	let compareBadTarget = await fetch(base + `/story/${reviewStoryId}/revisions/compare?from=${compareFromSel}&to=999999`, { headers: { Cookie: carol } });
+	assert.equal(compareBadTarget.status, 200);
+	const compareBadTargetHtml = await compareBadTarget.text();
+	assert(compareBadTargetHtml.includes('Target revision not found'));
 	let auditPage = await fetch(base + '/admin/audit', { headers: { Cookie: ada } });
 	assert.equal(auditPage.status, 200);
 	let auditHtml = await auditPage.text();
