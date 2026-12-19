@@ -1,6 +1,40 @@
 <script lang="odin">
 import app "muninn:lib"
 
+Active_Nav :: enum u8 {
+	None,
+	Overview,
+	Stories,
+	Media,
+	Tags,
+	Comments,
+	Reports,
+	Users,
+	Settings,
+	Audit,
+}
+
+nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
+	if active == item do return "admin-nav-link is-active"
+	return "admin-nav-link"
+}
+
+active_nav_for :: proc(path: string) -> Active_Nav {
+	p := strings.trim_space(path)
+	switch {
+	case strings.has_prefix(p, "/workspace/overview"): return .Overview
+	case strings.has_prefix(p, "/workspace/stories"): return .Stories
+	case strings.has_prefix(p, "/workspace/media"): return .Media
+	case strings.has_prefix(p, "/workspace/tags"): return .Tags
+	case strings.has_prefix(p, "/workspace/comments"): return .Comments
+	case strings.has_prefix(p, "/workspace/reports"): return .Reports
+	case strings.has_prefix(p, "/workspace/settings/collaboration"): return .Users
+	case strings.has_prefix(p, "/workspace/settings"): return .Settings
+	case strings.has_prefix(p, "/workspace/audit"): return .Audit
+	}
+	return .None
+}
+
 State :: struct {
 	site_name:       string,
 	display_name:    string,
@@ -9,15 +43,7 @@ State :: struct {
 	is_staff:        bool,
 	is_admin:        bool,
 	brand_href:      string,
-	overview_class:  string,
-	stories_class:   string,
-	comments_class:  string,
-	reports_class:   string,
-	settings_class:  string,
-	users_class:     string,
-	audit_class:     string,
-	media_class:     string,
-	tags_class:      string,
+	active_nav:      Active_Nav,
 }
 
 Props :: struct {
@@ -47,35 +73,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_staff = props.is_staff
 	ctx.is_admin = props.is_admin
 	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace/stories"
-	ctx.overview_class = "admin-nav-link"
-	ctx.stories_class = "admin-nav-link"
-	ctx.comments_class = "admin-nav-link"
-	ctx.reports_class = "admin-nav-link"
-	ctx.settings_class = "admin-nav-link"
-	ctx.users_class = "admin-nav-link"
-	ctx.audit_class = "admin-nav-link"
-	ctx.media_class = "admin-nav-link"
-	ctx.tags_class = "admin-nav-link"
-	p := props.path
-	if strings.has_prefix(p, "/workspace/overview") {
-		ctx.overview_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/stories") {
-		ctx.stories_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/tags") {
-		ctx.tags_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/media") {
-		ctx.media_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/comments") {
-		ctx.comments_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/reports") {
-		ctx.reports_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/settings/collaboration") {
-		ctx.users_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/settings") {
-		ctx.settings_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/audit") {
-		ctx.audit_class = "admin-nav-link is-active"
-	}
+	ctx.active_nav = active_nav_for(props.path)
 }
 </script>
 <template>
@@ -88,24 +86,24 @@ setup :: proc(ctx: ^State, props: Props) {
 			<nav class="admin-nav">
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Create</h2>
-					<a class={ctx.stories_class} href="/workspace/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
-					<a class={ctx.media_class} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
+					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
+					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
 				</div>
 				{#if ctx.is_staff}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Staff</h2>
-					<a class={ctx.overview_class} href="/workspace/overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
-					<a class={ctx.comments_class} href="/workspace/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
-					<a class={ctx.reports_class} href="/workspace/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
-					<a class={ctx.tags_class} href="/workspace/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
+					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
+					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
+					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
+					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
 				</div>
 				{/if}
 				{#if ctx.is_admin}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Workspace</h2>
-					<a class={ctx.settings_class} href="/workspace/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
-					<a class={ctx.users_class} href="/workspace/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
-					<a class={ctx.audit_class} href="/workspace/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
+					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
+					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
 				</div>
 				{/if}
 			</nav>
@@ -140,18 +138,18 @@ setup :: proc(ctx: ^State, props: Props) {
 		</div>
 		<Sheet id="admin-sidebar" title="Workspace menu" close_label="Close workspace navigation">
 			<nav class="admin-mobile-nav" aria-label="Workspace navigation">
-				<a class={ctx.stories_class} href="/workspace/stories">Stories</a>
-				<a class={ctx.media_class} href="/workspace/media">Media</a>
+				<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories">Stories</a>
+				<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media">Media</a>
 				{#if ctx.is_staff}
-					<a class={ctx.overview_class} href="/workspace/overview">Overview</a>
-					<a class={ctx.comments_class} href="/workspace/comments">Comments</a>
-					<a class={ctx.reports_class} href="/workspace/reports">Reported comments</a>
-					<a class={ctx.tags_class} href="/workspace/tags">Tags</a>
+					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview">Overview</a>
+					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments">Comments</a>
+					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports">Reported comments</a>
+					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags">Tags</a>
 				{/if}
 				{#if ctx.is_admin}
-					<a class={ctx.settings_class} href="/workspace/settings">Settings</a>
-					<a class={ctx.users_class} href="/workspace/settings/collaboration">Collaboration</a>
-					<a class={ctx.audit_class} href="/workspace/audit">Audit log</a>
+					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings">Settings</a>
+					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration">Collaboration</a>
+					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit">Audit log</a>
 				{/if}
 				<a class="admin-nav-link" href="/notifications">Notifications</a>
 				<a class="admin-nav-link" href="/bookmarks">Saved stories</a>
