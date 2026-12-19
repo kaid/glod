@@ -26,6 +26,8 @@ echo "== Andvari tests"
 echo "== Build Huginn compiler + Muninn"
 (cd "$HUGINN" && odin build compiler/huginc -out:"$tmp/huginc")
 (cd "$MUNINN" && "$tmp/huginc" build .)
+echo "== Huginn LSP smoke"
+(cd "$HUGINN" && node tests/lsp_test.mjs "$tmp/huginc" "$HUGINN")
 echo "== Wasm size budget"
 if [[ -n "$artifact_dir" ]]; then
   (cd "$HUGINN" && ./scripts/wasm_size_report.sh "$MUNINN") | tee "$artifact_dir/wasm-size-report.txt"

@@ -161,6 +161,51 @@ setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
 		const tagComp = await client.request('textDocument/completion', { textDocument: { uri: tplUri }, position: { line: 7, character: 3 } });
 		assert(tagComp.result.items.some((i) => i.label === 'div'), 'template tag completion should suggest HTML tags');
 
+		// bind: attribute target completions (only value/checked, replacing the token).
+		const bindUri = 'file://' + path.join(app, 'src', 'bindcomp.hg');
+		const bindSource = `<script lang="odin">
+State :: struct {
+	title: string,
+	agree: bool,
+}
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.title = props.title
+	ctx.agree = false
+}
+</script>
+<template>
+  <input bind: />
+  <input bind:v />
+  <input bind:value={ctx.} />
+</template>`;
+		client.notify('textDocument/didOpen', { textDocument: { uri: bindUri, languageId: 'html', version: 1, text: bindSource } });
+		const bindLines = bindSource.split('\n');
+		const bindEmptyLine = bindLines.findIndex(l => l.includes('<input bind: '));
+		const bindEmptyText = bindLines[bindEmptyLine];
+		const bindEmptyCol = bindEmptyText.indexOf('bind:') + 'bind:'.length;
+		const bindEmptyComp = await client.request('textDocument/completion', { textDocument: { uri: bindUri }, position: { line: bindEmptyLine, character: bindEmptyCol } });
+		const bindEmptyItems = bindEmptyComp.result.items;
+		assert.deepEqual(bindEmptyItems.map(i => i.label).sort(), ['bind:checked', 'bind:value'], 'bind: completion should list only supported bindings');
+		const bindValueItem = bindEmptyItems.find(i => i.label === 'bind:value');
+		assert.equal(bindValueItem.textEdit.newText, 'bind:value');
+		assert.equal(bindValueItem.textEdit.range.start.character, bindEmptyText.indexOf('bind:'));
+		assert.equal(bindValueItem.textEdit.range.end.character, bindEmptyCol);
+		const bindPartialLine = bindLines.findIndex(l => l.includes('<input bind:v '));
+		const bindPartialText = bindLines[bindPartialLine];
+		const bindPartialCol = bindPartialText.indexOf('bind:v') + 'bind:v'.length;
+		const bindPartialComp = await client.request('textDocument/completion', { textDocument: { uri: bindUri }, position: { line: bindPartialLine, character: bindPartialCol } });
+		assert.deepEqual(bindPartialComp.result.items.map(i => i.label), ['bind:value'], 'bind:v should filter to value');
+		assert.equal(bindPartialComp.result.items[0].textEdit.newText, 'bind:value');
+		assert.equal(bindPartialComp.result.items[0].textEdit.range.start.character, bindPartialText.indexOf('bind:'));
+		assert.equal(bindPartialComp.result.items[0].textEdit.range.end.character, bindPartialCol);
+		const bindExprLine = bindLines.findIndex(l => l.includes('bind:value={ctx.}'));
+		const bindExprText = bindLines[bindExprLine];
+		const bindExprCol = bindExprText.indexOf('ctx.') + 'ctx.'.length;
+		const bindExprComp = await client.request('textDocument/completion', { textDocument: { uri: bindUri }, position: { line: bindExprLine, character: bindExprCol } });
+		const bindExprLabels = bindExprComp.result.items.map(i => i.label);
+		assert(bindExprLabels.includes('ctx.title') && bindExprLabels.includes('ctx.agree'), 'binding expression should suggest state fields');
+
 		// Local template diagnostics (unsupported binding).
 		const badUri = 'file://' + path.join(app, 'src', 'badbind.hg');
 		const badSource = `<script lang="odin">

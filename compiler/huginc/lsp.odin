@@ -403,6 +403,22 @@ lsp_completion_item :: proc(label: string, kind: int, detail := "", insert_text 
 	return json.Value(o)
 }
 
+lsp_completion_item_edit :: proc(label: string, kind: int, detail, new_text: string, line, start_col, end_col: int) -> json.Value {
+	o := make(json.Object, 5)
+	o["label"] = json.String(label)
+	o["kind"] = json.Integer(kind)
+	if len(detail) > 0 do o["detail"] = json.String(detail)
+	o["filterText"] = json.String(label)
+	edit := make(json.Object, 2)
+	rng := make(json.Object, 2)
+	rng["start"] = make_lsp_position(line, start_col)
+	rng["end"] = make_lsp_position(line, end_col)
+	edit["range"] = json.Value(rng)
+	edit["newText"] = json.String(new_text)
+	o["textEdit"] = json.Value(edit)
+	return json.Value(o)
+}
+
 lsp_send_completion :: proc(id: json.Value, items: [dynamic]json.Value) {
 	obj := make(json.Object, 2)
 	obj["isIncomplete"] = json.Boolean(false)
@@ -628,7 +644,29 @@ template_completions :: proc(state: ^LSP_State, doc: ^LSP_Doc, line, character: 
 			// Also allow directives right after <
 			return items
 		}
-		// Attribute completion.
+		// Attribute completion. Detect a `bind:` attribute token (including the
+		// colon, which the generic token scan above treats as a delimiter) and
+		// offer only the supported binding targets with a text edit replacing the
+		// whole token so editors never duplicate the `bind:` prefix.
+		attr_start := len(prefix)
+		for attr_start > last_lt + 1 {
+			c := prefix[attr_start - 1]
+			if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '<' || c == '>' || c == '{' || c == '}' do break
+			attr_start -= 1
+		}
+		attr_text := prefix[attr_start:]
+		attr_lower := strings.to_lower(attr_text, context.temp_allocator)
+		if strings.has_prefix(attr_lower, "bind:") {
+			typed := attr_lower[5:]
+			bindings := [2]string{"value", "checked"}
+			for b in bindings {
+				if len(typed) == 0 || strings.has_prefix(b, typed) {
+					label := strings.concatenate([]string{"bind:", b}, context.temp_allocator)
+					append(&items, lsp_completion_item_edit(label, 10, "two-way binding", label, line, attr_start, len(prefix)))
+				}
+			}
+			return items
+		}
 		attrs := []string{"class", "id", "href", "src", "alt", "title", "name", "value", "placeholder", "type", "disabled", "checked", "required", "aria-label", "data-", "bind:value", "bind:checked", "@click", "@input", "@submit", "@change", "slot"}
 		for a in attrs {
 			if matches_token(a, tok_lower) do append(&items, lsp_completion_item(a, 10, "attribute"))
@@ -681,7 +719,7 @@ collect_template_diagnostics :: proc(doc: ^LSP_Doc) -> [dynamic]json.Value {
 			name_start := j
 			for j < len(scan) && (is_ident_byte(scan[j]) || scan[j] == '-') do j += 1
 			attr := scan[name_start:j]
-			if len(attr) > 0 && attr != "value" && attr != "checked" && attr != "group" {
+			if len(attr) > 0 && attr != "value" && attr != "checked" {
 				append(&diags, make_lsp_diagnostic(line_no, i, 2, fmt.aprintf("unsupported binding: bind:%s", attr), "huginn"))
 			}
 			i = j
