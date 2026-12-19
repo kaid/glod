@@ -6,6 +6,13 @@
   var dialogScrollLocks = 0;
   var dialogPreviousOverflow = '';
 
+  function inheritAndvariScope(root, el) {
+    if (!root || !el || !root.getAttributeNames) return;
+    root.getAttributeNames().forEach(function (name) {
+      if (name.indexOf('data-huginn-') === 0) el.setAttribute(name, root.getAttribute(name) || '');
+    });
+  }
+
   function lockDialogScroll(dialog) {
     if (!dialog || dialog.__andvariScrollLocked) return;
     dialog.__andvariScrollLocked = true;
@@ -479,11 +486,279 @@
     });
   }
 
+  function initTagInput(root) {
+    if (!root || root.dataset.andvariTagBound === '1') return;
+    root.dataset.andvariTagBound = '1';
+    var hidden = root.querySelector('[data-tag-value]');
+    var field = root.querySelector('[data-tag-field]');
+    var chipsEl = root.querySelector('[data-tag-chips]');
+    if (!hidden || !field || !chipsEl) return;
+    var max = parseInt(root.getAttribute('data-tag-max') || '5', 10);
+    if (!isFinite(max) || max <= 0) max = 5;
+    var placeholder = root.getAttribute('data-tag-placeholder') || '';
+    var tags = [];
+    function addTag(raw) {
+      var label = String(raw || '').trim().replace(/^#+/, '').trim();
+      if (!label || tags.length >= max) return false;
+      for (var i = 0; i < tags.length; i++) {
+        if (tags[i].toLowerCase() === label.toLowerCase()) return false;
+      }
+      tags.push(label);
+      return true;
+    }
+    (hidden.value || '').split(',').forEach(addTag);
+    function sync(dispatch) {
+      hidden.value = tags.join(', ');
+      field.placeholder = tags.length >= max ? '' : placeholder;
+      if (dispatch) {
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        hidden.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    function render() {
+      chipsEl.innerHTML = '';
+      tags.forEach(function (tag, idx) {
+        var chip = document.createElement('span');
+        chip.className = 'andvari-tag-chip';
+        chip.setAttribute('data-tag-chip', '1');
+        inheritAndvariScope(root, chip);
+        var text = document.createElement('span');
+        text.textContent = tag;
+        inheritAndvariScope(root, text);
+        chip.appendChild(text);
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'andvari-tag-remove';
+        remove.setAttribute('data-tag-remove', '1');
+        remove.setAttribute('aria-label', 'Remove ' + tag);
+        remove.textContent = '×';
+        inheritAndvariScope(root, remove);
+        remove.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          tags.splice(idx, 1);
+          render();
+          sync(true);
+          field.focus();
+        });
+        chip.appendChild(remove);
+        chipsEl.appendChild(chip);
+      });
+      sync(false);
+    }
+    function commit(raw) {
+      if (addTag(raw)) {
+        render();
+        sync(true);
+        return true;
+      }
+      return false;
+    }
+    field.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ',') {
+        ev.preventDefault();
+        if (field.value.trim()) {
+          commit(field.value);
+          field.value = '';
+        }
+      } else if (ev.key === 'Backspace' && !field.value && tags.length > 0) {
+        tags.pop();
+        render();
+        sync(true);
+      }
+    });
+    field.addEventListener('blur', function () {
+      if (field.value.trim()) {
+        commit(field.value);
+        field.value = '';
+      }
+    });
+    field.addEventListener('paste', function (ev) {
+      var text = ev.clipboardData && ev.clipboardData.getData('text');
+      if (!text || text.indexOf(',') < 0) return;
+      ev.preventDefault();
+      var parts = text.split(',');
+      parts.forEach(function (part, i) {
+        if (i === parts.length - 1) field.value = part;
+        else commit(part);
+      });
+    });
+    field.addEventListener('input', function () {
+      if (field.value.indexOf(',') >= 0) {
+        var parts = field.value.split(',');
+        field.value = parts.pop();
+        parts.forEach(commit);
+      }
+    });
+    root.addEventListener('click', function (ev) {
+      if (ev.target === root || ev.target === chipsEl || ev.target === field) field.focus();
+    });
+    render();
+  }
+
+  function initDateTimePicker(root) {
+    if (!root || root.dataset.andvariDtpBound === '1') return;
+    root.dataset.andvariDtpBound = '1';
+    var hidden = root.querySelector('[data-dtp-value]');
+    var trigger = root.querySelector('[data-dtp-trigger]');
+    var label = root.querySelector('[data-dtp-label]');
+    var panel = root.querySelector('[data-dtp-panel]');
+    var monthEl = root.querySelector('[data-dtp-month]');
+    var daysEl = root.querySelector('[data-dtp-days]');
+    var hourSel = root.querySelector('[data-dtp-hour]');
+    var minuteSel = root.querySelector('[data-dtp-minute]');
+    if (!hidden || !trigger || !panel) return;
+    var placeholder = label ? label.textContent : '';
+    var monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var monthsLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function parseValue(v) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(v || ''));
+      if (!m) return null;
+      var y = +m[1], mo = +m[2], d = +m[3], hh = +m[4], mi = +m[5];
+      if (mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mi > 59) return null;
+      return { y: y, m: mo, d: d, hh: hh, mm: mi };
+    }
+    var selected = parseValue(hidden.value);
+    var now = new Date();
+    var timeH = selected ? selected.hh : 9;
+    var timeM = selected ? selected.mm : 0;
+    var view = selected ? new Date(selected.y, selected.m - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+    if (hourSel) {
+      hourSel.innerHTML = '';
+      for (var h = 0; h < 24; h++) {
+        var oh = document.createElement('option');
+        oh.value = pad(h); oh.textContent = pad(h);
+        hourSel.appendChild(oh);
+      }
+    }
+    if (minuteSel) {
+      minuteSel.innerHTML = '';
+      for (var mi = 0; mi < 60; mi++) {
+        var om = document.createElement('option');
+        om.value = pad(mi); om.textContent = pad(mi);
+        minuteSel.appendChild(om);
+      }
+    }
+    function formatValue(s) {
+      return s.y + '-' + pad(s.m) + '-' + pad(s.d) + 'T' + pad(s.hh) + ':' + pad(s.mm);
+    }
+    function formatLabel(s) {
+      if (!s) return placeholder;
+      return monthsShort[s.m - 1] + ' ' + s.d + ', ' + s.y + ' · ' + pad(s.hh) + ':' + pad(s.mm);
+    }
+    function sync(dispatch) {
+      hidden.value = selected ? formatValue(selected) : '';
+      if (label) label.textContent = formatLabel(selected);
+      if (dispatch) {
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        hidden.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    function render() {
+      if (monthEl) monthEl.textContent = monthsLong[view.getMonth()] + ' ' + view.getFullYear();
+      if (!daysEl) return;
+      daysEl.innerHTML = '';
+      var first = new Date(view.getFullYear(), view.getMonth(), 1);
+      var offset = (first.getDay() + 6) % 7;
+      var daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+      var today = new Date();
+      for (var i = 0; i < offset; i++) {
+        var empty = document.createElement('button');
+        empty.type = 'button';
+        empty.className = 'andvari-dtp-day is-empty';
+        empty.tabIndex = -1;
+        inheritAndvariScope(root, empty);
+        daysEl.appendChild(empty);
+      }
+      for (var d = 1; d <= daysInMonth; d++) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'andvari-dtp-day';
+        btn.setAttribute('data-dtp-day', String(d));
+        btn.textContent = String(d);
+        inheritAndvariScope(root, btn);
+        if (selected && selected.y === view.getFullYear() && selected.m === view.getMonth() + 1 && selected.d === d) btn.classList.add('is-selected');
+        if (today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth() && today.getDate() === d) btn.classList.add('is-today');
+        btn.addEventListener('click', (function (day) {
+          return function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            selected = { y: view.getFullYear(), m: view.getMonth() + 1, d: day, hh: timeH, mm: timeM };
+            render();
+            sync(true);
+          };
+        })(d));
+        daysEl.appendChild(btn);
+      }
+      if (hourSel) hourSel.value = pad(timeH);
+      if (minuteSel) minuteSel.value = pad(timeM);
+    }
+    function setOpen(open) {
+      panel.hidden = !open;
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        document.querySelectorAll('[data-andvari-datetime-picker]').forEach(function (other) {
+          if (other === root) return;
+          var p = other.querySelector('[data-dtp-panel]');
+          var t = other.querySelector('[data-dtp-trigger]');
+          if (p) p.hidden = true;
+          if (t) t.setAttribute('aria-expanded', 'false');
+        });
+        if (selected) view = new Date(selected.y, selected.m - 1, 1);
+        else { var t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); }
+        render();
+        panel.classList.remove('is-up');
+        var pr = panel.getBoundingClientRect();
+        var tr = trigger.getBoundingClientRect();
+        if (pr.bottom > window.innerHeight - 8 && tr.top > pr.height + 12) panel.classList.add('is-up');
+      }
+    }
+    trigger.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setOpen(panel.hidden);
+    });
+    var prev = root.querySelector('[data-dtp-prev]');
+    if (prev) prev.addEventListener('click', function (ev) { ev.preventDefault(); view.setMonth(view.getMonth() - 1); render(); });
+    var next = root.querySelector('[data-dtp-next]');
+    if (next) next.addEventListener('click', function (ev) { ev.preventDefault(); view.setMonth(view.getMonth() + 1); render(); });
+    if (hourSel) hourSel.addEventListener('change', function () {
+      timeH = parseInt(hourSel.value, 10) || 0;
+      if (selected) { selected.hh = timeH; sync(true); }
+    });
+    if (minuteSel) minuteSel.addEventListener('change', function () {
+      timeM = parseInt(minuteSel.value, 10) || 0;
+      if (selected) { selected.mm = timeM; sync(true); }
+    });
+    var clear = root.querySelector('[data-dtp-clear]');
+    if (clear) clear.addEventListener('click', function (ev) { ev.preventDefault(); selected = null; render(); sync(true); setOpen(false); });
+    var todayBtn = root.querySelector('[data-dtp-today]');
+    if (todayBtn) todayBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var t = new Date();
+      selected = { y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate(), hh: t.getHours(), mm: t.getMinutes() };
+      timeH = selected.hh; timeM = selected.mm;
+      view = new Date(selected.y, selected.m - 1, 1);
+      render(); sync(true); setOpen(false);
+    });
+    document.addEventListener('click', function (ev) {
+      if (!root.contains(ev.target) && !panel.hidden) setOpen(false);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !panel.hidden) { setOpen(false); trigger.focus(); }
+    });
+    render();
+    sync(false);
+  }
+
   function scanEnhancements() {
     document.querySelectorAll('[data-andvari-command]').forEach(initCommand);
     document.querySelectorAll('[data-andvari-combobox]').forEach(initCombobox);
     document.querySelectorAll('[data-andvari-select]').forEach(initSelect);
     document.querySelectorAll('[data-andvari-tabs]').forEach(initTabs);
+    document.querySelectorAll('[data-andvari-tag-input]').forEach(initTagInput);
+    document.querySelectorAll('[data-andvari-datetime-picker]').forEach(initDateTimePicker);
     document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
     document.querySelectorAll('[data-andvari-dialog]').forEach(initDialogFocus);
   }

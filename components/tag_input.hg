@@ -1,0 +1,74 @@
+<script lang="odin">
+import "core:strconv"
+import andvari "andvari:andvari"
+
+Tag_Chip :: struct {
+	label: string,
+}
+
+State :: struct {
+	class:       string,
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	max:         string,
+	chips:       []Tag_Chip,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	max:         string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.tag_input_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.placeholder = props.placeholder
+	ctx.max = len(props.max) > 0 ? props.max : "5"
+	max := 5
+	if v, ok := strconv.parse_int(ctx.max); ok && v > 0 do max = v
+	out := make([dynamic]Tag_Chip, 0, max)
+	for part in strings.split(props.value, ",", context.temp_allocator) {
+		label := strings.trim_space(part)
+		for len(label) > 0 && label[0] == '#' do label = strings.trim_space(label[1:])
+		if len(label) == 0 do continue
+		dup := false
+		for c in out {
+			if strings.equal_fold(c.label, label) do dup = true
+		}
+		if dup do continue
+		append(&out, Tag_Chip{label = label})
+		if len(out) >= max do break
+	}
+	ctx.chips = out[:]
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-tag-input="1" data-tag-max={ctx.max} data-tag-placeholder={ctx.placeholder}>
+		<span class="andvari-tag-chips" data-tag-chips="1">
+			{#each ctx.chips as chip (chip.label)}
+				<span class="andvari-tag-chip" data-tag-chip="1"><span>{chip.label}</span><button class="andvari-tag-remove" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
+			{/each}
+		</span>
+		<input class="andvari-tag-field" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
+		<input type="hidden" name={ctx.name} value={ctx.value} data-tag-value="1" />
+	</div>
+</template>
+<style>
+.andvari-tag-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--input, var(--line-strong, #d6d2c8)); border-radius: 8px; background: var(--paper, #fff); cursor: text; }
+.andvari-tag-input:focus-within { border-color: var(--ring, var(--ink, #111827)); box-shadow: 0 0 0 1px var(--ring, var(--ink, #111827)); }
+.andvari-tag-chips { display: contents; }
+.andvari-tag-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: 999px; background: var(--accent-soft, #e8f5e7); color: var(--accent-dark, #146c12); font: 600 12px/1.2 var(--sans, sans-serif); }
+.andvari-tag-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.andvari-tag-remove { border: 0; background: transparent; color: inherit; cursor: pointer; font: 14px/1 var(--sans, sans-serif); padding: 0 2px; opacity: .65; }
+.andvari-tag-remove:hover { opacity: 1; }
+.andvari-tag-field { flex: 1; min-width: 110px; height: 26px; border: 0; outline: 0; background: transparent; font: 13px var(--sans, sans-serif); color: var(--ink, #111827); }
+.andvari-tag-field::placeholder { color: var(--text-muted, #6b7280); }
+</style>

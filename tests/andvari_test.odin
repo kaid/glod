@@ -30,6 +30,8 @@ test_button_and_form_helpers :: proc(t: ^testing.T) {
 	card := andvari.card_class()
 	testing.expect(t, strings.contains(andvari.empty_state_class("is-compact"), "andvari-empty"))
 	testing.expect(t, strings.contains(andvari.empty_state_class("is-compact"), "is-compact"))
+	testing.expect(t, strings.contains(andvari.tag_input_class("x"), "andvari-tag-input"))
+	testing.expect(t, strings.contains(andvari.date_time_picker_class("x"), "andvari-datetime-picker"))
 	testing.expect(t, strings.contains(card, "rounded-xl"))
 	testing.expect(t, strings.contains(card, "shadow"))
 	badge := andvari.badge_classes()

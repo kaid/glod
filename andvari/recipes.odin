@@ -146,6 +146,14 @@ empty_state_class :: proc(extra := "") -> string {
 	return rune.cx("andvari-empty", extra)
 }
 
+tag_input_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-tag-input", extra)
+}
+
+date_time_picker_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-datetime-picker", extra)
+}
+
 form_error_class :: proc(extra := "") -> string {
 	return rune.cx("mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700", extra)
 }
