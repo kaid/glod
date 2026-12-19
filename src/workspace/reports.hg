@@ -299,11 +299,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
-		<Tabs aria_label="Report filters" extra_class="lib-tabs mb-3">
-			{#each ctx.tabs as tab (tab.href)}
-				<a class={tab.class} href={tab.href}>{tab.label}</a>
-			{/each}
-		</Tabs>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
@@ -311,6 +306,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
 		<form class="report-filter-form" method="GET" action="/workspace/reports">
+			<Tabs aria_label="Report filters" extra_class="lib-tabs report-status-tabs">
+				{#each ctx.tabs as tab (tab.href)}
+					<a class={tab.class} href={tab.href}>{tab.label}</a>
+				{/each}
+			</Tabs>
 			{#if ctx.filter != "open"}
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
@@ -402,6 +402,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
 .admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
 .report-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+.report-filter-form .report-status-tabs { margin: 0; }
 .report-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
 .report-filter-submit:hover { background: var(--hover); }
 .report-filter-clear { font-size: 13px; color: var(--text-muted); }

@@ -276,12 +276,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="notif-flash" role="status">{ctx.flash_text}</div>
 		{/if}
-		<Tabs aria_label="Notification filters" extra_class="lib-tabs">
-			{#each ctx.tabs as tab (tab.href)}
-				<a class={tab.class} href={tab.href}>{tab.label}</a>
-			{/each}
-		</Tabs>
 		<form class="notif-filter-form" method="GET" action="/notifications">
+			<Tabs aria_label="Notification filters" extra_class="lib-tabs notif-status-tabs">
+				{#each ctx.tabs as tab (tab.href)}
+					<a class={tab.class} href={tab.href}>{tab.label}</a>
+				{/each}
+			</Tabs>
 			{#if ctx.filter != "all"}
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
@@ -344,6 +344,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .notif-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-size: 13px; }
 .lib-tabs { margin-bottom: 10px; }
 .notif-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+.notif-filter-form .notif-status-tabs { margin: 0; }
 .notif-search-input { width: 240px; height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font: 13px var(--sans); background: var(--paper); color: var(--ink); }
 .notif-search-btn { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
 .notif-search-btn:hover { background: var(--hover); }

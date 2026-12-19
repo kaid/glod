@@ -260,6 +260,9 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		if s.status == "scheduled" do badge_class = "status-badge status-scheduled"
 		if s.status == "published" do badge_class = "status-badge status-published"
 		if is_trash do badge_class = "status-badge status-trash"
+		assigned := app.assigned_editor_name(s.id)
+		assigned_label := "Unassigned"
+		if len(assigned) > 0 do assigned_label = fmt.tprintf("Assigned to %s", assigned)
 		items[i] = Story_Item{
 			id           = s.id,
 			id_raw       = fmt.tprintf("%d", s.id),
@@ -279,6 +282,11 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 			can_preview  = !is_trash && s.status != "published",
 			is_coauthored = s.author_id != uid,
 			owner_text   = s.author_id != uid ? fmt.tprintf("by %s", s.author_name) : "",
+			author_name  = s.author_name,
+			author_href  = fmt.tprintf("/u/%s", s.author_username),
+			assigned_label = assigned_label,
+			assigned_me  = s.assigned_editor_id == uid && uid > 0,
+			unassigned   = s.assigned_editor_id == 0,
 		}
 	}
 	tabs := make([]Tab, 6)
@@ -397,7 +405,16 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
 	status_filter := valid_admin_status(hg.load_query(req, "status"))
 	author := app.trim(hg.load_query(req, "author"))
-	tag := app.trim(hg.load_query(req, "tag"))
+	raw_tag := app.trim(hg.load_query(req, "tag"))
+	tag := ""
+	tag_label := "All tags"
+	if len(raw_tag) > 0 {
+		name, slug := app.normalize_tag(raw_tag)
+		if len(slug) > 0 {
+			tag = slug
+			tag_label = name
+		}
+	}
 	q := app.trim(hg.load_query(req, "q"))
 	sort := valid_admin_sort(hg.load_query(req, "sort"))
 	stories := app.list_all_stories_query(app.Admin_Story_Filter{
@@ -410,7 +427,7 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	items := make([]Story_Item, len(stories))
 	for s, i in stories {
 		title := s.title
-		if len(title) == 0 do title = "Untitled"
+		if len(title) == 0 do title = "Untitled story"
 		label := "Draft"
 		cls := "status-badge status-draft"
 		if s.status == "published" {
@@ -429,6 +446,7 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		items[i] = Story_Item{
 			id_raw = app.i64_string(s.id),
 			title = title,
+			excerpt = app.excerpt(s.body, 140),
 			status = label,
 			status_class = cls,
 			author_name = s.author_name,
@@ -442,13 +460,41 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
-	has_filters := len(status_filter) > 0 || len(author) > 0 || len(tag) > 0 || len(q) > 0 || sort != "updated"
+	all_count, draft_count, review_count, scheduled_count, published_count := app.admin_story_counts()
+	tabs := make([]Tab, 5)
+	Tab_Def :: struct {
+		label: string,
+		key:   string,
+		count: int,
+	}
+	tab_defs := [5]Tab_Def{
+		{label = "All", key = "", count = all_count},
+		{label = "Drafts", key = "draft", count = draft_count},
+		{label = "Review", key = "review", count = review_count},
+		{label = "Scheduled", key = "scheduled", count = scheduled_count},
+		{label = "Published", key = "published", count = published_count},
+	}
+	for d, i in tab_defs {
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(d.key == status_filter))
+		if d.key == status_filter do cls = fmt.tprintf("%s is-active", cls)
+		tabs[i] = Tab{
+			label = d.label,
+			href = app.admin_stories_href(d.key, author, tag, q, sort),
+			class = cls,
+			count_text = fmt.tprintf("%d", d.count),
+		}
+	}
+	all_tags := app.list_tags_with_counts()
+	tags := make([]Tag_Option, len(all_tags))
+	for t, i in all_tags do tags[i] = Tag_Option{value = t.slug, label = fmt.tprintf("%s (%d)", t.name, t.count)}
+	has_filters := len(author) > 0 || len(tag) > 0 || len(q) > 0 || sort != "updated"
 	views_raw := app.list_story_views(uid)
 	views := make([]View_Item, len(views_raw))
 	for v, i in views_raw {
 		views[i] = View_Item{id_raw = app.i64_string(v.id), name = v.name, href = v.href}
 	}
 	current_href := app.admin_stories_href(status_filter, author, tag, q, sort)
+	clear_all_href := app.admin_stories_href(status_filter, "", "", "", "updated")
 	flash := ""
 	if hg.load_query(req, "bulk") == "done" {
 		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
@@ -478,12 +524,16 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		clear_tag_href = app.admin_stories_href(status_filter, author, "", q, sort),
 		clear_q_href = app.admin_stories_href(status_filter, author, tag, "", sort),
 		clear_sort_href = app.admin_stories_href(status_filter, author, tag, q, "updated"),
-		clear_all_href = app.admin_stories_href("", "", "", "", "updated"),
+		clear_all_href = clear_all_href,
 		empty_action_label = has_filters ? "Clear filters" : "",
-		empty_action_href = has_filters ? app.admin_stories_href("", "", "", "", "updated") : "",
-		empty_title = has_filters ? "No matching stories." : "No stories yet.",
-		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : "Stories will appear here once authors create them.",
+		empty_action_href = has_filters ? clear_all_href : "",
+		empty_title = has_filters ? "No matching stories." : (status_filter == "draft" ? "No drafts." : (status_filter == "review" ? "Nothing in review." : (status_filter == "scheduled" ? "Nothing scheduled." : (status_filter == "published" ? "Nothing published yet." : "No stories yet.")))),
+		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : (status_filter == "draft" ? "Draft stories will appear here once authors start writing." : (status_filter == "review" ? "Submit a story for review and it will appear here." : (status_filter == "scheduled" ? "Scheduled stories will appear here." : (status_filter == "published" ? "Publish a story and it will appear here." : "Stories will appear here once authors create them.")))),
 		flash_text = flash,
+		tabs = tabs,
+		tag_label = tag_label,
+		tags = tags,
+		filter = status_filter,
 		error = hg.load_form_error(req),
 		views = views,
 		has_views = len(views) > 0,
@@ -704,7 +754,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		{#if ctx.scope_mine}
 			<div class="stories-body">
-		<Tabs aria_label="Filter stories" extra_class="lib-tabs">
+		<Tabs aria_label="Filter stories" extra_class="lib-tabs me-filter-tabs">
 			{#each ctx.tabs as tab (tab.href)}
 				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
 			{/each}
@@ -715,7 +765,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
 			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input me-filter-input me-filter-q" />
 			<Label text="Tag" for_id="me-filter-tag" extra_class="sr-only" />
-			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="me-tag-filter">
+			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="stories-tag-filter me-tag-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
 				{#each ctx.tags as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
@@ -794,10 +844,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="stories-main my-main">
 						<div class="stories-meta my-meta">
 							<span class={item.badge_class}>{item.status}</span>
-							<span class="meta-text">{item.date}</span>
-							{#if item.is_coauthored}
-								<span class="meta-text">{item.owner_text}</span>
-							{/if}
+							<a class="story-author" href={item.author_href}>{item.author_name}</a>
+							<span class="story-date">{item.date}</span>
+							<span class="story-assigned">{item.assigned_label}</span>
 							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
 						{#if item.can_edit}
@@ -807,7 +856,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{:else}
 							<h2 class="my-title is-muted">{item.title}</h2>
 						{/if}
-						<p class="my-excerpt">{item.excerpt}</p>
+						<p class="stories-excerpt my-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="my-actions">
 						<Dropdown label="Actions" extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
@@ -867,21 +916,26 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 		{:else}
 			<div class="stories-body">
+		<Tabs aria_label="Filter stories" extra_class="lib-tabs admin-filter-tabs">
+			{#each ctx.tabs as tab (tab.href)}
+				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
+			{/each}
+		</Tabs>
 		<form class="stories-filter-form admin-filter-form" method="GET" action="/workspace/stories">
-			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
-			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="admin-status-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
-				<div data-combobox-item="1" data-value="draft" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Draft</div>
-				<div data-combobox-item="1" data-value="review" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">In review</div>
-				<div data-combobox-item="1" data-value="scheduled" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Scheduled</div>
-				<div data-combobox-item="1" data-value="published" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Published</div>
-			</Combobox>
+			{#if len(ctx.status_value) > 0}
+				<input type="hidden" name="status" value={ctx.status_value} />
+			{/if}
 			<Label text="Search" for_id="admin-filter-q" extra_class="sr-only" />
 			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input admin-filter-input admin-filter-q" />
 			<Label text="Author" for_id="admin-filter-author" extra_class="sr-only" />
 			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="stories-filter-input admin-filter-input" />
 			<Label text="Tag" for_id="admin-filter-tag" extra_class="sr-only" />
-			<Input id="admin-filter-tag" name="tag" value={ctx.tag_value} placeholder="Tag" extra_class="stories-filter-input admin-filter-input admin-filter-tag" />
+			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="stories-tag-filter admin-tag-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
+				{#each ctx.tags as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
+				{/each}
+			</Combobox>
 			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="admin-sort-filter">
 				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
 				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
@@ -895,9 +949,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</form>
 		{#if ctx.has_filters}
 			<div class="stories-filter-chips admin-filter-chips" aria-label="Active filters">
-				{#if len(ctx.status_value) > 0}
-					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
-				{/if}
 				{#if len(ctx.q_value) > 0}
 					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
@@ -967,6 +1018,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
 						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
+						<p class="stories-excerpt story-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="story-actions">
 						<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
@@ -1065,7 +1117,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .my-title { margin-bottom: 6px; }
 .my-title.is-muted { color: var(--text-muted); }
 .my-title-link:hover .my-title, .stories-title-link:hover .story-title { color: var(--accent-dark); }
-.my-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+.stories-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
 .story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
 .story-date { font-size: 13px; color: var(--text-muted); }
 .story-assigned { font-size: 12px; color: var(--text-muted); }

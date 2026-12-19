@@ -68,6 +68,13 @@ const chooseSelect = async (triggerSelector, value) => {
 	})()`);
 	await wait(`(() => { const trig = document.querySelector(${JSON.stringify(triggerSelector)}); const root = trig?.closest('[data-andvari-select]'); return !!root && root.querySelector('input[name]')?.value === ${JSON.stringify(value)}; })()`, 3000);
 };
+const chooseCombobox = async (rootSelector, value) => {
+	await wait(`!!document.querySelector(${JSON.stringify(rootSelector)})`, 3000);
+	await ev(`(() => { const root = document.querySelector(${JSON.stringify(rootSelector)}); if (!root.open) root.querySelector('summary').click(); })()`);
+	await wait(`document.querySelector(${JSON.stringify(rootSelector)})?.open === true`, 2000);
+	await ev(`(() => { const root = document.querySelector(${JSON.stringify(rootSelector)}); const item = Array.from(root.querySelectorAll('[data-combobox-item]')).find(el => el.getAttribute('data-value') === ${JSON.stringify(value)}); if (!item) return false; item.click(); return true; })()`);
+	await wait(`document.querySelector(${JSON.stringify(rootSelector)})?.querySelector('[data-combobox-value]')?.value === ${JSON.stringify(value)}`, 3000);
+};
 const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
 // document that survives a short observation window before driving the editor.
@@ -658,10 +665,10 @@ try {
 	assert(await ev(`document.querySelector('.my-story')?.classList.contains('stories-row') && document.querySelector('.me-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.me-saved-views')?.classList.contains('stories-saved-views')`), 'personal stories should use unified stories layout classes');
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
-	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
-	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].lib-tabs')`), 'Tabs component should wrap the library filters');
-	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 6`, 3000);
-	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 6, 'Tabs should expose tab roles');
+	assert.equal(await ev(`document.querySelectorAll('.me-filter-tabs .lib-tab').length`), 6);
+	assert(await ev(`!!document.querySelector('nav[data-andvari-tabs].me-filter-tabs')`), 'Tabs component should wrap the library filters');
+	await wait(`document.querySelectorAll('[data-andvari-tabs].me-filter-tabs [role="tab"]').length === 6`, 3000);
+	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs].me-filter-tabs [role="tab"]').length`), 6, 'Tabs should expose tab roles');
 	assert(await ev(`!!document.querySelector('.my-story .my-actions-trigger')`), 'library rows should expose an Actions dropdown');
 	const draftMenu = await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
@@ -967,43 +974,29 @@ try {
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories?scope=mine"]').click()`);
-	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`, 5000);
+	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.me-filter-tabs') && !!document.querySelector('.my-story')`, 5000);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'My stories', 'scope switch should mark My stories active');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories"]').click()`);
 	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && !!document.querySelector('.admin-filter-form')`, 5000);
 	assert(await ev(`document.querySelector('.story-row')?.classList.contains('stories-row') && document.querySelector('.admin-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.saved-views')?.classList.contains('stories-saved-views')`), 'all stories should use unified stories layout classes');
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'scope switch should return to All stories');
-	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter') && !!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
-	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-filter-input[name="tag"]')`), 'admin story filter inputs should render');
-	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent`), 'All statuses');
-	await ev(`document.querySelector('.admin-status-filter summary').click()`);
-	await wait(`document.querySelector('.admin-status-filter')?.open === true && document.activeElement?.matches?.('.admin-status-filter [data-combobox-input]') === true`, 2000);
-	await ev(`(() => {
-		const input = document.querySelector('.admin-status-filter [data-combobox-input]');
-		input.value = 'pub';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-	})()`);
-	assert.equal(await ev(`Array.from(document.querySelectorAll('.admin-status-filter [data-combobox-item]')).filter(el => el.style.display !== 'none').length`), 1, 'combobox should filter status options');
-	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="published"]').click()`);
-	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-value]').value`), 'published', 'combobox should update hidden form value');
-	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]').textContent`), 'Published', 'combobox should update selected label');
-	assert.equal(await ev(`document.querySelector('.admin-status-filter').open`), false, 'combobox should close after selecting');
-	await ev(`document.querySelector('.admin-filter-submit').click()`);
+	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
+	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-tag-filter')`), 'admin story filter inputs should render');
+	assert.equal(await ev(`document.querySelectorAll('.admin-filter-tabs .lib-tab').length`), 5, 'all stories should expose the same status tab row');
+	assert(await ev(`document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`), 'all stories should default to the All tab');
+	await ev(`document.querySelector('.admin-filter-tabs a[href*="status=published"]').click()`);
 	await wait(`location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.stories-title')?.textContent === 'Stories'`, 5000);
-	assert(await ev(`!!document.querySelector('.admin-filter-clear')`), 'filtered admin stories should offer Clear');
-	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value`), 'published');
-	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent`), 'Published');
-	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published filter should retain published story');
-	await ev(`document.querySelector('.admin-filter-clear').click()`);
-	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`, 5000);
+	assert(await ev(`document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('Published')`), 'status tab should mark Published active');
+	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published tab should retain published story');
+	await ev(`Array.from(document.querySelectorAll('.admin-filter-tabs .lib-tab')).find(a => a.textContent.includes('All')).click()`);
+	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`, 5000);
 	// Combined search + tag filters with active chips and chip removal.
 	await ev(`(() => {
 		const q = document.querySelector('.admin-filter-input[name="q"]');
-		const tag = document.querySelector('.admin-filter-input[name="tag"]');
 		q.value = 'Rich'; q.dispatchEvent(new Event('input', { bubbles: true }));
-		tag.value = 'writing'; tag.dispatchEvent(new Event('input', { bubbles: true }));
-		document.querySelector('.admin-filter-submit').click();
 	})()`);
+	await chooseCombobox('.admin-tag-filter', 'writing');
+	await ev(`document.querySelector('.admin-filter-submit').click()`);
 	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
 	assert.equal(await ev(`Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length`), 2, 'combined filters should render two visible chips');
 	assert(await ev(`(() => { const v = Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0); return v.some(a => a.textContent.includes('Search:')) && v.some(a => a.textContent.includes('Tag:')); })()`), 'filter chips should name search and tag');
@@ -1012,7 +1005,7 @@ try {
 	await ev(`Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).find(a => a.textContent.includes('Search:')).click()`);
 	await wait(`!location.search.includes('q=') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1`, 5000);
 	await ev(`document.querySelector('.admin-filter-clear').click()`);
-	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 0 && document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'All statuses'`, 5000);
+	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 0 && document.querySelector('.admin-filter-tabs .lib-tab.is-active')?.textContent.includes('All')`, 5000);
 	// Sort combobox URL sync.
 	await ev(`document.querySelector('.admin-sort-filter summary').click()`);
 	await wait(`document.querySelector('.admin-sort-filter')?.open === true`, 2000);
@@ -1179,7 +1172,7 @@ try {
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/stories' && a.getClientRects().length > 0)`), 'author workspace should show Stories');
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/media' && a.getClientRects().length > 0)`), 'author workspace should show Media');
 	assert(await ev(`!Array.from(document.querySelectorAll('.admin-sidebar a[href="/workspace/overview"], .admin-sidebar a[href="/workspace/comments"], .admin-sidebar a[href="/workspace/tags"], .admin-sidebar a[href="/workspace/settings"], .admin-sidebar a[href="/workspace/audit"]')).some(a => a.getClientRects().length > 0)`), 'author workspace should hide staff entries');
-	assert(await ev(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`), 'author should land on personal stories list');
+	assert(await ev(`!!document.querySelector('.me-filter-tabs') && !!document.querySelector('.my-story')`), 'author should land on personal stories list');
 	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/stories', 'author brand should link to personal workspace');
 	assert.equal(await ev(`document.querySelector('.admin-brand-text small')?.textContent`), 'Workspace');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });

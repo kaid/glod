@@ -362,21 +362,17 @@ h1, h2, h3 { color: var(--ink); }
 .stories-filter-form .stories-filter-input { width: 150px; }
 .stories-filter-form .stories-filter-input.me-filter-q,
 .stories-filter-form .stories-filter-input.admin-filter-q { width: 210px; }
-.stories-filter-form .stories-filter-input.admin-filter-tag { width: 120px; }
-.stories-filter-form .me-tag-filter { width: 160px; }
+.stories-filter-form .stories-tag-filter { width: 160px; }
 .stories-filter-form .me-sort-filter,
 .stories-filter-form .admin-sort-filter { width: 175px; }
-.stories-filter-form .admin-status-filter { width: 155px; }
 .stories-saved-view-form .stories-saved-view-input { width: 220px; height: 32px; font-size: 12px; }
 @media (max-width: 760px) {
   .stories-filter-form .stories-filter-input,
   .stories-filter-form .stories-filter-input.me-filter-q,
   .stories-filter-form .stories-filter-input.admin-filter-q,
-  .stories-filter-form .stories-filter-input.admin-filter-tag,
-  .stories-filter-form .me-tag-filter,
+  .stories-filter-form .stories-tag-filter,
   .stories-filter-form .me-sort-filter,
-  .stories-filter-form .admin-sort-filter,
-  .stories-filter-form .admin-status-filter { width: 100%; }
+  .stories-filter-form .admin-sort-filter { width: 100%; }
 }
 
 /* Workspace filter controls rendered by Andvari components (their elements carry

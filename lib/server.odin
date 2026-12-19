@@ -1040,6 +1040,26 @@ list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Sto
 	return out[:], total
 }
 
+admin_story_counts :: proc() -> (all, drafts, review, scheduled, published: int) {
+	stmt := db_prepare(`SELECT
+		COALESCE(SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'review' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'scheduled' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END), 0)
+		FROM stories`)
+	if stmt == nil do return 0, 0, 0, 0, 0
+	defer _ = sqlite3_finalize(stmt)
+	if sqlite3_step(stmt) == SQLITE_ROW {
+		return int(sqlite3_column_int64(stmt, 0)),
+			int(sqlite3_column_int64(stmt, 1)),
+			int(sqlite3_column_int64(stmt, 2)),
+			int(sqlite3_column_int64(stmt, 3)),
+			int(sqlite3_column_int64(stmt, 4))
+	}
+	return 0, 0, 0, 0, 0
+}
+
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) {
 	stmt := db_prepare(`SELECT
 		SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END),
