@@ -2721,6 +2721,7 @@ run_project :: proc(args: []string) -> bool {
 			children        = children[:],
 			is_layout       = c.is_layout,
 			inline_static_children = !c.interactive,
+			ssr_only        = !c.interactive,
 		})
 		delete(src)
 		for ch in children do delete(ch.import_path)

@@ -46,6 +46,10 @@ Compile_Options :: struct {
 	// can be emitted directly into the parent HTML instead of wrapped in a
 	// <huginn-island> with base64-encoded props.
 	inline_static_children: bool,
+	// When the component never enters client hydration (no signals, events or
+	// bindings), SSR can render only the active {#if} branch with plain Odin
+	// conditionals, omitting <huginn-if> wrappers and hidden branch markup.
+	ssr_only: bool,
 }
 
 Generated_File :: struct {
@@ -1869,7 +1873,7 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 	strings.write_string(sb, ")\n\t}\n")
 }
 
-emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, child_counter: ^int, wrap_slot: bool) {
+emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, child_counter: ^int, wrap_slot: bool, ssr_only: bool = false) {
 	if node.is_child {
 		id := child_counter^
 		child_counter^ += 1
@@ -1913,7 +1917,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 				strings.write_string(sb, ")) > 0 do strings.write_string(sb, \" style=\\\"display:none\\\"\")\n")
 				strings.write_string(sb, "\tstrings.write_string(sb, \">\")\n")
 				for c in node.children {
-					emit_ssr_node(sb, c, scope_attr, child_counter, false)
+					emit_ssr_node(sb, c, scope_attr, child_counter, false, ssr_only)
 				}
 				strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot-fallback>\")\n")
 			}
@@ -1929,25 +1933,39 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, " in ")
 		strings.write_string(sb, node.cond)
 		strings.write_string(sb, " {\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
+		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
 		strings.write_string(sb, "\t}\n")
 		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
 
 	case .If:
-		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
-		strings.write_string(sb, "\t_display_write(sb, ")
-		strings.write_string(sb, node.cond)
-		strings.write_string(sb, ")\n")
-		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
-		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
-		strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
-		strings.write_string(sb, "\t_display_write(sb, !(")
-		strings.write_string(sb, node.cond)
-		strings.write_string(sb, "))\n")
-		strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
-		for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
-		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
+		if ssr_only {
+			strings.write_string(sb, "\tif ")
+			strings.write_string(sb, node.cond)
+			strings.write_string(sb, " {\n")
+			for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+			strings.write_string(sb, "\t}")
+			if len(node.else_children) > 0 {
+				strings.write_string(sb, " else {\n")
+				for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+				strings.write_string(sb, "\t}")
+			}
+			strings.write_string(sb, "\n")
+		} else {
+			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
+			strings.write_string(sb, "\t_display_write(sb, ")
+			strings.write_string(sb, node.cond)
+			strings.write_string(sb, ")\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
+			for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-if style=\\\"display:\")\n")
+			strings.write_string(sb, "\t_display_write(sb, !(")
+			strings.write_string(sb, node.cond)
+			strings.write_string(sb, "))\n")
+			strings.write_string(sb, "\tstrings.write_string(sb, \"\\\">\")\n")
+			for c in node.else_children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
+			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-if>\")\n")
+		}
 
 	case .Element:
 		if node.tag == "huginn-raw" {
@@ -2029,7 +2047,7 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		}
 
 		for c in node.children {
-			emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot)
+			emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
 		}
 
 		if !is_void_tag(node.tag) {
@@ -2252,7 +2270,7 @@ gen_ssr_file :: proc(comp: Component, root: ^T_Node, texts: []Text_Binding, attr
 	}
 	need_fmt := tree_needs_fmt(root)
 	need_hg := true
-	has_if := tree_has_if(root)
+	has_if := tree_has_if(root) && !opts.ssr_only
 	has_bool_attr := tree_has_bool_attr(root)
 	has_child := tree_has_child(root)
 	has_slot := tree_has_slot(root)
@@ -2370,7 +2388,7 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 		}
 		slot_cc := 0
 		for c in grp.nodes {
-			emit_ssr_node(&sb, c, scope_attr, &slot_cc, false)
+			emit_ssr_node(&sb, c, scope_attr, &slot_cc, false, opts.ssr_only)
 		}
 		strings.write_string(&sb, "}\n\n")
 	}
@@ -2388,7 +2406,7 @@ _write_bool_attr :: proc(sb: ^strings.Builder, name: string, on: bool) {
 	}
 	strings.write_string(&sb, "\t_ = ctx\n")
 	cc := 0
-	emit_ssr_node(&sb, root, scope_attr, &cc, !opts.is_layout)
+	emit_ssr_node(&sb, root, scope_attr, &cc, !opts.is_layout, opts.ssr_only)
 	strings.write_string(&sb, "}\n")
 	return strings.to_string(sb)
 }

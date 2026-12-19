@@ -206,6 +206,26 @@ test_sfc_if_block_codegen_and_errors :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_ssr_only_if_renders_active_branch_only :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { show: bool, other: bool }</script>
+<template><div>{#if ctx.show}<span>yes</span>{/if}{#if ctx.other}<b>a</b>{:else}<i>b</i>{/if}</div></template>`
+	opts := SFC_OPTS
+	opts.ssr_only = true
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+	}
+	expect_true(t, strings.contains(ssr, "if ctx.show {"))
+	expect_true(t, strings.contains(ssr, "if ctx.other {"))
+	expect_true(t, strings.contains(ssr, "} else {"))
+	expect_true(t, !strings.contains(ssr, "<huginn-if"))
+	expect_true(t, !strings.contains(ssr, "_display_write"))
+}
+
+@(test)
 test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	src := `<script lang="odin">State :: struct { items: ^hg.Signal([]string) }</script>
 <template><ul>{#each hg.get(ctx.items) as item}<li class="item">{item}</li>{/each}</ul></template>`
