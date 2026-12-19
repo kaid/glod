@@ -118,6 +118,23 @@ try {
 	const olsConfig = JSON.parse(fs.readFileSync(path.join(app, '.ols.json'), 'utf8'));
 	assert.equal(olsConfig.collections[0].name, 'huginn');
 	assert.equal(olsConfig.collections[0].path, sdk);
+	const widgetDir = path.join(app, 'src', 'components');
+	fs.mkdirSync(widgetDir, { recursive: true });
+	fs.writeFileSync(path.join(widgetDir, 'widget.hg'), `<script lang="odin">
+State :: struct { class: string }
+Props :: struct {
+	title: string,
+	count: int,
+	extra_class: string,
+}
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = props.extra_class
+}
+</script>
+<template>
+	<div class={ctx.class}><slot /><slot name="header" /><slot name="footer" /></div>
+</template>
+`);
 
 	// ---- Fallback mode: .hg template parse + odin check diagnostics mapped back ----
 	{
@@ -160,6 +177,7 @@ setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
 		assert(exprComp.result.items.some((i) => i.label === 'ctx.title'), 'template expression completion should suggest State fields');
 		const tagComp = await client.request('textDocument/completion', { textDocument: { uri: tplUri }, position: { line: 7, character: 3 } });
 		assert(tagComp.result.items.some((i) => i.label === 'div'), 'template tag completion should suggest HTML tags');
+		assert(tagComp.result.items.some((i) => i.label === 'Widget'), 'template tag completion should suggest project components');
 
 		// bind: attribute target completions (only value/checked, replacing the token).
 		const bindUri = 'file://' + path.join(app, 'src', 'bindcomp.hg');
@@ -205,6 +223,53 @@ setup :: proc(ctx: ^State, props: Props) {
 		const bindExprComp = await client.request('textDocument/completion', { textDocument: { uri: bindUri }, position: { line: bindExprLine, character: bindExprCol } });
 		const bindExprLabels = bindExprComp.result.items.map(i => i.label);
 		assert(bindExprLabels.includes('ctx.title') && bindExprLabels.includes('ctx.agree'), 'binding expression should suggest state fields');
+
+		// Component props + named slot completions from project component files.
+		const compUri = 'file://' + path.join(app, 'src', 'comp.hg');
+		const compSource = `<script lang="odin">
+State :: struct { title: string, count: int }
+Props :: struct { heading: string, count: int }
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.title = props.heading
+	_ = props.
+	_ = ctx.
+}
+</script>
+<template>
+  <Widget  />
+  <Widget ex />
+  <Widget>
+    <div slot=""></div>
+  </Widget>
+</template>`;
+		client.notify('textDocument/didOpen', { textDocument: { uri: compUri, languageId: 'html', version: 1, text: compSource } });
+		const compLines = compSource.split('\n');
+		const compAllLine = compLines.findIndex(l => l.includes('<Widget  />'));
+		const compAllCol = compLines[compAllLine].indexOf('<Widget ') + '<Widget '.length;
+		const compAll = await client.request('textDocument/completion', { textDocument: { uri: compUri }, position: { line: compAllLine, character: compAllCol } });
+		const compAllLabels = compAll.result.items.map(i => i.label);
+		assert(compAllLabels.includes('title') && compAllLabels.includes('count') && compAllLabels.includes('extra_class'), 'component tag completion should suggest Props fields');
+		const compFilteredLine = compLines.findIndex(l => l.includes('<Widget ex />'));
+		const compFilteredCol = compLines[compFilteredLine].indexOf('ex') + 2;
+		const compFiltered = await client.request('textDocument/completion', { textDocument: { uri: compUri }, position: { line: compFilteredLine, character: compFilteredCol } });
+		assert.deepEqual(compFiltered.result.items.map(i => i.label), ['extra_class'], 'partial component prop should filter by prefix');
+		const slotLine = compLines.findIndex(l => l.includes('<div slot=""'));
+		const slotCol = compLines[slotLine].indexOf('slot="') + 'slot="'.length;
+		const slotComp = await client.request('textDocument/completion', { textDocument: { uri: compUri }, position: { line: slotLine, character: slotCol } });
+		assert.deepEqual(slotComp.result.items.map(i => i.label).sort(), ['footer', 'header'], 'slot value completion should suggest child named slots');
+		const propsLine = compLines.findIndex(l => l.trim() === '_ = props.');
+		const propsCol = compLines[propsLine].indexOf('props.') + 'props.'.length;
+		const propsComp = await client.request('textDocument/completion', { textDocument: { uri: compUri }, position: { line: propsLine, character: propsCol } });
+		const propsLabels = propsComp.result.items.map(i => i.label);
+		assert(propsLabels.includes('props.heading') && propsLabels.includes('props.count'), 'script props completion should suggest Props fields');
+		const propsItem = propsComp.result.items.find(i => i.label === 'props.heading');
+		assert.equal(propsItem.textEdit.newText, 'props.heading');
+		assert.equal(propsItem.textEdit.range.start.character, compLines[propsLine].indexOf('props.'));
+		const ctxLine = compLines.findIndex(l => l.trim() === '_ = ctx.');
+		const ctxCol = compLines[ctxLine].indexOf('ctx.') + 'ctx.'.length;
+		const ctxComp = await client.request('textDocument/completion', { textDocument: { uri: compUri }, position: { line: ctxLine, character: ctxCol } });
+		const ctxLabels = ctxComp.result.items.map(i => i.label);
+		assert(ctxLabels.includes('ctx.title') && ctxLabels.includes('ctx.count'), 'script ctx completion should suggest State fields');
 
 		// Local template diagnostics (unsupported binding).
 		const badUri = 'file://' + path.join(app, 'src', 'badbind.hg');

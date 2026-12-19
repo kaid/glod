@@ -455,13 +455,13 @@ doc_in_script :: proc(doc: ^LSP_Doc, line: int) -> bool {
 	return line >= doc.content_start_line && line <= doc.script_end_line
 }
 
-state_field_names :: proc(source: string) -> []string {
+struct_field_names :: proc(source, type_name: string) -> []string {
 	out := make([dynamic]string, 0, 8)
-	raw, start_line, ok := script_bounds(source)
+	raw, _, ok := script_bounds(source)
 	if !ok do return out[:]
 	lines, _ := strings.split_lines(raw)
-	in_state := false
-	parse_state_fields_inline :: proc(text: string, out: ^[dynamic]string) {
+	in_struct := false
+	parse_fields_inline :: proc(text: string, out: ^[dynamic]string) {
 		for part in strings.split(text, ",", context.temp_allocator) {
 			p := strings.trim_space(part)
 			if len(p) == 0 do continue
@@ -471,21 +471,23 @@ state_field_names :: proc(source: string) -> []string {
 			if len(name) > 0 && !strings.has_prefix(name, "//") do append(out, name)
 		}
 	}
+	header := fmt.tprintf("%s :: struct", type_name)
 	for line in lines {
 		t := strings.trim_space(line)
-		if !in_state {
-			if strings.has_prefix(t, "State :: struct") {
+		if !in_struct {
+			if strings.has_prefix(t, header) {
 				open := strings.index_byte(t, '{')
 				close := strings.last_index_byte(t, '}')
 				if open >= 0 && close > open {
-					parse_state_fields_inline(t[open+1:close], &out)
+					parse_fields_inline(t[open+1:close], &out)
 					break
 				}
-				in_state = true
+				in_struct = true
 			}
 			continue
 		}
 		if t == "}" || strings.has_prefix(t, "}") do break
+		if comment := strings.index(t, "//"); comment >= 0 do t = strings.trim_space(t[:comment])
 		colon := strings.index_byte(t, ':')
 		if colon <= 0 do continue
 		name := strings.trim_space(t[:colon])
@@ -493,8 +495,242 @@ state_field_names :: proc(source: string) -> []string {
 		if strings.has_prefix(name, "//") do continue
 		append(&out, name)
 	}
-	_ = start_line
 	return out[:]
+}
+
+state_field_names :: proc(source: string) -> []string {
+	return struct_field_names(source, "State")
+}
+
+props_field_names :: proc(source: string) -> []string {
+	return struct_field_names(source, "Props")
+}
+
+last_index_substring :: proc(s, sub: string) -> int {
+	if len(sub) == 0 do return len(s)
+	if len(sub) > len(s) do return -1
+	for i := len(s) - len(sub); i >= 0; i -= 1 {
+		if s[i:i + len(sub)] == sub do return i
+	}
+	return -1
+}
+
+Component_Info :: struct {
+	tag:   string,
+	props: []string,
+	slots: []string,
+}
+
+component_tag_name :: proc(stem: string) -> string {
+	clean := strings.trim_left(stem, "_")
+	if len(clean) == 0 do return ""
+	b := strings.builder_make()
+	upper_next := true
+	for i in 0..<len(clean) {
+		c := clean[i]
+		if c == '_' || c == '-' {
+			upper_next = true
+			continue
+		}
+		if upper_next && c >= 'a' && c <= 'z' do c = c - 'a' + 'A'
+		upper_next = false
+		strings.write_byte(&b, c)
+	}
+	return strings.to_string(b)
+}
+
+collect_slot_names :: proc(source: string) -> []string {
+	out := make([dynamic]string, 0, 4)
+	i := 0
+	for i < len(source) {
+		rel := strings.index(source[i:], "<slot")
+		if rel < 0 do break
+		pos := i + rel
+		after := pos + len("<slot")
+		if after < len(source) {
+			c := source[after]
+			if !(c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '>' || c == '/') {
+				i = after
+				continue
+			}
+		}
+		gt_rel := strings.index(source[after:], ">")
+		if gt_rel < 0 do break
+		tag := source[pos:after + gt_rel]
+		if nidx := strings.index(tag, "name="); nidx >= 0 {
+			q := nidx + len("name=")
+			for q < len(tag) && (tag[q] == ' ' || tag[q] == '\t') do q += 1
+			if q < len(tag) && (tag[q] == '"' || tag[q] == '\'') {
+				quote := tag[q]
+				vstart := q + 1
+				vend := vstart
+				for vend < len(tag) && tag[vend] != quote do vend += 1
+				name := tag[vstart:vend]
+				if len(name) > 0 {
+					dup := false
+					for x in out do if x == name { dup = true; break }
+					if !dup do append(&out, name)
+				}
+			}
+		}
+		i = after + gt_rel + 1
+	}
+	return out[:]
+}
+
+collect_component_dir :: proc(dir: string, out: ^map[string]^Component_Info) {
+	if len(dir) == 0 || !os.exists(dir) do return
+	entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+	if derr != nil do return
+	defer os.file_info_slice_delete(entries, context.allocator)
+	for e in entries {
+		if e.type == .Directory {
+			sub := strings.concatenate([]string{dir, "/", e.name}, context.allocator)
+			collect_component_dir(sub, out)
+			delete(sub)
+			continue
+		}
+		if !strings.has_suffix(e.name, ".hg") do continue
+		stem := e.name[:len(e.name) - 3]
+		if stem == "layout" || stem == "error" || stem == "index" do continue
+		tag := component_tag_name(stem)
+		if len(tag) == 0 do continue
+		full := strings.concatenate([]string{dir, "/", e.name}, context.allocator)
+		data, rerr := os.read_entire_file(full, context.allocator)
+		delete(full)
+		if rerr != nil do continue
+		source := string(data)
+		info := new(Component_Info)
+		info.tag = tag
+		info.props = props_field_names(source)
+		info.slots = collect_slot_names(source)
+		out^[tag] = info
+	}
+}
+
+lsp_ensure_components :: proc(state: ^LSP_State) {
+	if state.components_loaded do return
+	state.components_loaded = true
+	if state.components == nil do state.components = make(map[string]^Component_Info)
+	if len(state.cfg.src) > 0 do collect_component_dir(path_under(state.cfg.dir, state.cfg.src), &state.components)
+	if len(state.cfg.component_paths) > 0 {
+		for rel in strings.split(state.cfg.component_paths, ",", context.temp_allocator) {
+			r := strings.trim_space(rel)
+			if len(r) == 0 do continue
+			collect_component_dir(path_under(state.cfg.dir, r), &state.components)
+		}
+	}
+}
+
+lsp_component_info :: proc(state: ^LSP_State, tag: string) -> ^Component_Info {
+	lsp_ensure_components(state)
+	return state.components[tag]
+}
+
+enclosing_component_tag :: proc(state: ^LSP_State, source: string, offset: int) -> ^Component_Info {
+	lsp_ensure_components(state)
+	if len(state.components) == 0 do return nil
+	start := strings.index(source, "<template")
+	if start < 0 do start = 0
+	limit := offset
+	if limit > len(source) do limit = len(source)
+	stack: [dynamic]string
+	i := start
+	for i < limit {
+		rel := strings.index(source[i:limit], "<")
+		if rel < 0 do break
+		pos := i + rel
+		gt_rel := strings.index(source[pos:limit], ">")
+		if gt_rel < 0 do break
+		end := pos + gt_rel
+		region := source[pos + 1:end]
+		trimmed := strings.trim_space(region)
+		if len(trimmed) == 0 || trimmed[0] == '!' {
+			i = end + 1
+			continue
+		}
+		if trimmed[0] == '/' {
+			name_end := 1
+			for name_end < len(trimmed) && (is_ident_byte(trimmed[name_end]) || trimmed[name_end] == '-') do name_end += 1
+			name := trimmed[1:name_end]
+			for len(stack) > 0 {
+				top := stack[len(stack) - 1]
+				resize(&stack, len(stack) - 1)
+				if top == name do break
+			}
+			i = end + 1
+			continue
+		}
+		name_end := 0
+		for name_end < len(trimmed) && (is_ident_byte(trimmed[name_end]) || trimmed[name_end] == '-' || trimmed[name_end] == ':' || trimmed[name_end] == '.') do name_end += 1
+		name := trimmed[:name_end]
+		self_closing := len(trimmed) > 0 && trimmed[len(trimmed) - 1] == '/'
+		if len(name) > 0 && !self_closing do append(&stack, name)
+		i = end + 1
+	}
+	for idx := len(stack) - 1; idx >= 0; idx -= 1 {
+		if info := state.components[stack[idx]]; info != nil do return info
+	}
+	return nil
+}
+
+slot_value_prefix :: proc(prefix: string, last_lt: int) -> (typed: string, col_start: int, ok: bool) {
+	if last_lt < 0 || last_lt >= len(prefix) do return "", 0, false
+	tag_body := prefix[last_lt + 1:]
+	rel := last_index_substring(tag_body, "slot=")
+	if rel < 0 do return "", 0, false
+	qpos := rel + len("slot=")
+	for qpos < len(tag_body) && (tag_body[qpos] == ' ' || tag_body[qpos] == '\t') do qpos += 1
+	if qpos >= len(tag_body) || (tag_body[qpos] != '"' && tag_body[qpos] != '\'') do return "", 0, false
+	quote := tag_body[qpos]
+	val_start := qpos + 1
+	val := tag_body[val_start:]
+	for i in 0..<len(val) {
+		if val[i] == quote do return "", 0, false
+	}
+	abs_start := last_lt + 1 + val_start
+	_ = quote
+	return val, abs_start, true
+}
+
+script_prefix_fields :: proc(doc: ^LSP_Doc, line, character: int, prefix: string) -> (fields: []string, prefix_text: string, start_col: int, ok: bool) {
+	last_props := last_index_substring(prefix, "props.")
+	last_ctx := last_index_substring(prefix, "ctx.")
+	use_props := last_props >= 0
+	pos := last_props
+	plen := len("props.")
+	type_name := "Props"
+	if last_ctx > last_props {
+		use_props = false
+		pos = last_ctx
+		plen = len("ctx.")
+		type_name = "State"
+	}
+	_ = use_props
+	if pos < 0 do return nil, "", 0, false
+	typed := prefix[pos + plen:]
+	for i in 0..<len(typed) {
+		if !is_ident_byte(typed[i]) do return nil, "", 0, false
+	}
+	fields = struct_field_names(doc.source, type_name)
+	prefix_text = prefix[pos:pos + plen]
+	return fields, prefix_text, pos, true
+}
+
+script_completions :: proc(doc: ^LSP_Doc, line, character: int) -> (items: [dynamic]json.Value, handled: bool) {
+	items = make([dynamic]json.Value, 0, 8)
+	if doc == nil do return items, false
+	prefix, _ := doc_line_prefix(doc.source, line, character)
+	fields, prefix_text, start_col, ok := script_prefix_fields(doc, line, character, prefix)
+	if !ok do return items, false
+	typed := prefix[start_col + len(prefix_text):]
+	for field in fields {
+		if len(typed) > 0 && !strings.has_prefix(field, typed) do continue
+		label := strings.concatenate([]string{prefix_text, field})
+		detail := prefix_text == "props." ? "Props field" : "State field"
+		append(&items, lsp_completion_item_edit(label, 5, detail, label, line, start_col, character))
+	}
+	return items, true
 }
 
 collect_project_tags :: proc(state: ^LSP_State) -> []string {
@@ -534,7 +770,7 @@ collect_project_tags :: proc(state: ^LSP_State) -> []string {
 			if !dup do append(out, tag)
 		}
 	}
-	add_dir(state.cfg.src, &out)
+	add_dir(path_under(state.cfg.dir, state.cfg.src), &out)
 	if len(state.cfg.component_paths) > 0 {
 		for rel in strings.split(state.cfg.component_paths, ",", context.temp_allocator) {
 			r := strings.trim_space(rel)
@@ -556,7 +792,7 @@ html_tag_names := []string{
 template_completions :: proc(state: ^LSP_State, doc: ^LSP_Doc, line, character: int) -> [dynamic]json.Value {
 	items := make([dynamic]json.Value, 0, 32)
 	if doc == nil do return items
-	prefix, _ := doc_line_prefix(doc.source, line, character)
+	prefix, line_start := doc_line_prefix(doc.source, line, character)
 	if len(prefix) == 0 {
 		append(&items, lsp_completion_item("{#if}", 14, "if block", "{#if cond}"))
 		append(&items, lsp_completion_item("{#each}", 14, "each block", "{#each items as item}"))
@@ -644,6 +880,33 @@ template_completions :: proc(state: ^LSP_State, doc: ^LSP_Doc, line, character: 
 			// Also allow directives right after <
 			return items
 		}
+		tag_end := 0
+		for tag_end < len(tag_body) && tag_body[tag_end] != ' ' && tag_body[tag_end] != '\t' && tag_body[tag_end] != '\n' && tag_body[tag_end] != '\r' && tag_body[tag_end] != '/' do tag_end += 1
+		open_tag := tag_body[:tag_end]
+		// Named slot values: `slot="..."` inside the body of a child component.
+		if slot_typed, slot_start, slot_ok := slot_value_prefix(prefix, last_lt); slot_ok {
+			offset := line_start + character
+			if comp := enclosing_component_tag(state, doc.source, offset); comp != nil {
+				slot_tok := strings.to_lower(slot_typed, context.temp_allocator)
+				for slot in comp.slots {
+					if len(slot_tok) == 0 || strings.has_prefix(strings.to_lower(slot, context.temp_allocator), slot_tok) {
+						append(&items, lsp_completion_item_edit(slot, 12, "slot", slot, line, slot_start, character))
+					}
+				}
+			}
+			return items
+		}
+		// Component props: suggest Props fields declared by the referenced child.
+		comp_info := lsp_component_info(state, open_tag)
+		added_props := make([dynamic]string, 0, 8)
+		if comp_info != nil {
+			for prop in comp_info.props {
+				if matches_token(prop, tok_lower) {
+					append(&items, lsp_completion_item(prop, 10, "component prop"))
+					append(&added_props, prop)
+				}
+			}
+		}
 		// Attribute completion. Detect a `bind:` attribute token (including the
 		// colon, which the generic token scan above treats as a delimiter) and
 		// offer only the supported binding targets with a text edit replacing the
@@ -669,6 +932,9 @@ template_completions :: proc(state: ^LSP_State, doc: ^LSP_Doc, line, character: 
 		}
 		attrs := []string{"class", "id", "href", "src", "alt", "title", "name", "value", "placeholder", "type", "disabled", "checked", "required", "aria-label", "data-", "bind:value", "bind:checked", "@click", "@input", "@submit", "@change", "slot"}
 		for a in attrs {
+			dup := false
+			for p in added_props do if p == a { dup = true; break }
+			if dup do continue
 			if matches_token(a, tok_lower) do append(&items, lsp_completion_item(a, 10, "attribute"))
 		}
 		return items
@@ -939,6 +1205,8 @@ LSP_State :: struct {
 	ols_proc:     os.Process,
 	ols_reader:   ^thread.Thread,
 	mutex:        sync.Mutex,
+	components:        map[string]^Component_Info,
+	components_loaded: bool,
 }
 
 g_lsp_state: ^LSP_State
@@ -1400,6 +1668,11 @@ lsp_handle_client_message :: proc(state: ^LSP_State, body: string) -> (should_ex
 							if !doc_in_script(doc, line) || !doc.has_script {
 								items := template_completions(state, doc, line, ch)
 								lsp_send_completion(idv, items)
+								return false
+							}
+							script_items, script_handled := script_completions(doc, line, ch)
+							if script_handled {
+								lsp_send_completion(idv, script_items)
 								return false
 							}
 						}
