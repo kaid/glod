@@ -43,6 +43,26 @@ const wait = async (expr, timeout = 9000) => {
 	}
 	throw new Error('timeout: ' + expr);
 };
+async function loadedScriptPaths() {
+	const raw = await ev(`JSON.stringify(performance.getEntriesByType('resource').map(r => { try { return new URL(r.name).pathname; } catch (e) { return ''; } }).filter(p => p.endsWith('.js')))`);
+	return JSON.parse(raw);
+}
+const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
+async function waitForScript(path, timeout = 4000) {
+	const start = Date.now();
+	while (Date.now() - start < timeout) {
+		const state = await ev(`(() => { const s = document.querySelector('script[data-muninn-lazy="${path}"]'); if (!s) return 'missing'; return s.getAttribute('data-muninn-loaded') === '1' ? 'loaded' : 'loading'; })()`).catch(() => 'missing');
+		if (state === 'loaded') return true;
+		await sleep(30);
+	}
+	return false;
+}
+async function assertLazyScripts(expected, label) {
+	const list = await loadedScriptPaths();
+	for (const s of expected) assert(list.includes(s), `${label}: expected ${s} to load`);
+	for (const s of LAZY_SCRIPTS) if (!expected.includes(s)) assert(!list.includes(s), `${label}: ${s} should not load`);
+}
+
 const goto = async url => {
 	const u = new URL(url);
 	const cond = `location.origin === ${JSON.stringify(u.origin)} && location.pathname === ${JSON.stringify(u.pathname)} && location.search === ${JSON.stringify(u.search)} && document.readyState === 'complete'`;
@@ -138,6 +158,8 @@ try {
 	// First-run setup page renders before configuration.
 	await goto(base + '/setup');
 	await wait(`!!document.querySelector('.setup-wrap') && Array.from(document.querySelectorAll('.setup-title')).some(e => e.textContent === 'Configure Muninn')`);
+	await waitForScript('/setup.js');
+	await assertLazyScripts(['/setup.js'], 'setup');
 	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form [data-andvari-select] input[name="storage_backend"]') && !!document.querySelector('.setup-form [data-andvari-select] [data-select-trigger]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, custom backend Select, and admin fields');
 	assert(await ev(`!!document.querySelector('[data-setup-s3]') && document.querySelector('[data-setup-s3]').hidden`), 'S3 settings should be hidden for the filesystem backend');
 	await chooseSelect('#setup-backend', 's3');
@@ -180,6 +202,8 @@ try {
 	const peerCookie = 'muninn_session=' + peerMatch[1];
 	await goto(base + '/workspace/write');
 	await stableEditor();
+	await waitForScript('/presence.js');
+	await assertLazyScripts(['/editor.js', '/presence.js'], 'editor');
 	await sleep(200);
 	assert(await ev(`Array.from(document.querySelectorAll('.editor-actions button[value="publish"]')).some(b => b.getClientRects().length > 0) && !Array.from(document.querySelectorAll('.editor-actions button[value="unpublish"]')).some(b => b.getClientRects().length > 0)`), 'draft editor should show Publish and not Unpublish');
 	assert(await ev(`['history','notes','team'].every(k => document.querySelector('[data-editor-' + k + ']')?.classList.contains('is-hidden'))`), 'new draft should hide History/Notes/Team until saved');
@@ -497,6 +521,8 @@ try {
 	await click('button[value="publish"]');
 	await wait(`location.pathname === '/story/1' && !!document.querySelector('.story-cover img') && !!document.querySelector('.story-body figure img')`);
 	assert(await ev(`!!document.querySelector('.bookmark-btn')`), 'story page should render bookmark button');
+	await waitForScript('/interactions.js');
+	await assertLazyScripts(['/interactions.js'], 'story');
 	await sleep(400);
 	const r = JSON.parse(await ev(`JSON.stringify({
 		cover: !!document.querySelector('.story-cover img'),
@@ -554,6 +580,9 @@ try {
 	// Settings: edit display name + bio, then check the profile page.
 	await goto(base + '/workspace/account');
 	await wait(`!!document.querySelector('form[action="/workspace/account"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
+	await waitForScript('/interactions.js');
+	await assertLazyScripts(['/interactions.js'], 'account');
+	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 2 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
 	await shot('account_settings');
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
@@ -692,6 +721,9 @@ try {
 	await shot('revisions_compare');
 	await goto(base + '/workspace/stories?scope=mine');
 	await wait(`!!document.querySelector('.me-status-filter') && !!document.querySelector('.my-story')`);
+	await waitForScript('/admin-stories.js');
+	await waitForScript('/presence-list.js');
+	await assertLazyScripts(['/admin-stories.js', '/presence-list.js'], 'stories');
 	assert(await ev(`document.querySelector('.my-story')?.classList.contains('stories-row') && document.querySelector('.me-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.me-saved-views')?.classList.contains('stories-saved-views')`), 'personal stories should use unified stories layout classes');
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
@@ -751,7 +783,8 @@ try {
 		q.value = 'Draft For Trash'; q.dispatchEvent(new Event('input', { bubbles: true }));
 		document.querySelector('.me-filter-submit').click();
 	})()`);
-	await wait(`location.search.includes('q=Draft') && location.search.includes('filter=drafts') && Array.from(document.querySelectorAll('.me-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`, 5000);
+	await wait(`document.readyState === 'complete' && location.search.includes('q=Draft') && location.search.includes('filter=drafts') && Array.from(document.querySelectorAll('.me-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`, 5000);
+	await wait(`document.readyState === 'complete'`, 5000);
 	await ev(`Array.from(document.querySelectorAll('.me-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
 	await wait(`location.search.includes('filter=drafts') && !location.search.includes('q=') && !!document.querySelector('.my-story')`, 5000);
 	await ev(`(() => {
@@ -778,13 +811,16 @@ try {
 	await shot('library_filters');
 
 	// Saved stories page.
-	await goto(base + '/bookmarks');
-	await wait(`!!document.querySelector('.bookmarks-wrap') && document.querySelector('.bookmarks-title')?.textContent === 'Saved stories'`);
-	assert(await ev(`!!document.querySelector('.bookmarks-wrap')`), 'bookmarks page should render');
+	await goto(base + '/workspace/bookmarks');
+	await wait(`!!document.querySelector('.bookmarks-wrap') && document.querySelector('.bookmarks-title')?.textContent === 'Saved stories' && !!document.querySelector('.admin-shell')`);
+	assert(await ev(`!!document.querySelector('.bookmarks-wrap') && !!document.querySelector('.admin-sidebar .admin-side-link.is-active[href="/workspace/bookmarks"]')`), 'bookmarks page should render inside the workspace shell');
 
 	// Notifications inbox.
-	await goto(base + '/notifications');
-	await wait(`!!document.querySelector('.notif-wrap') && document.querySelector('.admin-title')?.textContent === 'Notifications'`);
+	await goto(base + '/workspace/notifications');
+	await wait(`!!document.querySelector('.notif-wrap') && document.querySelector('.admin-title')?.textContent === 'Notifications' && !!document.querySelector('.admin-shell')`);
+	await waitForScript('/admin-stories.js');
+	await assertLazyScripts(['/admin-stories.js'], 'notifications');
+	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-side-link.is-active[href="/workspace/notifications"]')`), 'notifications page should render inside the workspace shell');
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'notification summary should render');
 	assert(await ev(`!!document.querySelector('.notif-filter-form input[name="q"]') && !!document.querySelector('[data-bulk-form][data-bulk-noun="notification"]')`), 'notification filters and bulk toolbar should render');
 	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 4`, 3000);
@@ -793,13 +829,17 @@ try {
 	await wait(`location.search.includes('q=zzznomatch') && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No matching notifications.')`, 5000);
 	assert(await ev(`document.querySelector('.admin-empty')?.getAttribute('data-slot') === 'empty-state' && document.querySelector('.admin-empty')?.classList.contains('andvari-empty')`), 'empty states should use the Andvari EmptyState component');
 	await ev(`Array.from(document.querySelectorAll('.notif-search-clear')).find(a => a.getClientRects().length > 0).click()`);
-	await wait(`location.pathname === '/notifications' && !location.search && !!document.querySelector('.notif-filter-form')`, 5000);
+	await wait(`location.pathname === '/workspace/notifications' && !location.search && !!document.querySelector('.notif-filter-form')`, 5000);
+	assert(await ev(`!!document.querySelector('.notif-filter-form .andvari-search-input')`), 'notifications search should use the embedded input group');
 
 	// Media library.
 	await goto(base + '/workspace/media');
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Media library'`);
+	await waitForScript('/media.js');
+	await assertLazyScripts(['/media.js'], 'media');
 	assert(await ev(`document.querySelectorAll('.media-card').length > 0 && !!document.querySelector('.media-card .media-status')`), 'media library should list uploaded images');
 	assert(await ev(`!!document.querySelector('.media-search-input') && !!document.querySelector('.media-edit') && !!document.querySelector('.media-replace-input')`), 'media library should expose search, metadata edit, and replace controls');
+	assert(await ev(`!!document.querySelector('.media-search .andvari-search-input')`), 'media search should use the embedded input group');
 	assert(await ev(`!!document.querySelector('.media-replace-tooltip [role="tooltip"]')?.textContent.includes('same image format')`), 'media replace control should carry a Tooltip');
 	await shot('media');
 
@@ -1102,6 +1142,7 @@ try {
 	await wait(`document.querySelector('.story-actions-menu')?.open === false`, 3000);
 	await goto(base + '/workspace/tags');
 	await wait(`!!document.querySelector('.tag-row') && !!document.querySelector('.tag-search-form')`);
+	assert(await ev(`!!document.querySelector('.tag-search-form .andvari-search-input') && !!document.querySelector('.tag-search-form .tag-search-btn')`), 'tags search should use the embedded input group');
 	assert(await ev(`document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/workspace/tags"]')`), 'workspace nav should mark Tags active');
 	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]') && !!document.querySelector('.tag-row input[name="description"]')`), 'tag rows should expose rename, merge, and description controls');
 	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
@@ -1125,8 +1166,25 @@ try {
 	await shot('tag_page');
 	await goto(base + '/workspace/audit');
 	await wait(`!!document.querySelector('.audit-row') && !!document.querySelector('.audit-filter-form')`);
-	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter')`), 'audit filters should render');
-	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.audit-filter-form input[name="q"]', '.audit-filter-form input[name="actor"]', '.audit-action-filter', '.audit-target-filter', '.audit-period-filter'].every(sel => w(sel) > 80 && w(sel) < 300); })()`), 'audit filter controls should keep compact widths');
+	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter') && !!document.querySelector('.audit-range-filter') && !!document.querySelector('.audit-range-filter input[name="from"]') && !!document.querySelector('.audit-range-filter input[name="to"]')`), 'audit filters should render including a single date/time range picker');
+	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.audit-filter-form input[name="q"]', '.audit-filter-form input[name="actor"]', '.audit-action-filter', '.audit-target-filter', '.audit-period-filter', '.audit-range-filter'].every(sel => w(sel) > 80 && w(sel) < 300); })()`), 'audit filter controls should keep compact widths');
+	assert(await ev(`(() => { const form = document.querySelector('.audit-filter-form'); const items = ['.audit-filter-q', '.audit-action-filter', '.audit-target-filter', '.audit-period-filter', '.audit-range-filter', '.audit-filter-submit'].map(s => document.querySelector(s)?.getBoundingClientRect()); const firstTop = Math.round(document.querySelector('.audit-filter-q').getBoundingClientRect().top); return items.every(r => r && Math.abs(r.top - firstTop) < 4); })()`), 'audit filter toolbar should fit on one row');
+	// Single date/time range picker selects a range and submits from/to.
+	await ev(`document.querySelector('.audit-range-filter [data-dtr-trigger]').click()`);
+	await wait(`document.querySelector('[data-dtr-panel]')?.hidden === false && document.querySelectorAll('[data-dtr-day]:not(.is-empty)').length >= 28`, 3000);
+	await ev(`(() => { const ds = [...document.querySelectorAll('[data-dtr-day]:not(.is-empty)')]; ds[0].click(); })()`);
+	await wait(`!!document.querySelector('.audit-range-filter input[name="from"]')?.value && !document.querySelector('.audit-range-filter input[name="to"]')?.value`, 2000);
+	await ev(`(() => { const ds = [...document.querySelectorAll('[data-dtr-day]:not(.is-empty)')]; ds[ds.length - 1].click(); })()`);
+	await wait(`!!document.querySelector('.audit-range-filter input[name="from"]')?.value && !!document.querySelector('.audit-range-filter input[name="to"]')?.value && document.querySelectorAll('[data-dtr-day].is-selected').length === 2 && document.querySelectorAll('[data-dtr-day].is-in-range').length >= 1`, 2000);
+	assert(await ev(`document.querySelector('.audit-range-filter [data-dtr-label]')?.textContent.includes('–')`), 'range picker label should summarize the chosen range');
+	await shot('audit_range_picker');
+	await ev(`document.querySelector('.audit-filter-submit').click()`);
+	await wait(`location.search.includes('from=') && location.search.includes('to=') && Array.from(document.querySelectorAll('.audit-filter-chip')).filter(a => a.getClientRects().length > 0).some(a => a.textContent.includes('From:')) && Array.from(document.querySelectorAll('.audit-filter-chip')).filter(a => a.getClientRects().length > 0).some(a => a.textContent.includes('To:'))`, 5000);
+	assert(await ev(`!!document.querySelector('.audit-range-filter input[name="from"]')?.value && !!document.querySelector('.audit-range-filter input[name="to"]')?.value && !!document.querySelector('.audit-row')`), 'range filter should persist after submit');
+	assert(await ev(`(() => { const first = document.querySelector('.audit-filter-q').getBoundingClientRect(); const firstCenter = first.top + first.height / 2; return ['.audit-filter-q', '.audit-action-filter', '.audit-target-filter', '.audit-period-filter', '.audit-range-filter', '.audit-filter-submit', '.audit-filter-clear'].every(sel => { const el = document.querySelector(sel); if (!el || el.getClientRects().length === 0) return false; const r = el.getBoundingClientRect(); return Math.abs((r.top + r.height / 2) - firstCenter) < 6; }); })()`), 'audit filter toolbar with Clear should still fit on one row');
+	await shot('audit');
+	await ev(`document.querySelector('.audit-filter-clear').click()`);
+	await wait(`location.pathname === '/workspace/audit' && !location.search && !!document.querySelector('.audit-row') && document.querySelector('.audit-range-filter input[name="from"]')?.value === ''`, 5000);
 	await ev(`(() => {
 		const q = document.querySelector('.audit-filter-form input[name="q"]');
 		q.value = 'zzznomatch'; q.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1138,6 +1196,8 @@ try {
 	await shot('audit');
 	await goto(base + '/workspace/comments');
 	await wait(`!!document.querySelector('.comment-row') && !!document.querySelector('.comment-row .status-badge')`);
+	await waitForScript('/admin-stories.js');
+	await assertLazyScripts(['/admin-stories.js'], 'comments');
 	assert(await ev(`!!document.querySelector('.comment-status-filter') && !!document.querySelector('.comment-filter-input[name="q"]') && !!document.querySelector('.comment-filter-input[name="author"]')`), 'comment filters should render');
 	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.comment-status-filter', '.comment-filter-input[name="q"]', '.comment-filter-input[name="author"]'].every(sel => w(sel) > 100 && w(sel) < 300); })()`), 'comment filter controls should keep compact widths');
 	await ev(`document.querySelector('.comment-status-filter summary').click()`);
@@ -1158,6 +1218,8 @@ try {
 	await shot('moderation');
 	await goto(base + '/workspace/reports');
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Reports'`);
+	await waitForScript('/admin-stories.js');
+	await assertLazyScripts(['/admin-stories.js'], 'reports');
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'reports page should render');
 	assert(await ev(`!!document.querySelector('.report-filter-form input[name="q"]') && !!document.querySelector('.report-filter-form input[name="reporter"]') && !!document.querySelector('.report-filter-form input[name="author"]')`), 'report filters should render');
 	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.report-filter-form input[name="q"]', '.report-filter-form input[name="reporter"]', '.report-filter-form input[name="author"]'].every(sel => w(sel) > 100 && w(sel) < 300); })()`), 'report filter controls should keep compact widths');
@@ -1175,8 +1237,9 @@ try {
 	// Tag filter on the feed and search form.
 	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
+	await assertLazyScripts([], 'home feed');
 	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
-	assert.equal(await ev(`document.querySelector('.search-btn use')?.getAttribute('href')`), '/icons.svg#search');
+	assert(await ev(`!!document.querySelector('.search-form .andvari-search-input') && document.querySelector('.search-btn')?.textContent.trim() === 'Search'`), 'home search should use the embedded input group');
 	assert(await ev(`!!document.querySelector('.read-link use')`), 'read link should carry an arrow icon');
 	const searchResult = await ev(`(() => {
 		const input = document.querySelector('.search-input');
@@ -1247,6 +1310,19 @@ try {
 	await wait(`document.querySelector('.admin-title')?.textContent === 'Workspace'`);
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).filter(a => ['/workspace/stories','/workspace/media','/workspace/overview','/workspace/comments','/workspace/reports','/workspace/tags','/workspace/settings','/workspace/settings/collaboration','/workspace/audit'].includes(a.getAttribute('href'))).every(a => a.getClientRects().length > 0)`), 'admin workspace should show all role groups');
 	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/overview', 'staff brand should link to workspace overview');
+	// Soft navigation loads page-specific scripts on demand.
+	await assertLazyScripts([], 'overview');
+	await ev(`document.querySelector('.admin-sidebar a[href="/workspace/stories"]').click()`);
+	await wait(`location.pathname === '/workspace/stories' && !!document.querySelector('.story-row')`, 5000);
+	assert(await waitForScript('/admin-stories.js'), 'soft nav should load admin-stories.js');
+	assert(await waitForScript('/presence-list.js'), 'soft nav should load presence-list.js');
+	await assertLazyScripts(['/admin-stories.js', '/presence-list.js'], 'soft nav stories');
+	await ev(`document.querySelector('.admin-sidebar a[href="/workspace/write"]').click()`);
+	await wait(`location.pathname === '/workspace/write' && !!document.querySelector('[data-editor-content]')`, 5000);
+	assert(await waitForScript('/editor.js'), 'soft nav should load editor.js');
+	assert(await waitForScript('/presence.js'), 'soft nav should load presence.js');
+	await wait(`document.querySelector('[data-editor-content]')?.getAttribute('data-editor-ready') === '1'`, 5000);
+	await assertLazyScripts(['/admin-stories.js', '/presence-list.js', '/editor.js', '/presence.js'], 'soft nav editor');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}

@@ -3173,6 +3173,14 @@ list_audit_query :: proc(filter: Audit_Filter) -> ([]Audit_Entry, int) {
 		append(&clauses, "a.created_at >= ?")
 		append(&args, fmt.tprintf("%d", now_unix() - seconds))
 	}
+	if filter.from_ts > 0 {
+		append(&clauses, "a.created_at >= ?")
+		append(&args, fmt.tprintf("%d", filter.from_ts))
+	}
+	if filter.to_ts > 0 {
+		append(&clauses, "a.created_at <= ?")
+		append(&args, fmt.tprintf("%d", filter.to_ts))
+	}
 	where_sql := "1 = 1"
 	if len(clauses) > 0 do where_sql = strings.join(clauses[:], " AND ", context.allocator)
 	base := "FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id"

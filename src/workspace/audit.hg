@@ -30,12 +30,16 @@ State :: struct {
 	q_value:       string,
 	period_value:  string,
 	period_label:  string,
+	from_value:    string,
+	to_value:      string,
 	has_filters:   bool,
 	clear_actor_href:  string,
 	clear_action_href: string,
 	clear_target_href: string,
 	clear_q_href:      string,
 	clear_period_href: string,
+	clear_from_href:   string,
+	clear_to_href:     string,
 	clear_all_href:    string,
 	page_label:    string,
 	prev_href:     string,
@@ -57,12 +61,16 @@ Props :: struct {
 	q_value:       string,
 	period_value:  string,
 	period_label:  string,
+	from_value:    string,
+	to_value:      string,
 	has_filters:   bool,
 	clear_actor_href:  string,
 	clear_action_href: string,
 	clear_target_href: string,
 	clear_q_href:      string,
 	clear_period_href: string,
+	clear_from_href:   string,
+	clear_to_href:     string,
 	clear_all_href:    string,
 	page_label:    string,
 	prev_href:     string,
@@ -100,6 +108,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	target := app.trim(hg.load_query(req, "target"))
 	q := app.trim(hg.load_query(req, "q"))
 	period := valid_period(app.trim(hg.load_query(req, "period")))
+	from_value := app.trim(hg.load_query(req, "from"))
+	to_value := app.trim(hg.load_query(req, "to"))
+	from_ts, fok := app.parse_datetime_local(from_value)
+	if !fok do from_ts = 0
+	if from_ts > 0 { from_value = app.format_datetime_local(from_ts) } else { from_value = "" }
+	to_ts, tok := app.parse_datetime_local(to_value)
+	if !tok do to_ts = 0
+	if to_ts > 0 { to_value = app.format_datetime_local(to_ts) } else { to_value = "" }
 	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
 	if page < 1 do page = 1
 	entries, total := app.list_audit_query(app.Audit_Filter{
@@ -108,6 +124,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		target = target,
 		q = q,
 		period = period,
+		from_ts = from_ts,
+		to_ts = to_ts,
 		page = page,
 		per_page = 30,
 	})
@@ -121,6 +139,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			target = target,
 			q = q,
 			period = period,
+			from_ts = from_ts,
+			to_ts = to_ts,
 			page = page,
 			per_page = 30,
 		})
@@ -148,7 +168,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if len(action) > 0 do action_label = app.audit_action_label(action)
 	target_label := "All targets"
 	if len(target) > 0 do target_label = target
-	has_filters := len(actor) > 0 || len(action) > 0 || len(target) > 0 || len(q) > 0 || period != "all"
+	has_filters := len(actor) > 0 || len(action) > 0 || len(target) > 0 || len(q) > 0 || period != "all" || from_ts > 0 || to_ts > 0
 	return Props{
 		items = items,
 		error = hg.load_form_error(req),
@@ -160,16 +180,20 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		q_value = q,
 		period_value = period,
 		period_label = period_label_for(period),
+		from_value = from_value,
+		to_value = to_value,
 		has_filters = has_filters,
-		clear_actor_href = app.audit_href("", action, target, q, period, 1),
-		clear_action_href = app.audit_href(actor, "", target, q, period, 1),
-		clear_target_href = app.audit_href(actor, action, "", q, period, 1),
-		clear_q_href = app.audit_href(actor, action, target, "", period, 1),
-		clear_period_href = app.audit_href(actor, action, target, q, "all", 1),
-		clear_all_href = app.audit_href("", "", "", "", "all", 1),
+		clear_actor_href = app.audit_href("", action, target, q, period, from_value, to_value, 1),
+		clear_action_href = app.audit_href(actor, "", target, q, period, from_value, to_value, 1),
+		clear_target_href = app.audit_href(actor, action, "", q, period, from_value, to_value, 1),
+		clear_q_href = app.audit_href(actor, action, target, "", period, from_value, to_value, 1),
+		clear_period_href = app.audit_href(actor, action, target, q, "all", from_value, to_value, 1),
+		clear_from_href = app.audit_href(actor, action, target, q, period, "", to_value, 1),
+		clear_to_href = app.audit_href(actor, action, target, q, period, from_value, "", 1),
+		clear_all_href = app.audit_href("", "", "", "", "all", "", "", 1),
 		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
-		prev_href = app.audit_href(actor, action, target, q, period, page - 1),
-		next_href = app.audit_href(actor, action, target, q, period, page + 1),
+		prev_href = app.audit_href(actor, action, target, q, period, from_value, to_value, page - 1),
+		next_href = app.audit_href(actor, action, target, q, period, from_value, to_value, page + 1),
 		has_prev = page > 1,
 		has_next = page < total_pages,
 		actions = actions,
@@ -190,12 +214,16 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.q_value = props.q_value
 	ctx.period_value = props.period_value
 	ctx.period_label = props.period_label
+	ctx.from_value = props.from_value
+	ctx.to_value = props.to_value
 	ctx.has_filters = props.has_filters
 	ctx.clear_actor_href = props.clear_actor_href
 	ctx.clear_action_href = props.clear_action_href
 	ctx.clear_target_href = props.clear_target_href
 	ctx.clear_q_href = props.clear_q_href
 	ctx.clear_period_href = props.clear_period_href
+	ctx.clear_from_href = props.clear_from_href
+	ctx.clear_to_href = props.clear_to_href
 	ctx.clear_all_href = props.clear_all_href
 	ctx.page_label = props.page_label
 	ctx.prev_href = props.prev_href
@@ -228,9 +256,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<form class="audit-filter-form" method="GET" action="/workspace/audit">
 			<Label text="Search" for_id="audit-filter-q" extra_class="sr-only" />
-			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder="Search detail or actor…" extra_class="audit-filter-input audit-filter-q" />
+			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder="Search detail…" extra_class="audit-filter-input audit-filter-q" />
 			<Label text="Actor" for_id="audit-filter-actor" extra_class="sr-only" />
-			<Input id="audit-filter-actor" name="actor" value={ctx.actor_value} placeholder="Actor username" extra_class="audit-filter-input" />
+			<Input id="audit-filter-actor" name="actor" value={ctx.actor_value} placeholder="Actor" extra_class="audit-filter-input" />
 			<Label text="Action" for_id="audit-filter-action" extra_class="sr-only" />
 			<Combobox name="action" value={ctx.action_value} label={ctx.action_label} placeholder="All actions" search_placeholder="Search actions…" empty_text="No action found." extra_class="audit-action-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All actions</div>
@@ -252,6 +280,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div data-combobox-item="1" data-value="7d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 7 days</div>
 				<div data-combobox-item="1" data-value="30d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 30 days</div>
 			</Combobox>
+			<Label text="Date and time range" for_id="audit-filter-range" extra_class="sr-only" />
+			<DateTimeRangePicker id="audit-filter-range" name="from" end_name="to" value={ctx.from_value} end_value={ctx.to_value} placeholder="Any time" extra_class="audit-range-filter" />
 			<button class="audit-filter-submit" type="submit">Filter</button>
 			{#if ctx.has_filters}
 				<a class="audit-filter-clear" href={ctx.clear_all_href}>Clear</a>
@@ -273,6 +303,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 				{#if ctx.period_value != "all"}
 					<a class="audit-filter-chip" href={ctx.clear_period_href}><span>Range: <strong>{ctx.period_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.from_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_from_href}><span>From: <strong>{ctx.from_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.to_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_to_href}><span>To: <strong>{ctx.to_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}

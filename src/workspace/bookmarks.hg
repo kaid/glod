@@ -101,7 +101,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.bookmarks-wrap { max-width: 820px; margin: 0 auto; padding: 42px 24px 80px; }
+.bookmarks-wrap { max-width: 820px; margin: 0; padding: 0; }
 .bookmarks-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
 .bookmark-row { display: flex; gap: 20px; align-items: center; border-bottom: 1px solid var(--line); padding: 22px 0; }
 .bookmark-main { flex: 1; min-width: 0; }

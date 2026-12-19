@@ -13,11 +13,18 @@ Active_Nav :: enum u8 {
 	Users,
 	Settings,
 	Audit,
+	Inbox,
+	Saved,
 }
 
 nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
 	if active == item do return "admin-nav-link is-active"
 	return "admin-nav-link"
+}
+
+side_nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
+	if active == item do return "admin-side-link is-active"
+	return "admin-side-link"
 }
 
 active_nav_for :: proc(path: string) -> Active_Nav {
@@ -34,6 +41,8 @@ active_nav_for :: proc(path: string) -> Active_Nav {
 	case strings.has_prefix(p, "/workspace/settings/collaboration"): return .Users
 	case strings.has_prefix(p, "/workspace/settings"): return .Settings
 	case strings.has_prefix(p, "/workspace/audit"): return .Audit
+	case strings.has_prefix(p, "/workspace/notifications"): return .Inbox
+	case strings.has_prefix(p, "/workspace/bookmarks"): return .Saved
 	}
 	return .None
 }
@@ -117,8 +126,8 @@ setup :: proc(ctx: ^State, props: Props) {
 					<span class="admin-account-text"><strong>{ctx.display_name}</strong><small>{ctx.role_label}</small></span>
 				</div>
 				<a class="admin-side-link" href="/"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
-				<a class="admin-side-link" href="/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
-				<a class="admin-side-link" href="/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
+				<a class={side_nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
+				<a class={side_nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
 				<a class="admin-side-link" href="/workspace/account"><Icon name="settings" size="sm" /><span>Account settings</span></a>
 				<form method="POST" action="/api/logout" class="admin-side-form">
 					<button class="admin-side-link" type="submit"><Icon name="log-out" size="sm" /><span>Sign out</span></button>
@@ -155,8 +164,8 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration">Collaboration</a>
 					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit">Audit log</a>
 				{/if}
-				<a class="admin-nav-link" href="/notifications">Notifications</a>
-				<a class="admin-nav-link" href="/bookmarks">Saved stories</a>
+				<a class={nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications">Notifications</a>
+				<a class={nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks">Saved stories</a>
 				<a class="admin-nav-link" href="/workspace/account">Account settings</a>
 			</nav>
 		</Sheet>
@@ -185,6 +194,7 @@ setup :: proc(ctx: ^State, props: Props) {
 .admin-account-text small { font-size: 11px; color: var(--text-muted); text-transform: capitalize; }
 .admin-side-link { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); text-decoration: none; font: 500 12px var(--sans); cursor: pointer; text-align: left; }
 .admin-side-link:hover { background: var(--hover); color: var(--ink); }
+.admin-side-link.is-active { background: var(--hover); color: var(--ink); font-weight: 600; }
 .admin-side-form { margin: 0; }
 .admin-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .admin-topbar { position: sticky; top: 0; z-index: 10; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--line); background: rgba(253, 252, 248, 0.92); backdrop-filter: blur(10px); }

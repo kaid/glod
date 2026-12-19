@@ -228,7 +228,7 @@ notifications_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 			return server.Form_Result{status = 400, message = msg}
 		}
 		if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.notifications_bulk_redirect(return_href, count)}
-		return server.Form_Result{redirect = "/notifications"}
+		return server.Form_Result{redirect = "/workspace/notifications"}
 	}
 	switch intent {
 	case "read_all":
@@ -246,7 +246,7 @@ notifications_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 		}
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/notifications"}
+	return server.Form_Result{redirect = "/workspace/notifications"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -263,7 +263,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<p class="admin-sub">{ctx.summary}</p>
 			</div>
 			{#if ctx.has_unread}
-				<form method="POST" action="/notifications" class="inline-flex m-0">
+				<form method="POST" action="/workspace/notifications" class="inline-flex m-0">
 					<input type="hidden" name="intent" value="read_all" />
 					<input type="hidden" name="return_href" value={ctx.current_href} />
 					<button class={ctx.read_all_class} type="submit">Mark all read</button>
@@ -276,7 +276,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="notif-flash" role="status">{ctx.flash_text}</div>
 		{/if}
-		<form class="notif-filter-form" method="GET" action="/notifications">
+		<form class="notif-filter-form" method="GET" action="/workspace/notifications">
 			<Tabs aria_label="Notification filters" extra_class="lib-tabs notif-status-tabs">
 				{#each ctx.tabs as tab (tab.href)}
 					<a class={tab.class} href={tab.href}>{tab.label}</a>
@@ -285,13 +285,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if ctx.filter != "all"}
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
-			<input class="notif-search-input" type="search" name="q" value={ctx.q_value} placeholder="Search notifications…" aria-label="Search notifications" />
-			<button class="notif-search-btn" type="submit">Search</button>
+			<div class="notif-search-field">
+				<SearchInput name="q" value={ctx.q_value} placeholder="Search notifications…" aria_label="Search notifications" input_class="notif-search-input" button_class="notif-search-btn" extra_class="notif-search-group" />
+			</div>
 			{#if ctx.has_query}
 				<a class="notif-search-clear" href={ctx.clear_href}>Clear</a>
 			{/if}
 		</form>
-		<form class="bulk-form notif-bulk-form" method="POST" action="/notifications" data-bulk-form="1" data-bulk-noun="notification" data-bulk-plural="notifications">
+		<form class="bulk-form notif-bulk-form" method="POST" action="/workspace/notifications" data-bulk-form="1" data-bulk-noun="notification" data-bulk-plural="notifications">
 			<input type="hidden" name="notification_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
@@ -319,7 +320,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="flex gap-2 items-center flex-wrap shrink-0">
 						<a class={ctx.action_class} href={item.story_href}>View</a>
 						{#if item.unread}
-							<form method="POST" action="/notifications" class="inline-flex m-0">
+							<form method="POST" action="/workspace/notifications" class="inline-flex m-0">
 								<input type="hidden" name="intent" value="read" />
 								<input type="hidden" name="notification_id" value={item.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
@@ -336,7 +337,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 900px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 900px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
@@ -345,9 +346,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .lib-tabs { margin-bottom: 10px; }
 .notif-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
 .notif-filter-form .notif-status-tabs { margin: 0; }
-.notif-search-input { width: 240px; height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font: 13px var(--sans); background: var(--paper); color: var(--ink); }
-.notif-search-btn { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
-.notif-search-btn:hover { background: var(--hover); }
+.notif-search-field { width: 270px; max-width: 100%; }
 .notif-search-clear { font-size: 13px; color: var(--text-muted); }
 .notif-bulk-form { margin-bottom: 6px; }
 .notif-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }

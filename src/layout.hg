@@ -100,8 +100,8 @@ setup :: proc(ctx: ^State, props: Props) {
 					{#if ctx.logged_in}
 						<a class="nav-link" href="/workspace/write">Write</a>
 						<a class="nav-link" href="/workspace">Workspace</a>
-						<a class="nav-link" href="/notifications">{ctx.inbox_label}</a>
-						<a class="nav-link" href="/bookmarks">Saved</a>
+						<a class="nav-link" href="/workspace/notifications">{ctx.inbox_label}</a>
+						<a class="nav-link" href="/workspace/bookmarks">Saved</a>
 						<Dropdown label={ctx.display_name} extra_class="account-dropdown" trigger_class="nav-link" menu_class="account-menu">
 							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account"><Icon name="settings" size="sm" /><span>Settings</span></a>
 							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
@@ -131,8 +131,8 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/notifications</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/bookmarks">Saved stories <span class="ml-auto text-xs text-muted-foreground">/bookmarks</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/workspace/notifications</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/bookmarks">Saved stories <span class="ml-auto text-xs text-muted-foreground">/workspace/bookmarks</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/account">Account settings <span class="ml-auto text-xs text-muted-foreground">/workspace/account</span></a>
 						{#if ctx.is_staff}
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/overview">Workspace overview <span class="ml-auto text-xs text-muted-foreground">/workspace/overview</span></a>
@@ -160,8 +160,8 @@ setup :: proc(ctx: ^State, props: Props) {
 				{#if ctx.logged_in}
 					<a class="mobile-nav-link" href="/workspace/write">Write</a>
 					<a class="mobile-nav-link" href="/workspace">Workspace</a>
-					<a class="mobile-nav-link" href="/notifications">{ctx.inbox_label}</a>
-					<a class="mobile-nav-link" href="/bookmarks">Saved</a>
+					<a class="mobile-nav-link" href="/workspace/notifications">{ctx.inbox_label}</a>
+					<a class="mobile-nav-link" href="/workspace/bookmarks">Saved</a>
 					<a class="mobile-nav-link" href="/workspace/account">Account settings</a>
 					<form method="POST" action="/api/logout" class="mobile-nav-form">
 						<button class="nav-btn mobile-nav-signout" type="submit">Sign out</button>
@@ -182,14 +182,8 @@ setup :: proc(ctx: ^State, props: Props) {
 			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
 		</footer>
 		{/if}
-		<script src="/editor.js"></script>
-		<script src="/interactions.js"></script>
-		<script src="/media.js"></script>
-		<script src="/presence.js"></script>
-		<script src="/presence-list.js"></script>
-		<script src="/admin-stories.js"></script>
 		<script src="/andvari.js"></script>
-		<script src="/setup.js"></script>
+		<script src="/bootstrap.js"></script>
 		<Toast />
 	</div>
 </template>

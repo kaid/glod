@@ -70,7 +70,7 @@
     }
     var hidden = form.querySelector('[data-bulk-ids]');
     if (hidden) hidden.value = ids.join(',');
-  });
+  }, true);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', updateAll);

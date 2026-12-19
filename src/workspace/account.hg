@@ -155,11 +155,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<label class={ctx.label_class} for="settings-bio">Short bio</label>
 				<textarea class={ctx.textarea_class} id="settings-bio" name="bio" rows="4" placeholder="Write a sentence or two about yourself." value={ctx.bio}></textarea>
 				<p class="settings-note"><span>Username</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">·</span><span>{ctx.joined_meta}</span></p>
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
+				</div>
 			</section>
-			<div class="settings-actions">
-				<button class={ctx.submit_class} type="submit">Save changes</button>
-				<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
-			</div>
 		</form>
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<input type="hidden" name="intent" value="password" />
@@ -174,10 +174,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
 				<label class={ctx.label_class} for="settings-new">New password</label>
 				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Update password</button>
+				</div>
 			</section>
-			<div class="settings-actions">
-				<button class={ctx.submit_class} type="submit">Update password</button>
-			</div>
 		</form>
 	</div>
 </template>
@@ -189,6 +189,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .settings-saved { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-form { display: flex; flex-direction: column; gap: 18px; }
+.settings-form + .settings-form { margin-top: 22px; }
 .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px; }
 .settings-section { margin: 0 0 6px; font-family: var(--serif); font-size: 22px; letter-spacing: -0.01em; }
 .settings-section-note { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
@@ -201,6 +202,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .settings-note strong { color: var(--ink-soft); margin-left: 4px; }
 .settings-tip-text { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .settings-dot { margin: 0 6px; opacity: .6; }
-.settings-actions { display: flex; gap: 10px; align-items: center; }
+.settings-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (max-width: 640px) { .settings-actions { flex-direction: column; align-items: stretch; } }
 </style>

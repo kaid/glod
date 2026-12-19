@@ -206,11 +206,13 @@ Audit_Filter :: struct {
 	target:  string,
 	q:       string,
 	period:  string,
+	from_ts: i64,
+	to_ts:   i64,
 	page:    int,
 	per_page: int,
 }
 
-audit_href :: proc(actor, action, target, q, period: string, page: int) -> string {
+audit_href :: proc(actor, action, target, q, period, from_value, to_value: string, page: int) -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "/workspace/audit")
 	sep := false
@@ -230,6 +232,8 @@ audit_href :: proc(actor, action, target, q, period: string, page: int) -> strin
 	if len(target) > 0 do add(&b, &sep, "target", target)
 	if len(q) > 0 do add(&b, &sep, "q", q)
 	if len(period) > 0 && period != "all" do add(&b, &sep, "period", period)
+	if len(from_value) > 0 do add(&b, &sep, "from", from_value)
+	if len(to_value) > 0 do add(&b, &sep, "to", to_value)
 	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
 	return strings.to_string(b)
 }
@@ -275,7 +279,7 @@ Notification_Filter :: struct {
 
 notifications_href :: proc(filter, q: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/notifications")
+	strings.write_string(&b, "/workspace/notifications")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -296,13 +300,13 @@ notifications_href :: proc(filter, q: string, page: int) -> string {
 
 notifications_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/notifications" && !strings.has_prefix(base, "/notifications?") do base = "/notifications"
+	if base != "/workspace/notifications" && !strings.has_prefix(base, "/workspace/notifications?") do base = "/workspace/notifications"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 notifications_updated_redirect :: proc(return_href: string) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/notifications" && !strings.has_prefix(base, "/notifications?") do base = "/notifications"
+	if base != "/workspace/notifications" && !strings.has_prefix(base, "/workspace/notifications?") do base = "/workspace/notifications"
 	return admin_append_query(base, "updated=1")
 }
 
@@ -382,7 +386,7 @@ Admin_Story_Filter :: struct {
 admin_append_query :: proc(href, query: string) -> string {
 	h := strings.trim_space(href)
 	is_workspace_href := h == "/workspace" || strings.has_prefix(h, "/workspace/") || strings.has_prefix(h, "/workspace?")
-	is_notif_href := h == "/notifications" || strings.has_prefix(h, "/notifications?")
+	is_notif_href := h == "/workspace/notifications" || strings.has_prefix(h, "/workspace/notifications?")
 	if !is_workspace_href && !is_notif_href do h = "/workspace/stories"
 	sep := byte('?')
 	for i in 0..<len(h) {

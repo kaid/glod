@@ -37,6 +37,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function visibleHtml(html) {
 	return html.replace(/<huginn-if style="display:none">(?:(?!<\/?huginn-if)[\s\S])*?<\/huginn-if>/g, '');
 }
+function scriptSources(html) {
+	return [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
+}
+const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
+function assertScripts(html, label) {
+	const srcs = scriptSources(html);
+	assert(srcs.includes('/andvari.js'), `${label}: andvari.js missing`);
+	assert(srcs.includes('/bootstrap.js'), `${label}: bootstrap.js missing`);
+	assert(html.includes('/huginn.js'), `${label}: huginn runtime missing`);
+	for (const s of LAZY_SCRIPTS) assert(!srcs.includes(s), `${label}: ${s} should load on demand, not inline in HTML`);
+}
+
 function cookieOf(res) {
 	const list = typeof res.headers.getSetCookie === 'function'
 		? res.headers.getSetCookie()
@@ -55,6 +67,15 @@ async function postForm(urlPath, fields, cookie = '', extraHeaders = {}) {
 		redirect: 'manual',
 	});
 	return { res, status: res.status, text: await res.text(), cookie: cookieOf(res) };
+}
+
+function replyIdFromStory(html, body) {
+	const idx = html.indexOf(body);
+	assert(idx >= 0, `comment body not found: ${body}`);
+	const before = html.slice(0, idx);
+	const matches = [...before.matchAll(/<article[^>]*id="(\d+)"/g)];
+	assert(matches.length > 0, `comment id not found for: ${body}`);
+	return Number(matches.at(-1)[1]);
 }
 
 function crc32(buf) {
@@ -118,6 +139,8 @@ try {
 	let homeHeaders = await fetch(base + '/');
 	assert.equal(homeHeaders.headers.get('x-content-type-options'), 'nosniff');
 	assert.equal(homeHeaders.headers.get('x-frame-options'), 'DENY');
+	const homeHtmlHead = await (await fetch(base + '/')).text();
+	assertScripts(homeHtmlHead, 'home');
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /default-src 'self'/);
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
 	assert.match(homeHeaders.headers.get('permissions-policy') || '', /camera=\(\)/);
@@ -154,6 +177,7 @@ try {
 	assert(setupHtml.includes('data-setup-s3="1"'), 'setup page should mark the S3 settings block');
 	assert(setupHtml.includes('data-andvari-select="1"'), 'storage backend should use the shadcn-style Select component');
 	assert(setupHtml.includes('name="admin_username"'));
+	assertScripts(setupHtml, 'setup');
 	let setupRes = await postForm('/setup', {
 		site_name: 'Muninn', base_url: '', db_path: '', uploads_dir: 'uploads',
 		storage_backend: 'filesystem', s3_endpoint: '', s3_bucket: '', s3_region: '', s3_access_key: '', s3_secret_key: '', s3_prefix: '',
@@ -164,6 +188,8 @@ try {
 	assert(setupRes.cookie, 'setup should sign in the first admin');
 	let ada = setupRes.cookie;
 	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
+	const writeHtml = await (await fetch(base + '/workspace/write', { headers: { Cookie: ada } })).text();
+	assertScripts(writeHtml, 'write');
 	let setupAgain = await fetch(base + '/setup');
 	assert((await setupAgain.text()).includes('Setup complete'));
 	let rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });
@@ -512,6 +538,21 @@ try {
 	assert(deepIdx > replyIdx, 'deep reply appears after the reply');
 	assert(threaded.includes('comment-item is-reply'), 'reply nesting class rendered');
 	assert(threaded.includes('comment-reply-toggle'), 'reply toggles rendered');
+	// Arbitrary depth reply chain (no 2-level cap).
+	let chainParent = replyIdFromStory(threaded, 'A reply to the first response');
+	for (let level = 1; level <= 4; level++) {
+		const body = `Deep chain level ${level}`;
+		const r = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: String(chainParent), body }, bob);
+		assert.equal(r.status, 303);
+		const html = await (await fetch(base + `/story/${storyId}`)).text();
+		chainParent = replyIdFromStory(html, body);
+	}
+	const threadedDeep = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(threadedDeep.includes('Deep chain level 4'), 'deeply nested reply should render');
+	assert(threadedDeep.includes('--comment-depth: 5'), 'deep replies should carry depth for indentation');
+	assert(threadedDeep.includes('comment-item is-reply'), 'deep replies should be classed as nested');
+	const replyFormCount = (threadedDeep.match(/name="parent_id"/g) || []).length;
+	assert(replyFormCount >= 8, 'every comment including the deepest reply should expose a reply form');
 
 	// ---- Tag filtering, search, subtitle and pagination ----
 	for (let i = 0; i < 8; i++) {
@@ -525,6 +566,15 @@ try {
 		assert.equal(r.status, 303, 'extra story should publish');
 	}
 	let home = await (await fetch(base + '/')).text();
+	assertScripts(home, 'home logged in');
+	const accountHtmlScripts = await (await fetch(base + '/workspace/account', { headers: { Cookie: ada } })).text();
+	assertScripts(accountHtmlScripts, 'account');
+	const mediaHtmlScripts = await (await fetch(base + '/workspace/media', { headers: { Cookie: ada } })).text();
+	assertScripts(mediaHtmlScripts, 'media');
+	const storiesHtmlScripts = await (await fetch(base + '/workspace/stories', { headers: { Cookie: ada } })).text();
+	assertScripts(storiesHtmlScripts, 'stories');
+	const notificationsHtmlScripts = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: ada } })).text();
+	assertScripts(notificationsHtmlScripts, 'notifications');
 	assert(home.includes('Page 1 of 2'), 'home shows page count');
 	assert(home.includes('href="/?page=2"'), 'home shows older page link');
 	assert(!home.includes('Safe Title'), 'oldest story should be on page 2');
@@ -582,7 +632,7 @@ try {
 	assert.equal(bobOverviewForbidden.headers.get('location'), '/workspace/stories');
 	let oldAdminUsers = await fetch(base + '/workspace/users', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(oldAdminUsers.status, 404, 'legacy /workspace/users route should be removed');
-	for (const deadPath of ['/admin', '/me', '/media', '/settings', '/write']) {
+	for (const deadPath of ['/admin', '/me', '/media', '/settings', '/write', '/notifications', '/bookmarks']) {
 		const deadRes = await fetch(base + deadPath, { headers: { Cookie: ada }, redirect: 'manual' });
 		assert.equal(deadRes.status, 404, `old route ${deadPath} should be removed in favor of /workspace`);
 	}
@@ -1088,14 +1138,23 @@ try {
 	assert(auditCombined.includes('Actor:') && auditCombined.includes('Target:') && auditCombined.includes('Range:'));
 	const auditChipClear = await (await fetch(base + '/workspace/audit?q=site&actor=ada', { headers: { Cookie: ada } })).text();
 	assert(auditChipClear.includes('audit-filter-chip'));
+	const rangeFrom = new Date(Date.now() - 3600 * 1000).toISOString().slice(0, 16);
+	const rangeTo = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 16);
+	const auditRange = await (await fetch(base + `/workspace/audit?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`, { headers: { Cookie: ada } })).text();
+	assert(auditRows(auditRange).includes('approved story'), 'audit date/time range should include recent events');
+	assert(auditRange.includes('From:') && auditRange.includes('To:'), 'audit range chips should render');
+	const futureFrom = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 16);
+	const auditRangeMiss = await (await fetch(base + `/workspace/audit?from=${encodeURIComponent(futureFrom)}`, { headers: { Cookie: ada } })).text();
+	assert(!auditRows(auditRangeMiss).includes('approved story'), 'audit range should exclude events before from');
+	assert(auditRangeMiss.includes('No audit entries match these filters.'));
 
 	// ---- Notifications: comments, replies, read state, auth ----
-	let notifAnon = await fetch(base + '/notifications', { redirect: 'manual' });
+	let notifAnon = await fetch(base + '/workspace/notifications', { redirect: 'manual' });
 	assert.equal(notifAnon.status, 303);
 	assert.equal(notifAnon.headers.get('location'), '/login');
 	let bobNotifyComment = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'Notify bob comment probe' }, bob);
 	assert.equal(bobNotifyComment.status, 303);
-	let adaNotifs = await fetch(base + '/notifications', { headers: { Cookie: ada } });
+	let adaNotifs = await fetch(base + '/workspace/notifications', { headers: { Cookie: ada } });
 	assert.equal(adaNotifs.status, 200);
 	let adaNotifsHtml = await adaNotifs.text();
 	assert(adaNotifsHtml.includes('Notify bob comment probe'));
@@ -1105,22 +1164,22 @@ try {
 	assert(adaNotifsHtml.includes('Mark all read'));
 	const adaHomeNav = await (await fetch(base + '/', { headers: { Cookie: ada } })).text();
 	assert.match(adaHomeNav, /Inbox \(\d+\)/, 'unread notification count should show in nav');
-	const notifCommentFilter = await (await fetch(base + '/notifications?filter=comment&q=Notify', { headers: { Cookie: ada } })).text();
+	const notifCommentFilter = await (await fetch(base + '/workspace/notifications?filter=comment&q=Notify', { headers: { Cookie: ada } })).text();
 	assert(notifCommentFilter.includes('Notify bob comment probe'));
 	assert(notifCommentFilter.includes('Unread'));
-	const notifQMiss = await (await fetch(base + '/notifications?q=zzznomatch', { headers: { Cookie: ada } })).text();
+	const notifQMiss = await (await fetch(base + '/workspace/notifications?q=zzznomatch', { headers: { Cookie: ada } })).text();
 	assert(!notifQMiss.includes('Notify bob comment probe'));
 	assert(notifQMiss.includes('No matching notifications.'));
 	const notifIdMatch = /name="notification_id" value="(\d+)"/.exec(adaNotifsHtml);
 	assert(notifIdMatch, 'notification id should render');
 	const notifId = notifIdMatch[1];
-	let bobSteal = await postForm('/notifications', { intent: 'read', notification_id: notifId }, bob);
+	let bobSteal = await postForm('/workspace/notifications', { intent: 'read', notification_id: notifId }, bob);
 	assert.equal(bobSteal.status, 400);
 	assert.match(bobSteal.text, /Notification not found/);
-	let adaReadOne = await postForm('/notifications', { intent: 'read', notification_id: notifId }, ada);
+	let adaReadOne = await postForm('/workspace/notifications', { intent: 'read', notification_id: notifId }, ada);
 	assert.equal(adaReadOne.status, 303);
-	assert.equal(adaReadOne.res.headers.get('location'), '/notifications');
-	const adaAfterRead = await (await fetch(base + '/notifications', { headers: { Cookie: ada } })).text();
+	assert.equal(adaReadOne.res.headers.get('location'), '/workspace/notifications');
+	const adaAfterRead = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: ada } })).text();
 	assert(adaAfterRead.includes('Notify bob comment probe'));
 	const notifRowMatch = new RegExp(`<article[^>]*id="notification-${notifId}"[^>]*>`).exec(adaAfterRead);
 	assert(notifRowMatch, 'notification row should still render after read');
@@ -1133,35 +1192,35 @@ try {
 	assert(bobCommentId, 'bob comment id not found');
 	let adaReplyNotify = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: bobCommentId, body: 'Reply notify probe' }, ada);
 	assert.equal(adaReplyNotify.status, 303);
-	const bobNotifs = await (await fetch(base + '/notifications', { headers: { Cookie: bob } })).text();
+	const bobNotifs = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: bob } })).text();
 	assert(bobNotifs.includes('Reply notify probe'));
 	assert(bobNotifs.includes('replied to your response on'));
-	const bobReplyFilter = await (await fetch(base + '/notifications?filter=reply', { headers: { Cookie: bob } })).text();
+	const bobReplyFilter = await (await fetch(base + '/workspace/notifications?filter=reply', { headers: { Cookie: bob } })).text();
 	assert(bobReplyFilter.includes('Reply notify probe'));
 	const bobNotifId = /name="notification_id" value="(\d+)"/.exec(bobReplyFilter)?.[1];
 	assert(bobNotifId, 'bob notification id should render');
-	let bobBulkEmpty = await postForm('/notifications', { intent: 'bulk_read', notification_ids: '' }, bob);
+	let bobBulkEmpty = await postForm('/workspace/notifications', { intent: 'bulk_read', notification_ids: '' }, bob);
 	assert.equal(bobBulkEmpty.status, 400);
 	assert.match(bobBulkEmpty.text, /Select at least one notification/);
-	let bobBulkRead = await postForm('/notifications', { intent: 'bulk_read', notification_ids: bobNotifId, return_href: '/notifications?filter=reply' }, bob);
+	let bobBulkRead = await postForm('/workspace/notifications', { intent: 'bulk_read', notification_ids: bobNotifId, return_href: '/workspace/notifications?filter=reply' }, bob);
 	assert.equal(bobBulkRead.status, 303);
-	assert.equal(bobBulkRead.res.headers.get('location'), '/notifications?filter=reply&bulk=done&count=1');
-	const bobBulkPage = await (await fetch(base + '/notifications?filter=reply&bulk=done&count=1', { headers: { Cookie: bob } })).text();
+	assert.equal(bobBulkRead.res.headers.get('location'), '/workspace/notifications?filter=reply&bulk=done&count=1');
+	const bobBulkPage = await (await fetch(base + '/workspace/notifications?filter=reply&bulk=done&count=1', { headers: { Cookie: bob } })).text();
 	assert(bobBulkPage.includes('Updated 1 selected notification.'));
 	let secondReplyNotify = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: bobCommentId, body: 'Second reply notify probe' }, ada);
 	assert.equal(secondReplyNotify.status, 303);
-	const bobSecondFilter = await (await fetch(base + '/notifications?filter=reply&q=Second%20reply', { headers: { Cookie: bob } })).text();
+	const bobSecondFilter = await (await fetch(base + '/workspace/notifications?filter=reply&q=Second%20reply', { headers: { Cookie: bob } })).text();
 	const bobSecondId = /name="notification_id" value="(\d+)"/.exec(bobSecondFilter)?.[1];
 	assert(bobSecondId, 'second reply notification id should render');
-	let bobReadOne = await postForm('/notifications', { intent: 'read', notification_id: bobSecondId, return_href: '/notifications?filter=reply&q=Second%20reply' }, bob);
+	let bobReadOne = await postForm('/workspace/notifications', { intent: 'read', notification_id: bobSecondId, return_href: '/workspace/notifications?filter=reply&q=Second%20reply' }, bob);
 	assert.equal(bobReadOne.status, 303);
-	assert.equal(bobReadOne.res.headers.get('location'), '/notifications?filter=reply&q=Second%20reply&updated=1', 'single notification action should preserve filters');
-	const bobReadOnePage = await (await fetch(base + '/notifications?filter=reply&q=Second%20reply&updated=1', { headers: { Cookie: bob } })).text();
+	assert.equal(bobReadOne.res.headers.get('location'), '/workspace/notifications?filter=reply&q=Second%20reply&updated=1', 'single notification action should preserve filters');
+	const bobReadOnePage = await (await fetch(base + '/workspace/notifications?filter=reply&q=Second%20reply&updated=1', { headers: { Cookie: bob } })).text();
 	assert(bobReadOnePage.includes('Notification updated.'));
-	let bobReadAll = await postForm('/notifications', { intent: 'read_all' }, bob);
+	let bobReadAll = await postForm('/workspace/notifications', { intent: 'read_all' }, bob);
 	assert.equal(bobReadAll.status, 303);
-	assert.equal(bobReadAll.res.headers.get('location'), '/notifications');
-	const bobAfterRead = await (await fetch(base + '/notifications', { headers: { Cookie: bob } })).text();
+	assert.equal(bobReadAll.res.headers.get('location'), '/workspace/notifications');
+	const bobAfterRead = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: bob } })).text();
 	assert(bobAfterRead.includes('All caught up.'));
 	const bobHomeNav = await (await fetch(base + '/', { headers: { Cookie: bob } })).text();
 	assert(!/Inbox \(\d+\)/.test(bobHomeNav), 'nav unread badge should clear after mark all read');
@@ -1251,7 +1310,7 @@ try {
 	assert.equal(carolMod.res.headers.get('location'), '/workspace/stories');
 
 	// ---- Bookmarks, RSS feed and sitemap ----
-	let bookmarkAnon = await fetch(base + '/bookmarks', { redirect: 'manual' });
+	let bookmarkAnon = await fetch(base + '/workspace/bookmarks', { redirect: 'manual' });
 	assert.equal(bookmarkAnon.status, 303);
 	assert.equal(bookmarkAnon.headers.get('location'), '/login');
 	let bookmarkAdd = await postForm(`/story/${reviewStoryId}`, { story_id: String(reviewStoryId), intent: 'bookmark' }, carol);
@@ -1259,12 +1318,12 @@ try {
 	assert.equal(bookmarkAdd.res.headers.get('location'), `/story/${reviewStoryId}`);
 	const bookmarkedStory = await (await fetch(base + `/story/${reviewStoryId}`, { headers: { Cookie: carol } })).text();
 	assert(bookmarkedStory.includes('Saved'));
-	const bookmarksPage = await (await fetch(base + '/bookmarks', { headers: { Cookie: carol } })).text();
+	const bookmarksPage = await (await fetch(base + '/workspace/bookmarks', { headers: { Cookie: carol } })).text();
 	assert(bookmarksPage.includes('Saved stories'));
 	assert(bookmarksPage.includes('Review Me'));
 	let bookmarkRemove = await postForm(`/story/${reviewStoryId}`, { story_id: String(reviewStoryId), intent: 'bookmark' }, carol);
 	assert.equal(bookmarkRemove.status, 303);
-	const bookmarksAfter = await (await fetch(base + '/bookmarks', { headers: { Cookie: carol } })).text();
+	const bookmarksAfter = await (await fetch(base + '/workspace/bookmarks', { headers: { Cookie: carol } })).text();
 	assert(!bookmarksAfter.includes('Review Me'));
 	let feedXml = await fetch(base + '/feed.xml');
 	assert.equal(feedXml.status, 200);

@@ -401,3 +401,35 @@ h1, h2, h3 { color: var(--ink); }
 
 /* Editor toolbar row: keep tag input, date picker, schedule and icon buttons the same height. */
 .editor-schedule-inline .editor-schedule-btn { height: 36px; }
+
+/* Audit log: keep row heights uniform even when only some entries have detail. */
+.audit-table tbody tr { height: 64px; }
+.audit-table tbody td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+.audit-target-type, .audit-detail { line-height: 1.45; }
+.audit-filter-form .andvari-dtr-trigger { height: 36px; max-width: 300px; }
+@media (max-width: 640px) {
+  .audit-table tbody tr { height: auto; }
+}
+
+.audit-filter-form .audit-filter-input { width: 150px; }
+.audit-filter-form .audit-filter-q { width: 170px; }
+.audit-filter-form .audit-actor-wrap, .audit-filter-form .andvari-combobox { min-width: 0; }
+
+/* Compact audit log filter row so every control stays on one line on desktop. */
+.audit-filter-form { gap: 6px; padding: 10px 10px; }
+.audit-filter-form .audit-filter-input { width: 120px; }
+.audit-filter-form .audit-filter-input.audit-filter-q { width: 140px; }
+.audit-filter-form .audit-action-filter { width: 130px; }
+.audit-filter-form .audit-target-filter { width: 105px; }
+.audit-filter-form .audit-period-filter { width: 115px; }
+.audit-filter-form .audit-range-filter { width: 215px; }
+.audit-filter-form .audit-range-filter .andvari-dtr-trigger { width: 100%; max-width: none; }
+.audit-filter-form .audit-range-filter [data-dtr-label] { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .audit-filter-form .audit-filter-input,
+  .audit-filter-form .audit-filter-input.audit-filter-q,
+  .audit-filter-form .audit-action-filter,
+  .audit-filter-form .audit-target-filter,
+  .audit-filter-form .audit-period-filter,
+  .audit-filter-form .audit-range-filter { width: 100%; }
+}
