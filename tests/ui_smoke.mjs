@@ -1085,6 +1085,7 @@ try {
 	await goto(base + '/workspace/audit');
 	await wait(`!!document.querySelector('.audit-row') && !!document.querySelector('.audit-filter-form')`);
 	assert(await ev(`!!document.querySelector('.audit-filter-form input[name="q"]') && !!document.querySelector('.audit-filter-form input[name="actor"]') && !!document.querySelector('.audit-action-filter') && !!document.querySelector('.audit-target-filter') && !!document.querySelector('.audit-period-filter')`), 'audit filters should render');
+	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.audit-filter-form input[name="q"]', '.audit-filter-form input[name="actor"]', '.audit-action-filter', '.audit-target-filter', '.audit-period-filter'].every(sel => w(sel) > 80 && w(sel) < 300); })()`), 'audit filter controls should keep compact widths');
 	await ev(`(() => {
 		const q = document.querySelector('.audit-filter-form input[name="q"]');
 		q.value = 'zzznomatch'; q.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1093,9 +1094,11 @@ try {
 	await wait(`location.search.includes('q=zzznomatch') && Array.from(document.querySelectorAll('.audit-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No audit entries match these filters')`, 5000);
 	await ev(`Array.from(document.querySelectorAll('.audit-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
 	await wait(`location.pathname === '/workspace/audit' && !location.search && !!document.querySelector('.audit-row') && document.querySelector('.audit-filter-form input[name="q"]')?.value === ''`, 5000);
+	await shot('audit');
 	await goto(base + '/workspace/comments');
 	await wait(`!!document.querySelector('.comment-row') && !!document.querySelector('.comment-row .status-badge')`);
 	assert(await ev(`!!document.querySelector('.comment-status-filter') && !!document.querySelector('.comment-filter-input[name="q"]') && !!document.querySelector('.comment-filter-input[name="author"]')`), 'comment filters should render');
+	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.comment-status-filter', '.comment-filter-input[name="q"]', '.comment-filter-input[name="author"]'].every(sel => w(sel) > 100 && w(sel) < 300); })()`), 'comment filter controls should keep compact widths');
 	await ev(`document.querySelector('.comment-status-filter summary').click()`);
 	await wait(`document.querySelector('.comment-status-filter')?.open === true`, 2000);
 	await ev(`document.querySelector('.comment-status-filter [data-combobox-item][data-value="hidden"]').click()`);
@@ -1116,6 +1119,7 @@ try {
 	await wait(`!!document.querySelector('.admin-title') && document.querySelector('.admin-title').textContent === 'Reports'`);
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'reports page should render');
 	assert(await ev(`!!document.querySelector('.report-filter-form input[name="q"]') && !!document.querySelector('.report-filter-form input[name="reporter"]') && !!document.querySelector('.report-filter-form input[name="author"]')`), 'report filters should render');
+	assert(await ev(`(() => { const w = s => document.querySelector(s)?.getBoundingClientRect().width || 0; return ['.report-filter-form input[name="q"]', '.report-filter-form input[name="reporter"]', '.report-filter-form input[name="author"]'].every(sel => w(sel) > 100 && w(sel) < 300); })()`), 'report filter controls should keep compact widths');
 	assert(await ev(`!!document.querySelector('[data-bulk-form][data-bulk-noun="report"]')`), 'report bulk toolbar should render');
 	await ev(`(() => {
 		const q = document.querySelector('.report-filter-form input[name="q"]');
@@ -1125,6 +1129,7 @@ try {
 	await wait(`location.search.includes('q=zzznomatch') && Array.from(document.querySelectorAll('.report-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1 && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No reports match these filters')`, 5000);
 	await ev(`Array.from(document.querySelectorAll('.report-filter-clear')).find(a => a.getClientRects().length > 0).click()`);
 	await wait(`location.pathname === '/workspace/reports' && !location.search && !!document.querySelector('.report-filter-form') && document.querySelector('.report-filter-form input[name="q"]')?.value === ''`, 5000);
+	await shot('reports');
 
 	// Tag filter on the feed and search form.
 	await goto(base + '/?tag=writing');

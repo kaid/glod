@@ -314,12 +314,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.audit-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
-.audit-filter-input { width: 165px; }
-.audit-filter-input.audit-filter-q { width: 210px; }
-.audit-filter-form .audit-action-filter { width: 190px; }
-.audit-filter-form .audit-target-filter { width: 150px; }
-.audit-filter-form .audit-period-filter { width: 160px; }
+.audit-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
 .audit-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
 .audit-filter-submit:hover { background: var(--hover); }
 .audit-filter-clear { font-size: 13px; color: var(--text-muted); }
@@ -330,7 +325,4 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .audit-target-type { display: block; font-size: 12px; color: var(--text-muted); }
 .audit-detail { display: block; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
 .audit-table tbody tr:last-child { border-bottom: 0; }
-@media (max-width: 760px) {
-	.audit-filter-input, .audit-filter-input.audit-filter-q, .audit-filter-form .audit-action-filter, .audit-filter-form .audit-target-filter, .audit-filter-form .audit-period-filter { width: 100%; }
-}
 </style>

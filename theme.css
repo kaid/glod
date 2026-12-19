@@ -378,3 +378,25 @@ h1, h2, h3 { color: var(--ink); }
   .stories-filter-form .admin-sort-filter,
   .stories-filter-form .admin-status-filter { width: 100%; }
 }
+
+/* Workspace filter controls rendered by Andvari components (their elements carry
+   component scope attributes, so page-scoped width rules cannot reach them).
+   Selectors are intentionally two-class so they beat Rune's .w-full utility,
+   which is emitted after theme.css in the generated stylesheet. */
+.report-filter-form .report-filter-input { width: 170px; }
+.report-filter-form .report-filter-input.report-filter-q { width: 230px; }
+.comment-filter-form .comment-status-filter { width: 170px; }
+.comment-filter-form .comment-filter-input { width: 180px; }
+.comment-filter-form .comment-filter-input.comment-filter-q { width: 230px; }
+.audit-filter-form .audit-filter-input { width: 150px; }
+.audit-filter-form .audit-filter-input.audit-filter-q { width: 190px; }
+.audit-filter-form .audit-action-filter { width: 170px; }
+.audit-filter-form .audit-target-filter { width: 130px; }
+.audit-filter-form .audit-period-filter { width: 145px; }
+.notes-add .notes-add-input, .note-reply-form .notes-add-input { width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font: 15px/1.5 var(--sans); color: var(--ink); background: #fff; resize: vertical; }
+@media (max-width: 760px) {
+  .report-filter-form .report-filter-input, .report-filter-form .report-filter-input.report-filter-q,
+  .comment-filter-form .comment-status-filter, .comment-filter-form .comment-filter-input, .comment-filter-form .comment-filter-input.comment-filter-q,
+  .audit-filter-form .audit-filter-input, .audit-filter-form .audit-filter-input.audit-filter-q,
+  .audit-filter-form .audit-action-filter, .audit-filter-form .audit-target-filter, .audit-filter-form .audit-period-filter { width: 100%; }
+}
