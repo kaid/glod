@@ -77,11 +77,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
 		{#if ctx.empty}
-			<div class="bookmarks-empty">
-				<h2 class="bookmarks-empty-title">Nothing saved yet.</h2>
-				<p class="bookmarks-empty-text">Bookmark stories from any article page and they will wait for you here.</p>
-				<Button label="Browse stories" href="/" />
-			</div>
+			<EmptyState title="Nothing saved yet." description="Bookmark stories from any article page and they will wait for you here." action_label="Browse stories" action_href="/" />
 		{/if}
 		<div class="bookmark-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -107,9 +103,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <style>
 .bookmarks-wrap { max-width: 820px; margin: 0 auto; padding: 42px 24px 80px; }
 .bookmarks-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
-.bookmarks-empty { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 46px 28px; text-align: center; margin-top: 20px; }
-.bookmarks-empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
-.bookmarks-empty-text { color: var(--text-muted); margin: 0 0 20px; }
 .bookmark-row { display: flex; gap: 20px; align-items: center; border-bottom: 1px solid var(--line); padding: 22px 0; }
 .bookmark-main { flex: 1; min-width: 0; }
 .bookmark-title { font-family: var(--serif); font-size: 25px; margin: 4px 0 6px; letter-spacing: -0.02em; }

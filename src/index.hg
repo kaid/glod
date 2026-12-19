@@ -273,15 +273,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a class={ctx.popular_class} href={ctx.popular_href}>Popular</a>
 				</div>
 				{#if ctx.empty}
-					<div class="empty-state">
-						<h2 class="empty-title">{ctx.empty_title}</h2>
-						<p class="empty-text">{ctx.empty_text}</p>
-						{#if ctx.has_filter}
-							<Button label="Clear filters" href="/" />
-						{:else}
-							<Button label="Write the first story" href="/write" />
-						{/if}
-					</div>
+					{#if ctx.has_filter}
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Clear filters" action_href="/" />
+					{:else}
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Write the first story" action_href="/write" />
+					{/if}
 				{/if}
 				{#each ctx.cards as story (story.id)}
 					<article class="story-card">
@@ -399,9 +395,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .page-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
 .page-link.is-disabled { color: var(--text-muted); opacity: .5; }
 .page-info { font-size: 13px; color: var(--text-muted); }
-.empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 48px 28px; text-align: center; margin-top: 22px; }
-.empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
-.empty-text { color: var(--text-muted); margin: 0 0 20px; }
 @media (max-width: 900px) { .feed-layout { grid-template-columns: 1fr; gap: 28px; } .feed-side { position: static; } }
 @media (max-width: 640px) { .search-form { width: 100%; } .search-input { flex: 1; width: auto; } }
 </style>

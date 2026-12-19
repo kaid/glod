@@ -21,6 +21,7 @@ Comment_Item :: struct {
 State :: struct {
 	items:         []Comment_Item,
 	empty:         bool,
+	empty_title:   string,
 	empty_message: string,
 	error:         string,
 	flash_text:    string,
@@ -191,7 +192,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.has_next = props.has_next
 	ctx.current_href = props.current_href
 	ctx.comments_disabled = props.comments_disabled
-	ctx.empty_message = ctx.has_filters ? "No comments match these filters." : "No comments yet."
+	ctx.empty_title = ctx.has_filters ? "No matching comments." : "No comments yet."
+	ctx.empty_message = ctx.has_filters ? "No comments match these filters." : "Comments appear here as readers respond to stories."
 }
 
 @(form_action)
@@ -318,7 +320,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">{ctx.empty_message}</p>
+			<EmptyState title={ctx.empty_title} description={ctx.empty_message} extra_class="admin-empty is-compact" />
 		{/if}
 		<div class="comment-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -355,7 +357,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-comments-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
 .admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.admin-empty { color: var(--text-muted); }
 .comment-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .comment-status-filter { width: 170px; }
 .comment-filter-input { width: 180px; }

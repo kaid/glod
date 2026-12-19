@@ -655,6 +655,7 @@ try {
 	await shot('revisions_compare');
 	await goto(base + '/workspace/stories?scope=mine');
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
+	assert(await ev(`document.querySelector('.my-story')?.classList.contains('stories-row') && document.querySelector('.me-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.me-saved-views')?.classList.contains('stories-saved-views')`), 'personal stories should use unified stories layout classes');
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
 	assert.equal(await ev(`document.querySelectorAll('.lib-tab').length`), 6);
@@ -756,6 +757,7 @@ try {
 	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 4, 'notification filters should expose four tabs');
 	await ev(`(() => { const q=document.querySelector('.notif-filter-form input[name="q"]'); q.value='zzznomatch'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.notif-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=zzznomatch') && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No matching notifications.')`, 5000);
+	assert(await ev(`document.querySelector('.admin-empty')?.getAttribute('data-slot') === 'empty-state' && document.querySelector('.admin-empty')?.classList.contains('andvari-empty')`), 'empty states should use the Andvari EmptyState component');
 	await ev(`Array.from(document.querySelectorAll('.notif-search-clear')).find(a => a.getClientRects().length > 0).click()`);
 	await wait(`location.pathname === '/notifications' && !location.search && !!document.querySelector('.notif-filter-form')`, 5000);
 
@@ -969,6 +971,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'My stories', 'scope switch should mark My stories active');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories"]').click()`);
 	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && !!document.querySelector('.admin-filter-form')`, 5000);
+	assert(await ev(`document.querySelector('.story-row')?.classList.contains('stories-row') && document.querySelector('.admin-filter-form')?.classList.contains('stories-filter-form') && document.querySelector('.saved-views')?.classList.contains('stories-saved-views')`), 'all stories should use unified stories layout classes');
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'scope switch should return to All stories');
 	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter') && !!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
 	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-filter-input[name="tag"]')`), 'admin story filter inputs should render');
@@ -1046,7 +1049,7 @@ try {
 	await ev(`document.querySelector('.saved-view-link').click()`);
 	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
 	await ev(`document.querySelector('.saved-view-item .saved-view-delete-btn').click()`);
-	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.admin-flash')?.textContent.includes('Saved view removed')`, 6000);
+	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.admin-flash')?.textContent.includes('Saved view removed')`, 6000);
 	// Ghost-style per-row actions dropdown (keyboard Escape closes).
 	await wait(`!!document.querySelector('.story-actions-trigger')`, 3000);
 	await ev(`document.querySelector('.story-actions-trigger').click()`);
@@ -1072,7 +1075,7 @@ try {
 		form.querySelector('input[name="description"]').value = 'Field notes on writing craft.';
 		form.querySelector('button[type="submit"]').click();
 	})()`);
-	await wait(`location.pathname === '/workspace/tags' && location.search.includes('updated=1') && !!document.querySelector('.tag-row') && document.body.textContent.includes('Tags updated.')`, 5000);
+	await wait(`location.pathname === '/workspace/tags' && location.search.includes('q=Writing') && location.search.includes('updated=1') && !!document.querySelector('.tag-row') && document.body.textContent.includes('Tags updated.')`, 5000);
 	await goto(base + '/tag/writing');
 	await wait(`!!document.querySelector('.tag-page .tag-title') && !!document.querySelector('.tag-page .tag-desc')`, 5000);
 	assert(await ev(`document.querySelector('.tag-page .tag-title')?.textContent.toLowerCase().includes('writing')`), 'tag page should render the tag name');

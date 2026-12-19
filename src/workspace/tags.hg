@@ -20,6 +20,7 @@ State :: struct {
 	error: string,
 	flash_text: string,
 	count_text: string,
+	current_href: string,
 }
 
 Props :: struct {
@@ -29,6 +30,7 @@ Props :: struct {
 	error: string,
 	flash_text: string,
 	total: int,
+	current_href: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -51,7 +53,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	flash := ""
 	if hg.load_query(req, "updated") == "1" do flash = "Tags updated."
-	return Props{items = items, q_value = q, filtered = len(q) > 0, error = hg.load_form_error(req), flash_text = flash, total = len(tags)}, ""
+	return Props{items = items, q_value = q, filtered = len(q) > 0, error = hg.load_form_error(req), flash_text = flash, total = len(tags), current_href = app.admin_tags_href(q)}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -62,6 +64,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.error = props.error
 	ctx.flash_text = props.flash_text
 	ctx.count_text = fmt.tprintf("%d tag%s", props.total, props.total == 1 ? "" : "s")
+	ctx.current_href = props.current_href
 }
 
 @(form_action)
@@ -74,6 +77,7 @@ tags_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
 	tag_id, tok := app.parse_i64(hg.form_get(&fd, "tag_id"))
 	if !tok || tag_id <= 0 do return server.Form_Result{status = 400, message = "Tag not found."}
 	err := ""
@@ -101,7 +105,7 @@ tags_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		err = "Unknown tag action."
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/workspace/tags?updated=1"}
+	return server.Form_Result{redirect = app.admin_tags_updated_redirect(return_href)}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -132,7 +136,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{/if}
 		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">No tags match this search.</p>
+			<EmptyState title="No tags match this search." description="Try a different search or clear the filter." extra_class="admin-empty is-compact" />
 		{/if}
 		<div class="tag-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -146,12 +150,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="tag-actions">
 						<form class="tag-inline" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
+							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="rename" />
 							<input class="tag-input" name="new_name" value={item.name} aria-label="New tag name" required="true" />
 							<button class="tag-btn" type="submit">Rename</button>
 						</form>
 						<form class="tag-inline" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
+							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="merge" />
 							<input class="tag-input" name="target_slug" placeholder="Merge into slug…" aria-label="Merge target slug" required="true" />
 							<button class="tag-btn" type="submit">Merge</button>
@@ -159,6 +165,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{#if !item.in_use}
 							<form class="tag-inline" method="POST" action="/workspace/tags">
 								<input type="hidden" name="tag_id" value={item.id_raw} />
+								<input type="hidden" name="return_href" value={ctx.current_href} />
 								<input type="hidden" name="intent" value="delete" />
 								<button class="tag-btn tag-btn-danger" type="submit">Delete</button>
 							</form>
@@ -166,6 +173,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 					<form class="tag-desc-form" method="POST" action="/workspace/tags">
 						<input type="hidden" name="tag_id" value={item.id_raw} />
+						<input type="hidden" name="return_href" value={ctx.current_href} />
 						<input type="hidden" name="intent" value="describe" />
 						<input class="tag-desc-input" name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria-label="Tag description" />
 						<button class="tag-btn" type="submit">Save description</button>
@@ -181,7 +189,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
 .admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.admin-empty { color: var(--text-muted); }
 .tag-search-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
 .tag-search-input { width: 230px; height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; background: var(--paper); color: var(--ink); font: 13px var(--sans); }
 .tag-search-btn { height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }

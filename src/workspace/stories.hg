@@ -60,6 +60,8 @@ State :: struct {
 	empty_message:    string,
 	empty_title:      string,
 	empty_text:       string,
+	empty_action_label: string,
+	empty_action_href:  string,
 	has_items:        bool,
 	display_name:     string,
 	title:            string,
@@ -104,6 +106,8 @@ Props :: struct {
 	empty_message:    string,
 	empty_title:      string,
 	empty_text:       string,
+	empty_action_label: string,
+	empty_action_href:  string,
 	display_name:     string,
 	title:            string,
 	error:            string,
@@ -251,8 +255,11 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		if s.status == "scheduled" do label = "Scheduled"
 		if s.status == "published" do label = "Published"
 		if is_trash do label = "In trash"
-		badge_tone := "bg-accent text-accent-foreground uppercase"
-		if is_trash || s.status == "review" do badge_tone = "bg-secondary text-secondary-foreground uppercase"
+		badge_class := "status-badge status-draft"
+		if s.status == "review" do badge_class = "status-badge status-review"
+		if s.status == "scheduled" do badge_class = "status-badge status-scheduled"
+		if s.status == "published" do badge_class = "status-badge status-published"
+		if is_trash do badge_class = "status-badge status-trash"
 		items[i] = Story_Item{
 			id           = s.id,
 			id_raw       = fmt.tprintf("%d", s.id),
@@ -262,7 +269,7 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 			edit_href    = app.write_path(s.id),
 			view_href    = app.story_path(s.id),
 			date         = app.format_date(s.updated_at),
-			badge_class  = app.badge_classes(badge_tone),
+			badge_class  = badge_class,
 			action_class = app.button_classes_by_name("ghost", "sm", ""),
 			danger_class = app.button_classes_by_name("destructive", "sm", ""),
 			is_trash     = is_trash,
@@ -330,12 +337,24 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 	if hg.load_query(req, "bulk") == "done" {
 		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Story updated."
 	} else if hg.load_query(req, "view_deleted") == "1" {
 		flash = "Saved view removed."
 	} else if hg.load_query(req, "view_saved") == "1" {
 		flash = "Filter view saved."
 	}
 	current_href := app.me_stories_href(filter, q, tag_slug, sort, page)
+	clear_all_href := app.me_stories_href(filter, "", "", "updated", 1)
+	empty_action_label := "Start writing"
+	empty_action_href := "/write"
+	if has_filters {
+		empty_action_label = "Clear filters"
+		empty_action_href = clear_all_href
+	} else if filter == "trash" {
+		empty_action_label = "Back to stories"
+		empty_action_href = "/workspace/stories?scope=mine"
+	}
 	return Props{
 		scope_mine = true,
 		is_staff = is_staff,
@@ -346,6 +365,8 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		title = fmt.tprintf("Stories by %s", user.display_name),
 		empty_title = empty_title,
 		empty_text = empty_text,
+		empty_action_label = empty_action_label,
+		empty_action_href = empty_action_href,
 		error = hg.load_form_error(req),
 		flash_text = flash,
 		q_value = q,
@@ -357,7 +378,7 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		clear_q_href = app.me_stories_href(filter, "", tag_slug, sort, 1),
 		clear_tag_href = app.me_stories_href(filter, q, "", sort, 1),
 		clear_sort_href = app.me_stories_href(filter, q, tag_slug, "updated", 1),
-		clear_all_href = app.me_stories_href(filter, "", "", "updated", 1),
+		clear_all_href = clear_all_href,
 		current_href = current_href,
 		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
 		prev_href = app.me_stories_href(filter, q, tag_slug, sort, page - 1),
@@ -421,7 +442,7 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
-	has_filters := len(status_filter) > 0 || len(author) > 0 || len(tag) > 0 || len(q) > 0
+	has_filters := len(status_filter) > 0 || len(author) > 0 || len(tag) > 0 || len(q) > 0 || sort != "updated"
 	views_raw := app.list_story_views(uid)
 	views := make([]View_Item, len(views_raw))
 	for v, i in views_raw {
@@ -456,6 +477,12 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		clear_author_href = app.admin_stories_href(status_filter, "", tag, q, sort),
 		clear_tag_href = app.admin_stories_href(status_filter, author, "", q, sort),
 		clear_q_href = app.admin_stories_href(status_filter, author, tag, "", sort),
+		clear_sort_href = app.admin_stories_href(status_filter, author, tag, q, "updated"),
+		clear_all_href = app.admin_stories_href("", "", "", "", "updated"),
+		empty_action_label = has_filters ? "Clear filters" : "",
+		empty_action_href = has_filters ? app.admin_stories_href("", "", "", "", "updated") : "",
+		empty_title = has_filters ? "No matching stories." : "No stories yet.",
+		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : "Stories will appear here once authors create them.",
 		flash_text = flash,
 		error = hg.load_form_error(req),
 		views = views,
@@ -490,6 +517,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.empty_message = props.has_filters ? "No stories match these filters." : "No stories yet."
 	ctx.empty_title = props.empty_title
 	ctx.empty_text = props.empty_text
+	ctx.empty_action_label = props.empty_action_label
+	ctx.empty_action_href = props.empty_action_href
 	ctx.has_items = !ctx.empty
 	ctx.error = props.error
 	ctx.flash_text = props.flash_text
@@ -545,7 +574,7 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		verr := app.delete_story_view(uid, vid)
 		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
 		ret := hg.form_get(&fd, "return_href")
-		return server.Form_Result{redirect = app.admin_append_query(ret, "view_deleted=1")}
+		return server.Form_Result{redirect = app.stories_return_redirect(ret, "/workspace/stories", "view_deleted=1")}
 	}
 	if len(intent) >= 5 && intent[:5] == "bulk_" {
 		bulk_staff := intent == "bulk_approve" || intent == "bulk_request_changes" || intent == "bulk_assign_me"
@@ -588,9 +617,8 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 			if len(msg) == 0 do msg = "No stories were updated."
 			return server.Form_Result{status = 400, message = msg}
 		}
-		rh := app.trim(return_href)
-		if len(rh) == 0 do rh = bulk_staff ? "/workspace/stories" : "/workspace/stories?scope=mine"
-		return server.Form_Result{redirect = app.admin_bulk_done_redirect(rh, count)}
+		fallback := bulk_staff ? "/workspace/stories" : "/workspace/stories?scope=mine"
+		return server.Form_Result{redirect = app.stories_bulk_redirect(return_href, fallback, count)}
 	}
 	if intent == "approve" || intent == "request_changes" || intent == "assign_me" {
 		if !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
@@ -605,9 +633,8 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 			err = app.assign_story_editor(sid, uid, uid)
 		}
 		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-		rh := app.trim(return_href)
-		if len(rh) == 0 do return server.Form_Result{redirect = "/workspace/stories"}
-		return server.Form_Result{redirect = app.admin_append_query(rh, "updated=1")}
+		if len(app.trim(return_href)) == 0 do return server.Form_Result{redirect = "/workspace/stories"}
+		return server.Form_Result{redirect = app.stories_return_redirect(return_href, "/workspace/stories", "updated=1")}
 	}
 	id, iok := app.parse_i64(hg.form_get(&fd, "id"))
 	if !iok || id <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
@@ -639,6 +666,9 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		values[0] = server.Form_Value{name = "id", value = app.i64_string(id)}
 		values[1] = server.Form_Value{name = "filter", value = filter}
 		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	if intent == "purge" && len(app.trim(return_href)) > 0 {
+		return server.Form_Result{redirect = app.stories_return_redirect(return_href, app.me_filter_href(filter), "updated=1")}
 	}
 	return server.Form_Result{redirect = app.me_filter_href(filter)}
 }
@@ -673,17 +703,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
 		{#if ctx.scope_mine}
-			<div class="me-wrap">
+			<div class="stories-body">
 		<Tabs aria_label="Filter stories" extra_class="lib-tabs">
 			{#each ctx.tabs as tab (tab.href)}
 				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
 			{/each}
 		</Tabs>
-		<form class="me-filter-form" method="GET" action="/workspace/stories">
+		<form class="stories-filter-form me-filter-form" method="GET" action="/workspace/stories">
 			<input type="hidden" name="scope" value="mine" />
 			<input type="hidden" name="filter" value={ctx.filter} />
 			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
-			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="me-filter-input me-filter-q" />
+			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input me-filter-input me-filter-q" />
 			<Label text="Tag" for_id="me-filter-tag" extra_class="sr-only" />
 			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="me-tag-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
@@ -697,50 +727,50 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
 				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
 			</Combobox>
-			<button class="me-filter-submit" type="submit">Filter</button>
+			<button class="stories-filter-submit me-filter-submit" type="submit">Filter</button>
 			{#if ctx.has_filters}
-				<a class="me-filter-clear" href={ctx.clear_all_href}>Clear</a>
+				<a class="stories-filter-clear me-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="me-filter-chips" aria-label="Active filters">
+			<div class="stories-filter-chips me-filter-chips" aria-label="Active filters">
 				{#if len(ctx.q_value) > 0}
-					<a class="me-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.tag_value) > 0}
-					<a class="me-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if ctx.sort_value != "updated"}
-					<a class="me-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
-		<section class="me-saved-views" aria-label="Saved views">
-			<div class="me-saved-views-head">
-				<h2 class="me-saved-views-title">Saved views</h2>
-				<span class="me-saved-views-hint">Reusable filter shortcuts</span>
+		<section class="stories-saved-views me-saved-views" aria-label="Saved views">
+			<div class="stories-saved-views-head me-saved-views-head">
+				<h2 class="stories-saved-views-title me-saved-views-title">Saved views</h2>
+				<span class="stories-saved-views-hint me-saved-views-hint">Reusable filter shortcuts</span>
 			</div>
 			{#if ctx.has_views}
-				<div class="me-saved-views-list">
+				<div class="stories-saved-views-list me-saved-views-list">
 					{#each ctx.views as v (v.id_raw)}
-						<div class="me-saved-view-item">
-							<a class="me-saved-view-link" href={v.href}>{v.name}</a>
-							<form class="me-saved-view-delete" method="POST" action="/workspace/stories">
+						<div class="stories-saved-view-item me-saved-view-item">
+							<a class="stories-saved-view-link me-saved-view-link" href={v.href}>{v.name}</a>
+							<form class="stories-saved-view-delete me-saved-view-delete" method="POST" action="/workspace/stories">
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<button class="me-saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+								<button class="stories-saved-view-delete-btn me-saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
 							</form>
 						</div>
 					{/each}
 				</div>
 			{/if}
-			<form class="me-saved-view-form" method="POST" action="/workspace/stories">
+			<form class="stories-saved-view-form me-saved-view-form" method="POST" action="/workspace/stories">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="me-view-name" extra_class="sr-only" />
-				<Input id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="me-saved-view-input" />
-				<button class="me-saved-view-save" type="submit">Save view</button>
+				<Input id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="stories-saved-view-input me-saved-view-input" />
+				<button class="stories-saved-view-save me-saved-view-save" type="submit">Save view</button>
 			</form>
 		</section>
 		<form class="bulk-form me-bulk-form" method="POST" action="/workspace/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
@@ -749,24 +779,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_submit_review">Submit for review</button>
-				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_trash">Trash selected</button>
-				<button class="me-bulk-btn" type="submit" name="intent" value="bulk_restore">Restore selected</button>
+				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review">Submit for review</button>
+				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash">Trash selected</button>
+				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_restore">Restore selected</button>
 			</div>
 		</form>
 		{#if ctx.empty}
-			<div class="empty-state">
-				<h2 class="empty-title">{ctx.empty_title}</h2>
-				<p class="empty-text">{ctx.empty_text}</p>
-				<Button label="Start writing" href="/write" />
-			</div>
+			<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label={ctx.empty_action_label} action_href={ctx.empty_action_href} />
 		{/if}
-		<div class="story-list">
+		<div class="stories-list story-list">
 			{#each ctx.my_items as item (item.id)}
-				<article class="my-story">
-					<label class="my-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select story" /></label>
-					<div class="my-main">
-						<div class="my-meta">
+				<article class="stories-row my-story">
+					<label class="stories-select my-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select story" /></label>
+					<div class="stories-main my-main">
+						<div class="stories-meta my-meta">
 							<span class={item.badge_class}>{item.status}</span>
 							<span class="meta-text">{item.date}</span>
 							{#if item.is_coauthored}
@@ -832,6 +858,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<form slot="footer" method="POST" action="/workspace/stories" class="confirm-actions">
 				<input type="hidden" name="id" value="" data-confirm-id="1" />
 				<input type="hidden" name="filter" value="trash" />
+				<input type="hidden" name="return_href" value={ctx.current_href} />
 				<input type="hidden" name="intent" value="purge" />
 				<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
 				<button class={ctx.danger_class} type="submit">Delete forever</button>
@@ -839,8 +866,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</Dialog>
 			</div>
 		{:else}
-			<div class="admin-wrap">
-		<form class="admin-filter-form" method="GET" action="/workspace/stories">
+			<div class="stories-body">
+		<form class="stories-filter-form admin-filter-form" method="GET" action="/workspace/stories">
 			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
 			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="admin-status-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
@@ -850,64 +877,67 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div data-combobox-item="1" data-value="published" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Published</div>
 			</Combobox>
 			<Label text="Search" for_id="admin-filter-q" extra_class="sr-only" />
-			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="admin-filter-input admin-filter-q" />
+			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input admin-filter-input admin-filter-q" />
 			<Label text="Author" for_id="admin-filter-author" extra_class="sr-only" />
-			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="admin-filter-input" />
+			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="stories-filter-input admin-filter-input" />
 			<Label text="Tag" for_id="admin-filter-tag" extra_class="sr-only" />
-			<Input id="admin-filter-tag" name="tag" value={ctx.tag_value} placeholder="Tag" extra_class="admin-filter-input admin-filter-tag" />
+			<Input id="admin-filter-tag" name="tag" value={ctx.tag_value} placeholder="Tag" extra_class="stories-filter-input admin-filter-input admin-filter-tag" />
 			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="admin-sort-filter">
 				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
 				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
 				<div data-combobox-item="1" data-value="oldest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Oldest first</div>
 				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
 			</Combobox>
-			<button class="admin-filter-submit" type="submit">Filter</button>
+			<button class="stories-filter-submit admin-filter-submit" type="submit">Filter</button>
 			{#if ctx.has_filters}
-				<a class="admin-filter-clear" href="/workspace/stories">Clear</a>
+				<a class="stories-filter-clear admin-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="admin-filter-chips" aria-label="Active filters">
+			<div class="stories-filter-chips admin-filter-chips" aria-label="Active filters">
 				{#if len(ctx.status_value) > 0}
-					<a class="admin-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.q_value) > 0}
-					<a class="admin-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.author_value) > 0}
-					<a class="admin-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.tag_value) > 0}
-					<a class="admin-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if ctx.sort_value != "updated"}
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
-		<section class="saved-views" aria-label="Saved views">
-			<div class="saved-views-head">
-				<h2 class="saved-views-title">Saved views</h2>
-				<span class="saved-views-hint">Reusable filter shortcuts</span>
+		<section class="stories-saved-views saved-views" aria-label="Saved views">
+			<div class="stories-saved-views-head saved-views-head">
+				<h2 class="stories-saved-views-title saved-views-title">Saved views</h2>
+				<span class="stories-saved-views-hint saved-views-hint">Reusable filter shortcuts</span>
 			</div>
 			{#if ctx.has_views}
-				<div class="saved-views-list">
+				<div class="stories-saved-views-list saved-views-list">
 					{#each ctx.views as v (v.id_raw)}
-						<div class="saved-view-item">
-							<a class="saved-view-link" href={v.href}>{v.name}</a>
-							<form class="saved-view-delete" method="POST" action="/workspace/stories">
+						<div class="stories-saved-view-item saved-view-item">
+							<a class="stories-saved-view-link saved-view-link" href={v.href}>{v.name}</a>
+							<form class="stories-saved-view-delete saved-view-delete" method="POST" action="/workspace/stories">
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<button class="saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+								<button class="stories-saved-view-delete-btn saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
 							</form>
 						</div>
 					{/each}
 				</div>
 			{/if}
-			<form class="saved-view-form" method="POST" action="/workspace/stories">
+			<form class="stories-saved-view-form saved-view-form" method="POST" action="/workspace/stories">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="admin-view-name" extra_class="sr-only" />
-				<Input id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="saved-view-input" />
-				<button class="saved-view-save" type="submit">Save view</button>
+				<Input id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="stories-saved-view-input saved-view-input" />
+				<button class="stories-saved-view-save saved-view-save" type="submit">Save view</button>
 			</form>
 		</section>
 		<form class="bulk-form" method="POST" action="/workspace/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
@@ -916,20 +946,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="story-btn" type="submit" name="intent" value="bulk_approve">Approve selected</button>
-				<button class="story-btn" type="submit" name="intent" value="bulk_request_changes">Request changes</button>
-				<button class="story-btn" type="submit" name="intent" value="bulk_assign_me">Assign to me</button>
+				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve">Approve selected</button>
+				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes">Request changes</button>
+				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me">Assign to me</button>
 			</div>
 		</form>
 		{#if ctx.empty}
-			<p class="admin-empty">{ctx.empty_message}</p>
+			<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label={ctx.empty_action_label} action_href={ctx.empty_action_href} extra_class="admin-empty is-compact" />
 		{/if}
-		<div class="story-list">
+		<div class="stories-list story-list">
 			{#each ctx.all_items as item (item.id_raw)}
-				<article class="story-row">
-					<label class="story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" data-bulk-select="1" aria-label="Select story" /></label>
-					<div class="story-main">
-						<div class="story-meta">
+				<article class="stories-row story-row">
+					<label class="stories-select story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" data-bulk-select="1" aria-label="Select story" /></label>
+					<div class="stories-main story-main">
+						<div class="stories-meta story-meta">
 							<span class={item.status_class}>{item.status}</span>
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
@@ -974,145 +1004,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.me-wrap { max-width: 920px; margin: 0 auto; padding: 42px 24px 72px; }
-.me-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 18px; }
-.me-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 0; letter-spacing: -0.02em; }
-.me-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
-.me-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
-.lib-tabs { margin-bottom: 10px; }
-.lib-count { font-size: 11px; opacity: .65; }
-.me-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
-.me-filter-input { width: 210px; }
-.me-filter-input.me-filter-q { width: 230px; }
-.me-filter-form .me-tag-filter { width: 180px; }
-.me-filter-form .me-sort-filter { width: 190px; }
-.me-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
-.me-filter-submit:hover { background: var(--hover); }
-.me-filter-clear { font-size: 13px; color: var(--text-muted); }
-.me-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
-.me-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
-.me-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.me-filter-chip strong { font-weight: 600; color: var(--ink); }
-.me-saved-views { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
-.me-saved-views-head { display: flex; align-items: baseline; gap: 8px; }
-.me-saved-views-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-.me-saved-views-hint { font-size: 12px; color: var(--text-muted); }
-.me-saved-views-list { display: flex; gap: 6px; flex-wrap: wrap; }
-.me-saved-view-item { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); overflow: hidden; }
-.me-saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
-.me-saved-view-link:hover { color: var(--accent-dark); }
-.me-saved-view-delete { margin: 0; display: inline-flex; }
-.me-saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
-.me-saved-view-delete-btn:hover { color: var(--danger); }
-.me-saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.me-saved-view-input { width: 220px; height: 32px; font-size: 12px; }
-.me-saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.me-saved-view-save:hover { background: var(--hover); }
-.me-bulk-form { margin: 0 0 8px; }
-.me-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
-.me-bulk-btn:hover { background: var(--hover); }
-.my-story { display: flex; gap: 18px; align-items: center; border-bottom: 1px solid var(--line); padding: 24px 0; }
-.my-select { display: inline-flex; align-items: center; flex-shrink: 0; }
-.my-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
-.my-main { flex: 1; min-width: 0; }
-.my-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
-.my-title-link { text-decoration: none; color: inherit; }
-.my-title { font-family: var(--serif); font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
-.my-title.is-muted { color: var(--text-muted); }
-.my-title-link:hover .my-title { color: var(--accent-dark); }
-.my-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
-.my-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; flex-wrap: wrap; }
-.my-actions-menu { position: relative; }
-.my-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.my-actions-trigger:hover { background: var(--hover); }
-.my-actions-dropdown { width: 180px; padding: 4px; }
-.my-menu-form { margin: 0; }
-.my-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
-.my-menu-item:hover { background: var(--hover); }
-.my-menu-danger { color: var(--danger); font-weight: 600; }
-.empty-state { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 44px 28px; text-align: center; margin: 18px 0; }
-.empty-title { font-family: var(--serif); font-size: 26px; margin: 0 0 8px; }
-.empty-text { color: var(--text-muted); margin: 0 0 20px; }
-.confirm-copy { margin: 0; }
-.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
-@media (max-width: 640px) {
-	.my-story { flex-direction: column; align-items: flex-start; }
-	.me-head { flex-direction: column; align-items: flex-start; }
-	.me-filter-form .me-filter-input, .me-filter-form .me-filter-input.me-filter-q, .me-filter-form .me-tag-filter, .me-filter-form .me-sort-filter { width: 100%; }
-}
-.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
-.admin-stories-head { margin-bottom: 4px; }
-.admin-stories-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
-.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 6px 0 14px; letter-spacing: -0.02em; }
-.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.admin-empty { color: var(--text-muted); }
-.admin-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 12px; }
-.admin-filter-form [data-andvari-combobox] { width: 220px; }
-.admin-filter-form .admin-status-filter { width: 170px; }
-.admin-filter-form .admin-sort-filter { width: 190px; }
-.admin-filter-input { width: 170px; }
-.admin-filter-input.admin-filter-q { width: 230px; }
-.admin-filter-input.admin-filter-tag { width: 130px; }
-.admin-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
-.admin-filter-submit:hover { background: var(--hover); }
-.admin-filter-clear { font-size: 13px; color: var(--text-muted); }
-.admin-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
-.saved-views { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
-.saved-views-head { display: flex; align-items: baseline; gap: 8px; }
-.saved-views-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-.saved-views-hint { font-size: 12px; color: var(--text-muted); }
-.saved-views-list { display: flex; gap: 6px; flex-wrap: wrap; }
-.saved-view-item { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); overflow: hidden; }
-.saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
-.saved-view-link:hover { color: var(--accent-dark); }
-.saved-view-delete { margin: 0; display: inline-flex; }
-.saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
-.saved-view-delete-btn:hover { color: var(--danger); }
-.saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.saved-view-input { width: 220px; height: 32px; font-size: 12px; }
-.saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.saved-view-save:hover { background: var(--hover); }
-.admin-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
-.admin-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.admin-filter-chip strong { font-weight: 600; color: var(--ink); }
-.bulk-form { margin: 0 0 4px; }
-.bulk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
-.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
-.bulk-select-all input, .story-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
-.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
-.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
-.story-row { display: flex; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
-.story-select { display: inline-flex; align-items: center; flex-shrink: 0; }
-.story-main { flex: 1; min-width: 200px; }
-.story-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
-.status-draft { background: var(--hover); color: var(--ink-soft); }
-.status-published { background: var(--accent-soft); color: var(--accent-dark); }
-.status-review { background: #fff1d6; color: #7a4b00; }
-.status-scheduled { background: #e8f0ff; color: #1d4ed8; }
-.story-inline-form { display: inline-flex; margin: 0; }
-.story-btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
-.story-date { font-size: 13px; color: var(--text-muted); }
-.story-assigned { font-size: 12px; color: var(--text-muted); }
-.story-title-link { text-decoration: none; color: inherit; }
-.story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
-.story-title-link:hover .story-title { color: var(--accent-dark); }
-.story-actions { display: flex; gap: 8px; align-items: center; }
-.story-actions-menu { position: relative; }
-.story-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.story-actions-trigger:hover { background: var(--hover); }
-.story-actions-dropdown { width: 190px; padding: 4px; }
-.story-menu-form { margin: 0; }
-.story-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
-.story-menu-item:hover { background: var(--hover); }
-.story-menu-primary { font-weight: 600; color: var(--ink); }
-.story-btn { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font-size: 13px; text-decoration: none; color: var(--ink); background: var(--paper); cursor: pointer; }
-.story-btn:hover { background: var(--hover); }
-@media (max-width: 760px) {
-	.admin-filter-form .admin-filter-input, .admin-filter-form .admin-filter-input.admin-filter-q, .admin-filter-form .admin-filter-input.admin-filter-tag, .admin-filter-form .admin-status-filter, .admin-filter-form .admin-sort-filter { width: 100%; }
-}
 .stories-page { max-width: 1060px; }
 .stories-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .stories-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
@@ -1123,14 +1014,76 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .stories-scope-link { padding: 5px 11px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); text-decoration: none; }
 .stories-scope-link:hover { color: var(--ink); }
 .stories-scope-link.is-active { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
-.stories-page .me-wrap { max-width: none; margin: 0; padding: 0; }
-.stories-page .lib-tabs { margin-bottom: 14px; }
-.stories-page .me-filter-form { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin-bottom: 12px; }
-.stories-page .me-filter-input { width: 220px; }
-.stories-page .me-filter-form .me-tag-filter { width: 170px; }
-.stories-page .me-filter-form .me-sort-filter { width: 190px; }
-.stories-page .me-saved-views { border: 0; background: transparent; padding: 0; margin: 4px 0 14px; }
-.stories-page .admin-wrap { max-width: none; margin: 0; padding: 0; }
-.stories-page .admin-filter-form { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
-.stories-page .my-story { padding: 20px 0; }
+.stories-body { margin: 0; padding: 0; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+.lib-tabs { margin-bottom: 14px; }
+.lib-count { font-size: 11px; opacity: .65; }
+.stories-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+.stories-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.stories-filter-submit:hover { background: var(--hover); }
+.stories-filter-clear { font-size: 13px; color: var(--text-muted); }
+.stories-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.stories-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.stories-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.stories-filter-chip strong { font-weight: 600; color: var(--ink); }
+.stories-saved-views { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 14px; }
+.stories-saved-views-head { display: flex; align-items: baseline; gap: 8px; }
+.stories-saved-views-title { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+.stories-saved-views-hint { font-size: 12px; color: var(--text-muted); }
+.stories-saved-views-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.stories-saved-view-item { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); overflow: hidden; }
+.stories-saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
+.stories-saved-view-link:hover { color: var(--accent-dark); }
+.stories-saved-view-delete { margin: 0; display: inline-flex; }
+.stories-saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
+.stories-saved-view-delete-btn:hover { color: var(--danger); }
+.stories-saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stories-saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.stories-saved-view-save:hover { background: var(--hover); }
+.bulk-form { margin: 0 0 10px; }
+.bulk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+.bulk-select-all input, .stories-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
+.stories-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.stories-bulk-btn:hover { background: var(--hover); }
+.stories-list { margin: 0; }
+.stories-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
+.stories-select { display: inline-flex; align-items: center; flex-shrink: 0; }
+.stories-main { flex: 1; min-width: 200px; }
+.stories-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
+.status-draft { background: var(--hover); color: var(--ink-soft); }
+.status-published { background: var(--accent-soft); color: var(--accent-dark); }
+.status-review { background: #fff1d6; color: #7a4b00; }
+.status-scheduled { background: #e8f0ff; color: #1d4ed8; }
+.status-trash { background: #fde8e8; color: #b42318; }
+.stories-title-link { text-decoration: none; color: inherit; }
+.my-title, .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+.my-title { margin-bottom: 6px; }
+.my-title.is-muted { color: var(--text-muted); }
+.my-title-link:hover .my-title, .stories-title-link:hover .story-title { color: var(--accent-dark); }
+.my-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+.story-author { font-size: 13px; color: var(--ink-soft); text-decoration: none; }
+.story-date { font-size: 13px; color: var(--text-muted); }
+.story-assigned { font-size: 12px; color: var(--text-muted); }
+.my-actions, .story-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
+.my-actions-menu, .story-actions-menu { position: relative; }
+.my-actions-trigger, .story-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+.my-actions-trigger:hover, .story-actions-trigger:hover { background: var(--hover); }
+.my-actions-dropdown, .story-actions-dropdown { width: 190px; padding: 4px; }
+.my-menu-form, .story-menu-form { margin: 0; }
+.my-menu-item, .story-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
+.my-menu-item:hover, .story-menu-item:hover { background: var(--hover); }
+.my-menu-danger { color: var(--danger); font-weight: 600; }
+.story-menu-primary { font-weight: 600; color: var(--ink); }
+.confirm-copy { margin: 0; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
+@media (max-width: 640px) {
+	.stories-row { flex-direction: column; align-items: flex-start; }
+	.stories-head { flex-direction: column; align-items: flex-start; }
+	.my-actions, .story-actions { width: 100%; }
+}
 </style>

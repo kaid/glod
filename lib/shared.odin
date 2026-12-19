@@ -100,6 +100,22 @@ admin_bulk_done_redirect :: proc(return_href: string, count: int) -> string {
 	return admin_append_query(return_href, fmt.tprintf("bulk=done&count=%d", count))
 }
 
+stories_append_query :: proc(return_href, query: string) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/workspace/stories" && !strings.has_prefix(base, "/workspace/stories?") do base = "/workspace/stories"
+	return admin_append_query(base, query)
+}
+
+stories_return_redirect :: proc(return_href, fallback, query: string) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/workspace/stories" && !strings.has_prefix(base, "/workspace/stories?") do base = fallback
+	return admin_append_query(base, query)
+}
+
+stories_bulk_redirect :: proc(return_href, fallback: string, count: int) -> string {
+	return stories_return_redirect(return_href, fallback, fmt.tprintf("bulk=done&count=%d", count))
+}
+
 url_encode :: proc(s: string) -> string {
 	b := strings.builder_make()
 	hex := "0123456789ABCDEF"
@@ -284,6 +300,12 @@ notifications_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
+notifications_updated_redirect :: proc(return_href: string) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/notifications" && !strings.has_prefix(base, "/notifications?") do base = "/notifications"
+	return admin_append_query(base, "updated=1")
+}
+
 Comment_Admin_Filter :: struct {
 	status:   string,
 	q:        string,
@@ -301,6 +323,17 @@ admin_reports_bulk_redirect :: proc(return_href: string, count: int) -> string {
 admin_reports_updated_redirect :: proc(return_href: string) -> string {
 	base := strings.trim_space(return_href)
 	if base != "/workspace/reports" && !strings.has_prefix(base, "/workspace/reports?") do base = "/workspace/reports"
+	return admin_append_query(base, "updated=1")
+}
+
+admin_tags_href :: proc(q: string) -> string {
+	if len(q) == 0 do return "/workspace/tags"
+	return fmt.tprintf("/workspace/tags?q=%s", url_encode(q))
+}
+
+admin_tags_updated_redirect :: proc(return_href: string) -> string {
+	base := strings.trim_space(return_href)
+	if base != "/workspace/tags" && !strings.has_prefix(base, "/workspace/tags?") do base = "/workspace/tags"
 	return admin_append_query(base, "updated=1")
 }
 

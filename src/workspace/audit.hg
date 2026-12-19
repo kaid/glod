@@ -18,6 +18,7 @@ Option_Item :: struct {
 State :: struct {
 	items:         []Audit_Item,
 	empty:         bool,
+	empty_title:   string,
 	empty_message: string,
 	error:         string,
 	count_text:    string,
@@ -204,7 +205,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.actions = props.actions
 	ctx.targets = props.targets
 	ctx.count_text = fmt.tprintf("%d event%s", props.total, props.total == 1 ? "" : "s")
-	ctx.empty_message = ctx.has_filters ? "No audit entries match these filters." : "No activity recorded yet."
+	ctx.empty_title = ctx.has_filters ? "No matching audit entries." : "No activity recorded yet."
+	ctx.empty_message = ctx.has_filters ? "No audit entries match these filters." : "Staff actions will show up here in order."
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -275,7 +277,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 		{/if}
 		{#if ctx.empty}
-			<p class="admin-empty">{ctx.empty_message}</p>
+			<EmptyState title={ctx.empty_title} description={ctx.empty_message} extra_class="admin-empty is-compact" />
 		{/if}
 		<Table extra_class="audit-table">
 			<TableHeader>
@@ -312,7 +314,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.admin-empty { color: var(--text-muted); border: 1px dashed var(--line-strong); border-radius: 14px; padding: 34px; text-align: center; }
 .audit-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
 .audit-filter-input { width: 165px; }
 .audit-filter-input.audit-filter-q { width: 210px; }
