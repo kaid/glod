@@ -29,7 +29,7 @@ Props :: struct {
 short_datetime :: proc(v: string) -> string {
 	if len(v) >= 16 {
 		if v[4] == '-' && v[7] == '-' && (v[10] == 'T' || v[10] == ' ') && v[13] == ':' {
-			return fmt.tprintf("%s-%s-%s %s:%s", v[0:4], v[5:7], v[8:10], v[11:13], v[14:16])
+			return strings.concatenate([]string{v[0:4], "-", v[5:7], "-", v[8:10], " ", v[11:13], ":", v[14:16]}, context.allocator)
 		}
 	}
 	return v
@@ -39,7 +39,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.class = andvari.date_time_range_picker_class(props.extra_class)
 	ctx.id = props.id
 	ctx.name = props.name
-	ctx.end_name = len(props.end_name) > 0 ? props.end_name : fmt.tprintf("%s_end", props.name)
+	ctx.end_name = len(props.end_name) > 0 ? props.end_name : strings.concatenate([]string{props.name, "_end"}, context.allocator)
 	ctx.start = props.value
 	ctx.end = props.end_value
 	mode := props.mode
@@ -50,11 +50,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.aria_label = ctx.is_range ? "Choose date and time range" : "Choose date and time"
 	if ctx.is_range {
 		if len(ctx.start) > 0 && len(ctx.end) > 0 {
-			ctx.display = fmt.tprintf("%s – %s", short_datetime(ctx.start), short_datetime(ctx.end))
+			ctx.display = strings.concatenate([]string{short_datetime(ctx.start), " – ", short_datetime(ctx.end)}, context.allocator)
 		} else if len(ctx.start) > 0 {
-			ctx.display = fmt.tprintf("%s – …", short_datetime(ctx.start))
+			ctx.display = strings.concatenate([]string{short_datetime(ctx.start), " – …"}, context.allocator)
 		} else if len(ctx.end) > 0 {
-			ctx.display = fmt.tprintf("… – %s", short_datetime(ctx.end))
+			ctx.display = strings.concatenate([]string{"… – ", short_datetime(ctx.end)}, context.allocator)
 		} else {
 			ctx.display = ctx.placeholder
 		}

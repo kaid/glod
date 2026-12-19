@@ -174,6 +174,22 @@ search_input_button_class :: proc(extra := "") -> string {
 	return rune.cx(SEARCH_INPUT_BUTTON_CLASS, extra)
 }
 
+input_group_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-input-group", extra)
+}
+
+INPUT_GROUP_FIELD_CLASS :: "andvari-input-group-field"
+
+input_group_field_class :: proc(extra := "") -> string {
+	return rune.cx(INPUT_GROUP_FIELD_CLASS, extra)
+}
+
+INPUT_GROUP_BUTTON_CLASS :: "andvari-input-group-button"
+
+input_group_button_class :: proc(extra := "") -> string {
+	return rune.cx(INPUT_GROUP_BUTTON_CLASS, extra)
+}
+
 form_error_class :: proc(extra := "") -> string {
 	return rune.cx("mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700", extra)
 }
