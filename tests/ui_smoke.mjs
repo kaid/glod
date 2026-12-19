@@ -55,6 +55,19 @@ const goto = async url => {
 	}
 	throw new Error('goto failed: ' + url);
 };
+const chooseSelect = async (triggerSelector, value) => {
+	await wait(`!!document.querySelector(${JSON.stringify(triggerSelector)})?.closest('[data-andvari-select]')`, 3000);
+	await ev(`(() => {
+		const trig = document.querySelector(${JSON.stringify(triggerSelector)});
+		const root = trig.closest('[data-andvari-select]');
+		if (!root.open) trig.click();
+		const item = Array.from(root.querySelectorAll('[data-select-item]')).find(el => el.getAttribute('data-value') === ${JSON.stringify(value)});
+		if (!item) return false;
+		item.click();
+		return true;
+	})()`);
+	await wait(`(() => { const trig = document.querySelector(${JSON.stringify(triggerSelector)}); const root = trig?.closest('[data-andvari-select]'); return !!root && root.querySelector('input[name]')?.value === ${JSON.stringify(value)}; })()`, 3000);
+};
 const EDITOR_READY = `location.pathname === '/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
 // document that survives a short observation window before driving the editor.
@@ -118,7 +131,15 @@ try {
 	// First-run setup page renders before configuration.
 	await goto(base + '/setup');
 	await wait(`!!document.querySelector('.setup-wrap') && Array.from(document.querySelectorAll('.setup-title')).some(e => e.textContent === 'Configure Muninn')`);
-	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form select[name="storage_backend"]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, backend, and admin fields');
+	assert(await ev(`!!document.querySelector('.setup-form input[name="site_name"]') && !!document.querySelector('.setup-form [data-andvari-select] input[name="storage_backend"]') && !!document.querySelector('.setup-form [data-andvari-select] [data-select-trigger]') && !!document.querySelector('.setup-form input[name="admin_username"]')`), 'setup form should expose site, custom backend Select, and admin fields');
+	assert(await ev(`!!document.querySelector('[data-setup-s3]') && document.querySelector('[data-setup-s3]').hidden`), 'S3 settings should be hidden for the filesystem backend');
+	await chooseSelect('#setup-backend', 's3');
+	assert(await ev(`!document.querySelector('[data-setup-s3]')?.hidden`), 'S3 settings should show when S3 backend is selected');
+	await ev(`document.querySelector('#setup-backend').click()`);
+	await sleep(120);
+	await shot('setup_select');
+	await chooseSelect('#setup-backend', 'filesystem');
+	assert(await ev(`document.querySelector('[data-setup-s3]')?.hidden`), 'S3 settings should hide again for the filesystem backend');
 
 	// Run first-run setup over HTTP and hand the admin session cookie to the browser.
 	const setupBody = new URLSearchParams({
@@ -612,17 +633,23 @@ try {
 	await wait(`!!document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]')`, 5000);
 	const compareHref = await ev(`document.querySelector('.revision-row .revision-actions a[href*="/revisions/compare?from="]').getAttribute('href')`);
 	await goto(base + compareHref);
-	await wait(`!!document.querySelector('.diff-controls #diff-to') && !!document.querySelector('.diff-section')`, 5000);
-	const toOptions = await ev(`Array.from(document.querySelectorAll('#diff-to option')).map(o => ({ value: o.value, label: o.textContent, selected: o.selected }))`);
-	assert(toOptions.some(o => o.value === '' && o.label === 'Current draft' && o.selected), 'compare page should default to current draft');
-	const otherOption = toOptions.find(o => o.value !== '');
-	assert(otherOption, 'compare page should list other revisions as target options');
-	await ev(`(() => {
-		const sel = document.querySelector('#diff-to');
-		sel.value = ${JSON.stringify(otherOption.value)};
-		document.querySelector('.diff-apply').click();
+	await wait(`!!document.querySelector('.diff-controls [data-andvari-select] #diff-to') && !!document.querySelector('.diff-section')`, 5000);
+	const toOptions = await ev(`(() => {
+		const root = document.querySelector('#diff-to').closest('[data-andvari-select]');
+		return {
+			value: root.querySelector('input[name="to"]')?.value,
+			label: root.querySelector('[data-select-label]')?.textContent,
+			items: Array.from(root.querySelectorAll('[data-select-item]')).map(el => ({ value: el.getAttribute('data-value'), label: el.textContent.trim(), selected: el.getAttribute('aria-selected') === 'true' }))
+		};
 	})()`);
-	await wait(`location.search.includes('to=${otherOption.value}') && document.querySelector('#diff-to')?.value === ${JSON.stringify(otherOption.value)} && !!document.querySelector('.diff-section')`, 5000);
+	assert.equal(toOptions.value, '', 'compare page should default to current draft');
+	assert.equal(toOptions.label, 'Current draft');
+	assert(toOptions.items.some(o => o.value === '' && o.selected), 'current draft should be marked selected');
+	const otherOption = toOptions.items.find(o => o.value !== '');
+	assert(otherOption, 'compare page should list other revisions as target options');
+	await chooseSelect('#diff-to', otherOption.value);
+	await ev(`document.querySelector('.diff-apply').click()`);
+	await wait(`location.search.includes('to=${otherOption.value}') && document.querySelector('.diff-controls input[name="to"]')?.value === ${JSON.stringify(otherOption.value)} && !!document.querySelector('.diff-section')`, 5000);
 	assert(await ev(`document.querySelector('.diff-side-new .diff-side-value')?.textContent.includes('Revision #')`), 'target label should show the selected revision');
 	await shot('revisions_compare');
 	await goto(base + '/me');
@@ -788,7 +815,7 @@ try {
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
 	assert(await ev(`!!document.querySelector('.admin-settings-form #admin-site-tagline') && !!document.querySelector('.admin-settings-form #admin-site-description')`), 'general settings should expose tagline and description');
-	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').value === 'open'`), 'general settings should expose registration mode');
+	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').closest('[data-andvari-select]')?.querySelector('input[name="registration_mode"]')?.value === 'open'`), 'general settings should expose custom registration mode Select');
 	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]'); return !!cb && cb.checked; })()`), 'comments should be enabled by default');
 	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]'); return !!cb && cb.checked; })()`), 'link prefetch should be enabled by default');
 	assert(await ev(`document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'on'`), 'SSR root should expose prefetch on');
@@ -837,11 +864,9 @@ try {
 	// Registration entry points follow open / invite / closed modes.
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
-	await ev(`(() => {
-		document.querySelector('#admin-registration-mode').value = 'invite';
-		document.querySelector('.admin-settings-form button[type="submit"]').click();
-	})()`);
-	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'invite'`, 5000);
+	await chooseSelect('#admin-registration-mode', 'invite');
+	await ev(`document.querySelector('.admin-settings-form button[type="submit"]').click()`);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[name="registration_mode"]')?.value === 'invite'`, 5000);
 	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
 	await goto(base + '/login');
 	await wait(`!!document.querySelector('.auth-card')`);
@@ -853,11 +878,9 @@ try {
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
-	await ev(`(() => {
-		document.querySelector('#admin-registration-mode').value = 'closed';
-		document.querySelector('.admin-settings-form button[type="submit"]').click();
-	})()`);
-	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'closed'`, 5000);
+	await chooseSelect('#admin-registration-mode', 'closed');
+	await ev(`document.querySelector('.admin-settings-form button[type="submit"]').click()`);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[name="registration_mode"]')?.value === 'closed'`, 5000);
 	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
 	await goto(base + '/login');
 	await wait(`!!document.querySelector('.auth-card')`);
@@ -870,11 +893,9 @@ try {
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
 	await goto(base + '/admin/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
-	await ev(`(() => {
-		document.querySelector('#admin-registration-mode').value = 'open';
-		document.querySelector('.admin-settings-form button[type="submit"]').click();
-	})()`);
-	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('#admin-registration-mode')?.value === 'open'`, 5000);
+	await chooseSelect('#admin-registration-mode', 'open');
+	await ev(`document.querySelector('.admin-settings-form button[type="submit"]').click()`);
+	await wait(`document.readyState === 'complete' && location.search.includes('saved=1') && document.querySelector('.admin-settings-form input[name="registration_mode"]')?.value === 'open'`, 5000);
 	// Link prefetch toggle actually controls router hover fetches.
 	await goto(base + '/admin/settings/general');
 	await wait(`document.readyState === 'complete' && !!document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]')`);

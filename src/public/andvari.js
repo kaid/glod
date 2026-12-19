@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  var DIALOG_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary:not([disabled]), [data-select-trigger], [tabindex]:not([tabindex="-1"])';
   var dialogScrollLocks = 0;
   var dialogPreviousOverflow = '';
 
@@ -327,6 +327,104 @@
     refresh();
   }
 
+  function initSelect(root) {
+    if (root.dataset.selectBound === '1') return;
+    root.dataset.selectBound = '1';
+    var hidden = root.querySelector('[data-select-value]');
+    var label = root.querySelector('[data-select-label]');
+    var summary = root.querySelector('[data-select-trigger]') || root.querySelector('summary');
+    var items = Array.prototype.slice.call(root.querySelectorAll('[data-select-item]'));
+    var active = -1;
+    function itemLabel(el) {
+      return el.getAttribute('data-label') || (el.textContent || '').trim();
+    }
+    function itemValue(el) {
+      var v = el.getAttribute('data-value');
+      return v === null ? itemLabel(el) : v;
+    }
+    function markSelected(el) {
+      items.forEach(function (it) { it.setAttribute('aria-selected', it === el ? 'true' : 'false'); });
+    }
+    function setActive(index) {
+      active = index;
+      items.forEach(function (it, i) {
+        it.classList.toggle('bg-accent', i === active);
+        it.classList.toggle('text-accent-foreground', i === active);
+      });
+    }
+    function selectItem(el) {
+      if (!el) return;
+      var value = itemValue(el);
+      if (hidden) hidden.value = value;
+      if (label) label.textContent = itemLabel(el);
+      markSelected(el);
+      root.removeAttribute('open');
+      if (summary) summary.setAttribute('aria-expanded', 'false');
+      if (hidden) {
+        try { hidden.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+      }
+      if (summary) { try { summary.focus(); } catch (e) {} }
+    }
+    function syncInitial() {
+      var current = hidden ? hidden.value : '';
+      var matched = null;
+      items.forEach(function (it) {
+        if (matched) return;
+        if (itemValue(it) === current || it.getAttribute('aria-selected') === 'true') matched = it;
+      });
+      if (matched) {
+        if (label) label.textContent = itemLabel(matched);
+        markSelected(matched);
+        setActive(items.indexOf(matched));
+      }
+    }
+    items.forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        selectItem(el);
+      });
+      el.addEventListener('mouseenter', function () {
+        var idx = items.indexOf(el);
+        if (idx >= 0) setActive(idx);
+      });
+    });
+    if (summary) {
+      summary.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (!root.open) {
+            root.setAttribute('open', '');
+            summary.setAttribute('aria-expanded', 'true');
+          }
+          if (items.length === 0) return;
+          if (active < 0) active = items.findIndex(function (it) { return it.getAttribute('aria-selected') === 'true'; });
+          active = (active + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          setActive(active);
+          if (items[active].scrollIntoView) items[active].scrollIntoView({ block: 'nearest' });
+        } else if (ev.key === 'Escape' && root.open) {
+          ev.preventDefault();
+          root.removeAttribute('open');
+          summary.setAttribute('aria-expanded', 'false');
+        } else if (ev.key === 'Enter' && root.open) {
+          ev.preventDefault();
+          if (active >= 0 && items[active]) selectItem(items[active]);
+        } else if (ev.key === 'Home' && root.open && items.length > 0) {
+          ev.preventDefault(); setActive(0);
+        } else if (ev.key === 'End' && root.open && items.length > 0) {
+          ev.preventDefault(); setActive(items.length - 1);
+        }
+      });
+    }
+    root.addEventListener('toggle', function () {
+      if (summary) summary.setAttribute('aria-expanded', root.open ? 'true' : 'false');
+      if (root.open) {
+        var selected = items.findIndex(function (it) { return it.getAttribute('aria-selected') === 'true'; });
+        setActive(selected >= 0 ? selected : (items.length > 0 ? 0 : -1));
+      }
+    });
+    syncInitial();
+  }
+
   function initTabs(root) {
     var tabs = Array.prototype.slice.call(root.querySelectorAll('a, button'));
     if (tabs.length === 0) return;
@@ -384,6 +482,7 @@
   function scanEnhancements() {
     document.querySelectorAll('[data-andvari-command]').forEach(initCommand);
     document.querySelectorAll('[data-andvari-combobox]').forEach(initCombobox);
+    document.querySelectorAll('[data-andvari-select]').forEach(initSelect);
     document.querySelectorAll('[data-andvari-tabs]').forEach(initTabs);
     document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
     document.querySelectorAll('[data-andvari-dialog]').forEach(initDialogFocus);

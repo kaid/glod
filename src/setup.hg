@@ -8,6 +8,11 @@ State :: struct {
 	base_url:      string,
 	db_path:       string,
 	storage_backend: string,
+	backend_label: string,
+	backend_is_s3: bool,
+	fs_selected:   bool,
+	s3_selected:   bool,
+	s3_hidden:     bool,
 	s3_endpoint:   string,
 	s3_bucket:     string,
 	s3_region:     string,
@@ -58,6 +63,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.base_url = props.base_url
 	ctx.db_path = props.db_path
 	ctx.storage_backend = props.storage_backend
+	ctx.backend_is_s3 = strings.equal_fold(strings.trim_space(props.storage_backend), "s3")
+	ctx.backend_label = ctx.backend_is_s3 ? "S3-compatible object storage" : "Local filesystem"
+	ctx.fs_selected = !ctx.backend_is_s3
+	ctx.s3_selected = ctx.backend_is_s3
+	ctx.s3_hidden = !ctx.backend_is_s3
 	ctx.s3_endpoint = props.s3_endpoint
 	ctx.s3_bucket = props.s3_bucket
 	ctx.s3_region = props.s3_region
@@ -137,12 +147,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Input id="setup-uploads" name="uploads_dir" value="uploads" />
 					<h2 class="setup-section">Media storage backend</h2>
 					<Label text="Backend" for_id="setup-backend" />
-					<Select id="setup-backend" name="storage_backend">
-						<option value="filesystem" selected="selected">Local filesystem</option>
-						<option value="s3">S3-compatible object storage</option>
+					<Select id="setup-backend" name="storage_backend" value={ctx.storage_backend} label={ctx.backend_label} placeholder="Choose a storage backend">
+						<SelectItem value="filesystem" selected={ctx.fs_selected}>Local filesystem</SelectItem>
+						<SelectItem value="s3" selected={ctx.s3_selected}>S3-compatible object storage</SelectItem>
 					</Select>
-					<details class="setup-s3">
-						<summary class="setup-s3-summary">S3-compatible settings</summary>
+					<div class="setup-s3" data-setup-s3="1" hidden={ctx.s3_hidden}>
+						<h3 class="setup-s3-title">S3-compatible settings</h3>
 						<Label text="S3 endpoint" for_id="setup-s3-endpoint" />
 						<Input id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="http://127.0.0.1:9000" />
 						<Label text="Bucket" for_id="setup-s3-bucket" />
@@ -155,7 +165,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<Input id="setup-s3-secret" name="s3_secret_key" type="password" />
 						<Label text="Key prefix" for_id="setup-s3-prefix" />
 						<Input id="setup-s3-prefix" name="s3_prefix" value={ctx.s3_prefix} placeholder="uploads/" />
-					</details>
+					</div>
 					<h2 class="setup-section">Admin account</h2>
 					<Label text="Username" for_id="setup-admin" />
 					<Input id="setup-admin" name="admin_username" placeholder="admin" required="true" />
@@ -180,9 +190,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .setup-form { display: flex; flex-direction: column; gap: 8px; }
 .setup-section { font-family: var(--serif); font-size: 20px; margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); }
 .setup-form .setup-section:first-of-type { border-top: 0; padding-top: 0; }
-.setup-s3 { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.setup-s3[open] { display: flex; flex-direction: column; gap: 8px; }
-.setup-s3-summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.setup-s3 { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.setup-s3[hidden] { display: none; }
+.setup-s3-title { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .setup-error { margin-bottom: 16px; }
 .setup-actions { margin-top: 16px; display: flex; justify-content: flex-end; }
 </style>

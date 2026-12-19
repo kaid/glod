@@ -151,6 +151,8 @@ try {
 	assert(setupHtml.includes('name="site_name"'));
 	assert(setupHtml.includes('name="storage_backend"'));
 	assert(setupHtml.includes('name="s3_endpoint"'));
+	assert(setupHtml.includes('data-setup-s3="1"'), 'setup page should mark the S3 settings block');
+	assert(setupHtml.includes('data-andvari-select="1"'), 'storage backend should use the shadcn-style Select component');
 	assert(setupHtml.includes('name="admin_username"'));
 	let setupRes = await postForm('/setup', {
 		site_name: 'Muninn', base_url: '', db_path: '', uploads_dir: 'uploads',
@@ -663,7 +665,8 @@ try {
 	assert(generalGet.includes('name="comments_enabled"'), 'general settings should expose the comments toggle');
 	assert(generalGet.includes('name="prefetch_enabled"'), 'general settings should expose the link prefetch toggle');
 	assert(generalGet.includes('name="registration_mode"'), 'general settings should expose registration modes');
-	assert(generalGet.includes('value="open" selected'), 'open registration should be the default mode');
+	assert(generalGet.includes('data-andvari-select="1"'), 'registration mode should use the custom Select component');
+	assert(/data-select-item="1"[^>]*data-value="open"[^>]*aria-selected="true"/.test(generalGet), 'open registration should be the default mode');
 	let advancedGet = await (await fetch(base + '/admin/settings/advanced', { headers: { Cookie: ada } })).text();
 	assert(advancedGet.includes('Runtime &amp; storage'));
 	assert(advancedGet.includes('filesystem'));
@@ -982,7 +985,8 @@ try {
 	assert(compareHtml.includes('diff-add'));
 	assert(compareHtml.includes('id="diff-to"') && compareHtml.includes('name="to"'), 'compare page should expose target revision selector');
 	assert(compareHtml.includes('Compare with'));
-	assert(/<option[^>]*value=""[^>]*selected/.test(compareHtml), 'current draft should be the default target');
+	assert(compareHtml.includes('data-andvari-select="1"') && compareHtml.includes('data-select-item="1"'), 'target selector should be a custom Select');
+	assert(/data-select-item="1"[^>]*data-value=""[^>]*aria-selected="true"/.test(compareHtml), 'current draft should be the default target');
 	// Build another revision, then compare older revisions via the to parameter.
 	let addCompareRev = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me v3', subtitle: 'Needs review', tags: 'review', body: '<p>Third version</p>', cover_image: '' }, carol);
 	assert.equal(addCompareRev.status, 200);
@@ -995,7 +999,7 @@ try {
 	assert.equal(compareToPage.status, 200);
 	const compareToHtml = await compareToPage.text();
 	assert(compareToHtml.includes('Compare revisions'));
-	assert(new RegExp(`<option[^>]*value="${compareToSel}"[^>]*selected`).test(compareToHtml), 'selected target revision should stay selected');
+	assert(new RegExp(`data-select-item="1"[^>]*data-value="${compareToSel}"[^>]*aria-selected="true"`).test(compareToHtml), 'selected target revision should stay selected');
 	assert(compareToHtml.includes('diff-del') && compareToHtml.includes('diff-add'));
 	let compareBadTarget = await fetch(base + `/story/${reviewStoryId}/revisions/compare?from=${compareFromSel}&to=999999`, { headers: { Cookie: carol } });
 	assert.equal(compareBadTarget.status, 200);

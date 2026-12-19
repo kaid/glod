@@ -8,6 +8,7 @@ State :: struct {
 	comments_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
+	registration_label: string,
 	reg_open: bool,
 	reg_invite: bool,
 	reg_closed: bool,
@@ -24,6 +25,7 @@ Props :: struct {
 	comments_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
+	registration_label: string,
 	reg_open: bool,
 	reg_invite: bool,
 	reg_closed: bool,
@@ -72,6 +74,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.reg_open = props.registration_mode == "open"
 	ctx.reg_invite = props.registration_mode == "invite"
 	ctx.reg_closed = props.registration_mode == "closed"
+	ctx.registration_label = "Open — anyone can create an account"
+	if ctx.reg_invite do ctx.registration_label = "Invite only — requires an invite code"
+	if ctx.reg_closed do ctx.registration_label = "Closed — no new accounts"
 	ctx.base_url = props.base_url
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -149,11 +154,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				<div class="admin-settings-field">
 					<label class="admin-settings-label" for="admin-registration-mode">Registration</label>
-					<select class="admin-settings-select" id="admin-registration-mode" name="registration_mode">
-						<option value="open" selected={ctx.reg_open}>Open — anyone can create an account</option>
-						<option value="invite" selected={ctx.reg_invite}>Invite only — requires an invite code</option>
-						<option value="closed" selected={ctx.reg_closed}>Closed — no new accounts</option>
-					</select>
+					<Select id="admin-registration-mode" name="registration_mode" value={ctx.registration_mode} label={ctx.registration_label} placeholder="Choose registration mode">
+						<SelectItem value="open" selected={ctx.reg_open}>Open — anyone can create an account</SelectItem>
+						<SelectItem value="invite" selected={ctx.reg_invite}>Invite only — requires an invite code</SelectItem>
+						<SelectItem value="closed" selected={ctx.reg_closed}>Closed — no new accounts</SelectItem>
+					</Select>
 					<p class="admin-settings-hint">Invite codes are created under Collaboration. Invite only asks for an invite code; Closed hides the public registration form and disables new accounts.</p>
 				</div>
 				<div class="admin-settings-field">
