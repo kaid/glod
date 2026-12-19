@@ -49,9 +49,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<div class="andvari-dtp-days" data-dtp-days="1"></div>
 			<div class="andvari-dtp-time">
 				<span>Time</span>
-				<select data-dtp-hour="1" aria-label="Hour"></select>
-				<span>:</span>
-				<select data-dtp-minute="1" aria-label="Minute"></select>
+				<input class="andvari-dtp-time-input" type="time" data-dtp-time="1" step="60" aria-label="Time" />
 			</div>
 			<div class="andvari-dtp-foot">
 				<button class="andvari-dtp-link" type="button" data-dtp-clear="1">Clear</button>
@@ -83,7 +81,8 @@ setup :: proc(ctx: ^State, props: Props) {
 .andvari-dtp-day.is-empty { visibility: hidden; }
 .andvari-dtp-time { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border, var(--line, #e7e4dc)); color: var(--text-muted, #6b7280); font-size: 12px; }
 .andvari-dtp-time span:first-child { margin-right: auto; font-weight: 600; }
-.andvari-dtp-time select { height: 30px; padding: 0 5px; border: 1px solid var(--border, var(--line-strong, #d6d2c8)); border-radius: 6px; background: var(--paper, #fff); color: var(--ink, #111827); font: 12px var(--sans, sans-serif); }
+.andvari-dtp-time-input { width: 118px; height: 30px; padding: 0 7px; border: 1px solid var(--border, var(--line-strong, #d6d2c8)); border-radius: 6px; background: var(--paper, #fff); color: var(--ink, #111827); font: 12px var(--sans, sans-serif); }
+.andvari-dtp-time-input:focus-visible { outline: none; border-color: var(--accent-dark, var(--ring, #64748b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 14%, transparent); }
 .andvari-dtp-foot { display: flex; justify-content: space-between; margin-top: 10px; }
 .andvari-dtp-link { border: 0; background: transparent; color: var(--accent-dark, #146c12); font: 600 12px var(--sans, sans-serif); cursor: pointer; padding: 2px 0; }
 .andvari-dtp-link:hover { text-decoration: underline; }

@@ -669,8 +669,7 @@
     var panel = root.querySelector('[data-dtp-panel]');
     var monthEl = root.querySelector('[data-dtp-month]');
     var daysEl = root.querySelector('[data-dtp-days]');
-    var hourSel = root.querySelector('[data-dtp-hour]');
-    var minuteSel = root.querySelector('[data-dtp-minute]');
+    var timeInput = root.querySelector('[data-dtp-time]');
     if (!hidden || !trigger || !panel) return;
     var placeholder = label ? label.textContent : '';
     var monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -688,22 +687,6 @@
     var timeH = selected ? selected.hh : 9;
     var timeM = selected ? selected.mm : 0;
     var view = selected ? new Date(selected.y, selected.m - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
-    if (hourSel) {
-      hourSel.innerHTML = '';
-      for (var h = 0; h < 24; h++) {
-        var oh = document.createElement('option');
-        oh.value = pad(h); oh.textContent = pad(h);
-        hourSel.appendChild(oh);
-      }
-    }
-    if (minuteSel) {
-      minuteSel.innerHTML = '';
-      for (var mi = 0; mi < 60; mi++) {
-        var om = document.createElement('option');
-        om.value = pad(mi); om.textContent = pad(mi);
-        minuteSel.appendChild(om);
-      }
-    }
     function formatValue(s) {
       return s.y + '-' + pad(s.m) + '-' + pad(s.d) + 'T' + pad(s.hh) + ':' + pad(s.mm);
     }
@@ -714,6 +697,7 @@
     function sync(dispatch) {
       hidden.value = selected ? formatValue(selected) : '';
       if (label) label.textContent = formatLabel(selected);
+      if (timeInput) timeInput.value = pad(timeH) + ':' + pad(timeM);
       if (dispatch) {
         hidden.dispatchEvent(new Event('input', { bubbles: true }));
         hidden.dispatchEvent(new Event('change', { bubbles: true }));
@@ -755,8 +739,7 @@
         })(d));
         daysEl.appendChild(btn);
       }
-      if (hourSel) hourSel.value = pad(timeH);
-      if (minuteSel) minuteSel.value = pad(timeM);
+      if (timeInput) timeInput.value = pad(timeH) + ':' + pad(timeM);
     }
     function setOpen(open) {
       panel.hidden = !open;
@@ -787,14 +770,22 @@
     if (prev) prev.addEventListener('click', function (ev) { ev.preventDefault(); view.setMonth(view.getMonth() - 1); render(); });
     var next = root.querySelector('[data-dtp-next]');
     if (next) next.addEventListener('click', function (ev) { ev.preventDefault(); view.setMonth(view.getMonth() + 1); render(); });
-    if (hourSel) hourSel.addEventListener('change', function () {
-      timeH = parseInt(hourSel.value, 10) || 0;
-      if (selected) { selected.hh = timeH; sync(true); }
-    });
-    if (minuteSel) minuteSel.addEventListener('change', function () {
-      timeM = parseInt(minuteSel.value, 10) || 0;
-      if (selected) { selected.mm = timeM; sync(true); }
-    });
+    if (timeInput) {
+      timeInput.addEventListener('input', function () {
+        var m = /^(\d{2}):(\d{2})/.exec(timeInput.value || '');
+        if (!m) return;
+        timeH = parseInt(m[1], 10) || 0;
+        timeM = parseInt(m[2], 10) || 0;
+        if (selected) { selected.hh = timeH; selected.mm = timeM; sync(false); }
+      });
+      timeInput.addEventListener('change', function () {
+        var m = /^(\d{2}):(\d{2})/.exec(timeInput.value || '');
+        if (!m) return;
+        timeH = parseInt(m[1], 10) || 0;
+        timeM = parseInt(m[2], 10) || 0;
+        if (selected) { selected.hh = timeH; selected.mm = timeM; sync(true); }
+      });
+    }
     var clear = root.querySelector('[data-dtp-clear]');
     if (clear) clear.addEventListener('click', function (ev) { ev.preventDefault(); selected = null; render(); sync(true); setOpen(false); });
     var todayBtn = root.querySelector('[data-dtp-today]');
