@@ -157,8 +157,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.form_action = props.form_action
 	ctx.btn_ghost = props.btn_ghost
 	ctx.btn_primary = props.btn_primary
-	ctx.story_links_class = len(props.story_id) > 0 ? props.btn_ghost : fmt.tprintf("%s is-hidden", props.btn_ghost)
-	ctx.schedule_btn_class = fmt.tprintf("%s editor-schedule-btn", props.btn_ghost)
+	ctx.story_links_class = len(props.story_id) > 0 ? props.btn_ghost : strings.concatenate([]string{props.btn_ghost, " is-hidden"}, context.allocator)
+	ctx.schedule_btn_class = strings.concatenate([]string{props.btn_ghost, " editor-schedule-btn"}, context.allocator)
 	ctx.btn_danger = props.btn_danger
 	ctx.error_class = props.error_class
 	ctx.cover_image = props.cover_image

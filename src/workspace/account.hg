@@ -6,6 +6,7 @@ State :: struct {
 	bio:            string,
 	avatar:         string,
 	username:       string,
+	profile_href:   string,
 	handle_text:    string,
 	error:          string,
 	saved:          bool,
@@ -67,6 +68,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.bio = props.bio
 	ctx.avatar = props.avatar
 	ctx.username = props.username
+	ctx.profile_href = fmt.tprintf("/u/%s", props.username)
 	ctx.handle_text = props.handle_text
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -157,7 +159,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<p class="settings-note"><span>Username</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">·</span><span>{ctx.joined_meta}</span></p>
 				<div class="settings-actions">
 					<button class={ctx.submit_class} type="submit">Save changes</button>
-					<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
+					<a class={ctx.ghost_class} href={ctx.profile_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
 				</div>
 			</section>
 		</form>

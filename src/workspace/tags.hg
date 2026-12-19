@@ -149,19 +149,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class="tag-view-link" href={item.view_href}>View →</a>
 					</div>
 					<div class="tag-actions">
-						<form class="tag-inline" method="POST" action="/workspace/tags">
+						<form class="tag-inline tag-rename-form" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="rename" />
-							<input class="tag-input" name="new_name" value={item.name} aria-label="New tag name" required="true" />
-							<button class="tag-btn" type="submit">Rename</button>
+							<InputGroup name="new_name" value={item.name} aria_label="New tag name" required="true" button_label="Rename" input_class="tag-input" button_class="tag-btn" />
 						</form>
-						<form class="tag-inline" method="POST" action="/workspace/tags">
+						<form class="tag-inline tag-merge-form" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="merge" />
-							<input class="tag-input" name="target_slug" placeholder="Merge into slug…" aria-label="Merge target slug" required="true" />
-							<button class="tag-btn" type="submit">Merge</button>
+							<InputGroup name="target_slug" placeholder="Merge into slug…" aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="tag-btn" />
 						</form>
 						{#if !item.in_use}
 							<form class="tag-inline" method="POST" action="/workspace/tags">
@@ -176,8 +174,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<input type="hidden" name="tag_id" value={item.id_raw} />
 						<input type="hidden" name="return_href" value={ctx.current_href} />
 						<input type="hidden" name="intent" value="describe" />
-						<input class="tag-desc-input" name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria-label="Tag description" />
-						<button class="tag-btn" type="submit">Save description</button>
+						<InputGroup name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="tag-btn" />
 					</form>
 				</article>
 			{/each}
@@ -205,6 +202,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .tag-view-link:hover { text-decoration: underline; }
 .tag-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tag-desc-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; margin: 0; }
+.tag-rename-form { width: 218px; }
+.tag-merge-form { width: 238px; }
 .tag-desc-input { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
 .tag-inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .tag-input { height: 30px; width: 150px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
@@ -217,7 +216,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	.tag-actions { width: 100%; }
 	.tag-desc-form { flex-direction: column; align-items: stretch; }
 	.tag-desc-input { width: 100%; }
-	.tag-inline { flex: 1; min-width: 200px; }
-	.tag-input { flex: 1; width: auto; min-width: 0; }
+	.tag-inline { flex: 1; width: auto; min-width: 200px; }
+	.tag-desc-form { flex-direction: row; align-items: center; }
+	.tag-desc-input { width: auto; }
 }
 </style>

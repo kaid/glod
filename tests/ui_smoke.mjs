@@ -583,6 +583,7 @@ try {
 	await waitForScript('/interactions.js');
 	await assertLazyScripts(['/interactions.js'], 'account');
 	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 2 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
+	assert(await ev(`(() => { const a = document.querySelector('.settings-actions a'); return a?.getAttribute('href') === '/u/ada'; })()`), 'View profile link should point at the resolved username route');
 	await shot('account_settings');
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
@@ -851,12 +852,12 @@ try {
 	// Story team page.
 	await goto(base + '/workspace/story/1/team');
 	await wait(`!!document.querySelector('.team-wrap') && document.querySelector('.admin-title')?.textContent === 'Story team'`);
-	assert(await ev(`!!document.querySelector('.team-add-form')`), 'team page should show collaboration controls');
+	assert(await ev(`!!document.querySelector('.team-add-form') && document.querySelectorAll('.team-add-form .andvari-input-group').length === 2`), 'team page should show collaboration controls using input groups');
 
 	// Admin pages (first registered user is admin).
 	await goto(base + '/workspace/overview');
 	await wait(`!!document.querySelector('.admin-wrap') && document.querySelector('.admin-title')?.textContent === 'Workspace'`);
-	assert(await ev(`!!document.querySelector('[data-andvari-command] input')`), 'admin command menu should render');
+	assert(await ev(`!!document.querySelector('[data-andvari-command] input') && !document.querySelector('.admin-links') && !document.querySelector('.admin-link')`), 'admin command menu should render without duplicate quick-link buttons');
 	const commandFiltered = await ev(`(() => {
 		const wrap = document.querySelector('.admin-command-wrap');
 		const input = wrap.querySelector('[data-andvari-command-input]');
@@ -1029,7 +1030,7 @@ try {
 	await shot('admin_users_sheet');
 	await ev(`document.querySelector('dialog[data-andvari-sheet][open] [data-dialog-close]').click()`);
 	await wait(`!document.querySelector('dialog[data-andvari-sheet][open]')`, 3000);
-	assert(await ev(`!!document.querySelector('.invite-card .invite-create-form')`), 'collaboration page should expose invite creation');
+	assert(await ev(`!!document.querySelector('.invite-card .invite-create-form .andvari-input-group')`), 'collaboration page should expose invite creation in an input group');
 	await ev(`(() => {
 		document.querySelector('.invite-note-input').value = 'UI invite';
 		document.querySelector('.invite-create-form button[type="submit"]').click();
@@ -1124,6 +1125,7 @@ try {
 		document.querySelector('.saved-view-save').click();
 	})()`);
 	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing' && document.querySelector('.admin-flash')?.textContent.includes('Filter view saved')`, 6000);
+	assert(await ev(`!!document.querySelector('.saved-view-form .andvari-input-group')`), 'saved view form should use an input group');
 	await shot('admin_saved_views');
 	await goto(base + '/workspace/stories');
 	await wait(`!location.search && !!document.querySelector('.saved-view-link') && document.querySelector('.saved-view-link').textContent === 'Rich Writing'`, 5000);
@@ -1145,6 +1147,8 @@ try {
 	assert(await ev(`!!document.querySelector('.tag-search-form .andvari-search-input') && !!document.querySelector('.tag-search-form .tag-search-btn')`), 'tags search should use the embedded input group');
 	assert(await ev(`document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/workspace/tags"]')`), 'workspace nav should mark Tags active');
 	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]') && !!document.querySelector('.tag-row input[name="description"]')`), 'tag rows should expose rename, merge, and description controls');
+	assert(await ev(`document.querySelectorAll('.tag-row .andvari-input-group').length >= 3 && document.querySelectorAll('.tag-row .tag-inline .andvari-input-group').length >= 2 && document.querySelector('.tag-desc-form .andvari-input-group')`), 'tag action inputs should use unified input groups');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.tag-search-form .andvari-search-input')).borderRadius`), '8px', 'search input group should use the standard rounded corners');
 	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=Writing') && !!document.querySelector('.tag-row') && document.body.textContent.toLowerCase().includes('writing')`, 5000);
 	await ev(`document.querySelector('.tag-search-clear').click()`);

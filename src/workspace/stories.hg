@@ -903,8 +903,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="me-view-name" extra_class="sr-only" />
-				<Input id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="stories-saved-view-input me-saved-view-input" />
-				<button class="stories-saved-view-save me-saved-view-save" type="submit">Save view</button>
+				<div class="saved-view-field">
+					<InputGroup id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input me-saved-view-input" button_class="stories-saved-view-save me-saved-view-save" />
+				</div>
 			</form>
 		</section>
 		<form class="bulk-form me-bulk-form" method="POST" action="/workspace/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
@@ -1069,8 +1070,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="admin-view-name" extra_class="sr-only" />
-				<Input id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" extra_class="stories-saved-view-input saved-view-input" />
-				<button class="stories-saved-view-save saved-view-save" type="submit">Save view</button>
+				<div class="saved-view-field">
+					<InputGroup id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input saved-view-input" button_class="stories-saved-view-save saved-view-save" />
+				</div>
 			</form>
 		</section>
 		<form class="bulk-form" method="POST" action="/workspace/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
@@ -1173,6 +1175,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .stories-saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
 .stories-saved-view-delete-btn:hover { color: var(--danger); }
 .stories-saved-view-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.saved-view-field { width: 320px; max-width: 100%; }
 .stories-saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
 .stories-saved-view-save:hover { background: var(--hover); }
 .bulk-form { margin: 0 0 10px; }

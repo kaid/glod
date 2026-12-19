@@ -419,8 +419,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 											<input type="hidden" name="comment_id" value={comment.id_raw} />
 											<input type="hidden" name="intent" value="report" />
-											<input class="comment-report-reason" name="reason" placeholder="What's wrong with this response?" maxlength="500" />
-											<button class="comment-report-submit" type="submit">Submit report</button>
+											<div class="comment-report-field">
+												<InputGroup name="reason" placeholder="What's wrong with this response?" maxlength="500" aria_label="Report reason" button_label="Submit report" input_class="comment-report-reason" button_class="comment-report-submit" />
+											</div>
 										</form>
 									</details>
 								{/if}
@@ -503,8 +504,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .comment-report-toggle::-webkit-details-marker { display: none; }
 .comment-report-toggle:hover { color: var(--danger); }
 .comment-report-form { display: flex; gap: 6px; margin: 8px 0 0; flex-wrap: wrap; }
-.comment-report-reason { flex: 1; min-width: 180px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 9px; font: 13px var(--sans); background: #fff; color: var(--ink); }
-.comment-report-submit { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 10px; font: 600 12px var(--sans); cursor: pointer; }
+.comment-report-field { flex: 1; min-width: 240px; max-width: 560px; }
 .comment-reply-link:hover { color: var(--accent-dark); }
 .comment-reply { margin-top: 8px; }
 .comment-reply-toggle { cursor: pointer; font-size: 13px; color: var(--text-muted); list-style: none; }

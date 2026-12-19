@@ -192,8 +192,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<form class="team-add-form" method="POST" action={ctx.form_action}>
 					<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 					<input type="hidden" name="intent" value="add_collab" />
-					<input class="team-input" name="username" placeholder="Username" required="required" />
-					<button class={ctx.submit_class} type="submit">Add co-author</button>
+					<div class="team-field">
+						<InputGroup name="username" placeholder="Username" aria_label="Co-author username" required="true" button_label="Add co-author" input_class="team-input" />
+					</div>
 				</form>
 			{/if}
 		</section>
@@ -205,8 +206,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<form class="team-add-form" method="POST" action={ctx.form_action}>
 						<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 						<input type="hidden" name="intent" value="assign_editor" />
-						<input class="team-input" name="username" placeholder="Editor username" required="required" />
-						<button class={ctx.submit_class} type="submit">Assign editor</button>
+						<div class="team-field">
+							<InputGroup name="username" placeholder="Editor username" aria_label="Editor username" required="true" button_label="Assign editor" input_class="team-input" />
+						</div>
 					</form>
 					{#if ctx.has_assigned}
 						<form method="POST" action={ctx.form_action} class="m-0">
@@ -236,8 +238,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .team-collab-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team-collab-row form { margin-left: auto; }
 .team-add-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0 0; }
-.team-input { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: 14px var(--sans); background: #fff; color: var(--ink); min-width: 180px; }
+.team-field { width: 420px; max-width: 100%; }
+
 .team-assigned { margin: 0 0 8px; color: var(--ink-soft); }
-.team-assign-row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.team-assign-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team-assign-row .team-add-form { margin: 0; }
 </style>

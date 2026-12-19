@@ -239,8 +239,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<p class="permission-foot">Set who can join under General settings, then create invite codes here. Each code works once.</p>
 			<form class="invite-create-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="create_invite" />
-				<input class="invite-note-input" name="note" maxlength="120" placeholder="Optional note — who is this invite for?" aria-label="Invite note" />
-				<button class="role-btn" type="submit">Create invite code</button>
+				<div class="invite-create-field">
+					<InputGroup name="note" maxlength="120" placeholder="Optional note — who is this invite for?" aria_label="Invite note" button_label="Create invite code" input_class="invite-note-input" button_class="role-btn" />
+				</div>
 			</form>
 			{#if len(ctx.invites) == 0}
 				<p class="invite-empty">No invite codes yet.</p>
@@ -315,7 +316,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .role-btn:hover { background: var(--hover); }
 .invite-flash { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 8px; font-size: 13px; }
 .invite-create-form { display: flex; gap: 8px; margin: 12px 0 0; flex-wrap: wrap; }
-.invite-note-input { flex: 1; min-width: 200px; height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 10px; font-size: 12px; background: var(--paper); color: var(--ink); }
+.invite-create-field { flex: 1; min-width: 260px; max-width: 560px; }
 .invite-empty { margin: 16px 0 0; font-size: 13px; color: var(--text-muted); }
 .invite-list { display: flex; flex-direction: column; margin-top: 12px; }
 .invite-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; font-size: 12px; }
