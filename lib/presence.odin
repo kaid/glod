@@ -298,6 +298,11 @@ presence_write_json_string :: proc(b: ^strings.Builder, s: string) {
 
 presence_json :: proc(story_id, viewer_id: i64) -> string {
 	presence_cleanup()
+	own_editing_tabs := 0
+	for i := 0; i < g_presence_entry_count; i += 1 {
+		e := g_presence_entries[i]
+		if e.story_id == story_id && e.user_id == viewer_id && e.editing do own_editing_tabs += 1
+	}
 	b := strings.builder_make()
 	strings.write_string(&b, `{"ok":true,"active":[`)
 	seen: [PRESENCE_MAX_ENTRIES]i64
@@ -353,6 +358,8 @@ presence_json :: proc(story_id, viewer_id: i64) -> string {
 	} else {
 		strings.write_string(&b, "null")
 	}
+	strings.write_string(&b, `,"own_editing_tabs":`)
+	strings.write_string(&b, i64_string(i64(own_editing_tabs)))
 	strings.write_string(&b, `,"server_time":`)
 	strings.write_string(&b, i64_string(now_unix()))
 	strings.write_string(&b, "}")

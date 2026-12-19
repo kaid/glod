@@ -576,6 +576,28 @@ try {
 	await wait(`!document.querySelector('[data-editor-form]')?.hasAttribute('data-save-conflict') && document.querySelector('[data-save-status]')?.textContent.startsWith('Saved')`, 8000);
 	assert.equal(await ev(`document.querySelector('input[name="title"]').value`), 'Draft For Trash v2');
 	await shot('editor_presence');
+	// Multi-tab hints: a second tab of the same user and moving the lease between tabs.
+	const leaveOtherTab = () => fetch(base + '/api/presence', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
+		body: new URLSearchParams({ story_id: savedId, tab_id: 'ui-other-tab', leave: '1' }).toString(),
+	});
+	const otherTabPost = fields => fetch(base + '/api/presence', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
+		body: new URLSearchParams(Object.assign({ story_id: savedId, tab_id: 'ui-other-tab', editing: '1' }, fields)).toString(),
+	});
+	await otherTabPost({ wants_lease: '1' });
+	await ev(`document.dispatchEvent(new CustomEvent('huginn:presence-conflict'))`);
+	await wait(`document.querySelector('[data-editor-presence] .presence-multi-tab')?.textContent.includes('Also open in 1 other tab')`, 6000);
+	await otherTabPost({ wants_lease: '1', takeover: '1' });
+	await ev(`document.dispatchEvent(new CustomEvent('huginn:presence-conflict'))`);
+	await wait(`document.querySelector('[data-editor-presence] .presence-multi-tab')?.textContent.includes('edited in another tab') && !!document.querySelector('[data-presence-use-tab]')`, 6000);
+	await ev(`document.querySelector('[data-presence-use-tab]').click()`);
+	await wait(`!document.querySelector('[data-editor-presence] .presence-lease') && document.querySelector('[data-editor-presence] .presence-multi-tab')?.textContent.includes('Also open in 1 other tab')`, 6000);
+	await leaveOtherTab();
+	await ev(`document.dispatchEvent(new CustomEvent('huginn:presence-conflict'))`);
+	await wait(`!document.querySelector('[data-editor-presence] .presence-multi-tab')`, 6000);
 	// Revision history compare page target selector.
 	const savedRevisions = await ev(`(async () => {
 		const save = async body => {

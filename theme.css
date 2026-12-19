@@ -332,6 +332,9 @@ h1, h2, h3 { color: var(--ink); }
 .presence-lease { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #f0c36d; background: #fff8e6; color: #7a4b00; border-radius: 6px; font-size: 12px; font-weight: 500; }
 .presence-takeover { border: 1px solid #d9a53b; background: #fff; color: #7a4b00; border-radius: 5px; padding: 2px 7px; font: 600 11px var(--sans); cursor: pointer; }
 .presence-takeover:hover { background: #fff2cf; }
+.presence-multi-tab { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #b8c9e6; background: #f2f7ff; color: #1d4ed8; border-radius: 6px; font-size: 12px; font-weight: 500; }
+.presence-tab-takeover { border: 1px solid #9db7e5; background: #fff; color: #1d4ed8; border-radius: 5px; padding: 2px 7px; font: 600 11px var(--sans); cursor: pointer; }
+.presence-tab-takeover:hover { background: #e7f0ff; }
 .presence-group { display: inline-flex; align-items: center; gap: 8px; }
 .presence-avatars { display: inline-flex; align-items: center; }
 .presence-avatar { width: 24px; height: 24px; border-radius: 999px; border: 2px solid var(--paper); margin-left: -6px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-dark); font: 700 10px var(--sans); overflow: hidden; object-fit: cover; }

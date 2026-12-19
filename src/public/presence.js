@@ -90,6 +90,25 @@
       });
       warn.appendChild(take);
       slot.appendChild(warn);
+    } else if (lease && lease.mine && lease.tab_id && lease.tab_id !== tabId) {
+      var otherTab = makeEl('div', 'presence-multi-tab');
+      otherTab.setAttribute('role', 'status');
+      otherTab.appendChild(makeEl('span', '', 'This story is being edited in another tab.'));
+      var useTab = makeEl('button', 'presence-tab-takeover', 'Edit in this tab');
+      useTab.type = 'button';
+      useTab.setAttribute('data-presence-use-tab', '1');
+      useTab.addEventListener('click', function () {
+        takeoverPending = true;
+        poll(true);
+      });
+      otherTab.appendChild(useTab);
+      slot.appendChild(otherTab);
+    } else if (lease && lease.mine && Number(data.own_editing_tabs || 0) > 1) {
+      var tabs = Number(data.own_editing_tabs || 0);
+      var openTabs = makeEl('div', 'presence-multi-tab');
+      openTabs.setAttribute('role', 'status');
+      openTabs.appendChild(makeEl('span', '', 'Also open in ' + (tabs - 1) + (tabs - 1 === 1 ? ' other tab.' : ' other tabs.')));
+      slot.appendChild(openTabs);
     }
     if (lastActive.length > 0) {
       var group = makeEl('div', 'presence-group');

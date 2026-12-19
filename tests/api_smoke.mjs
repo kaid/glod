@@ -798,6 +798,16 @@ try {
 	let pAda2 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
 	assert(pAda2.active.some(u => u.username === 'bob'), 'Ada should see Bob present');
 	assert(pAda2.lease && pAda2.lease.mine === true);
+	assert.equal(pAda2.own_editing_tabs, 1, 'single editor tab should count as one own tab');
+	let pAdaOther = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1' })).json();
+	assert.equal(pAdaOther.own_editing_tabs, 2, 'second own editor tab should be counted');
+	assert(pAdaOther.lease && pAdaOther.lease.mine === true && pAdaOther.lease.tab_id === 'tab-ada', 'lease should stay on the original tab');
+	let pAdaOtherTake = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1', takeover: '1' })).json();
+	assert(pAdaOtherTake.lease && pAdaOtherTake.lease.tab_id === 'tab-ada-2', 'same-user tab takeover should move the lease');
+	let pAdaOtherLeave = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', leave: '1' })).json();
+	assert.equal(pAdaOtherLeave.ok, true);
+	let pAdaReclaim = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
+	assert(pAdaReclaim.lease && pAdaReclaim.lease.mine === true && pAdaReclaim.lease.tab_id === 'tab-ada', 'original tab should reclaim the lease');
 	let pBobTake = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1', takeover: '1' })).json();
 	assert(pBobTake.lease && pBobTake.lease.mine === true && pBobTake.lease.username === 'bob', 'Take over should hand Bob the lease');
 	let pAda3 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
