@@ -97,6 +97,36 @@ test_sfc_compiler_generates_ssr_and_hydrate :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_scoped_css_nested_media :: proc(t: ^testing.T) {
+	opts := SFC_OPTS
+	src := `<script lang="odin">State :: struct {}</script><template><div class="box"><span>ok</span></div></template><style>
+.box { width: 170px; }
+@media (max-width: 760px) {
+	.box { width: 100%; }
+	.label { display: none; }
+}
+@media (max-width: 640px) {
+	.box { padding: 4px; }
+}
+@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }
+</style>`
+	files, err := sfc.compile(src, opts)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	style := ""
+	for f in files do if strings.has_suffix(f.name, "_style.gen.odin") do style = f.content
+	expect_true(t, strings.contains(style, ".box[data-huginn-"))
+	expect_true(t, strings.contains(style, "@media (max-width: 760px)"))
+	expect_true(t, strings.contains(style, "@media (max-width: 640px)"))
+	expect_true(t, !strings.contains(style, "max-width[data-huginn-"))
+	expect_true(t, strings.contains(style, ".box[data-huginn-"))
+	expect_true(t, strings.contains(style, ".label[data-huginn-"))
+	// Keyframe steps are not selectors and must stay untouched.
+	expect_true(t, strings.contains(style, "@keyframes pulse"))
+	expect_true(t, !strings.contains(style, "from[data-huginn-"))
+}
+
+@(test)
 test_sfc_compiler_rejects_unsupported_template_shapes :: proc(t: ^testing.T) {
 	// Missing template.
 	files, err := sfc.compile(`<script lang="odin">State :: struct{}</script>`, SFC_OPTS)

@@ -833,31 +833,44 @@ scope_css :: proc(css: string, attr: string) -> string {
 	out := strings.builder_make()
 	i := 0
 	for i < len(css) {
-		brace := strings.index(css[i:], "{")
-		if brace < 0 {
+		brace_rel := strings.index(css[i:], "{")
+		if brace_rel < 0 {
 			strings.write_string(&out, css[i:])
 			break
 		}
-		brace += i
-		close_rel := strings.index(css[brace:], "}")
-		if close_rel < 0 {
-			strings.write_string(&out, css[i:])
-			break
-		}
-		close_idx := brace + close_rel
+		brace := i + brace_rel
 		sel_part := css[i:brace]
-		body := css[brace:close_idx + 1]
 		trimmed := trim_space(sel_part)
-		if has_prefix(trimmed, "@") {
-			strings.write_string(&out, sel_part)
-			strings.write_string(&out, body)
+		if strings.has_prefix(trimmed, "@") {
+			end := find_matching_brace(css, brace)
+			if end < 0 {
+				strings.write_string(&out, css[i:])
+				break
+			}
+			if strings.has_prefix(trimmed, "@media") || strings.has_prefix(trimmed, "@supports") || strings.has_prefix(trimmed, "@layer") || strings.has_prefix(trimmed, "@container") {
+				strings.write_string(&out, sel_part)
+				strings.write_byte(&out, '{')
+				inner := scope_css(css[brace + 1:end], attr)
+				strings.write_string(&out, inner)
+				delete(inner)
+				strings.write_byte(&out, '}')
+			} else {
+				strings.write_string(&out, css[i:end + 1])
+			}
+			i = end + 1
 		} else {
+			close_rel := strings.index(css[brace:], "}")
+			if close_rel < 0 {
+				strings.write_string(&out, css[i:])
+				break
+			}
+			close_idx := brace + close_rel
 			scoped_sel := scope_selector(sel_part, attr)
 			strings.write_string(&out, scoped_sel)
 			delete(scoped_sel)
-			strings.write_string(&out, body)
+			strings.write_string(&out, css[brace:close_idx + 1])
+			i = close_idx + 1
 		}
-		i = close_idx + 1
 	}
 	return strings.to_string(out)
 }
