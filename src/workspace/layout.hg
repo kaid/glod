@@ -6,7 +6,10 @@ State :: struct {
 	display_name:    string,
 	initial:         string,
 	role_label:      string,
+	is_staff:        bool,
 	is_admin:        bool,
+	brand_href:      string,
+	my_stories_class: string,
 	overview_class:  string,
 	stories_class:   string,
 	comments_class:  string,
@@ -22,6 +25,7 @@ Props :: struct {
 	path:         string,
 	display_name: string,
 	role:         string,
+	is_staff:     bool,
 	is_admin:     bool,
 }
 
@@ -31,6 +35,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		path = req.path,
 		display_name = hg.load_local(req, "display_name"),
 		role = role,
+		is_staff = app.is_staff_role(role),
 		is_admin = app.is_admin_role(role),
 	}, ""
 }
@@ -40,7 +45,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.display_name = props.display_name
 	ctx.initial = app.initial_of(props.display_name)
 	ctx.role_label = props.role
+	ctx.is_staff = props.is_staff
 	ctx.is_admin = props.is_admin
+	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace"
+	ctx.my_stories_class = "admin-nav-link"
 	ctx.overview_class = "admin-nav-link"
 	ctx.stories_class = "admin-nav-link"
 	ctx.comments_class = "admin-nav-link"
@@ -51,50 +59,60 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.media_class = "admin-nav-link"
 	ctx.tags_class = "admin-nav-link"
 	p := props.path
-	if p == "/admin" || p == "/admin/" {
+	if p == "/workspace" || p == "/workspace/" {
+		ctx.my_stories_class = "admin-nav-link is-active"
+	} else if strings.has_prefix(p, "/workspace/overview") {
 		ctx.overview_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/stories") {
+	} else if strings.has_prefix(p, "/workspace/stories") {
 		ctx.stories_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/tags") {
+	} else if strings.has_prefix(p, "/workspace/tags") {
 		ctx.tags_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/media") {
+	} else if strings.has_prefix(p, "/workspace/media") {
 		ctx.media_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/comments") {
+	} else if strings.has_prefix(p, "/workspace/comments") {
 		ctx.comments_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/reports") {
+	} else if strings.has_prefix(p, "/workspace/reports") {
 		ctx.reports_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/settings/collaboration") {
+	} else if strings.has_prefix(p, "/workspace/settings/collaboration") {
 		ctx.users_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/settings") {
+	} else if strings.has_prefix(p, "/workspace/settings") {
 		ctx.settings_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/admin/audit") {
+	} else if strings.has_prefix(p, "/workspace/audit") {
 		ctx.audit_class = "admin-nav-link is-active"
 	}
 }
 </script>
 <template>
 	<div class="admin-shell">
-		<aside class="admin-sidebar" aria-label="Admin navigation">
-			<a class="admin-brand" href="/admin">
+		<aside class="admin-sidebar" aria-label="Workspace navigation">
+			<a class="admin-brand" href={ctx.brand_href}>
 				<span class="admin-brand-mark">M</span>
-				<span class="admin-brand-text"><strong>{ctx.site_name}</strong><small>Admin</small></span>
+				<span class="admin-brand-text"><strong>{ctx.site_name}</strong><small>Workspace</small></span>
 			</a>
 			<nav class="admin-nav">
 				<div class="admin-nav-group">
-					<h2 class="admin-nav-heading">Content</h2>
-					<a class={ctx.overview_class} href="/admin"><Icon name="edit" size="sm" /><span>Overview</span></a>
-					<a class={ctx.stories_class} href="/admin/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
-					<a class={ctx.comments_class} href="/admin/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
-					<a class={ctx.reports_class} href="/admin/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
-					<a class={ctx.media_class} href="/admin/media"><Icon name="image" size="sm" /><span>Media library</span></a>
-					<a class={ctx.tags_class} href="/admin/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
+					<h2 class="admin-nav-heading">Create</h2>
+					<a class={ctx.my_stories_class} href="/workspace"><Icon name="list" size="sm" /><span>My stories</span></a>
+					<a class={ctx.media_class} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
 				</div>
+				{#if ctx.is_staff}
+				<div class="admin-nav-group">
+					<h2 class="admin-nav-heading">Staff</h2>
+					<a class={ctx.overview_class} href="/workspace/overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
+					<a class={ctx.stories_class} href="/workspace/stories"><Icon name="list" size="sm" /><span>All stories</span></a>
+					<a class={ctx.comments_class} href="/workspace/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
+					<a class={ctx.reports_class} href="/workspace/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
+					<a class={ctx.tags_class} href="/workspace/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
+				</div>
+				{/if}
+				{#if ctx.is_admin}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Workspace</h2>
-					<a class={ctx.settings_class} href="/admin/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
-					<a class={ctx.users_class} href="/admin/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
-					<a class={ctx.audit_class} href="/admin/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
+					<a class={ctx.settings_class} href="/workspace/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+					<a class={ctx.users_class} href="/workspace/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
+					<a class={ctx.audit_class} href="/workspace/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
 				</div>
+				{/if}
 			</nav>
 			<div class="admin-sidebar-footer">
 				<div class="admin-account">
@@ -103,6 +121,9 @@ setup :: proc(ctx: ^State, props: Props) {
 				</div>
 				<a class="admin-side-link" href="/"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
 				<a class="admin-side-link" href="/write"><Icon name="edit" size="sm" /><span>Write a story</span></a>
+				<a class="admin-side-link" href="/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
+				<a class="admin-side-link" href="/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
+				<a class="admin-side-link" href="/settings"><Icon name="settings" size="sm" /><span>Account settings</span></a>
 				<form method="POST" action="/api/logout" class="admin-side-form">
 					<button class="admin-side-link" type="submit"><Icon name="log-out" size="sm" /><span>Sign out</span></button>
 				</form>
@@ -110,7 +131,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		</aside>
 		<div class="admin-workspace">
 			<header class="admin-topbar">
-				<button class="admin-mobile-trigger" type="button" data-dialog-open="admin-sidebar" aria-label="Open admin navigation">
+				<button class="admin-mobile-trigger" type="button" data-dialog-open="admin-sidebar" aria-label="Open workspace navigation">
 					<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
 				</button>
 				<span class="admin-topbar-title">Workspace</span>
@@ -122,16 +143,25 @@ setup :: proc(ctx: ^State, props: Props) {
 			</header>
 			<div class="admin-content"><slot /></div>
 		</div>
-		<Sheet id="admin-sidebar" title="Admin menu" close_label="Close admin navigation">
-			<nav class="admin-mobile-nav" aria-label="Admin navigation">
-				<a class={ctx.overview_class} href="/admin">Overview</a>
-				<a class={ctx.stories_class} href="/admin/stories">Stories</a>
-				<a class={ctx.comments_class} href="/admin/comments">Comments</a>
-				<a class={ctx.reports_class} href="/admin/reports">Reported comments</a>
-				<a class={ctx.tags_class} href="/admin/tags">Tags</a>
-				<a class={ctx.settings_class} href="/admin/settings">Settings</a>
-				<a class={ctx.users_class} href="/admin/settings/collaboration">Collaboration</a>
-				<a class={ctx.audit_class} href="/admin/audit">Audit log</a>
+		<Sheet id="admin-sidebar" title="Workspace menu" close_label="Close workspace navigation">
+			<nav class="admin-mobile-nav" aria-label="Workspace navigation">
+				<a class={ctx.my_stories_class} href="/workspace">My stories</a>
+				<a class={ctx.media_class} href="/workspace/media">Media</a>
+				{#if ctx.is_staff}
+					<a class={ctx.overview_class} href="/workspace/overview">Overview</a>
+					<a class={ctx.stories_class} href="/workspace/stories">All stories</a>
+					<a class={ctx.comments_class} href="/workspace/comments">Comments</a>
+					<a class={ctx.reports_class} href="/workspace/reports">Reported comments</a>
+					<a class={ctx.tags_class} href="/workspace/tags">Tags</a>
+				{/if}
+				{#if ctx.is_admin}
+					<a class={ctx.settings_class} href="/workspace/settings">Settings</a>
+					<a class={ctx.users_class} href="/workspace/settings/collaboration">Collaboration</a>
+					<a class={ctx.audit_class} href="/workspace/audit">Audit log</a>
+				{/if}
+				<a class="admin-nav-link" href="/notifications">Notifications</a>
+				<a class="admin-nav-link" href="/bookmarks">Saved stories</a>
+				<a class="admin-nav-link" href="/settings">Account settings</a>
 			</nav>
 		</Sheet>
 	</div>

@@ -280,12 +280,12 @@ admin_reports_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_reports_updated_redirect(return_href)}
-	return server.Form_Result{redirect = "/admin/reports"}
+	return server.Form_Result{redirect = "/workspace/reports"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Reports — Admin — Muninn"}
+	return hg.Head{title = "Reports — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -308,7 +308,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
-		<form class="report-filter-form" method="GET" action="/admin/reports">
+		<form class="report-filter-form" method="GET" action="/workspace/reports">
 			{#if ctx.filter != "open"}
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
@@ -336,7 +336,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 			</div>
 		{/if}
-		<form class="bulk-form" method="POST" action="/admin/reports" data-bulk-form="1" data-bulk-noun="report" data-bulk-plural="reports">
+		<form class="bulk-form" method="POST" action="/workspace/reports" data-bulk-form="1" data-bulk-noun="report" data-bulk-plural="reports">
 			<input type="hidden" name="report_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
@@ -372,12 +372,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#if item.is_open}
 						<div class="report-actions">
 							<Dropdown label="Actions" extra_class="report-actions-menu" trigger_class="report-actions-trigger" menu_class="report-actions-dropdown">
-								<form class="report-action-form" method="POST" action="/admin/reports">
+								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide">Hide comment</button>
 								</form>
-								<form class="report-action-form" method="POST" action="/admin/reports">
+								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="report-menu-item" type="submit" name="intent" value="dismiss">Dismiss</button>

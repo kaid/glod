@@ -128,14 +128,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		q = q,
 		sort = sort,
 		has_query = len(q) > 0,
-		newest_href = app.media_href(q, "newest", 1),
-		oldest_href = app.media_href(q, "oldest", 1),
-		name_href = app.media_href(q, "name", 1),
-		size_href = app.media_href(q, "size", 1),
+		newest_href = app.media_href(q, "newest", 1, "/workspace/media"),
+		oldest_href = app.media_href(q, "oldest", 1, "/workspace/media"),
+		name_href = app.media_href(q, "name", 1, "/workspace/media"),
+		size_href = app.media_href(q, "size", 1, "/workspace/media"),
 		has_prev = cur_page > 1,
 		has_next = cur_page < pages,
-		prev_href = app.media_href(q, sort, cur_page - 1),
-		next_href = app.media_href(q, sort, cur_page + 1),
+		prev_href = app.media_href(q, sort, cur_page - 1, "/workspace/media"),
+		next_href = app.media_href(q, sort, cur_page + 1, "/workspace/media"),
 		page_label = fmt.tprintf("Page %d of %d", cur_page, pages),
 		count_text = fmt.tprintf("%d image%s", total, total == 1 ? "" : "s"),
 		storage_text = storage_text,
@@ -179,21 +179,20 @@ media_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	if hg.form_get(&fd, "intent") == "update_meta" {
 		err := app.set_media_meta(uid, name, hg.form_get(&fd, "alt"), hg.form_get(&fd, "caption"))
 		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-		return server.Form_Result{redirect = "/media"}
+		return server.Form_Result{redirect = "/workspace/media"}
 	}
 	err := app.delete_media(uid, name)
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/media"}
+	return server.Form_Result{redirect = "/workspace/media"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Media — Muninn"}
+	return hg.Head{title = "Media — Workspace — Muninn"}
 }
 </script>
 <template>
 	<div class="admin-wrap">
-		<a class="admin-back" href="/me">← Your stories</a>
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-2">
 			<div>
 				<h1 class="admin-title">Media library</h1>
@@ -211,7 +210,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<span class="media-upload-status" data-media-status="1"></span>
 		</div>
 		<div class="media-tools">
-			<form class="media-search" method="GET" action="/media">
+			<form class="media-search" method="GET" action="/workspace/media">
 				<input type="hidden" name="sort" value={ctx.sort} />
 				<input class="media-search-input" type="search" name="q" value={ctx.q} placeholder="Search name, alt, caption" aria-label="Search media" />
 				<button class="media-search-btn" type="submit">Search</button>
@@ -256,7 +255,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</details>
 						{/if}
 						<Popover label="Edit details" extra_class="media-edit">
-							<form method="POST" action="/media" class="media-edit-form">
+							<form method="POST" action="/workspace/media" class="media-edit-form">
 								<input type="hidden" name="name" value={item.name} />
 								<input type="hidden" name="intent" value="update_meta" />
 								<input class="media-meta-input" name="alt" value={item.alt} placeholder="Alt text" />
@@ -272,7 +271,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</Tooltip>
 					</div>
 					{#if item.can_delete}
-						<form class="media-delete-form" method="POST" action="/media">
+						<form class="media-delete-form" method="POST" action="/workspace/media">
 							<input type="hidden" name="name" value={item.name} />
 							<button class={ctx.delete_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete</span></button>
 						</form>
@@ -286,7 +285,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 1120px; margin: 0 auto; padding: 42px 24px 80px; }
+.admin-wrap { max-width: 1120px; margin: 0; padding: 0; }
 .admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }

@@ -38,7 +38,7 @@ setup :: proc(ctx: ^State, props: Props) {
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Settings — Admin — Muninn"}
+	return hg.Head{title = "Settings — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -49,7 +49,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<p class="admin-settings-sub">Manage how <span>{ctx.site_name}</span> is configured, who can work here, and where media lives.</p>
 		</header>
 		<div class="admin-settings-grid">
-			<a class="admin-settings-card" href="/admin/settings/general">
+			<a class="admin-settings-card" href="/workspace/settings/general">
 				<span class="admin-settings-card-kicker">General</span>
 				<h2 class="admin-settings-card-title">Site basics</h2>
 				<p class="admin-settings-card-desc">Publication name and canonical base URL.</p>
@@ -59,7 +59,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</dl>
 				<span class="admin-settings-card-link">Edit site basics →</span>
 			</a>
-			<a class="admin-settings-card" href="/admin/settings/collaboration">
+			<a class="admin-settings-card" href="/workspace/settings/collaboration">
 				<span class="admin-settings-card-kicker">Collaboration</span>
 				<h2 class="admin-settings-card-title">Staff & roles</h2>
 				<p class="admin-settings-card-desc">Admin, editor and author access, plus password resets.</p>
@@ -69,7 +69,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</dl>
 				<span class="admin-settings-card-link">Manage staff →</span>
 			</a>
-			<a class="admin-settings-card" href="/admin/settings/advanced">
+			<a class="admin-settings-card" href="/workspace/settings/advanced">
 				<span class="admin-settings-card-kicker">Advanced</span>
 				<h2 class="admin-settings-card-title">Runtime & storage</h2>
 				<p class="admin-settings-card-desc">Database, uploads, media backend and health checks.</p>

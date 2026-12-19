@@ -20,13 +20,13 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.collab_class = "admin-settings-link"
 	ctx.advanced_class = "admin-settings-link"
 	p := props.path
-	if p == "/admin/settings" || p == "/admin/settings/" {
+	if p == "/workspace/settings" || p == "/workspace/settings/" {
 		ctx.overview_class = "admin-settings-link is-active"
-	} else if strings.has_prefix(p, "/admin/settings/general") {
+	} else if strings.has_prefix(p, "/workspace/settings/general") {
 		ctx.general_class = "admin-settings-link is-active"
-	} else if strings.has_prefix(p, "/admin/settings/collaboration") {
+	} else if strings.has_prefix(p, "/workspace/settings/collaboration") {
 		ctx.collab_class = "admin-settings-link is-active"
-	} else if strings.has_prefix(p, "/admin/settings/advanced") {
+	} else if strings.has_prefix(p, "/workspace/settings/advanced") {
 		ctx.advanced_class = "admin-settings-link is-active"
 	}
 }
@@ -36,10 +36,10 @@ setup :: proc(ctx: ^State, props: Props) {
 		<aside class="admin-settings-sidebar" aria-label="Settings sections">
 			<span class="admin-settings-eyebrow">Settings</span>
 			<nav class="admin-settings-nav">
-				<a class={ctx.overview_class} href="/admin/settings">Overview</a>
-				<a class={ctx.general_class} href="/admin/settings/general">General</a>
-				<a class={ctx.collab_class} href="/admin/settings/collaboration">Collaboration</a>
-				<a class={ctx.advanced_class} href="/admin/settings/advanced">Advanced</a>
+				<a class={ctx.overview_class} href="/workspace/settings">Overview</a>
+				<a class={ctx.general_class} href="/workspace/settings/general">General</a>
+				<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
+				<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
 			</nav>
 		</aside>
 		<div class="admin-settings-content"><slot /></div>

@@ -131,9 +131,9 @@ try {
 	assert.equal(img.status, 200);
 	assert.equal(img.headers.get('content-type'), 'image/png');
 	assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);
-	const media = await (await fetch(base + '/media', { headers: { Cookie: `muninn_session=${cookie}` } })).text();
+	const media = await (await fetch(base + '/workspace/media', { headers: { Cookie: `muninn_session=${cookie}` } })).text();
 	assert(media.includes('3 variants'));
-	const del = await fetch(base + '/media', { method: 'POST', headers: { Cookie: `muninn_session=${cookie}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name }).toString(), redirect: 'manual' });
+	const del = await fetch(base + '/workspace/media', { method: 'POST', headers: { Cookie: `muninn_session=${cookie}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name }).toString(), redirect: 'manual' });
 	assert.equal(del.status, 303);
 	assert(!objects.has('/testbucket/uploads/' + name));
 	assert(!objects.has('/testbucket/uploads/' + name.replace('.png', '_thumb.png')));

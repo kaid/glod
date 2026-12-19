@@ -209,7 +209,7 @@ setup :: proc(ctx: ^State, props: Props) {
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Audit log — Admin — Muninn"}
+	return hg.Head{title = "Audit log — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -224,7 +224,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
-		<form class="audit-filter-form" method="GET" action="/admin/audit">
+		<form class="audit-filter-form" method="GET" action="/workspace/audit">
 			<Label text="Search" for_id="audit-filter-q" extra_class="sr-only" />
 			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder="Search detail or actor…" extra_class="audit-filter-input audit-filter-q" />
 			<Label text="Actor" for_id="audit-filter-actor" extra_class="sr-only" />

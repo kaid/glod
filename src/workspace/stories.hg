@@ -291,12 +291,12 @@ admin_stories_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_append_query(return_href, "updated=1")}
-	return server.Form_Result{redirect = "/admin/stories"}
+	return server.Form_Result{redirect = "/workspace/stories"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Stories — Admin — Muninn"}
+	return hg.Head{title = "Stories — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -311,7 +311,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
-		<form class="admin-filter-form" method="GET" action="/admin/stories">
+		<form class="admin-filter-form" method="GET" action="/workspace/stories">
 			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
 			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="admin-status-filter">
 				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
@@ -334,7 +334,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</Combobox>
 			<button class="admin-filter-submit" type="submit">Filter</button>
 			{#if ctx.has_filters}
-				<a class="admin-filter-clear" href="/admin/stories">Clear</a>
+				<a class="admin-filter-clear" href="/workspace/stories">Clear</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
@@ -363,7 +363,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#each ctx.views as v (v.id_raw)}
 						<div class="saved-view-item">
 							<a class="saved-view-link" href={v.href}>{v.name}</a>
-							<form class="saved-view-delete" method="POST" action="/admin/stories">
+							<form class="saved-view-delete" method="POST" action="/workspace/stories">
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
@@ -373,7 +373,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/each}
 				</div>
 			{/if}
-			<form class="saved-view-form" method="POST" action="/admin/stories">
+			<form class="saved-view-form" method="POST" action="/workspace/stories">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="admin-view-name" extra_class="sr-only" />
@@ -381,7 +381,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="saved-view-save" type="submit">Save view</button>
 			</form>
 		</section>
-		<form class="bulk-form" method="POST" action="/admin/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
+		<form class="bulk-form" method="POST" action="/workspace/stories" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
@@ -412,13 +412,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="story-actions">
 						<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
 							{#if item.is_review}
-								<form class="story-menu-form" method="POST" action="/admin/stories">
+								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="approve" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="story-menu-item story-menu-primary" type="submit">Approve</button>
 								</form>
-								<form class="story-menu-form" method="POST" action="/admin/stories">
+								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="request_changes" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
@@ -426,7 +426,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								</form>
 							{/if}
 							{#if !item.assigned_me}
-								<form class="story-menu-form" method="POST" action="/admin/stories">
+								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="assign_me" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />

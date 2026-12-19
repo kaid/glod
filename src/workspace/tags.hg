@@ -101,12 +101,12 @@ tags_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		err = "Unknown tag action."
 	}
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/admin/tags?updated=1"}
+	return server.Form_Result{redirect = "/workspace/tags?updated=1"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Tags — Admin — Muninn"}
+	return hg.Head{title = "Tags — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -124,11 +124,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.flash_text) > 0}
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
-		<form class="tag-search-form" method="GET" action="/admin/tags">
+		<form class="tag-search-form" method="GET" action="/workspace/tags">
 			<input class="tag-search-input" type="search" name="q" value={ctx.q_value} placeholder="Search tags…" aria-label="Search tags" />
 			<button class="tag-search-btn" type="submit">Search</button>
 			{#if ctx.filtered}
-				<a class="tag-search-clear" href="/admin/tags">Clear</a>
+				<a class="tag-search-clear" href="/workspace/tags">Clear</a>
 			{/if}
 		</form>
 		{#if ctx.empty}
@@ -144,27 +144,27 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class="tag-view-link" href={item.view_href}>View →</a>
 					</div>
 					<div class="tag-actions">
-						<form class="tag-inline" method="POST" action="/admin/tags">
+						<form class="tag-inline" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="intent" value="rename" />
 							<input class="tag-input" name="new_name" value={item.name} aria-label="New tag name" required="true" />
 							<button class="tag-btn" type="submit">Rename</button>
 						</form>
-						<form class="tag-inline" method="POST" action="/admin/tags">
+						<form class="tag-inline" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="intent" value="merge" />
 							<input class="tag-input" name="target_slug" placeholder="Merge into slug…" aria-label="Merge target slug" required="true" />
 							<button class="tag-btn" type="submit">Merge</button>
 						</form>
 						{#if !item.in_use}
-							<form class="tag-inline" method="POST" action="/admin/tags">
+							<form class="tag-inline" method="POST" action="/workspace/tags">
 								<input type="hidden" name="tag_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="delete" />
 								<button class="tag-btn tag-btn-danger" type="submit">Delete</button>
 							</form>
 						{/if}
 					</div>
-					<form class="tag-desc-form" method="POST" action="/admin/tags">
+					<form class="tag-desc-form" method="POST" action="/workspace/tags">
 						<input type="hidden" name="tag_id" value={item.id_raw} />
 						<input type="hidden" name="intent" value="describe" />
 						<input class="tag-desc-input" name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria-label="Tag description" />

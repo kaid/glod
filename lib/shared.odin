@@ -64,7 +64,7 @@ My_Story_Filter :: struct {
 
 me_stories_href :: proc(filter, q, tag, sort: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/me")
+	strings.write_string(&b, "/workspace")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -87,12 +87,12 @@ me_stories_href :: proc(filter, q, tag, sort: string, page: int) -> string {
 
 me_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/me" && !strings.has_prefix(base, "/me?") do base = "/me"
+	if base != "/workspace" && !strings.has_prefix(base, "/workspace?") do base = "/workspace"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 me_filter_href :: proc(filter: string) -> string {
-	if len(filter) == 0 do return "/me"
+	if len(filter) == 0 do return "/workspace"
 	return me_stories_href(filter, "", "", "", 1)
 }
 
@@ -192,7 +192,7 @@ Audit_Filter :: struct {
 
 audit_href :: proc(actor, action, target, q, period: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/admin/audit")
+	strings.write_string(&b, "/workspace/audit")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -225,7 +225,7 @@ Report_Admin_Filter :: struct {
 
 admin_reports_href :: proc(filter, q, reporter, author: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/admin/reports")
+	strings.write_string(&b, "/workspace/reports")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -290,31 +290,31 @@ Comment_Admin_Filter :: struct {
 
 admin_reports_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/admin/reports" && !strings.has_prefix(base, "/admin/reports?") do base = "/admin/reports"
+	if base != "/workspace/reports" && !strings.has_prefix(base, "/workspace/reports?") do base = "/workspace/reports"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 admin_reports_updated_redirect :: proc(return_href: string) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/admin/reports" && !strings.has_prefix(base, "/admin/reports?") do base = "/admin/reports"
+	if base != "/workspace/reports" && !strings.has_prefix(base, "/workspace/reports?") do base = "/workspace/reports"
 	return admin_append_query(base, "updated=1")
 }
 
 admin_comments_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/admin/comments" && !strings.has_prefix(base, "/admin/comments?") do base = "/admin/comments"
+	if base != "/workspace/comments" && !strings.has_prefix(base, "/workspace/comments?") do base = "/workspace/comments"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 admin_stories_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/admin/stories" && !strings.has_prefix(base, "/admin/stories?") do base = "/admin/stories"
+	if base != "/workspace/stories" && !strings.has_prefix(base, "/workspace/stories?") do base = "/workspace/stories"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 admin_comments_href :: proc(status, q, author: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/admin/comments")
+	strings.write_string(&b, "/workspace/comments")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -344,10 +344,9 @@ Admin_Story_Filter :: struct {
 
 admin_append_query :: proc(href, query: string) -> string {
 	h := strings.trim_space(href)
-	is_admin_href := h == "/admin" || strings.has_prefix(h, "/admin/")
-	is_me_href := h == "/me" || strings.has_prefix(h, "/me?")
+	is_workspace_href := h == "/workspace" || strings.has_prefix(h, "/workspace/") || strings.has_prefix(h, "/workspace?")
 	is_notif_href := h == "/notifications" || strings.has_prefix(h, "/notifications?")
-	if !is_admin_href && !is_me_href && !is_notif_href do h = "/admin/stories"
+	if !is_workspace_href && !is_notif_href do h = "/workspace/stories"
 	sep := byte('?')
 	for i in 0..<len(h) {
 		if h[i] == '?' {
@@ -359,12 +358,12 @@ admin_append_query :: proc(href, query: string) -> string {
 }
 
 admin_bulk_redirect :: proc(count: int) -> string {
-	return fmt.tprintf("/admin/stories?bulk=done&count=%d", count)
+	return fmt.tprintf("/workspace/stories?bulk=done&count=%d", count)
 }
 
 admin_stories_href :: proc(status, author, tag, q, sort: string) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/admin/stories")
+	strings.write_string(&b, "/workspace/stories")
 	sep := false
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
@@ -1456,7 +1455,7 @@ format_datetime_utc :: proc(ts: i64) -> string {
 }
 
 
-media_href :: proc(q := "", sort := "", page := 1, base := "/media") -> string {
+media_href :: proc(q := "", sort := "", page := 1, base := "/workspace/media") -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, base)
 	if len(q) > 0 {

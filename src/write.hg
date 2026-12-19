@@ -121,9 +121,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_scheduled = is_scheduled,
 		show_review = show_review,
 		scheduled_label = scheduled_label,
-		history_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/revisions", story_id) : "/me",
-		notes_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/notes", story_id) : "/me",
-		team_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/team", story_id) : "/me",
+		history_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/revisions", story_id) : "/workspace",
+		notes_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/notes", story_id) : "/workspace",
+		team_href = len(story_id) > 0 ? fmt.tprintf("/story/%s/team", story_id) : "/workspace",
 		meta = fmt.tprintf("%d words · %d min read", app.word_count(body), app.reading_time(body)),
 		save_note = save_note,
 		form_action = len(story_id) > 0 ? app.write_path(app.parse_i64_or_zero(story_id)) : "/write",
@@ -242,7 +242,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 			_ = app.set_story_tags(sid, uid, tags_raw)
 			return server.Form_Result{redirect = app.write_path(sid)}
 		}
-		return server.Form_Result{redirect = "/me"}
+		return server.Form_Result{redirect = "/workspace"}
 	}
 	if intent == "submit_review" {
 		target := sid
@@ -344,7 +344,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1">
 			<input type="hidden" name="id" id="story-id-field" value={ctx.story_id} />
 			<div class="editor-topbar">
-				<a class="editor-back icon-button" href="/me"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
+				<a class="editor-back icon-button" href="/workspace"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>

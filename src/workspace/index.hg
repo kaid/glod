@@ -440,7 +440,7 @@ me_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Re
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Your stories — Muninn"}
+	return hg.Head{title = "My stories — Muninn"}
 }
 </script>
 <template>
@@ -463,7 +463,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class={tab.class} href={tab.href}>{tab.label} <span class="lib-count">{tab.count_text}</span></a>
 			{/each}
 		</Tabs>
-		<form class="me-filter-form" method="GET" action="/me">
+		<form class="me-filter-form" method="GET" action="/workspace">
 			<input type="hidden" name="filter" value={ctx.filter} />
 			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
 			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="me-filter-input me-filter-q" />
@@ -508,7 +508,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#each ctx.views as v (v.id_raw)}
 						<div class="me-saved-view-item">
 							<a class="me-saved-view-link" href={v.href}>{v.name}</a>
-							<form class="me-saved-view-delete" method="POST" action="/me">
+							<form class="me-saved-view-delete" method="POST" action="/workspace">
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
@@ -518,7 +518,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/each}
 				</div>
 			{/if}
-			<form class="me-saved-view-form" method="POST" action="/me">
+			<form class="me-saved-view-form" method="POST" action="/workspace">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
 				<Label text="Save view name" for_id="me-view-name" extra_class="sr-only" />
@@ -526,7 +526,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button class="me-saved-view-save" type="submit">Save view</button>
 			</form>
 		</section>
-		<form class="bulk-form me-bulk-form" method="POST" action="/me" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
+		<form class="bulk-form me-bulk-form" method="POST" action="/workspace" data-bulk-form="1" data-bulk-noun="story" data-bulk-plural="stories">
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
@@ -569,7 +569,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="my-actions">
 						<Dropdown label="Actions" extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
 							{#if item.is_trash}
-								<form class="my-menu-form" method="POST" action="/me">
+								<form class="my-menu-form" method="POST" action="/workspace">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value="trash" />
 									<input type="hidden" name="intent" value="restore" />
@@ -578,7 +578,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<button class="my-menu-item my-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw}>Delete forever</button>
 							{:else}
 								{#if item.is_draft}
-									<form class="my-menu-form" method="POST" action="/me">
+									<form class="my-menu-form" method="POST" action="/workspace">
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="submit_review" />
@@ -586,7 +586,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									</form>
 								{/if}
 								{#if item.can_preview}
-									<form class="my-menu-form" method="POST" action="/me">
+									<form class="my-menu-form" method="POST" action="/workspace">
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="preview_link" />
@@ -595,7 +595,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								{/if}
 								<a class="my-menu-item" href={item.edit_href}>Edit</a>
 								<a class="my-menu-item" href={item.view_href}>Preview</a>
-								<form class="my-menu-form" method="POST" action="/me">
+								<form class="my-menu-form" method="POST" action="/workspace">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value={ctx.filter} />
 									<input type="hidden" name="intent" value="trash" />
@@ -612,7 +612,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<Dialog id="delete-dialog" title="Delete forever?" close_label="Close delete dialog">
 			<p class="confirm-copy">This permanently removes the story, its responses, claps, and tags. This cannot be undone.</p>
-			<form slot="footer" method="POST" action="/me" class="confirm-actions">
+			<form slot="footer" method="POST" action="/workspace" class="confirm-actions">
 				<input type="hidden" name="id" value="" data-confirm-id="1" />
 				<input type="hidden" name="filter" value="trash" />
 				<input type="hidden" name="intent" value="purge" />

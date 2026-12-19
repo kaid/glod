@@ -48,7 +48,7 @@ setup :: proc(ctx: ^State, props: Props) {
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Advanced settings — Admin — Muninn"}
+	return hg.Head{title = "Advanced settings — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -75,9 +75,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<p class="admin-settings-hint">Storage backend credentials and paths are configured through the first-run wizard or environment overrides. Backups use <code>scripts/backup.sh</code> against the SQLite WAL database.</p>
 			<div class="admin-settings-links">
 				<a class="admin-ops-link" href="/healthz">Health check JSON →</a>
-				<a class="admin-ops-link" href="/media">Media library →</a>
+				<a class="admin-ops-link" href="/workspace/media">Media library →</a>
 				<a class="admin-ops-link" href="/setup">Setup wizard →</a>
-				<a class="admin-ops-link" href="/admin/audit">Audit log →</a>
+				<a class="admin-ops-link" href="/workspace/audit">Audit log →</a>
 			</div>
 		</section>
 	</div>

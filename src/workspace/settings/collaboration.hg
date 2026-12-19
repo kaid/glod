@@ -117,14 +117,14 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 	if intent == "create_invite" {
 		_, cerr := app.create_invite(uid, hg.form_get(&fd, "note"))
 		if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
-		return server.Form_Result{redirect = "/admin/settings/collaboration?invite_created=1"}
+		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_created=1"}
 	}
 	if intent == "revoke_invite" {
 		inv_id, iok := app.parse_i64(hg.form_get(&fd, "invite_id"))
 		if !iok || inv_id <= 0 do return server.Form_Result{status = 400, message = "Invite not found."}
 		rerr := app.revoke_invite(uid, inv_id)
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
-		return server.Form_Result{redirect = "/admin/settings/collaboration?invite_revoked=1"}
+		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_revoked=1"}
 	}
 	target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
 	if !tok || target_id <= 0 do return server.Form_Result{status = 400, message = "User not found."}
@@ -132,17 +132,17 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 		new_password := hg.form_get(&fd, "new_password")
 		rerr := app.admin_reset_password(uid, target_id, new_password)
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
-		return server.Form_Result{redirect = "/admin/settings/collaboration"}
+		return server.Form_Result{redirect = "/workspace/settings/collaboration"}
 	}
 	role := hg.form_get(&fd, "role")
 	err := app.set_user_role(uid, target_id, role)
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-	return server.Form_Result{redirect = "/admin/settings/collaboration"}
+	return server.Form_Result{redirect = "/workspace/settings/collaboration"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Staff & roles — Admin — Muninn"}
+	return hg.Head{title = "Staff & roles — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -205,7 +205,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">Role & access</h3>
 							<p class="user-sheet-desc">{item.role_desc}</p>
-							<form class="role-form" method="POST" action="/admin/settings/collaboration">
+							<form class="role-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<button class="role-btn" type="submit" name="role" value="author">Author</button>
 								<button class="role-btn" type="submit" name="role" value="editor">Editor</button>
@@ -216,7 +216,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">Reset password</h3>
 							<p class="user-sheet-desc">Set a new temporary password for this person. They can change it later in account settings.</p>
-							<form class="reset-form" method="POST" action="/admin/settings/collaboration">
+							<form class="reset-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
 								<input class="reset-input" type="password" name="new_password" placeholder="New password (min 6)" autocomplete="new-password" required="true" />
@@ -237,7 +237,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="invite-flash">{ctx.flash_text}</div>
 			{/if}
 			<p class="permission-foot">Set who can join under General settings, then create invite codes here. Each code works once.</p>
-			<form class="invite-create-form" method="POST" action="/admin/settings/collaboration">
+			<form class="invite-create-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="create_invite" />
 				<input class="invite-note-input" name="note" maxlength="120" placeholder="Optional note — who is this invite for?" aria-label="Invite note" />
 				<button class="role-btn" type="submit">Create invite code</button>
@@ -255,7 +255,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class={inv.status_class}>{inv.status}</span>
 							<span class="invite-date">{inv.created_text}</span>
 							{#if inv.active}
-								<form class="invite-revoke-form" method="POST" action="/admin/settings/collaboration">
+								<form class="invite-revoke-form" method="POST" action="/workspace/settings/collaboration">
 									<input type="hidden" name="intent" value="revoke_invite" />
 									<input type="hidden" name="invite_id" value={inv.id_raw} />
 									<button class="role-btn" type="submit">Revoke</button>

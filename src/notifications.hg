@@ -247,7 +247,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap notif-wrap">
-		<a class="admin-back" href="/me">← Your stories</a>
+		<a class="admin-back" href="/workspace">← Workspace</a>
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
 				<h1 class="admin-title">Notifications</h1>

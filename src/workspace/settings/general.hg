@@ -109,12 +109,12 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 		values[6] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
-	return server.Form_Result{redirect = "/admin/settings/general?saved=1"}
+	return server.Form_Result{redirect = "/workspace/settings/general?saved=1"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "General settings — Admin — Muninn"}
+	return hg.Head{title = "General settings — Workspace — Muninn"}
 }
 </script>
 <template>
@@ -130,7 +130,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.error) > 0}
 			<Alert variant="destructive" title="Could not save settings" description={ctx.error} extra_class="admin-settings-error" />
 		{/if}
-		<form class="admin-settings-form" method="POST" action="/admin/settings/general">
+		<form class="admin-settings-form" method="POST" action="/workspace/settings/general">
 			<div class="admin-settings-card">
 				<div class="admin-settings-field">
 					<Label text="Site name" for_id="admin-site-name" />
@@ -179,7 +179,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				<div class="admin-settings-actions">
 					<button class={ctx.submit_class} type="submit">Save changes</button>
-					<a class="admin-settings-cancel" href="/admin/settings">Back to settings</a>
+					<a class="admin-settings-cancel" href="/workspace/settings">Back to settings</a>
 				</div>
 			</div>
 			<div class="admin-settings-note">
