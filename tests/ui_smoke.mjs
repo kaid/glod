@@ -186,12 +186,51 @@ try {
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
 		const sub = document.querySelector('input[name="subtitle"]');
 		sub.value = 'Notes on building a complete story editor'; sub.dispatchEvent(new Event('input', { bubbles: true }));
-		const tags = document.querySelector('input[name="tags"]');
-		tags.value = 'Writing, Huginn'; tags.dispatchEvent(new Event('input', { bubbles: true }));
 		const c = document.querySelector('[data-editor-content]'); c.focus();
 		document.execCommand('insertText', false, 'Hello world sample');
 	})()`);
-	await sleep(150);
+	await sleep(120);
+	// TagInput: add multiple tags with Enter/comma, remove a chip, and re-add.
+	await ev(`(() => {
+		const f = document.querySelector('.andvari-tag-field');
+		f.focus();
+		f.value = 'Writing'; f.dispatchEvent(new Event('input', { bubbles: true }));
+		f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		f.value = 'Huginn'; f.dispatchEvent(new Event('input', { bubbles: true }));
+		f.dispatchEvent(new KeyboardEvent('keydown', { key: ',', bubbles: true, cancelable: true }));
+	})()`);
+	await wait(`document.querySelector('input[name="tags"]')?.value === 'Writing, Huginn' && document.querySelectorAll('.andvari-tag-input [data-tag-chip]').length === 2`, 3000);
+	await ev(`Array.from(document.querySelectorAll('.andvari-tag-input [data-tag-remove]')).at(-1).click()`);
+	await wait(`document.querySelector('input[name="tags"]')?.value === 'Writing' && document.querySelectorAll('.andvari-tag-input [data-tag-chip]').length === 1`, 3000);
+	await ev(`(() => {
+		const f = document.querySelector('.andvari-tag-field');
+		f.value = 'Huginn'; f.dispatchEvent(new Event('input', { bubbles: true }));
+		f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+	})()`);
+	await wait(`document.querySelector('input[name="tags"]')?.value === 'Writing, Huginn' && document.querySelectorAll('.andvari-tag-input [data-tag-chip]').length === 2`, 3000);
+	assert(await ev(`!document.querySelector('input[type="datetime-local"]') && !!document.querySelector('[data-andvari-datetime-picker]')`), 'schedule should use the custom date-time picker');
+	await ev(`document.querySelector('.editor-schedule-row').scrollIntoView({ block: 'center' })`);
+	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
+	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false && document.querySelectorAll('[data-dtp-day]').length >= 28`, 3000);
+	assert(await ev(`!!document.querySelector('[data-dtp-month]')?.textContent.trim()`), 'calendar should render the current month');
+	await ev(`(() => {
+		const day = Array.from(document.querySelectorAll('[data-dtp-day]')).find(b => b.getAttribute('data-dtp-day') === '15');
+		if (!day) return false;
+		day.click();
+		const h = document.querySelector('[data-dtp-hour]'); h.value = '10'; h.dispatchEvent(new Event('change', { bubbles: true }));
+		const m = document.querySelector('[data-dtp-minute]'); m.value = '30'; m.dispatchEvent(new Event('change', { bubbles: true }));
+		return true;
+	})()`);
+	await wait(`/^\\d{4}-\\d{2}-15T10:30$/.test(document.querySelector('input[name="scheduled_at"]')?.value || '') && document.querySelector('[data-dtp-panel]')?.hidden === false`, 3000);
+	await shot('editor_schedule');
+	await ev(`document.querySelector('[data-dtp-clear]').click()`);
+	await wait(`document.querySelector('input[name="scheduled_at"]')?.value === '' && document.querySelector('[data-dtp-panel]')?.hidden === true`, 3000);
+	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
+	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false`, 3000);
+	await ev(`document.querySelector('[data-dtp-today]').click()`);
+	await wait(`/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(document.querySelector('input[name="scheduled_at"]')?.value || '') && document.querySelector('[data-dtp-panel]')?.hidden === true`, 3000);
+	await ev(`document.querySelector('.editor-schedule-row').scrollIntoView({ block: 'center' }); window.scrollTo(0, 0)`);
+	await sleep(120);
 	// Icon sprite: workspace shell, active Write nav, and inline SVG symbols from /icons.svg.
 	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
 	assert.equal(await ev(`document.querySelector('.admin-sidebar a[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');

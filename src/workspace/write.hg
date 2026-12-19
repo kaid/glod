@@ -4,7 +4,7 @@ import app "muninn:lib"
 State :: struct {
 	title:      ^hg.Signal(string),
 	subtitle:   ^hg.Signal(string),
-	tags_text:  ^hg.Signal(string),
+	tags_text:  string,
 	body:       string,
 	error:      string,
 	story_id:  string,
@@ -137,7 +137,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.title = hg.create_signal(props.title)
 	ctx.subtitle = hg.create_signal(props.subtitle)
-	ctx.tags_text = hg.create_signal(props.tags_text)
+	ctx.tags_text = props.tags_text
 	ctx.body = props.body
 	ctx.error = props.error
 	ctx.story_id = props.story_id
@@ -373,7 +373,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input class="editor-subtitle" name="subtitle" placeholder="Subtitle or short dek" autocomplete="off" bind:value={ctx.subtitle} />
 			<div class="editor-meta-row">
 				<label class="editor-tags-label" for="editor-tags">Tags</label>
-				<input class="editor-tags" id="editor-tags" name="tags" placeholder="writing, design, life (up to 5)" autocomplete="off" bind:value={ctx.tags_text} />
+				<div class="editor-tags-wrap">
+					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder="Add a tag and press Enter (up to 5)" max="5" extra_class="editor-tags-input" />
+				</div>
 			</div>
 			<input type="hidden" name="cover_image" value={ctx.cover_image} data-cover-value="1" />
 			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
@@ -415,7 +417,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 			<div class="editor-schedule-row">
 				<label class="editor-tags-label" for="editor-schedule">Schedule</label>
-				<input class="editor-schedule-input" id="editor-schedule" type="datetime-local" name="scheduled_at" value={ctx.scheduled_value} />
+				<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
 				<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
 				{#if ctx.is_scheduled}
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="unschedule">Unschedule</button>
@@ -440,8 +442,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-subtitle::placeholder { color: #c6c8ca; }
 .editor-meta-row { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
 .editor-tags-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
-.editor-tags { flex: 1; border: 0; outline: 0; background: transparent; font: 14px var(--sans); color: var(--ink); }
-.editor-tags::placeholder { color: #a8abb0; }
+.editor-tags-wrap { flex: 1; min-width: 0; max-width: 560px; }
 .editor-source { display: none; }
 .editor-wysiwyg { margin-top: 18px; width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
 .editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
@@ -480,7 +481,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .image-toolbar button:hover { background: rgba(255,255,255,.16); }
 .editor-footer { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
 .editor-schedule-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-.editor-schedule-input { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 9px; font: 13px var(--sans); background: #fff; color: var(--ink); }
 .editor-hint { color: var(--text-muted); font-size: 13px; margin-left: auto; }
 @media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
 </style>
