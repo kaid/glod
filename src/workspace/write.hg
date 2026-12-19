@@ -384,7 +384,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">
-					<label class="editor-tags-label" for="editor-schedule">Schedule</label>
+					<label class="editor-tags-label" for="editor-schedule">Publish time</label>
 					<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
 					<button class={ctx.btn_ghost} type="submit" name="intent" value="schedule">Schedule</button>
 					{#if ctx.is_scheduled}
