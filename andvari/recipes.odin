@@ -224,6 +224,22 @@ select_class :: proc(extra := "") -> string {
 	return rune.cx("flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50", extra)
 }
 
+select_root_class :: proc(extra := "") -> string {
+	return rune.cx("relative w-full text-left", extra)
+}
+
+select_content_class :: proc(extra := "") -> string {
+	return rune.cx("absolute left-0 z-50 mt-1 w-full min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none", extra)
+}
+
+select_item_class :: proc(extra := "") -> string {
+	return rune.cx("relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground", extra)
+}
+
+select_check_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-select-check absolute left-2 h-4 w-4 items-center justify-center", extra)
+}
+
 checkbox_root_class :: proc(extra := "") -> string {
 	return rune.cx("inline-flex items-center gap-2", extra)
 }

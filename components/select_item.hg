@@ -1,0 +1,35 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:         string,
+	check_class:   string,
+	value:         string,
+	selected_attr: string,
+}
+
+Props :: struct {
+	value:       string,
+	selected:    bool,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.select_item_class(props.extra_class)
+	ctx.check_class = andvari.select_check_class()
+	ctx.value = props.value
+	ctx.selected_attr = props.selected ? "true" : "false"
+}
+</script>
+<template>
+	<div class={ctx.class} data-select-item="1" data-value={ctx.value} role="option" tabindex="-1" aria-selected={ctx.selected_attr}>
+		<span class={ctx.check_class} aria-hidden="true">
+			<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>
+		</span>
+		<span><slot /></span>
+	</div>
+</template>
+<style>
+.andvari-select-check { display: inline-flex; opacity: 0; pointer-events: none; }
+[data-select-item][aria-selected="true"] .andvari-select-check { opacity: 1; }
+</style>
