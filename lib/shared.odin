@@ -64,8 +64,8 @@ My_Story_Filter :: struct {
 
 me_stories_href :: proc(filter, q, tag, sort: string, page: int) -> string {
 	b := strings.builder_make()
-	strings.write_string(&b, "/workspace")
-	sep := false
+	strings.write_string(&b, "/workspace/stories?scope=mine")
+	sep := true
 	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
 		if sep^ {
 			strings.write_byte(b, '&')
@@ -87,13 +87,17 @@ me_stories_href :: proc(filter, q, tag, sort: string, page: int) -> string {
 
 me_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
-	if base != "/workspace" && !strings.has_prefix(base, "/workspace?") do base = "/workspace"
+	if !strings.has_prefix(base, "/workspace/stories") do base = "/workspace/stories?scope=mine"
 	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 me_filter_href :: proc(filter: string) -> string {
-	if len(filter) == 0 do return "/workspace"
+	if len(filter) == 0 do return "/workspace/stories?scope=mine"
 	return me_stories_href(filter, "", "", "", 1)
+}
+
+admin_bulk_done_redirect :: proc(return_href: string, count: int) -> string {
+	return admin_append_query(return_href, fmt.tprintf("bulk=done&count=%d", count))
 }
 
 url_encode :: proc(s: string) -> string {

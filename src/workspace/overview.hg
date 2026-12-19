@@ -59,8 +59,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<p class="admin-comments-note">{ctx.comments_note}</p>
 		{/if}
 		<div class="admin-links">
-			<a class="admin-link" href="/workspace">My stories →</a>
-			<a class="admin-link" href="/workspace/stories">All stories →</a>
+			<a class="admin-link" href="/workspace/stories">Stories →</a>
 			<a class="admin-link" href="/workspace/comments">Moderate comments →</a>
 			<a class="admin-link" href="/workspace/reports">Review reports →</a>
 			<a class="admin-link" href="/workspace/tags">Manage tags →</a>
@@ -74,9 +73,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<h2 class="admin-command-label">Quick jump</h2>
 			<Command placeholder="Jump to workspace page…" empty_text="No matching workspace page.">
 				<div data-command-group="1" class="py-1">
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace">My stories <span class="ml-auto text-xs text-muted-foreground">/workspace</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">All stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags manager <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>

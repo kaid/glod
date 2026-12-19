@@ -131,7 +131,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<Alert variant="destructive" title="Could not save settings" description={ctx.error} extra_class="admin-settings-error" />
 		{/if}
 		<form class="admin-settings-form" method="POST" action="/workspace/settings/general">
-			<div class="admin-settings-card">
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Site identity</h2>
+					<p class="admin-settings-card-sub">Displayed across the publication, feeds and metadata.</p>
+				</div>
 				<div class="admin-settings-field">
 					<Label text="Site name" for_id="admin-site-name" />
 					<Input id="admin-site-name" name="site_name" value={ctx.site_name} required="true" placeholder="Muninn" />
@@ -152,6 +156,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
 					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
 				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Audience & features</h2>
+					<p class="admin-settings-card-sub">Control who can join and which reader features are active.</p>
+				</div>
 				<div class="admin-settings-field">
 					<label class="admin-settings-label" for="admin-registration-mode">Registration</label>
 					<Select id="admin-registration-mode" name="registration_mode" value={ctx.registration_mode} label={ctx.registration_label} placeholder="Choose registration mode">
@@ -161,27 +171,31 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</Select>
 					<p class="admin-settings-hint">Invite codes are created under Collaboration. Invite only asks for an invite code; Closed hides the public registration form and disables new accounts.</p>
 				</div>
-				<div class="admin-settings-field">
-					<label class="admin-settings-toggle">
-						<input type="checkbox" name="comments_enabled" value="1" checked={ctx.comments_enabled} />
-						<span>Enable comments</span>
-					</label>
-					<input type="hidden" name="comments_enabled" value="0" />
-					<p class="admin-settings-hint">When disabled, comments and report controls are hidden on story pages and new responses are rejected.</p>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<label class="admin-settings-toggle">
+							<input type="checkbox" name="comments_enabled" value="1" checked={ctx.comments_enabled} />
+							<span>Enable comments</span>
+						</label>
+						<input type="hidden" name="comments_enabled" value="0" />
+						<p class="admin-settings-hint">When disabled, comment and report controls are hidden on story pages and new responses are rejected.</p>
+					</div>
 				</div>
-				<div class="admin-settings-field">
-					<label class="admin-settings-toggle">
-						<input type="checkbox" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled} />
-						<span>Prefetch links on hover</span>
-					</label>
-					<input type="hidden" name="prefetch_enabled" value="0" />
-					<p class="admin-settings-hint">When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.</p>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<label class="admin-settings-toggle">
+							<input type="checkbox" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled} />
+							<span>Prefetch links on hover</span>
+						</label>
+						<input type="hidden" name="prefetch_enabled" value="0" />
+						<p class="admin-settings-hint">When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.</p>
+					</div>
 				</div>
 				<div class="admin-settings-actions">
 					<button class={ctx.submit_class} type="submit">Save changes</button>
 					<a class="admin-settings-cancel" href="/workspace/settings">Back to settings</a>
 				</div>
-			</div>
+			</section>
 			<div class="admin-settings-note">
 				<strong>Environment overrides</strong>
 				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code> or <code>MUNINN_BASE_URL</code> take precedence over what is saved here.</span>
@@ -197,8 +211,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
 .admin-settings-saved, .admin-settings-error { margin-bottom: 16px; border-radius: 10px; font-size: 13px; }
 .admin-settings-form { display: flex; flex-direction: column; gap: 16px; }
-.admin-settings-card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-settings-card { display: flex; flex-direction: column; gap: 18px; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-settings-card-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 21px; letter-spacing: -0.01em; }
+.admin-settings-card-sub { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 .admin-settings-field { display: flex; flex-direction: column; gap: 7px; }
+.admin-settings-toggle-row { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
 .admin-settings-label { font-size: 13px; font-weight: 600; color: var(--ink); }
 .admin-settings-select { height: 38px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font-size: 14px; background: var(--paper); color: var(--ink); }
 .admin-settings-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer; }

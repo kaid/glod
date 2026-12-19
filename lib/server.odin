@@ -1440,8 +1440,7 @@ save_story_view :: proc(user_id: i64, name, href: string) -> string {
 	if len(nm) > 40 do return "View name is too long (max 40 characters)."
 	h := strings.trim_space(href)
 	is_stories := h == "/workspace/stories" || strings.has_prefix(h, "/workspace/stories?")
-	is_me := h == "/workspace" || strings.has_prefix(h, "/workspace?")
-	if !is_stories && !is_me do return "Invalid view link."
+	if !is_stories do return "Invalid view link."
 	if len(h) > 600 do return "View link is too long."
 	stmt := db_prepare("INSERT INTO story_views (user_id, name, href, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id, name) DO UPDATE SET href = excluded.href, created_at = excluded.created_at")
 	if stmt == nil do return "Database error."

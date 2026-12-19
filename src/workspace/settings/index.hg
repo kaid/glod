@@ -6,6 +6,7 @@ State :: struct {
 	base_url:  string,
 	staff_count: int,
 	story_count: int,
+	settings_sub: string,
 }
 
 Props :: struct {
@@ -34,6 +35,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.base_url = props.base_url
 	ctx.staff_count = props.staff_count
 	ctx.story_count = props.story_count
+	ctx.settings_sub = fmt.tprintf("Manage how %s is configured, who can work here, and where media lives.", props.site_name)
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -46,13 +48,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">Workspace</span>
 			<h1 class="admin-settings-title">Settings</h1>
-			<p class="admin-settings-sub">Manage how <span>{ctx.site_name}</span> is configured, who can work here, and where media lives.</p>
+			<p class="admin-settings-sub">{ctx.settings_sub}</p>
 		</header>
 		<div class="admin-settings-grid">
 			<a class="admin-settings-card" href="/workspace/settings/general">
 				<span class="admin-settings-card-kicker">General</span>
 				<h2 class="admin-settings-card-title">Site basics</h2>
-				<p class="admin-settings-card-desc">Publication name and canonical base URL.</p>
+				<p class="admin-settings-card-desc">Publication name, tagline, description and canonical base URL.</p>
 				<dl class="admin-settings-facts">
 					<div><dt>Site name</dt><dd>{ctx.site_name}</dd></div>
 					<div><dt>Base URL</dt><dd>{ctx.base_url}</dd></div>

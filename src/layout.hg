@@ -103,7 +103,7 @@ setup :: proc(ctx: ^State, props: Props) {
 						<a class="nav-link" href="/notifications">{ctx.inbox_label}</a>
 						<a class="nav-link" href="/bookmarks">Saved</a>
 						<Dropdown label={ctx.display_name} extra_class="account-dropdown" trigger_class="nav-link" menu_class="account-menu">
-							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account"><Icon name="settings" size="sm" /><span>Settings</span></a>
 							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
 								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">Sign out</button>
 							</form>
@@ -129,14 +129,13 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">Home <span class="ml-auto text-xs text-muted-foreground">/</span></a>
 					{#if ctx.logged_in}
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/write</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace">Workspace <span class="ml-auto text-xs text-muted-foreground">/workspace</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/notifications</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/bookmarks">Saved stories <span class="ml-auto text-xs text-muted-foreground">/bookmarks</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/settings">Account settings <span class="ml-auto text-xs text-muted-foreground">/settings</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/account">Account settings <span class="ml-auto text-xs text-muted-foreground">/workspace/account</span></a>
 						{#if ctx.is_staff}
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/overview">Workspace overview <span class="ml-auto text-xs text-muted-foreground">/workspace/overview</span></a>
-							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">All stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
 							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
@@ -163,7 +162,7 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class="mobile-nav-link" href="/workspace">Workspace</a>
 					<a class="mobile-nav-link" href="/notifications">{ctx.inbox_label}</a>
 					<a class="mobile-nav-link" href="/bookmarks">Saved</a>
-					<a class="mobile-nav-link" href="/settings">Account settings</a>
+					<a class="mobile-nav-link" href="/workspace/account">Account settings</a>
 					<form method="POST" action="/api/logout" class="mobile-nav-form">
 						<button class="nav-btn mobile-nav-signout" type="submit">Sign out</button>
 					</form>

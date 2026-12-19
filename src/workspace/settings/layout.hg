@@ -33,31 +33,20 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="admin-settings-shell">
-		<aside class="admin-settings-sidebar" aria-label="Settings sections">
-			<span class="admin-settings-eyebrow">Settings</span>
-			<nav class="admin-settings-nav">
-				<a class={ctx.overview_class} href="/workspace/settings">Overview</a>
-				<a class={ctx.general_class} href="/workspace/settings/general">General</a>
-				<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
-				<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
-			</nav>
-		</aside>
+		<nav class="admin-settings-tabs" aria-label="Settings sections">
+			<a class={ctx.overview_class} href="/workspace/settings">Overview</a>
+			<a class={ctx.general_class} href="/workspace/settings/general">General</a>
+			<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
+			<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
+		</nav>
 		<div class="admin-settings-content"><slot /></div>
 	</div>
 </template>
 <style>
-.admin-settings-shell { display: flex; gap: 30px; align-items: flex-start; max-width: 1080px; }
-.admin-settings-sidebar { width: 168px; flex-shrink: 0; position: sticky; top: 76px; display: flex; flex-direction: column; gap: 8px; }
-.admin-settings-eyebrow { padding: 0 9px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
-.admin-settings-nav { display: flex; flex-direction: column; gap: 2px; }
-.admin-settings-link { display: flex; align-items: center; min-height: 32px; padding: 0 9px; border-radius: 6px; color: var(--ink-soft); text-decoration: none; font-size: 13px; font-weight: 500; }
+.admin-settings-shell { display: flex; flex-direction: column; gap: 22px; max-width: 1040px; }
+.admin-settings-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.admin-settings-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: var(--text-muted); text-decoration: none; font-size: 13px; font-weight: 600; }
 .admin-settings-link:hover { background: var(--hover); color: var(--ink); }
-.admin-settings-link.is-active { background: var(--hover); color: var(--ink); font-weight: 600; }
-.admin-settings-content { flex: 1; min-width: 0; }
-@media (max-width: 760px) {
-	.admin-settings-shell { flex-direction: column; gap: 18px; }
-	.admin-settings-shell .admin-settings-sidebar { width: 100%; position: static; }
-	.admin-settings-shell .admin-settings-nav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-	.admin-settings-shell .admin-settings-link { border: 1px solid var(--line); background: var(--paper); }
-}
+.admin-settings-link.is-active { background: var(--hover); color: var(--ink); }
+.admin-settings-content { min-width: 0; }
 </style>

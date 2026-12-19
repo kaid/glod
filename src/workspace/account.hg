@@ -93,7 +93,7 @@ settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		new_password := hg.form_get(&fd, "new_password")
 		perr := app.change_password(uid, current, new_password)
 		if len(perr) > 0 do return server.Form_Result{status = 400, message = perr}
-		return server.Form_Result{redirect = "/settings?saved=1"}
+		return server.Form_Result{redirect = "/workspace/account?saved=1"}
 	}
 	display_name := hg.form_get(&fd, "display_name")
 	bio := hg.form_get(&fd, "bio")
@@ -106,20 +106,20 @@ settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		values[2] = server.Form_Value{name = "avatar", value = avatar}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
-	return server.Form_Result{redirect = "/settings?saved=1"}
+	return server.Form_Result{redirect = "/workspace/account?saved=1"}
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
-	return hg.Head{title = "Settings — Muninn"}
+	return hg.Head{title = "Account settings — Workspace — Muninn"}
 }
 </script>
 <template>
 	<div class="settings-wrap">
 		<div class="settings-head">
-			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Your account</span>
-			<h1 class="settings-title">Settings</h1>
-			<p class="settings-sub">Update how you appear to readers on Muninn.</p>
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Account</span>
+			<h1 class="settings-title">Account settings</h1>
+			<p class="settings-sub">Manage your public profile and sign-in password.</p>
 		</div>
 		{#if len(ctx.error) > 0}
 			<Alert variant="destructive" description={ctx.error} extra_class="settings-error" />
@@ -127,7 +127,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.saved}
 			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">Profile saved.</div>
 		{/if}
-		<form class="settings-form" method="POST" action="/settings">
+		<form class="settings-form" method="POST" action="/workspace/account">
 			<section class="settings-card">
 				<h2 class="settings-section">Profile photo</h2>
 				<div class="avatar-row">
@@ -149,6 +149,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</section>
 			<section class="settings-card">
 				<h2 class="settings-section">Public profile</h2>
+				<p class="settings-section-note">This is how readers see you on stories and your profile page.</p>
 				<label class={ctx.label_class} for="settings-display">Display name</label>
 				<input class={ctx.input_class} id="settings-display" name="display_name" autocomplete="name" value={ctx.display_name} />
 				<label class={ctx.label_class} for="settings-bio">Short bio</label>
@@ -160,7 +161,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class={ctx.ghost_class} href="/u/{ctx.username}"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
 			</div>
 		</form>
-		<form class="settings-form" method="POST" action="/settings">
+		<form class="settings-form" method="POST" action="/workspace/account">
 			<input type="hidden" name="intent" value="password" />
 			<section class="settings-card">
 				<div class="flex items-center justify-between gap-2">
@@ -181,7 +182,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.settings-wrap { max-width: 720px; margin: 0 auto; padding: 42px 24px 80px; }
+.settings-wrap { max-width: 720px; margin: 0; padding: 0; }
 .settings-head { margin-bottom: 26px; }
 .settings-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
 .settings-sub { margin: 0; color: var(--text-muted); }
@@ -189,14 +190,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .settings-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-form { display: flex; flex-direction: column; gap: 18px; }
 .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px; }
-.settings-section { margin: 0 0 12px; font-family: var(--serif); font-size: 20px; letter-spacing: -0.01em; }
+.settings-section { margin: 0 0 6px; font-family: var(--serif); font-size: 22px; letter-spacing: -0.01em; }
+.settings-section-note { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 .avatar-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .avatar-preview { width: 92px; height: 92px; border-radius: 50%; overflow: hidden; background: var(--accent-soft); color: var(--accent-dark); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-family: var(--serif); font-size: 34px; font-weight: 700; border: 1px solid var(--line); }
 .avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .avatar-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .avatar-hint { flex-basis: 100%; margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
 .settings-note { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; }
-.settings-note strong { color: var(--ink-soft); }
+.settings-note strong { color: var(--ink-soft); margin-left: 4px; }
 .settings-tip-text { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .settings-dot { margin: 0 6px; opacity: .6; }
 .settings-actions { display: flex; gap: 10px; align-items: center; }

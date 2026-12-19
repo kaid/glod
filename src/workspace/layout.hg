@@ -9,7 +9,6 @@ State :: struct {
 	is_staff:        bool,
 	is_admin:        bool,
 	brand_href:      string,
-	my_stories_class: string,
 	overview_class:  string,
 	stories_class:   string,
 	comments_class:  string,
@@ -47,8 +46,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.role_label = props.role
 	ctx.is_staff = props.is_staff
 	ctx.is_admin = props.is_admin
-	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace"
-	ctx.my_stories_class = "admin-nav-link"
+	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace/stories"
 	ctx.overview_class = "admin-nav-link"
 	ctx.stories_class = "admin-nav-link"
 	ctx.comments_class = "admin-nav-link"
@@ -59,9 +57,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.media_class = "admin-nav-link"
 	ctx.tags_class = "admin-nav-link"
 	p := props.path
-	if p == "/workspace" || p == "/workspace/" {
-		ctx.my_stories_class = "admin-nav-link is-active"
-	} else if strings.has_prefix(p, "/workspace/overview") {
+	if strings.has_prefix(p, "/workspace/overview") {
 		ctx.overview_class = "admin-nav-link is-active"
 	} else if strings.has_prefix(p, "/workspace/stories") {
 		ctx.stories_class = "admin-nav-link is-active"
@@ -92,14 +88,13 @@ setup :: proc(ctx: ^State, props: Props) {
 			<nav class="admin-nav">
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Create</h2>
-					<a class={ctx.my_stories_class} href="/workspace"><Icon name="list" size="sm" /><span>My stories</span></a>
+					<a class={ctx.stories_class} href="/workspace/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
 					<a class={ctx.media_class} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
 				</div>
 				{#if ctx.is_staff}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Staff</h2>
 					<a class={ctx.overview_class} href="/workspace/overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
-					<a class={ctx.stories_class} href="/workspace/stories"><Icon name="list" size="sm" /><span>All stories</span></a>
 					<a class={ctx.comments_class} href="/workspace/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
 					<a class={ctx.reports_class} href="/workspace/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
 					<a class={ctx.tags_class} href="/workspace/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
@@ -123,7 +118,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<a class="admin-side-link" href="/write"><Icon name="edit" size="sm" /><span>Write a story</span></a>
 				<a class="admin-side-link" href="/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
 				<a class="admin-side-link" href="/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
-				<a class="admin-side-link" href="/settings"><Icon name="settings" size="sm" /><span>Account settings</span></a>
+				<a class="admin-side-link" href="/workspace/account"><Icon name="settings" size="sm" /><span>Account settings</span></a>
 				<form method="POST" action="/api/logout" class="admin-side-form">
 					<button class="admin-side-link" type="submit"><Icon name="log-out" size="sm" /><span>Sign out</span></button>
 				</form>
@@ -145,11 +140,10 @@ setup :: proc(ctx: ^State, props: Props) {
 		</div>
 		<Sheet id="admin-sidebar" title="Workspace menu" close_label="Close workspace navigation">
 			<nav class="admin-mobile-nav" aria-label="Workspace navigation">
-				<a class={ctx.my_stories_class} href="/workspace">My stories</a>
+				<a class={ctx.stories_class} href="/workspace/stories">Stories</a>
 				<a class={ctx.media_class} href="/workspace/media">Media</a>
 				{#if ctx.is_staff}
 					<a class={ctx.overview_class} href="/workspace/overview">Overview</a>
-					<a class={ctx.stories_class} href="/workspace/stories">All stories</a>
 					<a class={ctx.comments_class} href="/workspace/comments">Comments</a>
 					<a class={ctx.reports_class} href="/workspace/reports">Reported comments</a>
 					<a class={ctx.tags_class} href="/workspace/tags">Tags</a>
@@ -161,7 +155,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				{/if}
 				<a class="admin-nav-link" href="/notifications">Notifications</a>
 				<a class="admin-nav-link" href="/bookmarks">Saved stories</a>
-				<a class="admin-nav-link" href="/settings">Account settings</a>
+				<a class="admin-nav-link" href="/workspace/account">Account settings</a>
 			</nav>
 		</Sheet>
 	</div>

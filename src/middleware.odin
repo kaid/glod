@@ -46,20 +46,26 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	}
 	role := server.get_local(req, "role")
 	workspace_path := strings.has_prefix(req.path, "/workspace")
-	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/settings") || strings.equal_fold(req.path, "/notifications") || strings.equal_fold(req.path, "/bookmarks") || workspace_path
+	needs_auth := strings.equal_fold(req.path, "/write") || strings.equal_fold(req.path, "/notifications") || strings.equal_fold(req.path, "/bookmarks") || workspace_path
 	if needs_auth && !logged_in {
 		server.respond_redirect(res, "/login")
 		return true
 	}
 	if workspace_path && logged_in {
+		if req.path == "/workspace" || req.path == "/workspace/" {
+			target := "/workspace/stories"
+			if len(req.query) > 0 do target = strings.concatenate([]string{target, "?", req.query}, context.allocator)
+			server.respond_redirect(res, target)
+			return true
+		}
 		admin_only := strings.has_prefix(req.path, "/workspace/settings") || strings.has_prefix(req.path, "/workspace/audit")
-		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/stories") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags")
+		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags")
 		if admin_only && !app.is_admin_role(role) {
-			server.respond_redirect(res, "/workspace")
+			server.respond_redirect(res, "/workspace/stories")
 			return true
 		}
 		if staff_only && !app.is_staff_role(role) {
-			server.respond_redirect(res, "/workspace")
+			server.respond_redirect(res, "/workspace/stories")
 			return true
 		}
 	}

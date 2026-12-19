@@ -187,7 +187,7 @@ try {
 	await sleep(150);
 	// Icon sprite: selection toolbar and components use inline SVG symbols from /icons.svg.
 	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
-	assert.equal(await ev(`document.querySelector('.nav-link[href="/settings"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert.equal(await ev(`document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
@@ -518,16 +518,17 @@ try {
 	await shot('story');
 
 	// Settings: edit display name + bio, then check the profile page.
-	await goto(base + '/settings');
-	await wait(`!!document.querySelector('form[action="/settings"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
+	await goto(base + '/workspace/account');
+	await wait(`!!document.querySelector('form[action="/workspace/account"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
+	await shot('account_settings');
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
 		name.value = 'Ada L.'; name.dispatchEvent(new Event('input', { bubbles: true }));
 		const bio = document.querySelector('textarea[name="bio"]');
 		bio.value = 'Writing about compilers and stories.'; bio.dispatchEvent(new Event('input', { bubbles: true }));
-		document.querySelector('form[action="/settings"] button[type=submit]').click();
+		document.querySelector('form[action="/workspace/account"] button[type=submit]').click();
 	})()`);
-	await wait(`location.pathname === '/settings' && !!document.querySelector('.settings-saved')`, 10000);
+	await wait(`location.pathname === '/workspace/account' && !!document.querySelector('.settings-saved')`, 10000);
 	await wait(`Array.from(document.querySelectorAll('.andvari-toast')).some(t => t.textContent === 'Profile saved.')`, 4000);
 	// Headless Chromium occasionally restarts a fresh navigation; wait for a stable
 	// document and retry if the first attempt is superseded.
@@ -652,7 +653,7 @@ try {
 	await wait(`location.search.includes('to=${otherOption.value}') && document.querySelector('.diff-controls input[name="to"]')?.value === ${JSON.stringify(otherOption.value)} && !!document.querySelector('.diff-section')`, 5000);
 	assert(await ev(`document.querySelector('.diff-side-new .diff-side-value')?.textContent.includes('Revision #')`), 'target label should show the selected revision');
 	await shot('revisions_compare');
-	await goto(base + '/workspace');
+	await goto(base + '/workspace/stories?scope=mine');
 	await wait(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`);
 	await wait(`!!document.querySelector('.my-story .story-presence .presence-avatar[data-presence-user="presence_peer"]')`, 6000);
 	assert(await ev(`document.querySelector('.my-story .story-presence').textContent.includes('Pat Presence')`), 'story list should show the active editor presence');
@@ -723,13 +724,13 @@ try {
 		name.value = 'My Drafts'; name.dispatchEvent(new Event('input', { bubbles: true }));
 		document.querySelector('.me-saved-view-save').click();
 	})()`);
-	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.me-saved-view-link') && document.querySelector('.me-saved-view-link').textContent === 'My Drafts' && document.querySelector('.me-flash')?.textContent.includes('Filter view saved')`, 6000);
-	await goto(base + '/workspace');
+	await wait(`location.search.includes('view_saved=1') && !!document.querySelector('.me-saved-view-link') && document.querySelector('.me-saved-view-link').textContent === 'My Drafts' && document.querySelector('.admin-flash')?.textContent.includes('Filter view saved')`, 6000);
+	await goto(base + '/workspace/stories?scope=mine');
 	await wait(`!!document.querySelector('.me-saved-view-link') && document.querySelector('.me-saved-view-link').textContent === 'My Drafts'`, 4000);
 	await ev(`document.querySelector('.me-saved-view-link').click()`);
 	await wait(`location.search.includes('filter=drafts') && Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`, 5000);
 	await ev(`document.querySelector('.me-saved-view-delete-btn').click()`);
-	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.me-saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.me-flash')?.textContent.includes('Saved view removed')`, 6000);
+	await wait(`location.search.includes('view_deleted=1') && !Array.from(document.querySelectorAll('.me-saved-view-link')).some(a => a.getClientRects().length > 0) && document.querySelector('.admin-flash')?.textContent.includes('Saved view removed')`, 6000);
 	const meBulkTotal = await ev(`document.querySelectorAll('.my-story [data-bulk-select]').length`);
 	assert(meBulkTotal > 0, 'library rows should expose bulk selection');
 	await ev(`document.querySelector('[data-select-all]').click()`);
@@ -810,7 +811,7 @@ try {
 	await goto(base + '/workspace/settings');
 	await wait(`!!document.querySelector('.admin-settings-page') && !!document.querySelector('.admin-settings-shell')`);
 	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 3`), 'settings hub should show three group cards');
-	assert(await ev(`!!document.querySelector('.admin-settings-sidebar a[href="/workspace/settings/general"]')`), 'settings sidebar should link General');
+	assert(await ev(`!!document.querySelector('.admin-settings-tabs a[href="/workspace/settings/general"]')`), 'settings sidebar should link General');
 	await shot('admin_settings');
 	await goto(base + '/workspace/settings/general');
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
@@ -962,6 +963,13 @@ try {
 	assert(await ev(`document.querySelector('.invite-code')?.textContent.trim().length >= 8`), 'invite row should show code');
 	await goto(base + '/workspace/stories');
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
+	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');
+	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories?scope=mine"]').click()`);
+	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`, 5000);
+	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'My stories', 'scope switch should mark My stories active');
+	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories"]').click()`);
+	await wait(`location.pathname === '/workspace/stories' && !location.search && !!document.querySelector('.story-row') && !!document.querySelector('.admin-filter-form')`, 5000);
+	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'scope switch should return to All stories');
 	assert(await ev(`!!document.querySelector('.admin-filter-form .admin-status-filter') && !!document.querySelector('.admin-filter-form .admin-sort-filter')`), 'admin story filters should use Andvari Comboboxes');
 	assert(await ev(`!!document.querySelector('.admin-filter-input[name="q"]') && !!document.querySelector('.admin-filter-input[name="author"]') && !!document.querySelector('.admin-filter-input[name="tag"]')`), 'admin story filter inputs should render');
 	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent`), 'All statuses');
@@ -978,7 +986,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]').textContent`), 'Published', 'combobox should update selected label');
 	assert.equal(await ev(`document.querySelector('.admin-status-filter').open`), false, 'combobox should close after selecting');
 	await ev(`document.querySelector('.admin-filter-submit').click()`);
-	await wait(`location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.admin-title')?.textContent === 'All stories'`, 5000);
+	await wait(`location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.stories-title')?.textContent === 'Stories'`, 5000);
 	assert(await ev(`!!document.querySelector('.admin-filter-clear')`), 'filtered admin stories should offer Clear');
 	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value`), 'published');
 	assert.equal(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent`), 'Published');
@@ -1143,7 +1151,7 @@ try {
 	assert(await ev(`document.querySelector('.mobile-nav-trigger').getAttribute('data-dialog-open') === 'mobile-nav'`), 'mobile menu trigger should target Sheet');
 	await ev(`document.querySelector('.mobile-nav-trigger').click()`); await wait(`document.getElementById('mobile-nav')?.open === true`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), 'hidden', 'mobile sheet should lock body scroll');
-	assert(await ev(`!!document.querySelector('#mobile-nav .mobile-nav-link[href="/settings"]')`), 'mobile sheet should contain nav links');
+	assert(await ev(`!!document.querySelector('#mobile-nav .mobile-nav-link[href="/workspace/account"]')`), 'mobile sheet should contain nav links');
 	await ev(`document.querySelector('#mobile-nav [data-dialog-close]').click()`); await wait(`document.getElementById('mobile-nav')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing mobile sheet should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.mobile-nav-trigger')`, 2000);
@@ -1158,17 +1166,18 @@ try {
 	await send('Emulation.clearDeviceMetricsOverride');
 	// Role-based workspace navigation: author sees Create entries only; admin sees all groups.
 	await send('Network.setCookie', { name: 'muninn_session', value: peerMatch[1], domain: '127.0.0.1', path: '/' });
-	await goto(base + '/workspace');
-	await wait(`!!document.querySelector('.admin-sidebar a[href="/workspace"]')`);
-	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace' && a.getClientRects().length > 0)`), 'author workspace should show My stories');
+	await goto(base + '/workspace/stories');
+	await wait(`!!document.querySelector('.admin-sidebar a[href="/workspace/stories"]')`);
+	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/stories' && a.getClientRects().length > 0)`), 'author workspace should show Stories');
 	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).some(a => a.getAttribute('href') === '/workspace/media' && a.getClientRects().length > 0)`), 'author workspace should show Media');
-	assert(await ev(`!Array.from(document.querySelectorAll('.admin-sidebar a[href="/workspace/overview"], .admin-sidebar a[href="/workspace/stories"], .admin-sidebar a[href="/workspace/comments"], .admin-sidebar a[href="/workspace/tags"], .admin-sidebar a[href="/workspace/settings"], .admin-sidebar a[href="/workspace/audit"]')).some(a => a.getClientRects().length > 0)`), 'author workspace should hide staff entries');
-	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace', 'author brand should link to personal workspace');
+	assert(await ev(`!Array.from(document.querySelectorAll('.admin-sidebar a[href="/workspace/overview"], .admin-sidebar a[href="/workspace/comments"], .admin-sidebar a[href="/workspace/tags"], .admin-sidebar a[href="/workspace/settings"], .admin-sidebar a[href="/workspace/audit"]')).some(a => a.getClientRects().length > 0)`), 'author workspace should hide staff entries');
+	assert(await ev(`!!document.querySelector('.lib-tabs') && !!document.querySelector('.my-story')`), 'author should land on personal stories list');
+	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/stories', 'author brand should link to personal workspace');
 	assert.equal(await ev(`document.querySelector('.admin-brand-text small')?.textContent`), 'Workspace');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
 	await goto(base + '/workspace/overview');
 	await wait(`document.querySelector('.admin-title')?.textContent === 'Workspace'`);
-	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).filter(a => ['/workspace','/workspace/media','/workspace/overview','/workspace/stories','/workspace/comments','/workspace/reports','/workspace/tags','/workspace/settings','/workspace/settings/collaboration','/workspace/audit'].includes(a.getAttribute('href'))).every(a => a.getClientRects().length > 0)`), 'admin workspace should show all role groups');
+	assert(await ev(`Array.from(document.querySelectorAll('.admin-sidebar a')).filter(a => ['/workspace/stories','/workspace/media','/workspace/overview','/workspace/comments','/workspace/reports','/workspace/tags','/workspace/settings','/workspace/settings/collaboration','/workspace/audit'].includes(a.getAttribute('href'))).every(a => a.getClientRects().length > 0)`), 'admin workspace should show all role groups');
 	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/overview', 'staff brand should link to workspace overview');
 	console.log('ui smoke: OK');
 } finally {
