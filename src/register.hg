@@ -110,6 +110,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if ctx.closed}
 			<h1 class="auth-title">Registration is closed</h1>
 			<p class="auth-sub">This publication is not accepting new accounts right now. If you already have an account, sign in below.</p>
+			{#if len(ctx.error) > 0}
+				<div class={ctx.error_class}>{ctx.error}</div>
+			{/if}
 			<p class="auth-foot"><a href="/login">Sign in</a></p>
 			{:else}
 			<h1 class="auth-title">Join Muninn</h1>

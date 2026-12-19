@@ -202,6 +202,7 @@ try {
 	const peerCookie = 'muninn_session=' + peerMatch[1];
 	await goto(base + '/workspace/write');
 	await stableEditor();
+	assert(await ev(`!document.querySelector('huginn-if')`), 'interactive editor page should not render huginn-if wrappers');
 	await waitForScript('/presence.js');
 	await assertLazyScripts(['/editor.js', '/presence.js'], 'editor');
 	await sleep(200);
@@ -964,6 +965,15 @@ try {
 	await wait(`!!document.querySelector('.auth-card')`);
 	assert(await ev(`(() => { const el = document.querySelector('.auth-card a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the login signup link');
 	assert(await ev(`document.querySelector('.auth-foot-note')?.getClientRects().length > 0 && document.querySelector('.auth-foot-note').textContent.includes('Registration is currently closed')`), 'closed mode login should explain registration is closed');
+	// Login error branch is hydrated via comment anchors + lazy branch rendering, with no huginn-if elements.
+	assert(await ev(`!document.querySelector('huginn-if')`), 'interactive login page should not render huginn-if wrappers');
+	await ev(`(() => {
+		const u = document.querySelector('#login-username'); u.value = 'ada'; u.dispatchEvent(new Event('input', { bubbles: true }));
+		const p = document.querySelector('#login-password'); p.value = 'wrongpass'; p.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.auth-form button[type="submit"]').click();
+	})()`);
+	await wait(`document.querySelector('.auth-card')?.textContent.includes('Incorrect username or password.')`, 6000);
+	assert(await ev(`!document.querySelector('huginn-if')`), 'login error branch should render without huginn-if wrappers');
 	await goto(base + '/');
 	await wait(`!!document.querySelector('.site-header')`);
 	assert(await ev(`(() => { const el = document.querySelector('.site-header a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the header signup link');
