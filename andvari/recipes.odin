@@ -142,6 +142,10 @@ card_class :: proc(extra := "") -> string {
 	return rune.cx("rounded-xl border border-border bg-card text-card-foreground shadow", extra)
 }
 
+empty_state_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-empty", extra)
+}
+
 form_error_class :: proc(extra := "") -> string {
 	return rune.cx("mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700", extra)
 }

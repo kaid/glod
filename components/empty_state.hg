@@ -1,0 +1,54 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:             string,
+	title:             string,
+	description:       string,
+	action_label:      string,
+	action_href:       string,
+	action_class:      string,
+	has_description:   bool,
+	has_action:        bool,
+}
+
+Props :: struct {
+	title:        string,
+	description:  string,
+	action_label: string,
+	action_href:  string,
+	extra_class:  string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.empty_state_class(props.extra_class)
+	ctx.title = props.title
+	ctx.description = props.description
+	ctx.action_label = props.action_label
+	ctx.action_href = props.action_href
+	ctx.action_class = andvari.button_classes_by_name("default", "sm", "")
+	ctx.has_description = len(props.description) > 0
+	ctx.has_action = len(props.action_label) > 0 && len(props.action_href) > 0
+}
+</script>
+<template>
+	<div class={ctx.class} data-slot="empty-state" role="status">
+		<h2 class="andvari-empty-title">{ctx.title}</h2>
+		{#if ctx.has_description}
+			<p class="andvari-empty-description">{ctx.description}</p>
+		{/if}
+		{#if ctx.has_action}
+			<div class="andvari-empty-actions">
+				<a class={ctx.action_class} href={ctx.action_href}>{ctx.action_label}</a>
+			</div>
+		{/if}
+	</div>
+</template>
+<style>
+.andvari-empty { border: 1px dashed var(--border, var(--line-strong, #d6d2c8)); border-radius: 16px; background: var(--card, transparent); padding: 44px 28px; text-align: center; margin: 18px 0; }
+.andvari-empty.is-compact { padding: 28px 20px; border-radius: 14px; margin: 14px 0; }
+.andvari-empty-title { margin: 0; font-family: var(--serif, Georgia, serif); font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; color: var(--foreground, var(--ink, inherit)); }
+.andvari-empty.is-compact .andvari-empty-title { font-size: 19px; }
+.andvari-empty-description { margin: 8px auto 0; max-width: 480px; color: var(--muted-foreground, var(--text-muted, #6b7280)); font-size: 14px; line-height: 1.55; }
+.andvari-empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+</style>
