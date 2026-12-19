@@ -154,6 +154,26 @@ date_time_picker_class :: proc(extra := "") -> string {
 	return rune.cx("andvari-datetime-picker", extra)
 }
 
+date_time_range_picker_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-datetime-range", extra)
+}
+
+search_input_class :: proc(extra := "") -> string {
+	return rune.cx("andvari-search-input", extra)
+}
+
+SEARCH_INPUT_FIELD_CLASS :: "andvari-search-input-field"
+
+search_input_field_class :: proc(extra := "") -> string {
+	return rune.cx(SEARCH_INPUT_FIELD_CLASS, extra)
+}
+
+SEARCH_INPUT_BUTTON_CLASS :: "andvari-search-input-button"
+
+search_input_button_class :: proc(extra := "") -> string {
+	return rune.cx(SEARCH_INPUT_BUTTON_CLASS, extra)
+}
+
 form_error_class :: proc(extra := "") -> string {
 	return rune.cx("mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700", extra)
 }
