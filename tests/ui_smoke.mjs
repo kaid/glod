@@ -219,8 +219,7 @@ try {
 		const day = Array.from(document.querySelectorAll('[data-dtp-day]')).find(b => b.getAttribute('data-dtp-day') === '15');
 		if (!day) return false;
 		day.click();
-		const h = document.querySelector('[data-dtp-hour]'); h.value = '10'; h.dispatchEvent(new Event('change', { bubbles: true }));
-		const m = document.querySelector('[data-dtp-minute]'); m.value = '30'; m.dispatchEvent(new Event('change', { bubbles: true }));
+		const t = document.querySelector('[data-dtp-time]'); t.value = '10:30'; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
 		return true;
 	})()`);
 	await wait(`/^\\d{4}-\\d{2}-15T10:30$/.test(document.querySelector('input[name="scheduled_at"]')?.value || '') && document.querySelector('[data-dtp-panel]')?.hidden === false`, 3000);
