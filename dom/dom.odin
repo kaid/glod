@@ -37,6 +37,7 @@ foreign env {
 	dom_branch_clear   :: proc(start: u32, end: u32) -> i32 ---
 	dom_branch_capture :: proc(start: u32, end: u32, frag: u32) -> i32 ---
 	dom_branch_restore :: proc(start: u32, end: u32, frag: u32) -> i32 ---
+	dom_range_set_html  :: proc(start: u32, end: u32, ptr: [^]u8, len: i32) ---
 	dom_insert_before   :: proc(ref: u32, child: u32) -> i32 ---
 	dom_detach_node     :: proc(node: u32) -> i32 ---
 	dom_reorder_between :: proc(start: u32, end: u32, ids: [^]u32, len: i32) -> i32 ---
@@ -108,6 +109,14 @@ branch_capture :: proc(start, end, frag: DOM_Node) {
 
 branch_restore :: proc(start, end, frag: DOM_Node) {
 	_ = dom_branch_restore(u32(start), u32(end), u32(frag))
+}
+
+range_set_html :: proc(start, end: DOM_Node, html: string) {
+	if len(html) == 0 {
+		dom_range_set_html(u32(start), u32(end), nil, 0)
+	} else {
+		dom_range_set_html(u32(start), u32(end), raw_data(html), i32(len(html)))
+	}
 }
 
 insert_before :: proc(ref, child: DOM_Node) -> bool {

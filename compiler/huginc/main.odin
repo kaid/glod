@@ -2532,7 +2532,7 @@ component_can_render_source :: proc(file: string, comps: []Project_Comp, depth: 
 	te := strings.index(text, "</template>")
 	if ts < 0 || te < ts do return false
 	tpl := text[ts + len("<template>"):te]
-	if strings.contains(tpl, "<slot") || strings.contains(tpl, "{#each") || strings.contains(tpl, "{#await") do return false
+	if strings.contains(tpl, "{#each") || strings.contains(tpl, "{#await") do return false
 	for other in comps {
 		if other.file == file do continue
 		if strings.contains(tpl, strings.concatenate([]string{"<", other.name}, context.allocator)) {

@@ -97,6 +97,7 @@ T_Node :: struct {
 	slot_name:      string,
 	slot_groups:    [dynamic]Slot_Group,
 	hydrate_id:     int,
+	raw_id:         int,
 	if_id:          int,
 	dynamic_if:     bool,
 	builders_emitted: bool,
@@ -159,6 +160,11 @@ Each_Binding :: struct {
 	item_name:  string,
 	key_expr:   string,
 	item_root:  ^T_Node,
+}
+
+Raw_Binding :: struct {
+	raw_id: int,
+	expr:   string,
 }
 
 Stop_Kind :: enum { None, Close_Tag, Else, Else_If, End_Block, Await_Then, Await_Catch }
@@ -1448,7 +1454,6 @@ parse_nodes :: proc(p: ^TParser, out: ^[dynamic]^T_Node, stop_tag: string, stop_
 				return {}
 			}
 			raw_node := new_node(.Element, "huginn-raw")
-			append(&raw_node.attrs, Attr{name = "style", value = "display:contents"})
 			append(&raw_node.attrs, Attr{name = "innerHTML", value = raw, is_dynamic = true})
 			append(out, raw_node)
 			continue
@@ -1533,6 +1538,7 @@ collect_bindings :: proc(
 	attrs: ^[dynamic]Attr_Binding,
 	ifs: ^[dynamic]If_Binding,
 	eachs: ^[dynamic]Each_Binding,
+	raws: ^[dynamic]Raw_Binding,
 ) {
 	if node.kind == .Expr {
 		if node.hydrate_id > 0 && !expr_is_plain_ctx_field(node.text) {
@@ -1546,14 +1552,25 @@ collect_bindings :: proc(
 				append(events, Event_Binding{hydrate_id = node.hydrate_id, event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
 			}
 		}
-		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
 		return
 	}
 	if node.kind == .Slot {
-		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
 		return
 	}
 	if node.kind == .Element {
+		if node.tag == "huginn-raw" {
+			if node.hydrate_id > 0 {
+				raw_expr := ""
+				for a in node.attrs {
+					if a.name == "innerHTML" do raw_expr = a.value
+				}
+				append(raws, Raw_Binding{raw_id = node.raw_id, expr = raw_expr})
+			}
+			for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
+			return
+		}
 		for a in node.attrs {
 			if a.event {
 				append(events, Event_Binding{hydrate_id = node.hydrate_id, event = a.name, handler = a.value, prevent = a.prevent, stop = a.stop})
@@ -1561,7 +1578,7 @@ collect_bindings :: proc(
 				append(attrs, Attr_Binding{hydrate_id = node.hydrate_id, name = a.name, expr = a.value})
 			}
 		}
-		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
 		return
 	}
 	if node.kind == .If {
@@ -1569,8 +1586,8 @@ collect_bindings :: proc(
 			append(ifs, If_Binding{hydrate_id = node.if_id, cond = node.cond, node = node})
 			return
 		}
-		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs)
-		for child in node.else_children do collect_bindings(child, texts, events, attrs, ifs, eachs)
+		for child in node.children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
+		for child in node.else_children do collect_bindings(child, texts, events, attrs, ifs, eachs, raws)
 		return
 	}
 	if node.kind == .Each {
@@ -1589,7 +1606,7 @@ collect_bindings :: proc(
 // Assign stable per-component IDs used by hydration: hydrate_id for DOM nodes
 // looked up by attribute/comment marker, and if_id for every conditional block
 // (including nested branch builders generated in client code).
-assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if: ^int, global_ok: bool) {
+assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if, next_raw: ^int, global_ok: bool) {
 	if node.is_child {
 		if global_ok {
 			has_event := false
@@ -1599,7 +1616,7 @@ assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if: ^int, global_ok
 				node.hydrate_id = next_hydrate^
 			}
 		}
-		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, global_ok)
 		return
 	}
 	switch node.kind {
@@ -1609,6 +1626,10 @@ assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if: ^int, global_ok
 			node.hydrate_id = next_hydrate^
 		}
 	case .Element:
+		if node.tag == "huginn-raw" {
+			next_raw^ += 1
+			node.raw_id = next_raw^
+		}
 		if global_ok {
 			need := false
 			for a in node.attrs {
@@ -1620,28 +1641,28 @@ assign_hydrate_ids :: proc(node: ^T_Node, next_hydrate, next_if: ^int, global_ok
 				node.hydrate_id = next_hydrate^
 			}
 		}
-		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, global_ok)
 	case .If:
 		next_if^ += 1
 		node.if_id = next_if^
 		is_dyn := !expr_is_plain_ctx_field(node.cond)
 		node.dynamic_if = is_dyn && global_ok
 		if is_dyn && global_ok {
-			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, false)
-			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, false)
+			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, false)
+			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, false)
 		} else {
 			inner_global := global_ok && !is_dyn
-			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, inner_global)
-			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, inner_global)
+			for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, inner_global)
+			for c in node.else_children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, inner_global)
 		}
 	case .Each:
 		if global_ok && len(node.children) == 1 {
 			next_hydrate^ += 1
 			node.hydrate_id = next_hydrate^
 		}
-		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, false)
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, false)
 	case .Slot:
-		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, global_ok)
+		for c in node.children do assign_hydrate_ids(c, next_hydrate, next_if, next_raw, global_ok)
 	case .Text:
 	}
 }
@@ -1912,31 +1933,22 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 
 	case .Slot:
 		if wrap_slot {
-			open := len(node.slot_name) == 0 ? "<huginn-slot>" : strings.concatenate([]string{"<huginn-slot data-slot=\"", node.slot_name, "\">"}, context.temp_allocator)
-			strings.write_string(sb, "\tstrings.write_string(sb, ")
-			write_odin_string(sb, open)
-			strings.write_string(sb, ")\n")
 			if len(node.children) == 0 {
 				strings.write_string(sb, "\tstrings.write_string(sb, hg.slot_get(slots, ")
 				write_odin_string(sb, node.slot_name)
 				strings.write_string(sb, "))\n")
 			} else {
-				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot-content>\")\n")
-				strings.write_string(sb, "\tstrings.write_string(sb, hg.slot_get(slots, ")
-				write_odin_string(sb, node.slot_name)
-				strings.write_string(sb, "))\n")
-				strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot-content>\")\n")
-				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-slot-fallback\")\n")
 				strings.write_string(sb, "\tif len(hg.slot_get(slots, ")
 				write_odin_string(sb, node.slot_name)
-				strings.write_string(sb, ")) > 0 do strings.write_string(sb, \" style=\\\"display:none\\\"\")\n")
-				strings.write_string(sb, "\tstrings.write_string(sb, \">\")\n")
+				strings.write_string(sb, ")) > 0 {\n")
+				strings.write_string(sb, "\t\tstrings.write_string(sb, hg.slot_get(slots, ")
+				write_odin_string(sb, node.slot_name)
+				strings.write_string(sb, "))\n\t} else {\n")
 				for c in node.children {
 					emit_ssr_node(sb, c, scope_attr, child_counter, false, ssr_only)
 				}
-				strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot-fallback>\")\n")
+				strings.write_string(sb, "\t}\n")
 			}
-			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-slot>\")\n")
 		} else {
 			strings.write_string(sb, "\tstrings.write_string(sb, slot_html)\n")
 		}
@@ -2004,15 +2016,17 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 			}
 			if node.hydrate_id > 0 {
 				strings.write_string(sb, "\tstrings.write_string(sb, ")
-				write_odin_string(sb, fmt.tprintf("<huginn-raw data-hg-id=\"%d\" style=\"display:contents\">", node.hydrate_id))
+				write_odin_string(sb, fmt.tprintf("<!--hg-raw:%d-->", node.raw_id))
 				strings.write_string(sb, ")\n")
-			} else {
-				strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-raw style=\\\"display:contents\\\">\")\n")
 			}
 			strings.write_string(sb, "\tstrings.write_string(sb, hg.text(")
 			strings.write_string(sb, raw_expr)
 			strings.write_string(sb, "))\n")
-			strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-raw>\")\n")
+			if node.hydrate_id > 0 {
+				strings.write_string(sb, "\tstrings.write_string(sb, ")
+				write_odin_string(sb, fmt.tprintf("<!--hg-eraw:%d-->", node.raw_id))
+				strings.write_string(sb, ")\n")
+			}
 			return
 		}
 		chunk := strings.builder_make()
@@ -2954,6 +2968,53 @@ emit_if_runtime :: proc(
 	strings.write_string(sb, "\t}\n")
 }
 
+emit_raw_hydrate :: proc(sb: ^strings.Builder, raw: Raw_Binding) {
+	id := fmt.tprintf("%d", raw.raw_id)
+	cs := fmt.tprintf("_raw_cs%s", id)
+	ce := fmt.tprintf("_raw_ce%s", id)
+	st := fmt.tprintf("_raw_st%s", id)
+	ty := fmt.tprintf("_RawState_%s", id)
+	run := fmt.tprintf("_raw_run_%s", id)
+	strings.write_string(sb, "\t{\n")
+	strings.write_string(sb, "\t\t")
+	strings.write_string(sb, cs)
+	strings.write_string(sb, " := dom.find_comment(root, ")
+	write_odin_string(sb, fmt.tprintf("hg-raw:%s", id))
+	strings.write_string(sb, ")\n\t\t")
+	strings.write_string(sb, ce)
+	strings.write_string(sb, " := dom.find_comment(root, ")
+	write_odin_string(sb, fmt.tprintf("hg-eraw:%s", id))
+	strings.write_string(sb, ")\n\t\tif ")
+	strings.write_string(sb, cs)
+	strings.write_string(sb, " != 0 && ")
+	strings.write_string(sb, ce)
+	strings.write_string(sb, " != 0 {\n\t\t\t")
+	strings.write_string(sb, ty)
+	strings.write_string(sb, " :: struct { ctx: ^State, start: dom.DOM_Node, end: dom.DOM_Node }\n\t\t\t")
+	strings.write_string(sb, run)
+	strings.write_string(sb, " :: proc(b: ^")
+	strings.write_string(sb, ty)
+	strings.write_string(sb, ") { dom.range_set_html(b.start, b.end, hg.text(")
+	strings.write_string(sb, replace_ctx(raw.expr))
+	strings.write_string(sb, ")) }\n\t\t\t")
+	strings.write_string(sb, st)
+	strings.write_string(sb, " := new(")
+	strings.write_string(sb, ty)
+	strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t\t\t")
+	strings.write_string(sb, st)
+	strings.write_string(sb, "^ = ")
+	strings.write_string(sb, ty)
+	strings.write_string(sb, "{ctx = ctx, start = ")
+	strings.write_string(sb, cs)
+	strings.write_string(sb, ", end = ")
+	strings.write_string(sb, ce)
+	strings.write_string(sb, "}\n\t\t\t_ = hg.create_effect(")
+	strings.write_string(sb, st)
+	strings.write_string(sb, ", ")
+	strings.write_string(sb, run)
+	strings.write_string(sb, ")\n\t\t}\n\t}\n")
+}
+
 emit_build_node :: proc(
 	sb: ^strings.Builder,
 	node: ^T_Node,
@@ -2989,7 +3050,7 @@ emit_build_node :: proc(
 				append(&slot_vars, wrap_var)
 				strings.write_string(sb, "\t")
 				strings.write_string(sb, wrap_var)
-				strings.write_string(sb, " := dom.create_element(\"huginn-slot-content\")\n")
+				strings.write_string(sb, " := dom.create_fragment()\n")
 				for c in node.children {
 					if c.slot_name != nm do continue
 					ccid := counter^
@@ -3193,6 +3254,69 @@ emit_build_node :: proc(
 		strings.write_string(sb, ")\n")
 
 	case .Element:
+		if node.tag == "huginn-raw" {
+			raw_expr := ""
+			for a in node.attrs {
+				if a.name == "innerHTML" do raw_expr = a.value
+			}
+			id := counter^
+			counter^ += 1
+			ra := fmt.tprintf("_raw_a%d", id)
+			rb := fmt.tprintf("_raw_b%d", id)
+			st := fmt.tprintf("_raw_st%d", id)
+			ty := fmt.tprintf("_RawItem_%d", id)
+			run := fmt.tprintf("_raw_run_%d", id)
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, ra)
+			strings.write_string(sb, " := dom.create_comment(")
+			write_odin_string(sb, fmt.tprintf("hg-raw:%d", node.raw_id))
+			strings.write_string(sb, ")\n\t")
+			strings.write_string(sb, rb)
+			strings.write_string(sb, " := dom.create_comment(")
+			write_odin_string(sb, fmt.tprintf("hg-eraw:%d", node.raw_id))
+			strings.write_string(sb, ")\n")
+			if len(parent_var) > 0 {
+				strings.write_string(sb, "\tdom.append_child(")
+				strings.write_string(sb, parent_var)
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, ra)
+				strings.write_string(sb, ")\n\tdom.append_child(")
+				strings.write_string(sb, parent_var)
+				strings.write_string(sb, ", ")
+				strings.write_string(sb, rb)
+				strings.write_string(sb, ")\n")
+			}
+			strings.write_string(sb, "\t")
+			strings.write_string(sb, ty)
+			strings.write_string(sb, " :: struct { ")
+			emit_items_struct_fields(sb, items)
+			strings.write_string(sb, "start: dom.DOM_Node, end: dom.DOM_Node }\n\t")
+			strings.write_string(sb, run)
+			strings.write_string(sb, " :: proc(b: ^")
+			strings.write_string(sb, ty)
+			strings.write_string(sb, ") { dom.range_set_html(b.start, b.end, hg.text(")
+			strings.write_string(sb, rewrite_items_expr(raw_expr, items, "b"))
+			strings.write_string(sb, ")) }\n\t")
+			strings.write_string(sb, st)
+			strings.write_string(sb, " := new(")
+			strings.write_string(sb, ty)
+			strings.write_string(sb, ", hg.allocator(hg.get_env().current_scope))\n\t")
+			strings.write_string(sb, st)
+			strings.write_string(sb, "^ = ")
+			strings.write_string(sb, ty)
+			strings.write_string(sb, "{")
+			emit_items_init_fields(sb, items)
+			strings.write_string(sb, "start = ")
+			strings.write_string(sb, ra)
+			strings.write_string(sb, ", end = ")
+			strings.write_string(sb, rb)
+			strings.write_string(sb, "}\n\t_ = hg.create_effect(")
+			strings.write_string(sb, st)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, run)
+			strings.write_string(sb, ")\n")
+			return
+		}
 		strings.write_string(sb, "\t")
 		strings.write_string(sb, result_var)
 		strings.write_string(sb, " := dom.create_element(")
@@ -3695,7 +3819,7 @@ expr_is_plain_ctx_field :: proc(expr: string) -> bool {
 	return true
 }
 
-gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, slot_names: []string, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
+gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, raws: []Raw_Binding, slot_names: []string, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
 	hy_texts := make([dynamic]Text_Binding, 0, len(texts))
 	defer delete(hy_texts)
 	for t in texts {
@@ -3731,6 +3855,10 @@ gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event
 	}
 	for f in hy_ifs {
 		strings.write_string(&all_exprs, f.cond)
+		strings.write_byte(&all_exprs, '\n')
+	}
+	for r in raws {
+		strings.write_string(&all_exprs, r.expr)
 		strings.write_byte(&all_exprs, '\n')
 	}
 	event_needs_node := false
@@ -3943,6 +4071,10 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, fmt.tprintf("_attr_%d_run", i))
 		strings.write_string(&sb, ")\n")
 		strings.write_string(&sb, "\t\t}\n\t}\n")
+	}
+
+	for r in raws {
+		emit_raw_hydrate(&sb, r)
 	}
 
 	for f in hy_ifs {
@@ -4198,17 +4330,19 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 
 	next_hydrate := 0
 	next_if := 0
-	assign_hydrate_ids(root, &next_hydrate, &next_if, !opts.ssr_only)
+	next_raw := 0
+	assign_hydrate_ids(root, &next_hydrate, &next_if, &next_raw, !opts.ssr_only)
 
 	texts := make([dynamic]Text_Binding)
 	events := make([dynamic]Event_Binding)
 	attrs := make([dynamic]Attr_Binding)
 	ifs := make([dynamic]If_Binding)
 	eachs := make([dynamic]Each_Binding)
+	raws := make([dynamic]Raw_Binding)
 	slot_names := make([dynamic]string)
 	defer delete(slot_names)
 	append(&slot_names, "") // slot id 0 is the default slot
-	collect_bindings(root, &texts, &events, &attrs, &ifs, &eachs)
+	collect_bindings(root, &texts, &events, &attrs, &ifs, &eachs, &raws)
 
 	count := 5
 	if len(actions) > 0 do count += 1
@@ -4224,7 +4358,7 @@ compile :: proc(source: string, opts: Compile_Options) -> (files: []Generated_Fi
 	}
 	out[2] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_hydrate.gen.odin"}),
-		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], eachs[:], slot_names[:], root, scope_attr, opts),
+		content = gen_hydrate_file(comp, texts[:], events[:], attrs[:], ifs[:], eachs[:], raws[:], slot_names[:], root, scope_attr, opts),
 	}
 	out[3] = Generated_File{
 		name    = strings.concatenate([]string{opts.file_stem, "_style.gen.odin"}),

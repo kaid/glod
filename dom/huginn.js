@@ -297,6 +297,27 @@
 			return null;
 		}
 
+		function parseHtmlNodes(html) {
+			if (!html) return [];
+			if (documentRef && typeof documentRef.createElement === "function") {
+				const tpl = documentRef.createElement("template");
+				if (tpl && tpl.content && tpl.content.childNodes) {
+					try { tpl.innerHTML = html; } catch (err) {}
+					const nodes = Array.from(tpl.content.childNodes || []);
+					if (nodes.length) return nodes;
+				}
+				const div = documentRef.createElement("div");
+				if (div) {
+					try { div.innerHTML = html; } catch (err) {}
+					if (Array.isArray(div.childNodes) && div.childNodes.length) return Array.from(div.childNodes);
+				}
+			}
+			if (documentRef && typeof documentRef.createTextNode === "function") {
+				return [documentRef.createTextNode(html)];
+			}
+			return [];
+		}
+
 		function makeFragment() {
 			if (documentRef && typeof documentRef.createDocumentFragment === "function") {
 				return documentRef.createDocumentFragment();
@@ -558,6 +579,26 @@
 					}
 					return 1;
 				},
+				dom_range_set_html(start, end, ptr, len) {
+					const s = handles[start];
+					const e = handles[end];
+					if (!s || !e) return 0;
+					const parent = nodeParent(e);
+					if (!parent) return 0;
+					let n = s.nextSibling;
+					while (n && n !== e) {
+						const next = n.nextSibling;
+						releaseNode(n);
+						detachNode(n);
+						n = next;
+					}
+					const html = readString(ptr, len);
+					if (!html) return 1;
+					for (const node of parseHtmlNodes(html)) {
+						attachNode(parent, node, e);
+					}
+					return 1;
+				},
 				dom_branch_capture(start, end, frag) {
 					const s = handles[start];
 					const e = handles[end];
@@ -633,15 +674,13 @@
 					const d = handles[dst];
 					const s = handles[src];
 					if (!d || !s) return 0;
-					if (typeof d.appendChild === "function" && typeof s.firstChild !== "undefined") {
-						while (s.firstChild) d.appendChild(s.firstChild);
-						return 1;
+					let child = s.firstChild;
+					while (child) {
+						detachNode(child);
+						attachNode(d, child, null);
+						child = s.firstChild;
 					}
-					if (Array.isArray(d.childNodes) && Array.isArray(s.childNodes)) {
-						while (s.childNodes.length > 0) d.appendChild(s.childNodes[0]);
-						return 1;
-					}
-					return 0;
+					return 1;
 				},
 				dom_remove_child(parent, child) {
 					const p = handles[parent];

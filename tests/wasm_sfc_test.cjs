@@ -152,6 +152,20 @@ function buildIsland(propsBase64) {
 	keyedList.append(keyedLi2);
 	keyedList.append(keyedEnd);
 
+	const rawHost = new FakeNode(1, "div");
+	rawHost.attrs.class = "raw_host";
+	const rawStart = comment("hg-raw:1");
+	const rawChild = new FakeNode(1, "b");
+	rawChild.append(new FakeNode(3, "#text", "raw"));
+	const rawEnd = comment("hg-eraw:1");
+	rawHost.append(rawStart);
+	rawHost.append(rawChild);
+	rawHost.append(rawEnd);
+	const rawBtn = new FakeNode(1, "button");
+	rawBtn.attrs.class = "raw_btn";
+	rawBtn.attrs["data-hg-id"] = "14";
+	rawBtn.append(new FakeNode(3, "#text", "raw"));
+
 	div.append(span);
 	div.append(btn);
 	div.append(toggleBtn);
@@ -167,15 +181,47 @@ function buildIsland(propsBase64) {
 	div.append(checkbox);
 	div.append(reverseBtn);
 	div.append(keyedList);
+	div.append(rawHost);
+	div.append(rawBtn);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, ifStart, ifEnd, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, input, nameOut, checkbox };
+	return { island, div, text, btn, toggleBtn, ifStart, ifEnd, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, rawHost, rawStart, rawEnd, rawBtn, input, nameOut, checkbox };
 }
 
 (async () => {
 	const wasmPath = process.argv[2] || "/tmp/huginn_sfc_counter.wasm";
 	const fakeDocument = {
-		createElement(tag) { return new FakeNode(1, tag); },
+		createElement(tag) {
+			if (tag === "template") {
+				const content = {
+					childNodes: [],
+					get firstChild() { return this.childNodes[0] || null; },
+					removeChild(node) {
+						const i = this.childNodes.indexOf(node);
+						if (i >= 0) this.childNodes.splice(i, 1);
+						return node;
+					},
+				};
+				return {
+					nodeType: 1,
+					tagName: "template",
+					content,
+					set innerHTML(html) {
+						content.childNodes.length = 0;
+						const m = /^<([a-z][a-z0-9]*)[^>]*>(.*?)<\/\1>$/i.exec(String(html));
+						if (m) {
+							const el = new FakeNode(1, m[1]);
+							el.append(new FakeNode(3, "#text", m[2]));
+							content.childNodes.push(el);
+						} else if (html) {
+							content.childNodes.push(new FakeNode(3, "#text", String(html)));
+						}
+					},
+				};
+			}
+			return new FakeNode(1, tag);
+		},
 		createTextNode(text) { return new FakeNode(3, "#text", text); },
+		createComment(text) { return new FakeNode(8, "#comment", text); },
 	};
 	const fetchImpl = async (url, init) => {
 		assert.strictEqual(url, "http://mock/__huginn/action/double_action");
@@ -202,7 +248,7 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, input, nameOut, checkbox } =
+	const { island, div, text, btn, toggleBtn, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, rawHost, rawStart, rawEnd, rawBtn, input, nameOut, checkbox } =
 		buildIsland(props10.toString("base64"));
 	await loader.ensureWasm();
 	assert.strictEqual(loader.hydrateElement(island), 1);
@@ -269,6 +315,18 @@ function buildIsland(propsBase64) {
 	reverseBtn.click();
 	assert.strictEqual(keyedItems().length, 10);
 	assert.ok(loader.handles.length < 300, "handle table grew: " + loader.handles.length);
+
+	// {@html} range anchors replace raw content without a huginn-raw wrapper
+	const rawNodes = () => rawHost.childNodes.filter(n => n !== rawStart && n !== rawEnd);
+	assert.ok(!div.childNodes.some(n => n.nodeType === 1 && n.tagName === "huginn-raw"));
+	assert.strictEqual(rawNodes().length, 1);
+	assert.strictEqual(rawNodes()[0].tagName, "b");
+	assert.strictEqual(visibleText(rawNodes()[0]), "raw");
+	rawBtn.click();
+	assert.strictEqual(rawNodes().length, 1);
+	assert.strictEqual(rawNodes()[0].tagName, "i");
+	assert.strictEqual(visibleText(rawNodes()[0]), "next");
+	assert.ok(rawHost.childNodes.includes(rawStart) && rawHost.childNodes.includes(rawEnd));
 
 	// SFC @(server_action) client stub: double 12 -> 24
 	doubleBtn.click();

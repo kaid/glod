@@ -4,6 +4,7 @@ State :: struct {
 	show:  ^hg.Signal(bool),
 	items: ^hg.Signal([]string),
 	name:  ^hg.Signal(string),
+	raw_html: ^hg.Signal(string),
 	cls:   string,
 }
 
@@ -20,6 +21,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	items[1] = "beta"
 	ctx.items = hg.create_signal(items)
 	ctx.name = hg.create_signal("odin")
+	ctx.raw_html = hg.create_signal("<b>raw</b>")
 }
 
 increment :: proc(ctx: ^State) {
@@ -53,6 +55,10 @@ add_item :: proc(ctx: ^State) {
 	copy(next, old)
 	next[len(old)] = "new"
 	hg.set(ctx.items, next)
+}
+
+swap_raw :: proc(ctx: ^State) {
+	hg.set(ctx.raw_html, "<i>next</i>")
 }
 
 reverse_items :: proc(ctx: ^State) {
@@ -111,6 +117,8 @@ request_double :: proc(ctx: ^State) {
 				<li class="keyed_item">{keyed_item}</li>
 			{/each}
 		</ul>
+		<div class="raw_host">{@html hg.get(ctx.raw_html)}</div>
+		<button class="raw_btn" @click={swap_raw}>raw</button>
 	</div>
 </template>
 <style>

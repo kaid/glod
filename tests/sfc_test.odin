@@ -801,7 +801,7 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	expect_true(t, strings.contains(ssr, "card.ssr_Card(&_child_html_0, _child_ctx_0, _child_slots_0[:])"))
 	expect_true(t, strings.contains(hydrate, "dom.find_attr(root, \"data-hg-id\", ") || strings.contains(hydrate, "dom.find_comment(root, \"hg-t:"))
 
-	// A non-layout component with <slot /> wraps it in <huginn-slot>.
+	// A non-layout component with <slot /> emits slot content directly, without wrappers.
 	card_opts := SFC_OPTS
 	card_opts.component_name = "Card"
 	card_opts.file_stem = "card"
@@ -814,12 +814,11 @@ bump :: proc(ctx: ^State) { _ = ctx }
 	for f in card_files {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do card_ssr = f.content
 	}
-	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, "<huginn-slot>")`))
-	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, "<huginn-slot data-slot=\"header\">")`))
-	expect_true(t, strings.contains(card_ssr, `hg.slot_get(slots, "header")`))
+	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, hg.slot_get(slots, ""))`))
+	expect_true(t, strings.contains(card_ssr, `strings.write_string(sb, hg.slot_get(slots, "header"))`))
+	expect_true(t, !strings.contains(card_ssr, "huginn-slot"))
 	expect_true(t, strings.contains(card_ssr, "ssr_Card :: proc(sb: ^strings.Builder, ctx: ^State, slots: []hg.Slot_Content)"))
-
-	// Slot fallback content is emitted inside <huginn-slot-fallback> and hydrated by the owner component.
+	// Slot fallback content is emitted only when the slot has no provided content and is hydrated by the owner component.
 	fb_opts := SFC_OPTS
 	fb_opts.component_name = "Card"
 	fb_opts.file_stem = "card"
@@ -833,9 +832,11 @@ bump :: proc(ctx: ^State) { _ = ctx }
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do fb_ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do fb_hy = f.content
 	}
-	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-content>")`))
-	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, "<huginn-slot-fallback")`))
-	expect_true(t, strings.contains(fb_ssr, `style=\"display:none\"`))
+	expect_true(t, strings.contains(fb_ssr, `if len(hg.slot_get(slots, "footer")) > 0 {`))
+	expect_true(t, strings.contains(fb_ssr, `strings.write_string(sb, hg.slot_get(slots, "footer"))`))
+	expect_true(t, strings.contains(fb_ssr, `_write_val(sb, hg.get(ctx.title))`))
+	expect_true(t, !strings.contains(fb_ssr, "huginn-slot"))
+	expect_true(t, !strings.contains(fb_ssr, `style=\"display:none\"`))
 	expect_true(t, strings.contains(fb_hy, "dom.find_comment(root, \"hg-t:"))
 	expect_true(t, strings.contains(fb_hy, "hg.get(b.ctx.title)"))
 
@@ -911,10 +912,10 @@ setup :: proc(ctx: ^State, props: Props) { _ = props; ctx.site = "site" }
 	}
 	expect_true(t, strings.contains(ssr, "ssr_Layout :: proc(sb: ^strings.Builder, ctx: ^State, slot_html: string)"))
 	expect_true(t, strings.contains(ssr, "strings.write_string(sb, slot_html)"))
-	// Slot counts as one opaque DOM node for layout hydration paths.
+	// Layout slots emit slot_html directly and hydrate via comment/attr markers.
 	expect_true(t, strings.contains(hydrate, "hydrate_Layout :: proc(root: dom.DOM_Node, ctx: ^State)"))
 
-	// <slot /> outside a layout is allowed and wrapped in <huginn-slot>.
+	// <slot /> outside a layout is allowed and emits content inline (no wrapper).
 	outside_files, outside_err := sfc.compile(`<script lang="odin">State :: struct{}</script><template><div><slot /></div></template>`, SFC_OPTS)
 	testing.expect_value(t, outside_err, "")
 	expect_true(t, len(outside_files) > 0)
@@ -931,14 +932,14 @@ test_sfc_raw_html_and_user_script_imports :: proc(t: ^testing.T) {
 import app "probe:lib"
 
 State :: struct {
-	html: string,
+	html: ^hg.Signal(string),
 }
 
 Props :: struct {}
 
 setup :: proc(ctx: ^State, props: Props) {
 	_ = props
-	ctx.html = app.sample_html()
+	ctx.html = hg.create_signal(app.sample_html())
 }
 
 @(form_action)
@@ -948,7 +949,7 @@ save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result 
 	return server.Form_Result{}
 }
 </script>
-<template><div class="story-body">{@html ctx.html}</div></template>`
+<template><div class="story-body">{@html hg.get(ctx.html)}</div></template>`
 	files, err := sfc.compile(src, opts)
 	testing.expect_value(t, err, "")
 	defer free_files(files)
@@ -960,12 +961,31 @@ save :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result 
 		if strings.has_suffix(f.name, "_form.gen.odin") do form = f.content
 	}
 	testing.expect_value(t, len(ssr) > 0, true)
-	expect_true(t, strings.contains(ssr, "huginn-raw style="))
-	expect_true(t, strings.contains(ssr, "ctx.html"))
+	expect_true(t, strings.contains(ssr, "<!--hg-raw:"))
+	expect_true(t, strings.contains(ssr, "<!--hg-eraw:"))
+	expect_true(t, !strings.contains(ssr, "huginn-raw"))
+	expect_true(t, strings.contains(ssr, "strings.write_string(sb, hg.text(hg.get(ctx.html)))"))
 	expect_true(t, !strings.contains(ssr, "_esc_write(sb, ctx.html"))
-	expect_true(t, strings.contains(hydrate, "dom.set_html(b.node, hg.text(b.ctx.html))"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-raw:"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-eraw:"))
+	expect_true(t, strings.contains(hydrate, "dom.range_set_html(b.start, b.end, hg.text(hg.get(b.ctx.html)))"))
+	expect_true(t, !strings.contains(hydrate, "huginn-raw"))
 	expect_true(t, strings.contains(script, `import app "probe:lib"`))
 	expect_true(t, strings.contains(form, `import app "probe:lib"`))
+
+	// SSR-only raw output omits anchors entirely.
+	raw_ssr_opts := opts
+	raw_ssr_opts.ssr_only = true
+	raw_ssr_files, raw_ssr_err := sfc.compile(src, raw_ssr_opts)
+	testing.expect_value(t, raw_ssr_err, "")
+	for f in raw_ssr_files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") {
+			expect_true(t, !strings.contains(f.content, "hg-raw:"))
+			expect_true(t, !strings.contains(f.content, "huginn-raw"))
+			expect_true(t, strings.contains(f.content, "strings.write_string(sb, hg.text(hg.get(ctx.html)))"))
+		}
+	}
+	free_files(raw_ssr_files)
 }
 
 
@@ -1004,6 +1024,7 @@ setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title }
 	expect_true(t, strings.contains(hydrate, `dom.move_children(_n0, _slot_`))
 	expect_true(t, strings.contains(hydrate, `_slot_hit_`))
 	expect_true(t, strings.contains(hydrate, `dom.create_text("fallback")`))
+	expect_true(t, !strings.contains(hydrate, "huginn-slot"))
 }
 
 @(test)
@@ -1020,6 +1041,7 @@ test_sfc_parent_passes_slot_nodes_to_child_render :: proc(t: ^testing.T) {
 	defer free_files(files)
 	hydrate := ""
 	for f in files do if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
-	expect_true(t, strings.contains(hydrate, `dom.create_element("huginn-slot-content")`))
+	expect_true(t, strings.contains(hydrate, `dom.create_fragment()`))
 	expect_true(t, strings.contains(hydrate, `card.render_Card(_root, card.Props{title = "Hi"}, _child_slots_`))
+	expect_true(t, !strings.contains(hydrate, "huginn-slot"))
 }
