@@ -667,14 +667,19 @@ is_story_collaborator :: proc(actor_id, story_id: i64) -> bool {
 	return false
 }
 
+can_edit_loaded_story :: proc(actor_id: i64, st: Story) -> bool {
+	if actor_id <= 0 do return false
+	if actor_id == st.author_id do return true
+	if is_story_collaborator(actor_id, st.id) do return true
+	u, uok := find_user_by_id(actor_id)
+	return uok && is_staff_role(u.role)
+}
+
 can_edit_story :: proc(actor_id, story_id: i64) -> bool {
 	if actor_id <= 0 || story_id <= 0 do return false
 	st, ok := get_story(story_id)
 	if !ok do return false
-	if actor_id == st.author_id do return true
-	if is_story_collaborator(actor_id, story_id) do return true
-	u, uok := find_user_by_id(actor_id)
-	return uok && is_staff_role(u.role)
+	return can_edit_loaded_story(actor_id, st)
 }
 
 list_story_collaborators :: proc(story_id: i64) -> []Story_Collaborator {
@@ -1943,20 +1948,8 @@ ensure_tag_id :: proc(name, slug: string) -> i64 {
 	return 0
 }
 
-set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
-	existing, ok := get_story(id)
-	if !ok do return "Story not found."
-	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
-	if !db_begin() do return "Database error."
-	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
-	if del == nil {
-		_ = db_rollback()
-		return "Database error."
-	}
-	_ = sqlite3_bind_int64(del, 1, id)
-	_ = sqlite3_step(del)
-	_ = sqlite3_finalize(del)
-	count := 0
+normalize_tag_refs :: proc(raw: string) -> []Tag_Ref {
+	out := make([dynamic]Tag_Ref, 0, 4)
 	seen := make(map[string]bool)
 	defer delete(seen)
 	start := 0
@@ -1967,32 +1960,66 @@ set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
 			name, slug := normalize_tag(part)
 			if len(slug) == 0 do continue
 			if seen[slug] do continue
-			if count >= 5 do break
+			if len(out) >= 5 do break
 			seen[slug] = true
-			tag_id := ensure_tag_id(name, slug)
-			if tag_id <= 0 do continue
-			ins := db_prepare("INSERT OR IGNORE INTO story_tags (story_id, tag_id) VALUES (?1, ?2)")
-			if ins != nil {
-				_ = sqlite3_bind_int64(ins, 1, id)
-				_ = sqlite3_bind_int64(ins, 2, tag_id)
-				_ = sqlite3_step(ins)
-				_ = sqlite3_finalize(ins)
-				count += 1
-			}
+			append(&out, Tag_Ref{name = name, slug = slug})
+		}
+	}
+	return out[:]
+}
+
+tag_refs_equal :: proc(a, b: []Tag_Ref) -> bool {
+	if len(a) != len(b) do return false
+	for i in 0..<len(a) {
+		if a[i].slug != b[i].slug do return false
+	}
+	return true
+}
+
+write_story_tags :: proc(id: i64, refs: []Tag_Ref) -> string {
+	if !db_begin() do return "Database error."
+	del := db_prepare("DELETE FROM story_tags WHERE story_id = ?1")
+	if del == nil {
+		_ = db_rollback()
+		return "Database error."
+	}
+	_ = sqlite3_bind_int64(del, 1, id)
+	_ = sqlite3_step(del)
+	_ = sqlite3_finalize(del)
+	for ref in refs {
+		tag_id := ensure_tag_id(ref.name, ref.slug)
+		if tag_id <= 0 do continue
+		ins := db_prepare("INSERT OR IGNORE INTO story_tags (story_id, tag_id) VALUES (?1, ?2)")
+		if ins != nil {
+			_ = sqlite3_bind_int64(ins, 1, id)
+			_ = sqlite3_bind_int64(ins, 2, tag_id)
+			_ = sqlite3_step(ins)
+			_ = sqlite3_finalize(ins)
 		}
 	}
 	_ = db_commit()
 	return ""
 }
 
+set_story_tags :: proc(id, author_id: i64, raw: string) -> string {
+	existing, ok := get_story(id)
+	if !ok do return "Story not found."
+	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
+	refs := normalize_tag_refs(raw)
+	if tag_refs_equal(existing.tags, refs) do return ""
+	return write_story_tags(id, refs)
+}
+
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
+	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
+	sub := strings.trim_space(subtitle)
+	if existing.subtitle == sub do return ""
 	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
-	stmt_bind_text(stmt, 1, strings.trim_space(subtitle))
+	stmt_bind_text(stmt, 1, sub)
 	_ = sqlite3_bind_int64(stmt, 2, now_unix())
 	_ = sqlite3_bind_int64(stmt, 3, id)
 	_ = sqlite3_bind_int64(stmt, 4, author_id)
@@ -2147,22 +2174,82 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
-	if existing.title != strings.trim_space(title) || existing.body != body {
-		record_revision(id, author_id, "autosave")
-	}
+	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
+	trimmed_title := strings.trim_space(title)
+	content_changed := existing.title != trimmed_title || existing.body != body
+	if content_changed do record_revision_story(existing, author_id, "autosave")
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
-	stmt_bind_text(stmt, 1, strings.trim_space(title))
+	stmt_bind_text(stmt, 1, trimmed_title)
 	stmt_bind_text(stmt, 2, body)
 	_ = sqlite3_bind_int64(stmt, 3, now_unix())
 	_ = sqlite3_bind_int64(stmt, 4, id)
 	_ = sqlite3_bind_int64(stmt, 5, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save story."
 	sync_story_fts(id)
-	record_audit(author_id, "story_edit", "story", id, strings.trim_space(title))
+	if content_changed do record_audit(author_id, "story_edit", "story", id, trimmed_title)
 	return ""
+}
+
+autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw, body_raw, cover_raw: string) -> (id: i64, err: string) {
+	if user_id <= 0 do return 0, "Not signed in."
+	title := strings.trim_space(title_raw)
+	subtitle := strings.trim_space(subtitle_raw)
+	body := editor_html(body_raw)
+	cover := strings.trim_space(cover_raw)
+	cover_valid := len(cover) == 0 || strings.has_prefix(cover, "/uploads/") || strings.has_prefix(cover, "http://") || strings.has_prefix(cover, "https://")
+	refs := normalize_tag_refs(tags_raw)
+	if story_id > 0 {
+		existing, ok := get_story(story_id)
+		if !ok do return 0, "Story not found."
+		if !can_edit_loaded_story(user_id, existing) do return 0, "You can only edit your own stories."
+		effective_cover := cover_valid ? cover : existing.cover_image
+		content_changed := existing.title != title || existing.body != body
+		subtitle_changed := existing.subtitle != subtitle
+		cover_changed := effective_cover != existing.cover_image
+		tags_changed := !tag_refs_equal(existing.tags, refs)
+		if !content_changed && !subtitle_changed && !cover_changed && !tags_changed do return story_id, ""
+		if content_changed do record_revision_story(existing, user_id, "autosave")
+		if content_changed || subtitle_changed || cover_changed {
+			stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, subtitle = ?3, cover_image = ?4, updated_at = ?5 WHERE id = ?6")
+			if stmt == nil do return 0, "Database error."
+			stmt_bind_text(stmt, 1, title)
+			stmt_bind_text(stmt, 2, body)
+			stmt_bind_text(stmt, 3, subtitle)
+			stmt_bind_text(stmt, 4, effective_cover)
+			_ = sqlite3_bind_int64(stmt, 5, now_unix())
+			_ = sqlite3_bind_int64(stmt, 6, story_id)
+			step := sqlite3_step(stmt)
+			_ = sqlite3_finalize(stmt)
+			if step != SQLITE_DONE do return 0, "Could not save story."
+		}
+		if tags_changed {
+			if terr := write_story_tags(story_id, refs); len(terr) > 0 do return 0, terr
+		}
+		if content_changed || subtitle_changed do sync_story_fts(story_id)
+		record_audit(user_id, "story_edit", "story", story_id, title)
+		return story_id, ""
+	}
+	now := now_unix()
+	new_cover := cover_valid ? cover : ""
+	stmt := db_prepare("INSERT INTO stories (author_id, title, body, subtitle, cover_image, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?6, 0)")
+	if stmt == nil do return 0, "Database error."
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	stmt_bind_text(stmt, 2, title)
+	stmt_bind_text(stmt, 3, body)
+	stmt_bind_text(stmt, 4, subtitle)
+	stmt_bind_text(stmt, 5, new_cover)
+	_ = sqlite3_bind_int64(stmt, 6, now)
+	step := sqlite3_step(stmt)
+	_ = sqlite3_finalize(stmt)
+	if step != SQLITE_DONE do return 0, "Could not save draft."
+	new_id := sqlite3_last_insert_rowid(g_db)
+	if len(refs) > 0 {
+		if terr := write_story_tags(new_id, refs); len(terr) > 0 do return 0, terr
+	}
+	sync_story_fts(new_id)
+	return new_id, ""
 }
 
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) {
@@ -2228,13 +2315,14 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 	if author_id <= 0 do return "Not signed in."
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
-	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
+	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
 	c := strings.trim_space(cover)
 	if len(c) > 0 {
 		if !(strings.has_prefix(c, "/uploads/") || strings.has_prefix(c, "http://") || strings.has_prefix(c, "https://")) {
 			return "Invalid cover image URL."
 		}
 	}
+	if existing.cover_image == c do return ""
 	stmt := db_prepare("UPDATE stories SET cover_image = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
@@ -3166,10 +3254,14 @@ list_audit_target_values :: proc() -> []string {
 record_revision :: proc(story_id, editor_id: i64, note := "") {
 	st, ok := get_story(story_id)
 	if !ok do return
+	record_revision_story(st, editor_id, note)
+}
+
+record_revision_story :: proc(st: Story, editor_id: i64, note := "") {
 	tag_text := tags_input_value(st.tags)
 	dup := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE story_id = ?1 ORDER BY id DESC LIMIT 1")
 	if dup != nil {
-		_ = sqlite3_bind_int64(dup, 1, story_id)
+		_ = sqlite3_bind_int64(dup, 1, st.id)
 		if sqlite3_step(dup) == SQLITE_ROW {
 			same := stmt_col_text(dup, 0) == st.title && stmt_col_text(dup, 1) == st.subtitle && stmt_col_text(dup, 2) == st.body && stmt_col_text(dup, 3) == st.cover_image && stmt_col_text(dup, 4) == tag_text
 			_ = sqlite3_finalize(dup)
@@ -3181,7 +3273,7 @@ record_revision :: proc(story_id, editor_id: i64, note := "") {
 	stmt := db_prepare("INSERT INTO story_revisions (story_id, editor_id, title, subtitle, body, cover_image, tags, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
 	if stmt == nil do return
 	defer _ = sqlite3_finalize(stmt)
-	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 1, st.id)
 	_ = sqlite3_bind_int64(stmt, 2, editor_id)
 	stmt_bind_text(stmt, 3, st.title)
 	stmt_bind_text(stmt, 4, st.subtitle)
