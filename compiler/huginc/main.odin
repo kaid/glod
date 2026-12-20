@@ -793,8 +793,10 @@ _ensure_static_etags :: proc() {
 }
 
 @(private="file")
-_app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {
+_app_action_fallback :: proc(user: rawptr, req: ^server.Request, res: ^server.Response, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {
 	_ = user
+	_ = req
+	_ = res
 	_ = name
 	_ = body
 	_ = allocator
@@ -803,7 +805,7 @@ _app_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: 
 		if !c.has_actions do continue
 		strings.write_string(&ssr, "\tif r, o, f := c_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ".huginn_action_fallback(nil, name, body, allocator); f do return r, o, true\n")
+		strings.write_string(&ssr, ".huginn_action_fallback(nil, req, res, name, body, allocator); f do return r, o, true\n")
 	}
 	strings.write_string(&ssr, `	return nil, false, false
 }

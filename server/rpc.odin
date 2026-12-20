@@ -6,7 +6,7 @@ package server
 
 import "core:mem"
 
-Action_Proc :: proc(user: rawptr, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool)
+Action_Proc :: proc(user: rawptr, req: ^Request, res: ^Response, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool)
 
 Action :: struct {
 	name: string,
@@ -14,7 +14,7 @@ Action :: struct {
 	fn:   Action_Proc,
 }
 
-Action_Fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool)
+Action_Fallback :: proc(user: rawptr, req: ^Request, res: ^Response, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool)
 
 Action_Table :: struct {
 	actions:       [dynamic]Action,
@@ -74,10 +74,10 @@ action_table_dispatch :: proc(t: ^Action_Table, req: ^Request, res: ^Response) -
 	resp: []u8
 	ok := false
 	if action != nil && action.fn != nil {
-		resp, ok = action.fn(action.user, req.body, context.allocator)
+		resp, ok = action.fn(action.user, req, res, req.body, context.allocator)
 	} else if t.fallback != nil {
 		found := false
-		resp, ok, found = t.fallback(t.fallback_user, name, req.body, context.allocator)
+		resp, ok, found = t.fallback(t.fallback_user, req, res, name, req.body, context.allocator)
 		if !found {
 			res.status = 404
 			res.body = transmute([]u8)string("unknown action")

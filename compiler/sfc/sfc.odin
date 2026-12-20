@@ -115,10 +115,11 @@ Action_Param :: struct {
 }
 
 Action_Decl :: struct {
-	name:      string,
-	params:    []Action_Param,
-	ret_type:  string,
-	decl_text: string,
+	name:        string,
+	params:      []Action_Param,
+	ret_type:    string,
+	decl_text:   string,
+	has_request: bool,
 }
 
 Form_Action_Decl :: struct {
@@ -680,6 +681,7 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 		paren_end := paren_start + paren_rel
 		params_text := trim_space(script[paren_start:paren_end])
 		params_list := make([dynamic]Action_Param)
+		has_request := false
 		if len(params_text) > 0 {
 			part_start := 0
 			depth := 0
@@ -702,7 +704,13 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 					pname := trim_space(part[:colon])
 					ptype := trim_space(part[colon + 1:])
 					if !is_ident(pname) || len(ptype) == 0 do return "", nil, "invalid server_action parameter"
-					append(&params_list, Action_Param{name = pname, typ = ptype})
+					if ptype == "^server.Request" {
+						if len(params_list) > 0 || has_request do return "", nil, "server_action request context must be the first parameter"
+						has_request = true
+					} else {
+						if strings.contains(ptype, "server.Request") do return "", nil, "server_action request context must be the first parameter"
+						append(&params_list, Action_Param{name = pname, typ = ptype})
+					}
 				}
 			}
 		}
@@ -721,10 +729,11 @@ extract_actions :: proc(script: string) -> (remaining: string, actions: []Action
 		decl_end := brace_end + 1
 		decl_text := script[decl_start:decl_end]
 		append(&acts, Action_Decl{
-			name      = name,
-			params    = params_list[:],
-			ret_type  = ret_type,
-			decl_text = decl_text,
+			name        = name,
+			params      = params_list[:],
+			ret_type    = ret_type,
+			decl_text   = decl_text,
+			has_request = has_request,
 		})
 		// preserve a newline so generated line numbers stay roughly aligned
 		strings.write_byte(&out, '\n')
@@ -2201,6 +2210,15 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 	strings.write_string(&sb, "import hg ")
 	write_odin_string(&sb, opts.core_import)
 	strings.write_string(&sb, "\n")
+	needs_server := false
+	for a in actions {
+		if a.has_request || strings.contains(a.decl_text, "server.") do needs_server = true
+	}
+	if needs_server && !strings.contains(opts.user_imports, "import server") {
+		strings.write_string(&sb, "import server ")
+		write_odin_string(&sb, server_import_from_core(opts.core_import))
+		strings.write_string(&sb, "\n")
+	}
 	if len(opts.user_imports) > 0 {
 		strings.write_string(&sb, opts.user_imports)
 	}
@@ -2209,8 +2227,8 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 		strings.write_string(&sb, a.decl_text)
 		strings.write_string(&sb, "\n\n")
 	}
-	strings.write_string(&sb, "huginn_action_fallback :: proc(user: rawptr, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {\n")
-	strings.write_string(&sb, "\t_ = user\n\tswitch name {\n")
+	strings.write_string(&sb, "huginn_action_fallback :: proc(user: rawptr, req: ^server.Request, res: ^server.Response, name: string, body: []u8, allocator: mem.Allocator) -> (resp: []u8, ok: bool, found: bool) {\n")
+	strings.write_string(&sb, "\t_ = user\n\t_ = req\n\t_ = res\n\tswitch name {\n")
 	for a in actions {
 		strings.write_string(&sb, "\tcase ")
 		write_odin_string(&sb, a.name)
@@ -2227,17 +2245,18 @@ gen_actions_file :: proc(actions: []Action_Decl, opts: Compile_Options) -> strin
 				strings.write_string(&sb, ", allocator) do return nil, false, true\n")
 			}
 		}
-		strings.write_string(&sb, "\t\tres := ")
+		strings.write_string(&sb, "\t\t_result := ")
 		strings.write_string(&sb, a.name)
 		strings.write_string(&sb, "(")
+		if a.has_request do strings.write_string(&sb, "req")
 		for pm, pi in a.params {
-			if pi > 0 do strings.write_string(&sb, ", ")
+			if pi > 0 || a.has_request do strings.write_string(&sb, ", ")
 			_ = pm
 			strings.write_string(&sb, "arg_")
 			strings.write_string(&sb, fmt.tprintf("%d", pi))
 		}
 		strings.write_string(&sb, ")\n\t\tw := hg.writer_init(allocator)\n\t\tdefer hg.writer_destroy(&w)\n")
-		strings.write_string(&sb, "\t\tif !hg.encode_typed(&w, &res) do return nil, false, true\n\t\tout := make([]u8, len(hg.writer_bytes(&w)), allocator)\n\t\tcopy(out, hg.writer_bytes(&w))\n\t\treturn out, true, true\n")
+		strings.write_string(&sb, "\t\tif !hg.encode_typed(&w, &_result) do return nil, false, true\n\t\tout := make([]u8, len(hg.writer_bytes(&w)), allocator)\n\t\tcopy(out, hg.writer_bytes(&w))\n\t\treturn out, true, true\n")
 	}
 	strings.write_string(&sb, "\t}\n\treturn nil, false, false\n}\n")
 	return strings.to_string(sb)

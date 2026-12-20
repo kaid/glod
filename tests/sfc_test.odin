@@ -350,6 +350,34 @@ test_sfc_keyed_each_codegen :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_server_action_request_context :: proc(t: ^testing.T) {
+	src := `<script lang="odin">
+State :: struct { count: ^hg.Signal(int) }
+@(server_action)
+whoami :: proc(req: ^server.Request, factor: i64) -> string {
+	_ = factor
+	return server.get_local(req, "uid")
+}
+</script><template><div>{hg.get(ctx.count)}</div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	actions := ""
+	script := ""
+	for f in files {
+		if strings.has_suffix(f.name, "_actions.gen.odin") do actions = f.content
+		if strings.has_suffix(f.name, "_script.gen.odin") do script = f.content
+	}
+	expect_true(t, strings.contains(actions, "import server "))
+	expect_true(t, strings.contains(actions, "whoami :: proc(req: ^server.Request, factor: i64) -> string"))
+	expect_true(t, strings.contains(actions, "huginn_action_fallback :: proc(user: rawptr, req: ^server.Request, res: ^server.Response, name: string"))
+	expect_true(t, strings.contains(actions, "arg_0: i64"))
+	expect_true(t, strings.contains(actions, `_result := whoami(req, arg_0)`))
+	expect_true(t, strings.contains(script, "whoami_rpc :: proc(factor: i64, user: rawptr"))
+	expect_true(t, !strings.contains(script, "whoami_rpc :: proc(req: ^server.Request"))
+}
+
+@(test)
 test_sfc_bind_directives_and_event_modifiers :: proc(t: ^testing.T) {
 	src := `<script lang="odin">State :: struct { name: ^hg.Signal(string), agree: ^hg.Signal(bool) }\nsave :: proc(ctx: ^State) {}</script>
 <template><form @submit.prevent.stop={save}><input bind:value={ctx.name} /><input type="checkbox" bind:checked={ctx.agree} /></form></template>`
@@ -528,8 +556,8 @@ done :: proc(user: rawptr, res: i64, err: string) {
 	expect_true(t, strings.contains(actions, "arg_0: i64"))
 	expect_true(t, strings.contains(actions, "arg_1: i64"))
 	expect_true(t, strings.contains(actions, "hg.decode_typed(&r, &arg_0, allocator)"))
-	expect_true(t, strings.contains(actions, "res := double(arg_0, arg_1)"))
-	expect_true(t, strings.contains(actions, "hg.encode_typed(&w, &res)"))
+	expect_true(t, strings.contains(actions, "_result := double(arg_0, arg_1)"))
+	expect_true(t, strings.contains(actions, "hg.encode_typed(&w, &_result)"))
 	expect_true(t, !strings.contains(script, "return x * factor"))
 	// client stub
 	expect_true(t, strings.contains(script, "double_rpc :: proc(x: i64, factor: i64, user: rawptr, cb:"))

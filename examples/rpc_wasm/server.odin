@@ -21,8 +21,10 @@ html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; cha
 js_headers := [1]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}}
 wasm_headers := [1]server.Header{{name = "Content-Type", value = "application/wasm"}}
 
-double_action :: proc(user: rawptr, body: []u8, allocator: mem.Allocator) -> ([]u8, bool) {
+double_action :: proc(user: rawptr, req: ^server.Request, res: ^server.Response, body: []u8, allocator: mem.Allocator) -> ([]u8, bool) {
 	_ = user
+	_ = req
+	_ = res
 	v, ok := hg.decode_i64_le(body)
 	if !ok do return nil, false
 	raw := hg.encode_i64_le(v * 2)

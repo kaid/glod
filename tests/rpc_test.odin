@@ -8,8 +8,10 @@ import server "../server"
 
 rpc_out: [8]u8
 
-rpc_double_action :: proc(user: rawptr, body: []u8, allocator: mem.Allocator) -> ([]u8, bool) {
+rpc_double_action :: proc(user: rawptr, req: ^server.Request, res: ^server.Response, body: []u8, allocator: mem.Allocator) -> ([]u8, bool) {
 	_ = user
+	_ = req
+	_ = res
 	_ = allocator
 	v, ok := hg.decode_i64_le(body)
 	if !ok do return nil, false
