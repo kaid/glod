@@ -36,17 +36,26 @@
     var body = new URLSearchParams();
     body.set('story_id', btn.getAttribute('data-story-id') || '');
     body.set('count', String(count));
-    fetch('/api/claps', {
+    var controls = btn.closest ? btn.closest('[data-clap-controls]') : null;
+    fetch('/fragments/clap', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Huginn-Fragment': '1',
+      },
+      credentials: 'same-origin',
       body: body.toString(),
     }).then(function (resp) {
-      return resp.json().then(function (data) { return { ok: resp.ok, data: data }; });
+      return resp.text().then(function (html) { return { ok: resp.ok, html: html }; });
     }).then(function (r) {
-      if (r.ok && r.data && r.data.ok) {
-        st.total = r.data.total | 0;
-        st.mine = r.data.mine | 0;
-        if (r.data.max) st.max = r.data.max | 0;
+      if (r.ok && r.html && controls && window.Huginn && typeof window.Huginn.morphFragment === 'function') {
+        window.Huginn.morphFragment(controls, r.html);
+        var fresh = controls.querySelector('[data-clap-button]');
+        if (fresh) {
+          st.total = readInt(fresh, 'data-clap-count', st.total);
+          st.mine = readInt(fresh, 'data-clap-mine', st.mine);
+          st.max = readInt(fresh, 'data-clap-max', st.max);
+        }
       }
       st.sending = false;
       paint(btn, st);

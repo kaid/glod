@@ -1547,3 +1547,31 @@ origin_from_host :: proc(host, proto: string) -> string {
 	if p != "https" do p = "http"
 	return fmt.aprintf("%s://%s", p, h)
 }
+
+Presence_Person :: struct {
+	id:           i64,
+	username:     string,
+	display_name: string,
+	initial:      string,
+	avatar:       string,
+	editing:      bool,
+}
+
+Presence_Lease_View :: struct {
+	display_name: string,
+	username:     string,
+	tab_id:       string,
+	mine:         bool,
+}
+
+Presence_View :: struct {
+	active:           []Presence_Person,
+	has_lease:        bool,
+	lease:            Presence_Lease_View,
+	own_editing_tabs: int,
+}
+
+Presence_Story_View :: struct {
+	story_id_raw: string,
+	people:       []Presence_Person,
+}

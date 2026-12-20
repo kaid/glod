@@ -29,6 +29,12 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		app.start_email_worker()
 		app.drain_email_outbox()
 	}
+	if strings.has_prefix(req.path, "/fragments/") {
+		if frag, fok := server.header_get(req.headers, "X-Huginn-Fragment"); !fok || frag != "1" {
+			server.respond_text(res, 404, "not found")
+			return true
+		}
+	}
 
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
 		if uid, iok := app.parse_i64(uid_raw); iok {

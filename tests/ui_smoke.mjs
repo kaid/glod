@@ -544,7 +544,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.clap-btn use')?.getAttribute('href')`), '/icons.svg#clap');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
-	// Claps: click batching updates the counter via /api/claps.
+	// Claps: click batching updates the counter via the HTML fragment endpoint.
 	await ev(`(() => {
 		const b = document.querySelector('[data-clap-button]');
 		b.click(); b.click(); b.click();
@@ -642,9 +642,9 @@ try {
 		redirect: 'manual',
 	});
 	assert.equal(addPeerCollab.status, 303, 'admin should add the presence peer as co-author');
-	const peerPresence = await fetch(base + '/api/presence', {
+	const peerPresence = await fetch(base + '/fragments/presence', {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: peerCookie },
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Huginn-Fragment': '1', Cookie: peerCookie },
 		body: new URLSearchParams({ story_id: savedId, tab_id: 'peer-tab', editing: '1', wants_lease: '1' }).toString(),
 	});
 	assert.equal(peerPresence.status, 200, 'peer presence should be accepted');
@@ -668,14 +668,14 @@ try {
 	assert.equal(await ev(`document.querySelector('input[name="title"]').value`), 'Draft For Trash v2');
 	await shot('editor_presence');
 	// Multi-tab hints: a second tab of the same user and moving the lease between tabs.
-	const leaveOtherTab = () => fetch(base + '/api/presence', {
+	const leaveOtherTab = () => fetch(base + '/fragments/presence', {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Huginn-Fragment': '1', Cookie: 'muninn_session=' + session[1] },
 		body: new URLSearchParams({ story_id: savedId, tab_id: 'ui-other-tab', leave: '1' }).toString(),
 	});
-	const otherTabPost = fields => fetch(base + '/api/presence', {
+	const otherTabPost = fields => fetch(base + '/fragments/presence', {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'muninn_session=' + session[1] },
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Huginn-Fragment': '1', Cookie: 'muninn_session=' + session[1] },
 		body: new URLSearchParams(Object.assign({ story_id: savedId, tab_id: 'ui-other-tab', editing: '1' }, fields)).toString(),
 	});
 	await otherTabPost({ wants_lease: '1' });

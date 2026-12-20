@@ -1,0 +1,86 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	story_id:    string,
+	total_text:  string,
+	mine_text:   string,
+	btn_class:   string,
+	pressed_text: string,
+	error:       string,
+}
+
+Props :: struct {
+	story_id:    string,
+	total_text:  string,
+	mine_text:   string,
+	btn_class:   string,
+	pressed_text: string,
+	error:       string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw := hg.load_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return Props{error = "Sign in required."}, ""
+	sid_raw := app.trim(hg.load_local(req, "clap_story_id"))
+	if len(sid_raw) == 0 do sid_raw = app.trim(hg.load_query(req, "story_id"))
+	sid, sok := app.parse_i64(sid_raw)
+	if !sok || sid <= 0 do return Props{error = "Invalid story."}, ""
+	_, _, _, mok := app.story_meta(sid)
+	if !mok do return Props{error = "Story not found."}, ""
+	total := app.clap_total(sid)
+	mine := app.clap_mine(sid, uid)
+	btn_class := "clap-btn"
+	if mine > 0 do btn_class = "clap-btn is-clapped"
+	if mine >= app.CLAP_MAX do btn_class = "clap-btn is-clapped is-maxed"
+	return Props{
+		story_id = app.i64_string(sid),
+		total_text = app.i64_string(i64(total)),
+		mine_text = app.i64_string(i64(mine)),
+		btn_class = btn_class,
+		pressed_text = mine > 0 ? "true" : "false",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.story_id = props.story_id
+	ctx.total_text = props.total_text
+	ctx.mine_text = props.mine_text
+	ctx.btn_class = props.btn_class
+	ctx.pressed_text = props.pressed_text
+	ctx.error = props.error
+}
+
+@(form_action)
+clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{status = 401, message = "Sign in required."}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(app.trim(hg.form_get(&fd, "story_id")))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Invalid story."}
+	count := int(app.parse_i64_or_zero(hg.form_get(&fd, "count")))
+	if count < 1 do count = 1
+	_, _, err := app.add_clap(sid, uid, count)
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	server.set_local(req, "clap_story_id", app.i64_string(sid))
+	return server.Form_Result{}
+}
+</script>
+<template>
+	<div class="clap-controls" data-clap-controls="1">
+		{#if len(ctx.error) > 0}
+			<span class="clap-hint">{ctx.error}</span>
+		{:else}
+			<button class={ctx.btn_class} type="button" data-clap-button="1" data-story-id={ctx.story_id} data-clap-count={ctx.total_text} data-clap-mine={ctx.mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed={ctx.pressed_text}>
+				<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
+				<span class="clap-label">Clap</span>
+			</button>
+			<span class="clap-count" data-clap-total="1">{ctx.total_text}</span>
+			<span class="clap-hint">up to 50 claps</span>
+		{/if}
+	</div>
+</template>
+<style></style>

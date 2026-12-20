@@ -236,17 +236,57 @@ presence_lease_for :: proc(story_id: i64) -> (Presence_Lease, bool) {
 }
 
 
-presence_list_json :: proc(story_ids: []i64, viewer_id: i64) -> string {
+presence_view :: proc(story_id, viewer_id: i64) -> Presence_View {
 	presence_cleanup()
-	b := strings.builder_make()
-	strings.write_string(&b, `{"ok":true,"by_story":{`)
+	view: Presence_View
+	people := make([dynamic]Presence_Person, 0, 8)
 	seen: [PRESENCE_MAX_ENTRIES]i64
-	first_story := true
+	seen_count := 0
+	own_tabs := 0
+	for i := 0; i < g_presence_entry_count; i += 1 {
+		e := g_presence_entries[i]
+		if e.story_id != story_id do continue
+		if e.user_id == viewer_id {
+			if e.editing do own_tabs += 1
+			continue
+		}
+		dup := false
+		for j := 0; j < seen_count; j += 1 {
+			if seen[j] == e.user_id do dup = true
+		}
+		if dup do continue
+		seen[seen_count] = e.user_id
+		seen_count += 1
+		append(&people, Presence_Person{
+			id = e.user_id,
+			username = e.username,
+			display_name = e.display_name,
+			initial = initial_of(e.display_name),
+			avatar = e.avatar,
+			editing = e.editing,
+		})
+	}
+	view.active = people[:]
+	view.own_editing_tabs = own_tabs
+	if l, ok := presence_lease_for(story_id); ok {
+		view.has_lease = true
+		view.lease = Presence_Lease_View{
+			display_name = l.display_name,
+			username = l.username,
+			tab_id = l.tab_id,
+			mine = l.user_id == viewer_id,
+		}
+	}
+	return view
+}
+
+presence_list_views :: proc(story_ids: []i64, viewer_id: i64) -> []Presence_Story_View {
+	presence_cleanup()
+	out := make([dynamic]Presence_Story_View, 0, len(story_ids))
 	for sid in story_ids {
+		people := make([dynamic]Presence_Person, 0, 4)
+		seen: [PRESENCE_MAX_ENTRIES]i64
 		seen_count := 0
-		first_user := true
-		// Build each story's user list first so empty stories are omitted.
-		story_buf := strings.builder_make()
 		for i := 0; i < g_presence_entry_count; i += 1 {
 			e := g_presence_entries[i]
 			if e.story_id != sid || e.user_id == viewer_id do continue
@@ -257,111 +297,51 @@ presence_list_json :: proc(story_ids: []i64, viewer_id: i64) -> string {
 			if dup do continue
 			seen[seen_count] = e.user_id
 			seen_count += 1
-			if !first_user do strings.write_byte(&story_buf, ',')
-			first_user = false
-			strings.write_string(&story_buf, `{"id":`)
-			strings.write_string(&story_buf, i64_string(e.user_id))
-			strings.write_string(&story_buf, `,"username":`)
-			presence_write_json_string(&story_buf, e.username)
-			strings.write_string(&story_buf, `,"display_name":`)
-			presence_write_json_string(&story_buf, e.display_name)
-			strings.write_string(&story_buf, `,"initial":`)
-			presence_write_json_string(&story_buf, initial_of(e.display_name))
-			strings.write_string(&story_buf, `,"avatar":`)
-			presence_write_json_string(&story_buf, e.avatar)
-			strings.write_string(&story_buf, `,"editing":`)
-			strings.write_string(&story_buf, e.editing ? "true" : "false")
-			strings.write_string(&story_buf, "}")
+			append(&people, Presence_Person{
+				id = e.user_id,
+				username = e.username,
+				display_name = e.display_name,
+				initial = initial_of(e.display_name),
+				avatar = e.avatar,
+				editing = e.editing,
+			})
 		}
-		if seen_count > 0 {
-			if !first_story do strings.write_byte(&b, ',')
-			first_story = false
-			strings.write_string(&b, `"`)
-			strings.write_string(&b, i64_string(sid))
-			strings.write_string(&b, `":[`)
-			strings.write_string(&b, strings.to_string(story_buf))
-			strings.write_string(&b, "]")
+		if len(people) > 0 {
+			append(&out, Presence_Story_View{
+				story_id_raw = i64_string(sid),
+				people = people[:],
+			})
 		}
-		strings.builder_destroy(&story_buf)
 	}
-	strings.write_string(&b, `},"server_time":`)
-	strings.write_string(&b, i64_string(now_unix()))
-	strings.write_string(&b, "}")
-	return strings.to_string(b)
+	return out[:]
 }
 
-presence_write_json_string :: proc(b: ^strings.Builder, s: string) {
-	strings.write_string(b, "\"")
-	strings.write_string(b, json_escape(s))
-	strings.write_string(b, "\"")
-}
-
-presence_json :: proc(story_id, viewer_id: i64) -> string {
-	presence_cleanup()
-	own_editing_tabs := 0
-	for i := 0; i < g_presence_entry_count; i += 1 {
-		e := g_presence_entries[i]
-		if e.story_id == story_id && e.user_id == viewer_id && e.editing do own_editing_tabs += 1
-	}
-	b := strings.builder_make()
-	strings.write_string(&b, `{"ok":true,"active":[`)
-	seen: [PRESENCE_MAX_ENTRIES]i64
-	seen_count := 0
-	first := true
-	for i := 0; i < g_presence_entry_count; i += 1 {
-		e := g_presence_entries[i]
-		if e.story_id != story_id || e.user_id == viewer_id do continue
+presence_parse_ids :: proc(resources_raw: string, uid: i64) -> []i64 {
+	ids := make([dynamic]i64, 0, 16)
+	if uid <= 0 do return ids[:]
+	parts := strings.split(resources_raw, ",")
+	for part in parts {
+		if len(ids) >= 50 do break
+		sid, sok := parse_i64(strings.trim_space(part))
+		if !sok || sid <= 0 do continue
 		dup := false
-		for j := 0; j < seen_count; j += 1 {
-			if seen[j] == e.user_id do dup = true
+		for existing in ids {
+			if existing == sid do dup = true
 		}
 		if dup do continue
-		seen[seen_count] = e.user_id
-		seen_count += 1
-		if !first do strings.write_byte(&b, ',')
-		first = false
-		strings.write_string(&b, `{"id":`)
-		strings.write_string(&b, i64_string(e.user_id))
-		strings.write_string(&b, `,"username":`)
-		presence_write_json_string(&b, e.username)
-		strings.write_string(&b, `,"display_name":`)
-		presence_write_json_string(&b, e.display_name)
-		strings.write_string(&b, `,"initial":`)
-		presence_write_json_string(&b, initial_of(e.display_name))
-		strings.write_string(&b, `,"avatar":`)
-		presence_write_json_string(&b, e.avatar)
-		strings.write_string(&b, `,"editing":`)
-		strings.write_string(&b, e.editing ? "true" : "false")
-		strings.write_string(&b, `,"last_seen":`)
-		strings.write_string(&b, i64_string(e.seen_at))
-		strings.write_string(&b, "}")
+		story, exists := get_story(sid)
+		if !exists do continue
+		if story.status != "published" && !can_edit_story(uid, sid) do continue
+		append(&ids, sid)
 	}
-	strings.write_string(&b, `],"lease":`)
-	if l, ok := presence_lease_for(story_id); ok {
-		strings.write_string(&b, `{"user_id":`)
-		strings.write_string(&b, i64_string(l.user_id))
-		strings.write_string(&b, `,"username":`)
-		presence_write_json_string(&b, l.username)
-		strings.write_string(&b, `,"display_name":`)
-		presence_write_json_string(&b, l.display_name)
-		strings.write_string(&b, `,"initial":`)
-		presence_write_json_string(&b, initial_of(l.display_name))
-		strings.write_string(&b, `,"avatar":`)
-		presence_write_json_string(&b, l.avatar)
-		strings.write_string(&b, `,"tab_id":`)
-		presence_write_json_string(&b, l.tab_id)
-		strings.write_string(&b, `,"mine":`)
-		strings.write_string(&b, l.user_id == viewer_id ? "true" : "false")
-		strings.write_string(&b, `,"taken_at":`)
-		strings.write_string(&b, i64_string(l.taken_at))
-		strings.write_string(&b, "}")
-	} else {
-		strings.write_string(&b, "null")
+	return ids[:]
+}
+
+presence_join_ids :: proc(ids: []i64) -> string {
+	b := strings.builder_make()
+	for sid, i in ids {
+		if i > 0 do strings.write_string(&b, ",")
+		strings.write_string(&b, i64_string(sid))
 	}
-	strings.write_string(&b, `,"own_editing_tabs":`)
-	strings.write_string(&b, i64_string(i64(own_editing_tabs)))
-	strings.write_string(&b, `,"server_time":`)
-	strings.write_string(&b, i64_string(now_unix()))
-	strings.write_string(&b, "}")
 	return strings.to_string(b)
 }

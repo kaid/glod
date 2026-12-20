@@ -82,6 +82,11 @@ function queryDb(sql) {
 	return execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), sql], { encoding: 'utf8' }).trim();
 }
 
+function htmlAttr(html, name) {
+	const m = new RegExp(name + '="([^"]*)"').exec(html || '');
+	return m ? m[1] : '';
+}
+
 function inviteTokenFromLink(link) {
 	const m = /[?&]invite=([0-9a-f]+)/.exec(link || '');
 	assert(m, 'invite link should contain a token: ' + link);
@@ -373,25 +378,30 @@ try {
 	assert(afterStory.includes('Safe Title'));
 	assert(!afterStory.includes('Hacked'));
 
-	// ---- Claps: auth, totals, per-user mine, max 50 ----
-	let clapUnauth = await postForm('/api/claps', { story_id: String(storyId), count: '1' });
+	// ---- Claps: auth, totals, per-user mine, max 50 (HTML fragment) ----
+	const clapPost = (fields, cookie) => postForm('/fragments/clap', fields, cookie, { 'X-Huginn-Fragment': '1' });
+	let clapGate = await postForm('/api/claps', { story_id: String(storyId), count: '1' }, ada);
+	assert.equal(clapGate.status, 404, 'legacy JSON claps endpoint should be removed');
+	let clapUnauth = await clapPost({ story_id: String(storyId), count: '1' });
 	assert.equal(clapUnauth.status, 401);
-	let clapA = await postForm('/api/claps', { story_id: String(storyId), count: '5' }, ada);
+	let clapA = await clapPost({ story_id: String(storyId), count: '5' }, ada);
 	assert.equal(clapA.status, 200);
-	let clapAj = JSON.parse(clapA.text);
-	assert.deepEqual(clapAj, { ok: true, total: 5, mine: 5, max: 50 });
-	let clapA2 = await postForm('/api/claps', { story_id: String(storyId), count: '60' }, ada);
+	assert.equal(htmlAttr(clapA.text, 'data-clap-count'), '5');
+	assert.equal(htmlAttr(clapA.text, 'data-clap-mine'), '5');
+	assert.equal(htmlAttr(clapA.text, 'data-clap-max'), '50');
+	assert(clapA.text.includes('data-clap-controls="1"') && clapA.text.includes('<huginn-island'), 'claps should return an island HTML fragment');
+	let clapA2 = await clapPost({ story_id: String(storyId), count: '60' }, ada);
 	assert.equal(clapA2.status, 200);
-	let clapAj2 = JSON.parse(clapA2.text);
-	assert.equal(clapAj2.total, 50);
-	assert.equal(clapAj2.mine, 50);
-	let clapB = await postForm('/api/claps', { story_id: String(storyId), count: '3' }, bob);
+	assert.equal(htmlAttr(clapA2.text, 'data-clap-count'), '50');
+	assert.equal(htmlAttr(clapA2.text, 'data-clap-mine'), '50');
+	let clapB = await clapPost({ story_id: String(storyId), count: '3' }, bob);
 	assert.equal(clapB.status, 200);
-	let clapBj = JSON.parse(clapB.text);
-	assert.equal(clapBj.total, 53);
-	assert.equal(clapBj.mine, 3);
-	let clapMissing = await postForm('/api/claps', { story_id: '99999', count: '1' }, ada);
+	assert.equal(htmlAttr(clapB.text, 'data-clap-count'), '53');
+	assert.equal(htmlAttr(clapB.text, 'data-clap-mine'), '3');
+	let clapMissing = await clapPost({ story_id: '99999', count: '1' }, ada);
 	assert.equal(clapMissing.status, 400);
+	let clapNoHeader = await postForm('/fragments/clap', { story_id: String(storyId), count: '1' }, ada);
+	assert.equal(clapNoHeader.status, 404, 'fragment routes require X-Huginn-Fragment');
 
 	// ---- Comments: auth, create, escaped render, validation ----
 	let commentUnauth = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'hello' });
@@ -948,69 +958,82 @@ try {
 	const auditAfterSettings = await (await fetch(base + '/workspace/audit', { headers: { Cookie: ada } })).text();
 	assert(auditAfterSettings.includes('updated site settings'), 'settings change should be audited');
 
-	// ---- Editor presence + soft editing lease ----
-	const presencePost = async (cookie, fields) => fetch(base + '/api/presence', {
-		method: 'POST',
-		headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, cookie ? { Cookie: cookie } : {}),
-		body: new URLSearchParams(fields).toString(),
-	});
+	// ---- Editor presence + soft editing lease (HTML fragments) ----
+	const presencePost = async (cookie, fields, path = '/fragments/presence') => postForm(path, fields, cookie, { 'X-Huginn-Fragment': '1' });
+	let presenceLegacy = await postForm('/api/presence', { story_id: String(storyId), tab_id: 'legacy', editing: '1' }, ada);
+	assert.equal(presenceLegacy.status, 404, 'legacy JSON presence endpoint should be removed');
 	let presenceAnon = await presencePost(null, { story_id: String(storyId), tab_id: 'anon', editing: '1' });
 	assert.equal(presenceAnon.status, 401);
 	let presenceBadStory = await presencePost(ada, { story_id: '999999', tab_id: 'x', editing: '1' });
 	assert.equal(presenceBadStory.status, 404);
-	let pAda1 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
-	assert.equal(pAda1.ok, true);
-	assert.equal(pAda1.active.length, 0, 'only Ada is present initially');
-	assert(pAda1.lease && pAda1.lease.mine === true && pAda1.lease.username === 'ada', 'Ada should hold the editing lease');
-	let pBob1 = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1' })).json();
-	assert(pBob1.active.some(u => u.username === 'ada' && u.editing === true), 'Bob should see Ada editing');
-	assert(pBob1.lease && pBob1.lease.mine === false && pBob1.lease.username === 'ada', 'Bob should not steal the lease');
-	let pAda2 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
-	assert(pAda2.active.some(u => u.username === 'bob'), 'Ada should see Bob present');
-	assert(pAda2.lease && pAda2.lease.mine === true);
-	assert.equal(pAda2.own_editing_tabs, 1, 'single editor tab should count as one own tab');
-	let pAdaOther = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1' })).json();
-	assert.equal(pAdaOther.own_editing_tabs, 2, 'second own editor tab should be counted');
-	assert(pAdaOther.lease && pAdaOther.lease.mine === true && pAdaOther.lease.tab_id === 'tab-ada', 'lease should stay on the original tab');
-	let pAdaOtherTake = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1', takeover: '1' })).json();
-	assert(pAdaOtherTake.lease && pAdaOtherTake.lease.tab_id === 'tab-ada-2', 'same-user tab takeover should move the lease');
-	let pAdaOtherLeave = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', leave: '1' })).json();
-	assert.equal(pAdaOtherLeave.ok, true);
-	let pAdaReclaim = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
-	assert(pAdaReclaim.lease && pAdaReclaim.lease.mine === true && pAdaReclaim.lease.tab_id === 'tab-ada', 'original tab should reclaim the lease');
-	let pBobTake = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1', takeover: '1' })).json();
-	assert(pBobTake.lease && pBobTake.lease.mine === true && pBobTake.lease.username === 'bob', 'Take over should hand Bob the lease');
-	let pAda3 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
-	assert(pAda3.lease && pAda3.lease.mine === false && pAda3.lease.username === 'bob', 'Ada should see Bob holding the lease');
-	let pListAda = await (await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list' })).json();
-	assert.equal(pListAda.ok, true);
-	const listPeople = pListAda.by_story && pListAda.by_story[String(storyId)] || [];
-	assert(listPeople.some(u => u.username === 'bob' && u.editing === true), 'list presence should include the editing peer');
-	assert(!listPeople.some(u => u.username === 'ada'), 'list presence should exclude the current user');
-	let pListLeave = await (await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list', leave: '1' })).json();
-	assert.equal(pListLeave.ok, true);
+	let pAda1 = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' });
+	assert.equal(pAda1.status, 200);
+	assert(pAda1.text.includes('<huginn-island'), 'presence should return an island HTML fragment');
+	assert.equal(htmlAttr(pAda1.text, 'data-lease-mine'), '1');
+	assert.equal(htmlAttr(pAda1.text, 'data-lease-user'), 'ada');
+	assert.equal(htmlAttr(pAda1.text, 'data-lease-tab'), 'tab-ada');
+	assert.equal(htmlAttr(pAda1.text, 'data-own-editing-tabs'), '1');
+	assert(!pAda1.text.includes('data-presence-user="ada"'), 'presence should exclude the current user');
+	let pBob1 = await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1' });
+	assert.equal(pBob1.status, 200);
+	assert.equal(htmlAttr(pBob1.text, 'data-lease-mine'), '0');
+	assert.equal(htmlAttr(pBob1.text, 'data-lease-user'), 'ada');
+	assert(pBob1.text.includes('data-presence-user="ada"'), 'Bob should see Ada present');
+	assert(pBob1.text.includes('is editing this story'), 'Bob should see Ada editing');
+	assert(!pBob1.text.includes('data-presence-user="bob"'), 'current user should be excluded from active list');
+	let pAda2 = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' });
+	assert.equal(pAda2.status, 200);
+	assert(pAda2.text.includes('data-presence-user="bob"'), 'Ada should see Bob present');
+	assert.equal(htmlAttr(pAda2.text, 'data-lease-mine'), '1');
+	assert.equal(htmlAttr(pAda2.text, 'data-own-editing-tabs'), '1');
+	let pAdaOther = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1' });
+	assert.equal(htmlAttr(pAdaOther.text, 'data-own-editing-tabs'), '2', 'second own editor tab should be counted');
+	assert.equal(htmlAttr(pAdaOther.text, 'data-lease-mine'), '1');
+	assert.equal(htmlAttr(pAdaOther.text, 'data-lease-tab'), 'tab-ada', 'lease should stay on the original tab');
+	assert(pAdaOther.text.includes('Also open in 1 other tab'), 'multi-tab hint should render');
+	let pAdaOtherTake = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1', takeover: '1' });
+	assert.equal(htmlAttr(pAdaOtherTake.text, 'data-lease-tab'), 'tab-ada-2', 'same-user tab takeover should move the lease');
+	let pAdaOtherLeave = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', leave: '1' });
+	assert.equal(pAdaOtherLeave.status, 200);
+	let pAdaReclaim = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' });
+	assert.equal(htmlAttr(pAdaReclaim.text, 'data-lease-mine'), '1');
+	assert.equal(htmlAttr(pAdaReclaim.text, 'data-lease-tab'), 'tab-ada', 'original tab should reclaim the lease');
+	let pBobTake = await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', editing: '1', wants_lease: '1', takeover: '1' });
+	assert.equal(htmlAttr(pBobTake.text, 'data-lease-mine'), '1');
+	assert.equal(htmlAttr(pBobTake.text, 'data-lease-user'), 'bob', 'Take over should hand Bob the lease');
+	assert.equal(htmlAttr(pBobTake.text, 'data-lease-tab'), 'tab-bob');
+	let pAda3 = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' });
+	assert.equal(htmlAttr(pAda3.text, 'data-lease-mine'), '0');
+	assert.equal(htmlAttr(pAda3.text, 'data-lease-user'), 'bob');
+	assert(pAda3.text.includes('data-presence-user="bob"'));
+	let pListAda = await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list' }, '/fragments/presence_list');
+	assert.equal(pListAda.status, 200);
+	assert(pListAda.text.includes('data-presence-fragment="1"'), 'list presence should return a fragment wrapper');
+	assert(pListAda.text.includes('data-presence-for="' + storyId + '"'), 'list presence should include the requested story');
+	assert(pListAda.text.includes('data-presence-user="bob"'), 'list presence should include the editing peer');
+	assert(!pListAda.text.includes('data-presence-user="ada"'), 'list presence should exclude the current user');
+	let pListLeave = await presencePost(ada, { resources: String(storyId), tab_id: 'tab-list', leave: '1' }, '/fragments/presence_list');
+	assert.equal(pListLeave.status, 200);
 	let conflictAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security', body: '<p>conflict attempt</p>', cover_image: '' }, ada);
 	assert.equal(conflictAuto.status, 409, 'autosave should be rejected while another editor holds the lease');
 	assert.match(conflictAuto.text, /"conflict":true/);
 	assert.match(conflictAuto.text, /Bob is editing this story/);
-	let pBobLeave = await (await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', leave: '1' })).json();
-	assert.equal(pBobLeave.ok, true);
-	let pAda4 = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' })).json();
-	assert(!pAda4.active.some(u => u.username === 'bob'), 'Bob should disappear after leaving');
-	assert(pAda4.lease && pAda4.lease.mine === true, 'Ada should reclaim the released lease');
-	let pAdaLeave = await (await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', leave: '1' })).json();
-	assert.equal(pAdaLeave.ok, true, 'Ada should release the lease after leaving');
+	let pBobLeave = await presencePost(bob, { story_id: String(storyId), tab_id: 'tab-bob', leave: '1' });
+	assert.equal(pBobLeave.status, 200);
+	let pAda4 = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', editing: '1', wants_lease: '1' });
+	assert(!pAda4.text.includes('data-presence-user="bob"'), 'Bob should disappear after leaving');
+	assert.equal(htmlAttr(pAda4.text, 'data-lease-mine'), '1', 'Ada should reclaim the released lease');
+	let pAdaLeave = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada', leave: '1' });
+	assert.equal(pAdaLeave.status, 200, 'Ada should release the lease after leaving');
 	let presenceLimited = null;
 	for (let i = 0; i < 150; i++) {
 		const r = await presencePost(ada, { story_id: String(storyId), tab_id: 'rate-' + i, leave: '1' });
 		if (r.status === 429) { presenceLimited = r; break; }
 	}
 	assert(presenceLimited, 'presence polling should rate limit after too many requests');
-	const retryAfter = presenceLimited.headers.get('retry-after');
+	const retryAfter = presenceLimited.res.headers.get('retry-after');
 	assert(retryAfter && Number(retryAfter) > 0, '429 should include Retry-After');
-	const presenceLimitedBody = await presenceLimited.json();
-	assert.equal(presenceLimitedBody.ok, false);
-	assert(presenceLimitedBody.retry_after > 0);
+	assert(presenceLimited.text.includes('<huginn-island') || presenceLimited.text.includes('data-editor-presence'), 'rate-limited presence response should still be a fragment');
 
 	const commentIds = {};
 	for (const m of threaded.matchAll(/<article[^>]*id="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)) {

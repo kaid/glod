@@ -350,19 +350,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="story-body">{@html ctx.html_body}</div>
 				{#if !ctx.draft}
 					<div class="story-react">
-						{#if ctx.can_clap}
-							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
-								<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-								<span class="clap-label">Clap</span>
-							</button>
-						{:else}
-							<a class="clap-btn" href="/login" aria-label="Sign in to clap">
-								<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-								<span class="clap-label">Clap</span>
-							</a>
-						{/if}
-						<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
-						<span class="clap-hint">up to 50 claps</span>
+						<div class="clap-controls" data-clap-controls="1">
+							{#if ctx.can_clap}
+								<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
+									<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
+									<span class="clap-label">Clap</span>
+								</button>
+							{:else}
+								<a class="clap-btn" href="/login" aria-label="Sign in to clap">
+									<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
+									<span class="clap-label">Clap</span>
+								</a>
+							{/if}
+							<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
+							<span class="clap-hint">up to 50 claps</span>
+						</div>
 						{#if ctx.can_bookmark}
 							<form class="bookmark-form" method="POST" action={ctx.comment_action}>
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
@@ -471,14 +473,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .story-tag:hover { background: var(--accent-soft); color: var(--accent-dark); }
 .story-body { font-family: var(--serif); font-size: 20px; line-height: 1.75; color: #242424; }
 .story-react { display: flex; align-items: center; gap: 14px; margin-top: 42px; padding: 22px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.clap-btn { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 9px 18px; font: 700 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; text-decoration: none; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; transition: transform .08s ease, box-shadow .08s ease; }
-.clap-btn:hover { background: var(--accent-soft); }
-.clap-btn.is-clapping { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
-.clap-btn.is-clapped { background: var(--accent-soft); }
-.clap-btn.is-maxed { opacity: .72; cursor: default; }
-.clap-btn .icon { width: 18px; height: 18px; }
-.clap-count { font-family: var(--serif); font-size: 20px; font-weight: 700; color: var(--ink); }
-.clap-hint { color: var(--text-muted); font-size: 12px; }
 .bookmark-form { margin: 0 0 0 auto; display: inline-flex; }
 .bookmark-btn, .bookmark-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: 600 13px var(--sans); text-decoration: none; cursor: pointer; }
 .bookmark-btn:hover, .bookmark-link:hover { background: var(--hover); }

@@ -327,6 +327,17 @@ h1, h2, h3 { color: var(--ink); }
 .icon-lg { width: 1.25em; height: 1.25em; }
 .icon-button { display: inline-flex; align-items: center; gap: 6px; }
 
+/* story claps (global so fragment-rendered controls match scoped story styles) */
+.clap-controls { display: inline-flex; align-items: center; gap: 14px; }
+.clap-btn { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 9px 18px; font: 700 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; text-decoration: none; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; transition: transform .08s ease, box-shadow .08s ease; }
+.clap-btn:hover { background: var(--accent-soft); }
+.clap-btn.is-clapping { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+.clap-btn.is-clapped { background: var(--accent-soft); }
+.clap-btn.is-maxed { opacity: .72; cursor: default; }
+.clap-btn .icon { width: 18px; height: 18px; }
+.clap-count { font-family: var(--serif); font-size: 20px; font-weight: 700; color: var(--ink); }
+.clap-hint { color: var(--text-muted); font-size: 12px; }
+
 /* editor presence */
 .editor-presence { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .presence-lease { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #f0c36d; background: #fff8e6; color: #7a4b00; border-radius: 6px; font-size: 12px; font-weight: 500; }

@@ -1,4 +1,4 @@
-/* Editor presence + soft editing lease awareness (Ghost-inspired). */
+/* Editor presence + soft editing lease awareness (fragment-driven UI). */
 (function () {
   'use strict';
   var form = document.querySelector('[data-editor-form]');
@@ -15,7 +15,6 @@
   var inFlight = false;
   var hidden = false;
   var takeoverPending = false;
-  var lastActive = [];
   var pollDelay = 10000;
   var pauseUntil = 0;
   var channel = null;
@@ -39,101 +38,36 @@
   function postFields(fields, keepalive) {
     var body = new URLSearchParams();
     Object.keys(fields).forEach(function (k) { body.set(k, fields[k]); });
-    return fetch('/api/presence', {
+    return fetch('/fragments/presence', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Huginn-Fragment': '1'
+      },
       body: body.toString(),
       keepalive: !!keepalive,
       credentials: 'same-origin'
     });
   }
 
-  function makeEl(tag, className, text) {
-    var el = document.createElement(tag);
-    if (className) el.className = className;
-    if (text != null) el.textContent = text;
-    return el;
-  }
-
-  function makeAvatar(person) {
-    var wrap = document.createElement('span');
-    wrap.className = 'presence-avatar';
-    wrap.setAttribute('data-presence-user', person.username || String(person.id));
-    if (person.avatar) {
-      var img = document.createElement('img');
-      img.src = person.avatar;
-      img.alt = '';
-      wrap.appendChild(img);
-    } else {
-      wrap.textContent = person.initial || (person.display_name || '?').slice(0, 1).toUpperCase();
-    }
-    var verb = person.editing ? 'is editing' : 'is viewing';
-    wrap.title = (person.display_name || person.username || 'Someone') + ' ' + verb + ' this story';
-    wrap.setAttribute('aria-label', wrap.title);
-    return wrap;
-  }
-
-  function render(data) {
+  function clearSlot() {
     slot.textContent = '';
-    lastActive = Array.isArray(data.active) ? data.active : [];
-    var lease = data.lease || null;
-    if (lease && !lease.mine) {
-      var warn = makeEl('div', 'presence-lease');
-      warn.setAttribute('role', 'status');
-      warn.appendChild(makeEl('span', '', (lease.display_name || lease.username || 'Someone') + ' is editing this story.'));
-      var take = makeEl('button', 'presence-takeover', 'Take over');
-      take.type = 'button';
-      take.setAttribute('data-presence-takeover', '1');
-      take.addEventListener('click', function () {
-        takeoverPending = true;
-        poll(true);
-      });
-      warn.appendChild(take);
-      slot.appendChild(warn);
-    } else if (lease && lease.mine && lease.tab_id && lease.tab_id !== tabId) {
-      var otherTab = makeEl('div', 'presence-multi-tab');
-      otherTab.setAttribute('role', 'status');
-      otherTab.appendChild(makeEl('span', '', 'This story is being edited in another tab.'));
-      var useTab = makeEl('button', 'presence-tab-takeover', 'Edit in this tab');
-      useTab.type = 'button';
-      useTab.setAttribute('data-presence-use-tab', '1');
-      useTab.addEventListener('click', function () {
-        takeoverPending = true;
-        poll(true);
-      });
-      otherTab.appendChild(useTab);
-      slot.appendChild(otherTab);
-    } else if (lease && lease.mine && Number(data.own_editing_tabs || 0) > 1) {
-      var tabs = Number(data.own_editing_tabs || 0);
-      var openTabs = makeEl('div', 'presence-multi-tab');
-      openTabs.setAttribute('role', 'status');
-      openTabs.appendChild(makeEl('span', '', 'Also open in ' + (tabs - 1) + (tabs - 1 === 1 ? ' other tab.' : ' other tabs.')));
-      slot.appendChild(openTabs);
-    }
-    if (lastActive.length > 0) {
-      var group = makeEl('div', 'presence-group');
-      var avatars = makeEl('div', 'presence-avatars');
-      var shown = lastActive.slice(0, 4);
-      shown.forEach(function (person) { avatars.appendChild(makeAvatar(person)); });
-      if (lastActive.length > shown.length) {
-        avatars.appendChild(makeEl('span', 'presence-avatar', '+' + (lastActive.length - shown.length)));
-      }
-      group.appendChild(avatars);
-      var names = lastActive.map(function (p) { return p.display_name || p.username || 'Someone'; });
-      var labelText = names.length === 1
-        ? names[0] + (lastActive[0].editing ? ' is editing' : ' is viewing')
-        : names.length + ' people here';
-      var label = makeEl('span', 'presence-label', labelText);
-      label.title = names.join(', ');
-      group.appendChild(label);
-      slot.appendChild(group);
+    if (slot.setAttribute) slot.setAttribute('data-lease-mine', '0');
+  }
+
+  function applyFragment(html) {
+    if (!html) return;
+    if (window.Huginn && typeof window.Huginn.morphFragment === 'function') {
+      window.Huginn.morphFragment(slot, html);
+    } else {
+      slot.innerHTML = html;
     }
   }
 
   function poll(force) {
     var id = storyId();
     if (id <= 0) {
-      slot.textContent = '';
+      clearSlot();
       return;
     }
     if (!force && Date.now() < pauseUntil) return;
@@ -157,18 +91,19 @@
         return null;
       }
       if (!r.ok) return null;
-      return r.json();
-    }).then(function (data) {
-      if (!data || !data.ok) return;
+      return r.text();
+    }).then(function (html) {
+      if (!html) return;
       pollDelay = 10000;
-      if (takeoverPending && data.lease && data.lease.mine) {
+      applyFragment(html);
+      var mine = slot.getAttribute && slot.getAttribute('data-lease-mine') === '1';
+      if (takeoverPending && mine) {
         takeoverPending = false;
         document.dispatchEvent(new CustomEvent('huginn:presence-takeover'));
         if (channel) {
           try { channel.postMessage({ type: 'takeover', story_id: storyId(), tab_id: tabId }); } catch (e) {}
         }
       }
-      render(data);
     }).catch(function () {
       pollDelay = Math.min(Math.max(pollDelay * 2, 10000), 60000);
     }).finally(function () {
@@ -196,6 +131,15 @@
     pollTimer = null;
   }
 
+  slot.addEventListener('click', function (ev) {
+    var target = ev.target && ev.target.closest
+      ? ev.target.closest('[data-presence-takeover], [data-presence-use-tab]')
+      : null;
+    if (!target) return;
+    takeoverPending = true;
+    poll(true);
+  });
+
   document.addEventListener('huginn:presence-conflict', function () {
     poll(true);
   });
@@ -221,7 +165,7 @@
     if (id !== currentStory) {
       currentStory = id;
       if (id > 0) poll(true);
-      else slot.textContent = '';
+      else clearSlot();
     }
   }, 1000);
 
