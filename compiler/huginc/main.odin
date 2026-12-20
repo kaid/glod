@@ -916,7 +916,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n\t\tisland_0 := strings.builder_make()\n\t\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\tres.status = _response_status\n\t\tres.headers = html_headers[:]\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\tres.status = _response_status\n\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
 		route_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, c.rel_dir) do append(&route_layouts, l)
@@ -1084,7 +1084,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, ec.name)
 		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
-		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\tres.status = status\n\t\tres.headers = html_headers[:]\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
+		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\tres.status = status\n\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
 		err_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, ec.rel_dir) do append(&err_layouts, l)

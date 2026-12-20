@@ -1856,6 +1856,30 @@
 			return applyRouteFragment(doc);
 		}
 
+		function parseFragmentRoot(input) {
+			const doc = typeof input === "string" ? parseHTMLDoc(input) : input;
+			if (!doc || !doc.body) return null;
+			let root = doc.body.firstElementChild || doc.body.firstChild;
+			while (root && root.nodeType === 1 && String(root.tagName || "").toLowerCase() === ISLAND_TAG) {
+				root = root.firstElementChild || root.firstChild;
+			}
+			return root;
+		}
+
+		function morphFragment(target, input, morphOpts = {}) {
+			const el = typeof target === "string"
+				? (documentRef && typeof documentRef.querySelector === "function" ? documentRef.querySelector(target) : null)
+				: target;
+			if (!el) return false;
+			const newRoot = parseFragmentRoot(input);
+			if (!newRoot) return false;
+			const preserveIslands = morphOpts.preserveIslands !== false;
+			const result = morphNode(el, newRoot, preserveIslands);
+			if (result !== el && el.parentNode) el.parentNode.replaceChild(result, el);
+			if (morphOpts.hydrate !== false) hydrateSubtree(result || el);
+			return true;
+		}
+
 		function morph(target, input, morphOpts = {}) {
 			const el = typeof target === "string"
 				? (documentRef && typeof documentRef.querySelector === "function" ? documentRef.querySelector(target) : null)
@@ -1882,6 +1906,8 @@
 		global.Huginn.finishIslandPatch = finishIslandPatch;
 		global.Huginn.abortIslandPatch = abortIslandPatch;
 		global.Huginn.islands = islandsNamed;
+		global.Huginn.parseFragment = parseFragmentRoot;
+		global.Huginn.morphFragment = morphFragment;
 		return {
 			exports,
 			ensureWasm,
@@ -1899,6 +1925,8 @@
 			register,
 			navigate,
 			morph,
+			morphFragment,
+			parseFragment: parseFragmentRoot,
 			applyFragment,
 		};
 	}
