@@ -18,7 +18,7 @@ import hgrt "../../runtime"
 import native "../../runtime/native"
 import sansio "../../runtime/sansio"
 
-READ_CHUNK :: 4096
+READ_CHUNK :: 65536
 
 Native_Adapter :: struct {
 	endpoint:  net.Endpoint,
