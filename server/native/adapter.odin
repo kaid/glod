@@ -258,10 +258,21 @@ native_on_read_done :: proc(sc: ^Native_Conn, res: i32) {
 		return
 	}
 	n := int(res)
-	if n == 0 {
-		server.conn_eof(&sc.conn)
-	} else {
+	for {
+		if n == 0 {
+			server.conn_eof(&sc.conn)
+			break
+		}
 		_ = server.conn_feed(&sc.conn, sc.read_buf[:n])
+		if sc.done || server.conn_is_closed(&sc.conn) do break
+		// If the receive buffer filled up, drain any bytes already available on the
+		// non-blocking socket before going back through nbio's event loop. This
+		// avoids paying one event-loop/tick round trip per READ_CHUNK for large
+		// request bodies (autosave, uploads).
+		if n < len(sc.read_buf) do break
+		next_n, rerr := net.recv_tcp(sc.socket, sc.read_buf[:])
+		if rerr != nil || next_n < 0 do break
+		n = next_n
 	}
 
 	native_flush_output(sc)
