@@ -3799,26 +3799,57 @@ event_needs_item_builder :: proc(script: string, events: []Event_Binding) -> boo
 // notify effects. SSR already rendered its value, so hydrate can skip a one-shot
 // effect for it (attributes/text/boolean conditionals).
 expr_is_plain_ctx_field :: proc(expr: string) -> bool {
+	// A plain `ctx.field` (or a boolean combination of plain fields such as
+	// `ctx.a && !ctx.b`) cannot be reactive by itself: mutating plain fields does
+	// not notify effects. SSR already rendered its value, so hydration can skip
+	// one-shot effects for these expressions.
 	s := strings.trim_space(expr)
-	// Boolean negation of a plain (non-signal) field is also static.
-	for len(s) > 0 && s[0] == '!' {
-		s = strings.trim_space(s[1:])
-	}
-	if len(s) >= 2 && s[0] == '(' && s[len(s) - 1] == ')' {
-		s = strings.trim_space(s[1:len(s) - 1])
-		for len(s) > 0 && s[0] == '!' {
-			s = strings.trim_space(s[1:])
-		}
-	}
-	if !strings.has_prefix(s, "ctx.") || len(s) <= 4 do return false
-	for i in 4..<len(s) {
+	if len(s) == 0 do return false
+	saw_field := false
+	i := 0
+	for i < len(s) {
 		c := s[i]
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
-		if !ok do return false
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			i += 1
+			continue
+		}
+		if c == '!' || c == '(' || c == ')' {
+			i += 1
+			continue
+		}
+		if c == '&' && i + 1 < len(s) && s[i + 1] == '&' {
+			i += 2
+			continue
+		}
+		if c == '|' && i + 1 < len(s) && s[i + 1] == '|' {
+			i += 2
+			continue
+		}
+		if strings.has_prefix(s[i:], "true") && (i + 4 == len(s) || !is_ident_char(s[i + 4])) {
+			i += 4
+			continue
+		}
+		if strings.has_prefix(s[i:], "false") && (i + 5 == len(s) || !is_ident_char(s[i + 5])) {
+			i += 5
+			continue
+		}
+		if strings.has_prefix(s[i:], "ctx.") {
+			j := i + 4
+			for j < len(s) {
+				ch := s[j]
+				ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'
+				if !ok do break
+				j += 1
+			}
+			if j == i + 4 do return false
+			saw_field = true
+			i = j
+			continue
+		}
+		return false
 	}
-	return true
+	return saw_field
 }
-
 gen_hydrate_file :: proc(comp: Component, texts: []Text_Binding, events: []Event_Binding, attrs: []Attr_Binding, ifs: []If_Binding, eachs: []Each_Binding, raws: []Raw_Binding, slot_names: []string, root: ^T_Node, scope_attr: string, opts: Compile_Options) -> string {
 	hy_texts := make([dynamic]Text_Binding, 0, len(texts))
 	defer delete(hy_texts)

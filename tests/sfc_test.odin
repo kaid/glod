@@ -232,6 +232,23 @@ test_sfc_ssr_only_if_renders_active_branch_only :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_sfc_compound_plain_field_condition_is_static :: proc(t: ^testing.T) {
+	src := `<script lang="odin">State :: struct { a: bool, b: bool }</script>
+<template><div>{#if ctx.a && !ctx.b}<span>yes</span>{:else}<span>no</span>{/if}</div></template>`
+	files, err := sfc.compile(src, SFC_OPTS)
+	testing.expect_value(t, err, "")
+	defer free_files(files)
+	ssr, hydrate := "", ""
+	for f in files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
+		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
+	}
+	expect_true(t, strings.contains(ssr, "if ctx.a && !ctx.b {"))
+	expect_true(t, !strings.contains(ssr, "hg-if:"))
+	expect_true(t, !strings.contains(hydrate, "dom.find_comment(root, \"hg-if:"))
+}
+
+@(test)
 test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	src := `<script lang="odin">State :: struct { items: ^hg.Signal([]string) }</script>
 <template><ul>{#each hg.get(ctx.items) as item}<li class="item">{item}</li>{/each}</ul></template>`
