@@ -775,3 +775,16 @@ test_server_apply_form_result :: proc(t: ^testing.T) {
 	}
 	delete(req.locals)
 }
+
+@(test)
+test_server_asset_url_versioning :: proc(t: ^testing.T) {
+	server.asset_register("/test-asset.js", "abc123")
+	testing.expect_value(t, server.asset_url("/test-asset.js"), "/test-asset.js?v=abc123")
+	testing.expect_value(t, server.asset_url("/test-asset.js#frag"), "/test-asset.js?v=abc123#frag")
+	testing.expect_value(t, server.asset_url("/test-asset.js?other=1"), "/test-asset.js?other=1")
+	testing.expect_value(t, server.asset_url("/not-registered.js"), "/not-registered.js")
+	testing.expect(t, server.asset_version_matches("/test-asset.js", "v=abc123&x=1"))
+	testing.expect(t, !server.asset_version_matches("/test-asset.js", "v=wrong"))
+	testing.expect(t, !server.asset_version_matches("/test-asset.js", ""))
+	testing.expect(t, !server.asset_version_matches("/not-registered.js", "v=abc123"))
+}

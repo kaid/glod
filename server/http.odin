@@ -602,7 +602,7 @@ compress_response :: proc(req: ^Request, res: ^Response, conn: ^Connection, out:
 	ct, has_ct := header_get(res.headers, "Content-Type")
 	if !has_ct || !is_compressible_type(ct) do return false
 	// Vary is set even for 304/HEAD/identity so caches negotiate correctly.
-	res.vary_encoding = true
+	if _, has_vary := header_get(res.headers, "Vary"); !has_vary do res.vary_encoding = true
 	if res.status == 204 || res.status == 304 || req.method == .HEAD do return false
 	if res.body == nil || len(res.body) < GZIP_MIN_SIZE do return false
 	if !accepts_gzip(req.headers) do return false

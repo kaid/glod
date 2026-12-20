@@ -126,6 +126,7 @@ Project_Asset :: struct {
 	content_type: string,
 	load_path:    string,
 	etag:         string,
+	version:      string,
 	compressible: bool,
 }
 
@@ -228,7 +229,9 @@ collect_public_assets :: proc(
 				hash ~= u64(b)
 				hash *= 1099511628211
 			}
-			etag_raw := fmt.tprintf("\"%08x%08x\"", u32(hash >> 32), u32(hash & 0xffffffff))
+			version_raw := fmt.tprintf("%08x%08x", u32(hash >> 32), u32(hash & 0xffffffff))
+			version := strings.clone(version_raw, allocator)
+			etag_raw := fmt.tprintf("\"%s\"", version)
 			etag := strings.clone(etag_raw, allocator)
 			load_path := strings.concatenate([]string{"../assets/", rel_file, ".gen.odin"}, allocator)
 			out_data := raw
@@ -263,6 +266,7 @@ collect_public_assets :: proc(
 				content_type = asset_content_type(e.name),
 				load_path    = load_path,
 				etag         = etag,
+				version      = version,
 				compressible = compressible,
 			})
 			if werr := os.write_entire_file(dst, out_data); werr != nil {
@@ -615,15 +619,18 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 	return true
 }
 
-gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string) {
+gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string, dom_source_dir := "") {
 	server_base := server_package_from_core(core_import)
 	server_native_base := sibling_package_from(core_import, "server/native")
 	driver_native_base := sibling_package_from(core_import, "drivers/native")
 	djs := len(driver_js_import) > 0 ? driver_js_import : sibling_package_from(core_import, "drivers/js")
 	runes_path := join_path(out_dir, "runes.css")
 	runes_embed := "../runes.css"
+	runes_embed_gz := false
 	has_runes := os.exists(runes_path)
 	runes_etag := ""
+	runes_gz_etag := ""
+	runes_v := ""
 	if has_runes {
 		if data, rerr := os.read_entire_file(runes_path, context.allocator); rerr == nil {
 			emitted := data
@@ -631,7 +638,6 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 				text := string(data)
 				mined := minify.css(text, context.allocator)
 				emitted = transmute([]u8)mined
-				runes_embed = "../runes.min.css"
 				_ = os.write_entire_file(join_path(out_dir, "runes.min.css"), emitted)
 			}
 			h := u64(1469598103934665603)
@@ -639,10 +645,85 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 				h ~= u64(b)
 				h *= 1099511628211
 			}
-			runes_etag = fmt.tprintf("\"%08x%08x\"", u32(h >> 32), u32(h & 0xffffffff))
+			runes_v = fmt.tprintf("%08x%08x", u32(h >> 32), u32(h & 0xffffffff))
+			runes_etag = fmt.tprintf("\"%s\"", runes_v)
+			if g_minify {
+				if gz, gok := gzip_bytes(emitted, context.allocator); gok {
+					_ = os.write_entire_file(join_path(out_dir, "runes.css.gz"), gz)
+					runes_embed = "../runes.css.gz"
+					runes_embed_gz = true
+					gh := u64(1469598103934665603)
+					for b in gz {
+						gh ~= u64(b)
+						gh *= 1099511628211
+					}
+					runes_gz_etag = fmt.tprintf("\"%08x%08x\"", u32(gh >> 32), u32(gh & 0xffffffff))
+				} else {
+					fmt.eprintln("huginc: failed to gzip runes.css")
+					os.exit(1)
+				}
+			}
 			delete(data)
 		}
 	}
+
+	// huginn.js: build-time minify + pre-gzip so production embeds/serves the
+	// compressed bytes directly instead of gzipping per request. Dev builds keep
+	// the raw #load path (for debugging) when --no-minify is active.
+	js_source_path := len(dom_source_dir) > 0 ? join_path(dom_source_dir, "huginn.js") : join_path(join_path(out_dir, dom_import), "huginn.js")
+	js_load_path := embed_import_path(dom_import, "huginn.js")
+	js_embed_gz := false
+	js_v := ""
+	js_gz_etag := ""
+	js_raw_etag := ""
+	if js_data, js_err := os.read_entire_file(js_source_path, context.allocator); js_err != nil {
+		fmt.eprintfln("huginc: cannot read %s: %v", js_source_path, js_err)
+		os.exit(1)
+	} else {
+		js_raw := js_data
+		if g_minify {
+			mined_js := minify.js(string(js_data), context.allocator)
+			js_raw = transmute([]u8)mined_js
+		}
+		js_h := u64(1469598103934665603)
+		for b in js_raw {
+			js_h ~= u64(b)
+			js_h *= 1099511628211
+		}
+		js_v = fmt.tprintf("%08x%08x", u32(js_h >> 32), u32(js_h & 0xffffffff))
+		js_raw_etag = fmt.tprintf("\"%s\"", js_v)
+		if g_minify {
+			if gz, gok := gzip_bytes(js_raw, context.allocator); gok {
+				_ = os.write_entire_file(join_path(out_dir, "huginn.js.gz"), gz)
+				js_load_path = "../huginn.js.gz"
+				js_embed_gz = true
+				gh := u64(1469598103934665603)
+				for b in gz {
+					gh ~= u64(b)
+					gh *= 1099511628211
+				}
+				js_gz_etag = fmt.tprintf("\"%08x%08x\"", u32(gh >> 32), u32(gh & 0xffffffff))
+			} else {
+				fmt.eprintln("huginc: failed to gzip huginn.js")
+				os.exit(1)
+			}
+		}
+	}
+
+	asset_map_builder := strings.builder_make()
+	strings.write_string(&asset_map_builder, "<script>window.__HUGINN_ASSETS={")
+	for a, i in assets {
+		if i > 0 do strings.write_byte(&asset_map_builder, ',')
+		strings.write_byte(&asset_map_builder, '"')
+		strings.write_string(&asset_map_builder, a.url)
+		strings.write_string(&asset_map_builder, "\":\"")
+		strings.write_string(&asset_map_builder, a.url)
+		strings.write_string(&asset_map_builder, "?v=")
+		strings.write_string(&asset_map_builder, a.version)
+		strings.write_byte(&asset_map_builder, '"')
+	}
+	strings.write_string(&asset_map_builder, "};</script>")
+	asset_map_js := strings.to_string(asset_map_builder)
 
 	app_dir := join_path(out_dir, "app")
 	if !os.exists(app_dir) {
@@ -686,12 +767,13 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	if !os.exists(wasm_gz_path) {
 		_ = os.write_entire_file(wasm_gz_path, []u8{0})
 	}
-	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS :: #load(")
-	js_load_path := embed_import_path(dom_import, "huginn.js")
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_JS_BYTES :: #load(")
 	write_odin_string(&ssr, js_load_path)
-	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_WASM_GZ :: #load(")
+	strings.write_string(&ssr, ")\n@(private=\"file\")\nJS_EMBED_GZIP :: ")
+	strings.write_string(&ssr, js_embed_gz ? "true" : "false")
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_EMBED_WASM_GZ :: #load(")
 	write_odin_string(&ssr, "../app.wasm.gz")
-	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS :: ")
+	strings.write_string(&ssr, ")\n@(private=\"file\")\n_EMBED_RUNES_CSS_BYTES :: ")
 	if has_runes {
 		strings.write_string(&ssr, "#load(")
 		write_odin_string(&ssr, runes_embed)
@@ -699,9 +781,24 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	} else {
 		strings.write_string(&ssr, "\"\"")
 	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\nRUNES_EMBED_GZIP :: ")
+	strings.write_string(&ssr, runes_embed_gz ? "true" : "false")
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_JS_VERSION :: ")
+	write_odin_string(&ssr, js_v)
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_JS_RAW_ETAG :: ")
+	write_odin_string(&ssr, js_raw_etag)
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_JS_GZ_ETAG :: ")
+	write_odin_string(&ssr, js_embed_gz ? js_gz_etag : js_raw_etag)
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_RUNES_CSS_VERSION :: ")
+	write_odin_string(&ssr, runes_v)
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_runes_css_etag :: ")
 	write_odin_string(&ssr, runes_etag)
-	strings.write_string(&ssr, "\nrunes_css_headers := [3]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _runes_css_etag}}\n")
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_RUNES_CSS_GZ_ETAG :: ")
+	write_odin_string(&ssr, runes_embed_gz ? runes_gz_etag : runes_etag)
+	strings.write_string(&ssr, "\n@(private=\"file\")\nHUGINN_ASSET_MAP_JS :: ")
+	write_odin_string(&ssr, asset_map_js)
+	strings.write_string(&ssr, "\nrunes_css_gz_headers := [5]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Content-Encoding\", value = \"gzip\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _RUNES_CSS_GZ_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\nrunes_css_gz_long_headers := [5]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Content-Encoding\", value = \"gzip\"}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _RUNES_CSS_GZ_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\nrunes_css_raw_headers := [4]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _runes_css_etag}, {name = \"Vary\", value = \"Accept-Encoding\"}}\nrunes_css_raw_long_headers := [4]server.Header{{name = \"Content-Type\", value = \"text/css; charset=utf-8\"}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _runes_css_etag}, {name = \"Vary\", value = \"Accept-Encoding\"}}\n")
+	strings.write_string(&ssr, "js_gz_headers := [5]server.Header{{name = \"Content-Type\", value = \"application/javascript; charset=utf-8\"}, {name = \"Content-Encoding\", value = \"gzip\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _JS_GZ_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\njs_gz_long_headers := [5]server.Header{{name = \"Content-Type\", value = \"application/javascript; charset=utf-8\"}, {name = \"Content-Encoding\", value = \"gzip\"}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _JS_GZ_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\njs_raw_headers := [4]server.Header{{name = \"Content-Type\", value = \"application/javascript; charset=utf-8\"}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _JS_RAW_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\njs_raw_long_headers := [4]server.Header{{name = \"Content-Type\", value = \"application/javascript; charset=utf-8\"}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _JS_RAW_ETAG}, {name = \"Vary\", value = \"Accept-Encoding\"}}\n")
 	for a, i in assets {
 		strings.write_string(&ssr, "@(private=\"file\")\n_asset_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
@@ -712,14 +809,40 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
 		strings.write_string(&ssr, " :: ")
 		write_odin_string(&ssr, a.etag)
+		strings.write_string(&ssr, "\n@(private=\"file\")\n_asset_version_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, " :: ")
+		write_odin_string(&ssr, a.version)
 		strings.write_string(&ssr, "\n")
-		strings.write_string(&ssr, "@(private=\"file\")\n_asset_headers_")
-		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, " := [3]server.Header{{name = \"Content-Type\", value = ")
-		write_odin_string(&ssr, a.content_type)
-		strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _asset_etag_")
-		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, "}}\n")
+		if a.compressible {
+			strings.write_string(&ssr, "_asset_headers_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, " := [4]server.Header{{name = \"Content-Type\", value = ")
+			write_odin_string(&ssr, a.content_type)
+			strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _asset_etag_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "}, {name = \"Vary\", value = \"Accept-Encoding\"}}\n_asset_long_headers_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, " := [4]server.Header{{name = \"Content-Type\", value = ")
+			write_odin_string(&ssr, a.content_type)
+			strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _asset_etag_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "}, {name = \"Vary\", value = \"Accept-Encoding\"}}\n")
+		} else {
+			strings.write_string(&ssr, "_asset_headers_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, " := [3]server.Header{{name = \"Content-Type\", value = ")
+			write_odin_string(&ssr, a.content_type)
+			strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"no-cache\"}, {name = \"ETag\", value = _asset_etag_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "}}\n_asset_long_headers_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, " := [3]server.Header{{name = \"Content-Type\", value = ")
+			write_odin_string(&ssr, a.content_type)
+			strings.write_string(&ssr, "}, {name = \"Cache-Control\", value = \"public, max-age=31536000, immutable\"}, {name = \"ETag\", value = _asset_etag_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, "}}\n")
+		}
 	}
 	build_id := os.get_env("HUGINN_BUILD_ID", context.allocator)
 	if len(build_id) == 0 do build_id = "dev"
@@ -754,37 +877,65 @@ App :: struct {
 }
 
 html_headers := [1]server.Header{{name = "Content-Type", value = "text/html; charset=utf-8"}}
-js_headers := [2]server.Header{{name = "Content-Type", value = "application/javascript; charset=utf-8"}, {name = "Cache-Control", value = "no-cache"}}
-wasm_headers := [2]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Cache-Control", value = "no-cache"}}
+wasm_headers := [3]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Cache-Control", value = "no-cache"}, {name = "Vary", value = "Accept-Encoding"}}
 wasm_gz_headers := [4]server.Header{{name = "Content-Type", value = "application/wasm"}, {name = "Content-Encoding", value = "gzip"}, {name = "Vary", value = "Accept-Encoding"}, {name = "Cache-Control", value = "no-cache"}}
 
 @(private="file")
-_js_etag: string
+_js_raw_cache: []u8
+@(private="file")
+_runes_css_raw_cache: []u8
 @(private="file")
 _wasm_etag: string
 @(private="file")
 _wasm_gz_etag: string
 @(private="file")
+_wasm_v: string
+@(private="file")
 _etags_ready: bool
 
 @(private="file")
-_static_etag :: proc(data: []u8) -> string {
+_static_hash :: proc(data: []u8) -> string {
 	h := u64(1469598103934665603)
 	for b in data {
 		h ~= u64(b)
 		h *= 1099511628211
 	}
-	return fmt.tprintf("\"%08x%08x\"", u32(h >> 32), u32(h & 0xffffffff))
+	return fmt.tprintf("%08x%08x", u32(h >> 32), u32(h & 0xffffffff))
+}
+
+@(private="file")
+_static_etag :: proc(data: []u8) -> string {
+	return strings.concatenate([]string{"\"", _static_hash(data), "\""}, context.allocator)
+}
+
+@(private="file")
+_get_js_raw :: proc() -> ([]u8, bool) {
+	if !JS_EMBED_GZIP do return _EMBED_JS_BYTES, true
+	if _js_raw_cache != nil do return _js_raw_cache, true
+	raw, ok := server.gunzip_bytes(_EMBED_JS_BYTES, context.allocator)
+	if !ok do return nil, false
+	_js_raw_cache = raw
+	return raw, true
+}
+
+@(private="file")
+_get_runes_css_raw :: proc() -> ([]u8, bool) {
+	if !RUNES_EMBED_GZIP do return _EMBED_RUNES_CSS_BYTES, true
+	if _runes_css_raw_cache != nil do return _runes_css_raw_cache, true
+	raw, ok := server.gunzip_bytes(_EMBED_RUNES_CSS_BYTES, context.allocator)
+	if !ok do return nil, false
+	_runes_css_raw_cache = raw
+	return raw, true
 }
 
 @(private="file")
 _ensure_static_etags :: proc() {
 	if _etags_ready do return
-	_js_etag = _static_etag(_EMBED_JS)
 	_wasm_gz_etag = _static_etag(_EMBED_WASM_GZ)
 	raw, ok := server.gunzip_bytes(_EMBED_WASM_GZ)
 	if ok {
-		_wasm_etag = _static_etag(raw)
+		_wasm_v = _static_hash(raw)
+		_wasm_etag = strings.concatenate([]string{"\"", _wasm_v, "\""}, context.allocator)
 		delete(raw)
 	} else {
 		_wasm_etag = _wasm_gz_etag
@@ -1029,11 +1180,15 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			write_meta_ssr(&ssr)
 		}
 		if has_runes {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\">\")\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"\")\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/runes.css\"))\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\">\")\n")
 		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, HUGINN_ASSET_MAP_JS)\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</head>\")\n")
 		if has_layouts {
 			strings.write_string(&ssr, "\t_outer := strings.to_string(island_")
 			strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
@@ -1042,7 +1197,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, "\t_body_prefix := \"\"\n\t_body_suffix := \"\"\n")
 		}
 		strings.write_string(&ssr, "\tprefix_b := strings.builder_make()\n\tstrings.write_string(&prefix_b, strings.to_string(html))\n\tstrings.write_string(&prefix_b, \"<body>\")\n\tstrings.write_string(&prefix_b, _body_prefix)\n\tstrings.builder_reset(&html)\n\tstrings.write_string(&html, _body_suffix)\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\",{interactive:\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/huginn.js\"))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\"></script><script>Huginn.load(\\\"\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/app.wasm\"))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\",{interactive:\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, HUGINN_INTERACTIVE_JS)\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"});</script>\")\n")
 		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){function saveHmrState(){try{var d=document,fs=[],eds=[];var ns=d.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<ns.length;i++){var e=ns[i];var f=e.form?e.form.getAttribute('action')||'':'';fs.push({f:f,n:e.name,t:e.type||'',v:e.value||'',c:(e.type==='checkbox'||e.type==='radio')?!!e.checked:null});}var cs=d.querySelectorAll('[contenteditable=true]');for(var j=0;j<cs.length;j++)eds.push(cs[j].innerHTML);sessionStorage.setItem('__huginn_hmr_state',JSON.stringify({u:location.pathname+location.search,fs:fs,eds:eds}));}catch(e){}}function restoreHmrState(){try{var raw=sessionStorage.getItem('__huginn_hmr_state');if(!raw)return;sessionStorage.removeItem('__huginn_hmr_state');var st=JSON.parse(raw);if(!st||st.u!==location.pathname+location.search)return;var ns=document.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<st.fs.length&&i<ns.length;i++){var s=st.fs[i],e=ns[i];if(!s||!e||e.name!==s.n)continue;if(s.c!==null){e.checked=s.c;}else{e.value=s.v;}try{e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}catch(x){}}var cs=document.querySelectorAll('[contenteditable=true]');for(var j=0;j<st.eds.length&&j<cs.length;j++){cs[j].innerHTML=st.eds[j];try{cs[j].dispatchEvent(new Event('input',{bubbles:true}));}catch(x){}}}catch(e){}}restoreHmrState();var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}function apply(t){var p=(t||'').split('|');var token=p[0];var mode=p[1]||'full';if(!token)return;if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{saveHmrState();location.reload()}}if(window.EventSource){var es=new EventSource('/__huginn_hmr');es.onmessage=function(e){apply(e.data)}}else{setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(apply).catch(function(){})},1000)}})();</script>\")\n\t}\n")
@@ -1182,15 +1341,23 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			write_meta_ssr(&ssr)
 		}
 		if has_runes {
-			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"/runes.css\\\">\")\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"<link rel=\\\"stylesheet\\\" href=\\\"\")\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/runes.css\"))\n")
+			strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\">\")\n")
 		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style></head><body>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style>\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, HUGINN_ASSET_MAP_JS)\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</head><body>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, strings.to_string(island_")
 		strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 		strings.write_string(&ssr, "))\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"/huginn.js\\\"></script><script>Huginn.load(\\\"/app.wasm\\\",{interactive:\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<script src=\\\"\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/huginn.js\"))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\"></script><script>Huginn.load(\\\"\")\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, server.asset_url(\"/app.wasm\"))\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\",{interactive:\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, HUGINN_INTERACTIVE_JS)\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"});</script>\")\n")
 		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){function saveHmrState(){try{var d=document,fs=[],eds=[];var ns=d.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<ns.length;i++){var e=ns[i];var f=e.form?e.form.getAttribute('action')||'':'';fs.push({f:f,n:e.name,t:e.type||'',v:e.value||'',c:(e.type==='checkbox'||e.type==='radio')?!!e.checked:null});}var cs=d.querySelectorAll('[contenteditable=true]');for(var j=0;j<cs.length;j++)eds.push(cs[j].innerHTML);sessionStorage.setItem('__huginn_hmr_state',JSON.stringify({u:location.pathname+location.search,fs:fs,eds:eds}));}catch(e){}}function restoreHmrState(){try{var raw=sessionStorage.getItem('__huginn_hmr_state');if(!raw)return;sessionStorage.removeItem('__huginn_hmr_state');var st=JSON.parse(raw);if(!st||st.u!==location.pathname+location.search)return;var ns=document.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<st.fs.length&&i<ns.length;i++){var s=st.fs[i],e=ns[i];if(!s||!e||e.name!==s.n)continue;if(s.c!==null){e.checked=s.c;}else{e.value=s.v;}try{e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}catch(x){}}var cs=document.querySelectorAll('[contenteditable=true]');for(var j=0;j<st.eds.length&&j<cs.length;j++){cs[j].innerHTML=st.eds[j];try{cs[j].dispatchEvent(new Event('input',{bubbles:true}));}catch(x){}}}catch(e){}}restoreHmrState();var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}function apply(t){var p=(t||'').split('|');var token=p[0];var mode=p[1]||'full';if(!token)return;if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{saveHmrState();location.reload()}}if(window.EventSource){var es=new EventSource('/__huginn_hmr');es.onmessage=function(e){apply(e.data)}}else{setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(apply).catch(function(){})},1000)}})();</script>\")\n\t}\n")
@@ -1245,24 +1412,47 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	app := cast(^App)user
 	if req.path == "/huginn.js" {
 		_ensure_static_etags()
+		long := !HUGINN_DEV && server.asset_version_matches("/huginn.js", req.query)
+		if JS_EMBED_GZIP && server.accepts_gzip(req.headers) {
+			headers: []server.Header = js_gz_headers[:]
+			if long do headers = js_gz_long_headers[:]
+			if req.method == .GET || req.method == .HEAD {
+				if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _JS_GZ_ETAG {
+					res.status = 304
+					res.headers = headers
+					res.body = nil
+					return
+				}
+			}
+			res.status = 200
+			res.headers = headers
+			res.body = _EMBED_JS_BYTES
+			return
+		}
+		raw, ok := _get_js_raw()
+		if !ok {
+			server.respond_text(res, 500, "script unavailable")
+			return
+		}
+		headers: []server.Header = js_raw_headers[:]
+		if long do headers = js_raw_long_headers[:]
 		if req.method == .GET || req.method == .HEAD {
-			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _js_etag {
+			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _JS_RAW_ETAG {
 				res.status = 304
-				res.headers = js_headers[:]
-				server.set_header(res, "ETag", _js_etag)
+				res.headers = headers
 				res.body = nil
 				return
 			}
 		}
 		res.status = 200
-		res.headers = js_headers[:]
-		server.set_header(res, "ETag", _js_etag)
-		res.body = _EMBED_JS
+		res.headers = headers
+		res.body = raw
 		return
 	}
 	if req.path == "/app.wasm" {
 		_ensure_static_etags()
 		use_gz := !HUGINN_DEV && server.accepts_gzip(req.headers)
+		long := !HUGINN_DEV && server.asset_version_matches("/app.wasm", req.query)
 		etag := _wasm_etag
 		headers: []server.Header = wasm_headers[:]
 		if use_gz {
@@ -1274,6 +1464,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 				res.status = 304
 				res.headers = headers
 				server.set_header(res, "ETag", etag)
+				if long do server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
 				res.body = nil
 				return
 			}
@@ -1282,6 +1473,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 			res.status = 200
 			res.headers = headers
 			server.set_header(res, "ETag", etag)
+			if long do server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
 			res.body = _EMBED_WASM_GZ
 			return
 		}
@@ -1293,25 +1485,50 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		res.status = 200
 		res.headers = wasm_headers[:]
 		server.set_header(res, "ETag", _wasm_etag)
+		if long do server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
 		res.body = raw
 		return
 	}
 	if req.path == "/runes.css" {
-		if len(_EMBED_RUNES_CSS) == 0 {
+		if len(_EMBED_RUNES_CSS_BYTES) == 0 {
 			server.respond_text(res, 404, "not found")
 			return
 		}
+		long := !HUGINN_DEV && server.asset_version_matches("/runes.css", req.query)
+		if RUNES_EMBED_GZIP && server.accepts_gzip(req.headers) {
+			headers: []server.Header = runes_css_gz_headers[:]
+			if long do headers = runes_css_gz_long_headers[:]
+			if req.method == .GET || req.method == .HEAD {
+				if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _RUNES_CSS_GZ_ETAG {
+					res.status = 304
+					res.headers = headers
+					res.body = nil
+					return
+				}
+			}
+			res.status = 200
+			res.headers = headers
+			res.body = _EMBED_RUNES_CSS_BYTES
+			return
+		}
+		raw, ok := _get_runes_css_raw()
+		if !ok {
+			server.respond_text(res, 500, "stylesheet unavailable")
+			return
+		}
+		headers: []server.Header = runes_css_raw_headers[:]
+		if long do headers = runes_css_raw_long_headers[:]
 		if req.method == .GET || req.method == .HEAD {
 			if _inm, _iok := server.header_get(req.headers, "If-None-Match"); _iok && _inm == _runes_css_etag {
 				res.status = 304
-				res.headers = runes_css_headers[:]
+				res.headers = headers
 				res.body = nil
 				return
 			}
 		}
 		res.status = 200
-		res.headers = runes_css_headers[:]
-		res.body = _EMBED_RUNES_CSS
+		res.headers = headers
+		res.body = raw
 		return
 	}
 	if HUGINN_DEV && req.path == "/__huginn_hmr" {
@@ -1337,18 +1554,16 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	for a, i in assets {
 		strings.write_string(&ssr, "\tif _asset_path == ")
 		write_odin_string(&ssr, a.url)
-		strings.write_string(&ssr, " {\n")
-		strings.write_string(&ssr, "\t\tif (req.method == .GET || req.method == .HEAD) {\n")
-		strings.write_string(&ssr, "\t\t\tif _inm, _iok := server.header_get(req.headers, \"If-None-Match\"); _iok && _inm == _asset_etag_")
+		strings.write_string(&ssr, " {\n\t\t_long := !HUGINN_DEV && server.asset_version_matches(_asset_path, req.query)\n\t\tif _long {\n\t\t\tres.headers = _asset_long_headers_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, " {\n\t\t\t\tres.status = 304\n\t\t\t\tres.headers = _asset_headers_")
+		strings.write_string(&ssr, "[:]\n\t\t} else {\n\t\t\tres.headers = _asset_headers_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, "[:]\n\t\t\t\tres.body = nil\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n")
-		strings.write_string(&ssr, "\t\tres.status = 200\n\t\tres.headers = _asset_headers_")
+		strings.write_string(&ssr, "[:]\n\t\t}\n\t\tif (req.method == .GET || req.method == .HEAD) {\n\t\t\tif _inm, _iok := server.header_get(req.headers, \"If-None-Match\"); _iok && _inm == _asset_etag_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
-		strings.write_string(&ssr, "[:]\n")
+		strings.write_string(&ssr, " {\n\t\t\t\tres.status = 304\n\t\t\t\tres.body = nil\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n")
+		strings.write_string(&ssr, "\t\tres.status = 200\n")
 		if a.compressible {
-			strings.write_string(&ssr, "\t\tif server.accepts_gzip(req.headers) {\n\t\t\tserver.set_header(res, \"Content-Encoding\", \"gzip\")\n\t\t\tserver.set_header(res, \"Vary\", \"Accept-Encoding\")\n\t\t\tres.body = _asset_")
+			strings.write_string(&ssr, "\t\tif server.accepts_gzip(req.headers) {\n\t\t\tserver.set_header(res, \"Content-Encoding\", \"gzip\")\n\t\t\tres.body = _asset_")
 			strings.write_string(&ssr, fmt.tprintf("%d", i))
 			strings.write_string(&ssr, "\n\t\t} else {\n\t\t\traw, _ok := server.gunzip_bytes(_asset_")
 			strings.write_string(&ssr, fmt.tprintf("%d", i))
@@ -1465,6 +1680,15 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	} else {
 		strings.write_string(&ssr, "\tres.status = 404\n\tres.body = transmute([]u8)string(\"not found\")\n}\n")
 	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_register_static_assets :: proc() {\n\t_ensure_static_etags()\n\t_, _ = _get_js_raw()\n\t_, _ = _get_runes_css_raw()\n\tserver.asset_register(\"/huginn.js\", _JS_VERSION)\n\tserver.asset_register(\"/app.wasm\", _wasm_v)\n\tserver.asset_register(\"/runes.css\", _RUNES_CSS_VERSION)\n")
+	for a, i in assets {
+		strings.write_string(&ssr, "\tserver.asset_register(")
+		write_odin_string(&ssr, a.url)
+		strings.write_string(&ssr, ", _asset_version_")
+		strings.write_string(&ssr, fmt.tprintf("%d", i))
+		strings.write_string(&ssr, ")\n")
+	}
+	strings.write_string(&ssr, "}\n")
 	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	if _mw_before(req, res) {
 		_mw_after(req, res)
@@ -1505,6 +1729,7 @@ main :: proc() {
 	server.action_table_init(&app.table)
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
+	_register_static_assets()
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(&adapter, net.Endpoint{address = host, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
 	defer server_native.native_adapter_destroy(&adapter)
@@ -2561,10 +2786,14 @@ run_project :: proc(args: []string) -> bool {
 	}
 	component_dirs := make([dynamic]string, context.allocator)
 	defer delete(component_dirs)
+	dom_source_dir := ""
 	ci := extra_start
 	for ci < len(args) {
 		if args[ci] == "--components" && ci + 1 < len(args) {
 			append(&component_dirs, args[ci + 1])
+			ci += 2
+		} else if args[ci] == "--dom-dir" && ci + 1 < len(args) {
+			dom_source_dir = args[ci + 1]
 			ci += 2
 		} else {
 			ci += 1
@@ -2806,7 +3035,7 @@ run_project :: proc(args: []string) -> bool {
 		}
 		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
 	}
-	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import)
+	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import, dom_source_dir)
 	if !write_middleware_file(out_dir, src_dir, core_import) do return false
 	return true
 }
@@ -2857,6 +3086,13 @@ build_project :: proc(
 			if len(cdir) > 0 {
 				append(&p_args, "--components", cdir)
 			}
+		}
+	}
+	if len(sdk_dir) > 0 {
+		append(&p_args, "--dom-dir", join_path(sdk_dir, "dom"))
+	} else if import_collection_name(core_import) != "" {
+		if env_sdk := strings.trim_space(os.get_env("HUGINN_HOME", context.allocator)); len(env_sdk) > 0 {
+			append(&p_args, "--dom-dir", join_path(absolute_path(env_sdk), "dom"))
 		}
 	}
 	ok := run_project(p_args[:])
