@@ -521,6 +521,7 @@ try {
 	await shot('editor');
 	await click('button[value="publish"]');
 	await wait(`location.pathname === '/story/1' && !!document.querySelector('.story-cover img') && !!document.querySelector('.story-body figure img')`);
+	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'story page should render slots and raw HTML without wrapper elements');
 	assert(await ev(`!!document.querySelector('.bookmark-btn')`), 'story page should render bookmark button');
 	await waitForScript('/interactions.js');
 	await assertLazyScripts(['/interactions.js'], 'story');
@@ -1251,7 +1252,7 @@ try {
 	// Tag filter on the feed and search form.
 	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
-	assert(await ev(`!document.querySelector('huginn-each, huginn-await, huginn-if')`), 'home should render block content without wrapper elements');
+	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'home should render slots, raw HTML and blocks without wrapper elements');
 	await assertLazyScripts([], 'home feed');
 	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
 	assert(await ev(`!!document.querySelector('.search-form .andvari-search-input') && document.querySelector('.search-btn')?.textContent.trim() === 'Search'`), 'home search should use the embedded input group');
