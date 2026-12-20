@@ -17,9 +17,13 @@ User_Item :: struct {
 Invite_Item :: struct {
 	id_raw:       string,
 	code:         string,
+	email:        string,
 	note:         string,
+	link:         string,
 	status:       string,
 	created_text: string,
+	expires_text: string,
+	send_error:   string,
 	status_class: string,
 	active:       bool,
 }
@@ -31,6 +35,17 @@ State :: struct {
 	flash_text: string,
 	reg_mode_label: string,
 	count_text: string,
+	email_host: string,
+	email_port: string,
+	email_user: string,
+	email_from: string,
+	email_tls: string,
+	email_tls_label: string,
+	email_has_password: bool,
+	email_configured: bool,
+	email_summary: string,
+	email_saved: bool,
+	password_placeholder: string,
 }
 
 Props :: struct {
@@ -39,6 +54,16 @@ Props :: struct {
 	error: string,
 	flash_text: string,
 	reg_mode_label: string,
+	email_host: string,
+	email_port: string,
+	email_user: string,
+	email_from: string,
+	email_tls: string,
+	email_tls_label: string,
+	email_has_password: bool,
+	email_configured: bool,
+	email_summary: string,
+	email_saved: bool,
 }
 
 role_description :: proc(role: string) -> string {
@@ -78,12 +103,18 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		cls := "invite-status"
 		if inv.active do cls = "invite-status is-active"
 		else if inv.status == "Revoked" do cls = "invite-status is-revoked"
+		if inv.status == "Failed" do cls = "invite-status is-failed"
+		else if inv.status == "Pending" do cls = "invite-status is-pending"
 		invites[i] = Invite_Item{
 			id_raw = app.i64_string(inv.id),
 			code = inv.code,
+			email = inv.email,
 			note = inv.note,
+			link = inv.link,
 			status = inv.status,
 			created_text = inv.created_text,
+			expires_text = inv.expires_text,
+			send_error = inv.send_error,
 			status_class = cls,
 			active = inv.active,
 		}
@@ -92,9 +123,27 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if app.registration_mode() == "invite" do mode_label = "Invite only"
 	else if app.registration_mode() == "closed" do mode_label = "Closed"
 	flash := ""
-	if hg.load_query(req, "invite_created") == "1" do flash = "Invite code created. Share it with the person you want to invite."
-	else if hg.load_query(req, "invite_revoked") == "1" do flash = "Invite code revoked."
-	return Props{items = items, invites = invites, error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label}, ""
+	if hg.load_query(req, "invite_created") == "1" do flash = "Invitation sent. The invite link is shown below as a fallback."
+	else if hg.load_query(req, "invite_resent") == "1" do flash = "Invitation resent with a fresh single-use link."
+	else if hg.load_query(req, "invite_revoked") == "1" do flash = "Invite revoked."
+	es := app.email_settings()
+	eh := es.host
+	ep := es.port
+	eu := es.user
+	ef := es.from
+	et := es.tls_mode
+	if v, has := hg.load_form_value(req, "smtp_host"); has do eh = v
+	if v, has := hg.load_form_value(req, "smtp_port"); has do ep = v
+	if v, has := hg.load_form_value(req, "smtp_user"); has do eu = v
+	if v, has := hg.load_form_value(req, "smtp_from"); has do ef = v
+	if v, has := hg.load_form_value(req, "smtp_tls"); has do et = app.normalize_smtp_tls(v)
+	return Props{
+		items = items, invites = invites, error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label,
+		email_host = eh, email_port = ep, email_user = eu, email_from = ef, email_tls = et,
+		email_tls_label = et == "ssl" ? "SMTPS (implicit TLS)" : (et == "none" ? "None (plain SMTP)" : "STARTTLS"),
+		email_has_password = es.has_password, email_configured = es.configured, email_summary = es.summary,
+		email_saved = hg.load_query(req, "email_saved") == "1",
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -104,6 +153,17 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.flash_text = props.flash_text
 	ctx.reg_mode_label = props.reg_mode_label
 	ctx.count_text = fmt.tprintf("%d team member%s", len(props.items), len(props.items) == 1 ? "" : "s")
+	ctx.email_host = props.email_host
+	ctx.email_port = props.email_port
+	ctx.email_user = props.email_user
+	ctx.email_from = props.email_from
+	ctx.email_tls = props.email_tls
+	ctx.email_tls_label = props.email_tls_label
+	ctx.email_has_password = props.email_has_password
+	ctx.email_configured = props.email_configured
+	ctx.email_summary = props.email_summary
+	ctx.email_saved = props.email_saved
+	ctx.password_placeholder = props.email_has_password ? "Leave blank to keep current" : "SMTP password"
 }
 
 @(form_action)
@@ -114,10 +174,30 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
 	intent := hg.form_get(&fd, "intent")
+	request_origin := ""
+	if host, hok := server.header_get(req.headers, "Host"); hok && len(host) > 0 {
+		proto := "http"
+		if p, pok := server.header_get(req.headers, "X-Forwarded-Proto"); pok && len(p) > 0 do proto = p
+		request_origin = app.origin_from_host(host, proto)
+	}
 	if intent == "create_invite" {
-		_, cerr := app.create_invite(uid, hg.form_get(&fd, "note"))
-		if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
+		email := app.trim(hg.form_get(&fd, "email"))
+		note := hg.form_get(&fd, "note")
+		_, cerr := app.create_invite(uid, email, note, request_origin)
+		if len(cerr) > 0 {
+			values := make([]server.Form_Value, 2)
+			values[0] = server.Form_Value{name = "email", value = email}
+			values[1] = server.Form_Value{name = "note", value = note}
+			return server.Form_Result{status = 400, message = cerr, values = values}
+		}
 		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_created=1"}
+	}
+	if intent == "resend_invite" {
+		inv_id, iok := app.parse_i64(hg.form_get(&fd, "invite_id"))
+		if !iok || inv_id <= 0 do return server.Form_Result{status = 400, message = "Invite not found."}
+		_, rerr := app.resend_invite(uid, inv_id, request_origin)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
+		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_resent=1"}
 	}
 	if intent == "revoke_invite" {
 		inv_id, iok := app.parse_i64(hg.form_get(&fd, "invite_id"))
@@ -125,6 +205,25 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 		rerr := app.revoke_invite(uid, inv_id)
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
 		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_revoked=1"}
+	}
+	if intent == "update_email_settings" {
+		host := app.trim(hg.form_get(&fd, "smtp_host"))
+		port := app.trim(hg.form_get(&fd, "smtp_port"))
+		user := app.trim(hg.form_get(&fd, "smtp_user"))
+		password := hg.form_get(&fd, "smtp_password")
+		from_addr := app.trim(hg.form_get(&fd, "smtp_from"))
+		tls_mode := hg.form_get(&fd, "smtp_tls")
+		eerr := app.update_email_settings(uid, host, port, user, password, from_addr, tls_mode)
+		if len(eerr) > 0 {
+			values := make([]server.Form_Value, 5)
+			values[0] = server.Form_Value{name = "smtp_host", value = host}
+			values[1] = server.Form_Value{name = "smtp_port", value = port}
+			values[2] = server.Form_Value{name = "smtp_user", value = user}
+			values[3] = server.Form_Value{name = "smtp_from", value = from_addr}
+			values[4] = server.Form_Value{name = "smtp_tls", value = tls_mode}
+			return server.Form_Result{status = 400, message = eerr, values = values}
+		}
+		return server.Form_Result{redirect = "/workspace/settings/collaboration?email_saved=1"}
 	}
 	target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
 	if !tok || target_id <= 0 do return server.Form_Result{status = 400, message = "User not found."}
@@ -236,36 +335,105 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if len(ctx.flash_text) > 0}
 				<div class="invite-flash">{ctx.flash_text}</div>
 			{/if}
-			<p class="permission-foot">Set who can join under General settings, then create invite codes here. Each code works once.</p>
+			<p class="permission-foot">Set who can join under General settings, then invite people by email. Each invite link works once and expires after 7 days.</p>
 			<form class="invite-create-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="create_invite" />
-				<div class="invite-create-field">
-					<InputGroup name="note" maxlength="120" placeholder="Optional note — who is this invite for?" aria_label="Invite note" button_label="Create invite code" input_class="invite-note-input" button_class="role-btn" />
+				<div class="invite-create-field invite-email-field">
+					<InputGroup id="invite-email" name="email" type="email" placeholder="guest@example.com" aria_label="Invite email address" required="true" button_label="Send invite" input_class="invite-email-input" button_class="role-btn" />
+				</div>
+				<div class="invite-create-field invite-note-field">
+					<Input id="invite-note" name="note" placeholder="Optional note — who is this invite for?" extra_class="invite-note-input" />
 				</div>
 			</form>
 			{#if len(ctx.invites) == 0}
-				<p class="invite-empty">No invite codes yet.</p>
+				<p class="invite-empty">No invitations yet.</p>
 			{:else}
 				<div class="invite-list">
 					{#each ctx.invites as inv (inv.id_raw)}
 						<div class="invite-row">
-							<code class="invite-code">{inv.code}</code>
-							{#if len(inv.note) > 0}
-								<span class="invite-note">{inv.note}</span>
+							<div class="invite-main">
+								<span class="invite-email">{inv.email}</span>
+								{#if len(inv.note) > 0}
+									<span class="invite-note">{inv.note}</span>
+								{/if}
+								<span class={inv.status_class}>{inv.status}</span>
+								<span class="invite-date">{inv.created_text}</span>
+								{#if len(inv.expires_text) > 0}
+									<span class="invite-date">Expires <span>{inv.expires_text}</span></span>
+								{/if}
+								{#if len(inv.send_error) > 0}
+									<span class="invite-error">{inv.send_error}</span>
+								{/if}
+							</div>
+							{#if len(inv.link) > 0 && inv.active}
+								<div class="invite-link-row">
+									<input class="invite-link" type="text" readonly="readonly" value={inv.link} aria-label="Invite link" />
+									<button class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1">Copy link</button>
+								</div>
 							{/if}
-							<span class={inv.status_class}>{inv.status}</span>
-							<span class="invite-date">{inv.created_text}</span>
 							{#if inv.active}
-								<form class="invite-revoke-form" method="POST" action="/workspace/settings/collaboration">
-									<input type="hidden" name="intent" value="revoke_invite" />
-									<input type="hidden" name="invite_id" value={inv.id_raw} />
-									<button class="role-btn" type="submit">Revoke</button>
-								</form>
+								<div class="invite-actions">
+									<form class="invite-resend-form" method="POST" action="/workspace/settings/collaboration">
+										<input type="hidden" name="intent" value="resend_invite" />
+										<input type="hidden" name="invite_id" value={inv.id_raw} />
+										<button class="role-btn" type="submit">Resend</button>
+									</form>
+									<form class="invite-revoke-form" method="POST" action="/workspace/settings/collaboration">
+										<input type="hidden" name="intent" value="revoke_invite" />
+										<input type="hidden" name="invite_id" value={inv.id_raw} />
+										<button class="role-btn" type="submit">Revoke</button>
+									</form>
+								</div>
 							{/if}
 						</div>
 					{/each}
 				</div>
 			{/if}
+		</section>
+		<section class="invite-card email-card">
+			<div class="staff-card-head">
+				<h2 class="staff-card-title">Email delivery</h2>
+				<span class="staff-card-count">{ctx.email_summary}</span>
+			</div>
+			{#if ctx.email_saved}
+				<div class="invite-flash">Email settings saved.</div>
+			{/if}
+			<p class="permission-foot">When SMTP is configured, invitations are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode, where the invite link below can be copied instead.</p>
+			<form class="email-settings-form" method="POST" action="/workspace/settings/collaboration">
+				<input type="hidden" name="intent" value="update_email_settings" />
+				<div class="email-field">
+					<Label text="SMTP host" for_id="smtp-host" />
+					<Input id="smtp-host" name="smtp_host" value={ctx.email_host} placeholder="smtp.example.com" extra_class="email-input" />
+				</div>
+				<div class="email-field email-field-small">
+					<Label text="Port" for_id="smtp-port" />
+					<Input id="smtp-port" name="smtp_port" value={ctx.email_port} placeholder="587" extra_class="email-input" />
+				</div>
+				<div class="email-field">
+					<Label text="Username" for_id="smtp-user" />
+					<Input id="smtp-user" name="smtp_user" value={ctx.email_user} autocomplete="off" extra_class="email-input" />
+				</div>
+				<div class="email-field">
+					<Label text="Password" for_id="smtp-password" />
+					<input class="email-input email-password" id="smtp-password" name="smtp_password" type="password" autocomplete="new-password" placeholder={ctx.password_placeholder} />
+				</div>
+				<div class="email-field">
+					<Label text="From address" for_id="smtp-from" />
+					<Input id="smtp-from" name="smtp_from" value={ctx.email_from} placeholder="no-reply@example.com" extra_class="email-input" />
+				</div>
+				<div class="email-field">
+					<label class="admin-settings-label" for="smtp-tls">Security</label>
+					<Select id="smtp-tls" name="smtp_tls" value={ctx.email_tls} label={ctx.email_tls_label} placeholder="Choose transport security">
+						<SelectItem value="starttls" selected={ctx.email_tls == "starttls"}>STARTTLS</SelectItem>
+						<SelectItem value="ssl" selected={ctx.email_tls == "ssl"}>SMTPS (implicit TLS)</SelectItem>
+						<SelectItem value="none" selected={ctx.email_tls == "none"}>None (plain SMTP)</SelectItem>
+					</Select>
+				</div>
+				<div class="email-actions">
+					<button class="role-btn" type="submit">Save email settings</button>
+					<span class="email-mode">{ctx.email_configured ? "SMTP delivery configured" : "Local outbox mode"}</span>
+				</div>
+			</form>
 		</section>
 	</div>
 </template>
@@ -327,7 +495,31 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .invite-status.is-revoked { background: #fff1ef; color: #b42318; }
 .invite-date { color: var(--text-muted); }
 .invite-revoke-form { margin: 0 0 0 auto; }
+.invite-row { align-items: flex-start; }
+.invite-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 220px; flex: 1 1 320px; }
+.invite-email { font-weight: 600; color: var(--ink); }
+.invite-status.is-pending { background: #fff7e6; color: #9a5b00; }
+.invite-status.is-failed { background: #fff1ef; color: #b42318; }
+.invite-error { color: var(--danger); font-size: 11px; }
+.invite-actions { display: flex; gap: 6px; align-items: center; }
+.invite-resend-form { margin: 0; }
+.invite-link-row { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; }
+.invite-link { flex: 1; min-width: 0; height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-soft); background: var(--page); }
+.invite-copy-btn { height: 32px; }
+.invite-create-field.invite-email-field { max-width: 360px; }
+.invite-create-field.invite-note-field { max-width: 320px; }
+.invite-create-field .andvari-input-group { height: 36px; }
+.invite-note-input { height: 36px !important; }
+.email-settings-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.email-field { display: flex; flex-direction: column; gap: 6px; }
+.email-field-small { max-width: 160px; }
+.email-input { height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font-size: 12px; background: var(--paper); color: var(--ink); box-sizing: border-box; width: 100%; }
+.email-password { width: 100%; }
+.email-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.email-mode { color: var(--text-muted); font-size: 12px; }
 @media (max-width: 760px) {
+.email-settings-form { grid-template-columns: 1fr; }
+.invite-row .invite-actions { margin-left: 0; }
 	.users-wrap .permission-grid { grid-template-columns: 1fr; }
 }
 </style>

@@ -177,10 +177,38 @@
     for (var i = 0; i < forms.length; i++) initAvatar(forms[i]);
   }
 
+  function initCopyInvite(btn) {
+    if (btn.getAttribute('data-copy-ready') === '1') return;
+    btn.setAttribute('data-copy-ready', '1');
+    btn.addEventListener('click', function () {
+      var row = btn.closest ? btn.closest('.invite-link-row') : null;
+      var input = row ? row.querySelector('.invite-link') : null;
+      if (!input) return;
+      var text = input.value || '';
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = old || 'Copy link'; }, 1200);
+      };
+      var fallback = function () {
+        input.focus();
+        if (input.select) input.select();
+        try { document.execCommand('copy'); done(); } catch (err) {}
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+    });
+  }
+
   function scan(root) {
     var scope = root && root.querySelectorAll ? root : document;
     var nodes = scope.querySelectorAll('[data-clap-button]');
     for (var i = 0; i < nodes.length; i++) initClap(nodes[i]);
+    var copyBtns = scope.querySelectorAll('[data-copy-invite-link]');
+    for (var j = 0; j < copyBtns.length; j++) initCopyInvite(copyBtns[j]);
   }
 
   if (document.readyState === 'loading') {

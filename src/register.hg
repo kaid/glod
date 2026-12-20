@@ -4,7 +4,9 @@ import app "muninn:lib"
 State :: struct {
 	username:     ^hg.Signal(string),
 	display_name: ^hg.Signal(string),
-	invite_code:  ^hg.Signal(string),
+	invite_token: string,
+	invite_email: string,
+	invite_invalid: bool,
 	closed:       bool,
 	invite_required: bool,
 	error:        string,
@@ -17,7 +19,9 @@ State :: struct {
 Props :: struct {
 	username:     string,
 	display_name: string,
-	invite_code: string,
+	invite_token: string,
+	invite_email: string,
+	invite_invalid: bool,
 	closed:       bool,
 	invite_required: bool,
 	error:        string,
@@ -30,26 +34,47 @@ Props :: struct {
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	username, _ := hg.load_form_value(req, "username")
 	display_name, _ := hg.load_form_value(req, "display_name")
-	invite_code, _ := hg.load_form_value(req, "invite_code")
+	invite_token, has_invite := hg.load_form_value(req, "invite")
+	if !has_invite do invite_token = hg.load_query(req, "invite")
+	invite_token = app.trim(invite_token)
 	mode := app.registration_mode()
+	invite_email := ""
+	invite_error := ""
+	if mode == "invite" {
+		if len(invite_token) == 0 {
+			invite_error = "An invite link is required to create an account."
+		} else {
+			iemail, ierr := app.invite_email(invite_token)
+			if len(ierr) > 0 {
+				invite_error = ierr
+			} else {
+				invite_email = iemail
+			}
+		}
+	}
+	form_error := hg.load_form_error(req)
+	if len(form_error) == 0 do form_error = invite_error
 	return Props{
 		username = username,
 		display_name = display_name,
-		invite_code = invite_code,
+		invite_token = invite_token,
+		invite_email = invite_email,
+		invite_invalid = mode == "invite" && len(invite_email) == 0,
 		closed = mode == "closed",
 		invite_required = mode == "invite",
-		error = hg.load_form_error(req),
+		error = form_error,
 		input_class = app.input_class(),
 		submit_class = app.button_classes_by_name("default", "default", "w-full"),
 		label_class = app.label_class(),
 		error_class = app.error_class(),
 	}, ""
 }
-
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.username = hg.create_signal(props.username)
 	ctx.display_name = hg.create_signal(props.display_name)
-	ctx.invite_code = hg.create_signal(props.invite_code)
+	ctx.invite_token = props.invite_token
+	ctx.invite_email = props.invite_email
+	ctx.invite_invalid = props.invite_invalid
 	ctx.closed = props.closed
 	ctx.invite_required = props.invite_required
 	ctx.error = props.error
@@ -58,36 +83,39 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.label_class = props.label_class
 	ctx.error_class = props.error_class
 }
-
 @(form_action)
 register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
 	fd := hg.parse_form(req.body)
 	username := app.trim(hg.form_get(&fd, "username"))
 	display_name := app.trim(hg.form_get(&fd, "display_name"))
 	password := hg.form_get(&fd, "password")
-	invite_code := app.trim(hg.form_get(&fd, "invite_code"))
+	invite_token := app.trim(hg.form_get(&fd, "invite"))
+	if len(invite_token) == 0 {
+		lreq := hg.Load_Request{query = req.query}
+		invite_token = app.trim(hg.load_query(&lreq, "invite"))
+	}
 	mode := app.registration_mode()
-	fail := proc(msg: string, username, display_name, invite_code: string) -> server.Form_Result {
+	fail := proc(msg: string, username, display_name, invite_token: string) -> server.Form_Result {
 		values := make([]server.Form_Value, 3)
 		values[0] = server.Form_Value{name = "username", value = username}
 		values[1] = server.Form_Value{name = "display_name", value = display_name}
-		values[2] = server.Form_Value{name = "invite_code", value = invite_code}
+		values[2] = server.Form_Value{name = "invite", value = invite_token}
 		return server.Form_Result{status = 400, message = msg, values = values}
 	}
 	if mode == "closed" do return server.Form_Result{status = 400, message = "Registration is currently closed."}
 	invite_id: i64 = 0
 	if mode == "invite" {
 		if app.invite_rate_limited() do return server.Form_Result{status = 429, message = "Too many invite attempts. Try again shortly."}
-		iid, ierr := app.find_invite(invite_code)
-		if len(ierr) > 0 do return fail(ierr, username, display_name, invite_code)
+		iid, ierr := app.find_invite(invite_token)
+		if len(ierr) > 0 do return fail(ierr, username, display_name, invite_token)
 		invite_id = iid
 	}
 	if app.register_rate_limited(username) do return server.Form_Result{status = 429, message = "Too many registration attempts. Try again shortly."}
 	id, err := app.create_user(username, display_name, password)
-	if len(err) > 0 do return fail(err, username, display_name, invite_code)
+	if len(err) > 0 do return fail(err, username, display_name, invite_token)
 	if invite_id > 0 {
 		merr := app.mark_invite_used(invite_id, id)
-		if len(merr) > 0 do return fail(merr, username, display_name, invite_code)
+		if len(merr) > 0 do return fail(merr, username, display_name, invite_token)
 		app.clear_invite_rate()
 	}
 	app.clear_register_rate(username)
@@ -98,7 +126,6 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	})
 	return server.Form_Result{redirect = "/workspace/write"}
 }
-
 page_head :: proc(ctx: ^State) -> hg.Head {
 	_ = ctx
 	return hg.Head{title = "Create account — Muninn"}
@@ -116,24 +143,34 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<p class="auth-foot"><a href="/login">Sign in</a></p>
 			{:else}
 			<h1 class="auth-title">Join Muninn</h1>
-			<p class="auth-sub">{ctx.invite_required ? "Have an invite code? Create your account and start telling your story." : "Create an account and start telling your story."}</p>
-			{#if len(ctx.error) > 0}
-				<div class={ctx.error_class}>{ctx.error}</div>
-			{/if}
-			<form method="POST" action="/register" class="auth-form">
-				<label class={ctx.label_class} for="reg-display">Display name</label>
-				<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
-				<label class={ctx.label_class} for="reg-username">Username</label>
-				<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
-				{#if ctx.invite_required}
-				<label class={ctx.label_class} for="reg-invite">Invite code</label>
-				<input class={ctx.input_class} id="reg-invite" name="invite_code" autocomplete="off" placeholder="Paste your invite code" bind:value={ctx.invite_code} required="true" />
+			{#if ctx.invite_required && ctx.invite_invalid}
+				<p class="auth-sub">An invitation link is required to create an account. Ask an admin to invite you by email.</p>
+				{#if len(ctx.error) > 0}
+					<div class={ctx.error_class}>{ctx.error}</div>
 				{/if}
-				<label class={ctx.label_class} for="reg-password">Password</label>
-				<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
-				<button class={ctx.submit_class} type="submit">Create account</button>
-			</form>
-			<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>
+				<p class="auth-foot"><a href="/login">Sign in</a></p>
+			{:else}
+				<p class="auth-sub">{ctx.invite_required ? "You've been invited to join. Create your account and start telling your story." : "Create an account and start telling your story."}</p>
+				{#if ctx.invite_required}
+					<p class="auth-invite">Invitation for <strong>{ctx.invite_email}</strong></p>
+				{/if}
+				{#if len(ctx.error) > 0}
+					<div class={ctx.error_class}>{ctx.error}</div>
+				{/if}
+				<form method="POST" action="/register" class="auth-form">
+					{#if ctx.invite_required}
+						<input type="hidden" name="invite" value={ctx.invite_token} />
+					{/if}
+					<label class={ctx.label_class} for="reg-display">Display name</label>
+					<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
+					<label class={ctx.label_class} for="reg-username">Username</label>
+					<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
+					<label class={ctx.label_class} for="reg-password">Password</label>
+					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+					<button class={ctx.submit_class} type="submit">Create account</button>
+				</form>
+				<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>
+			{/if}
 			{/if}
 		</div>
 	</div>
@@ -144,6 +181,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
 .auth-sub { color: var(--text-muted); margin: 0 0 22px; }
 .auth-form { display: flex; flex-direction: column; gap: 8px; }
+.auth-invite { margin: -10px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink-soft); font-size: 13px; }
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
 </style>

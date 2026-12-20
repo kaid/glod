@@ -58,7 +58,7 @@ list_story_views :: proc(user_id: i64) -> []Story_View { _ = user_id; return nil
 save_story_view :: proc(user_id: i64, name, href: string) -> string { _ = user_id; _ = name; _ = href; return "unavailable in wasm" }
 delete_story_view :: proc(user_id, view_id: i64) -> string { _ = user_id; _ = view_id; return "unavailable in wasm" }
 update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode: string) -> string { _ = actor_id; _ = site_name; _ = base_url; _ = site_tagline; _ = site_description; _ = comments_enabled; _ = prefetch_enabled; _ = registration_mode; return "unavailable in wasm" }
-runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB"} }
+runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB", email_delivery = "Local outbox (SMTP not configured)"} }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
 login_rate_limited :: proc(username: string) -> bool { _ = username; return false }
@@ -88,10 +88,17 @@ comments_enabled :: proc() -> bool { return true }
 prefetch_enabled :: proc() -> bool { return true }
 registration_mode :: proc() -> string { return "open" }
 list_invites :: proc() -> []Invite_Info { return nil }
-create_invite :: proc(actor_id: i64, note: string) -> (Invite_Info, string) { _ = actor_id; _ = note; return {}, "unavailable in wasm" }
+create_invite :: proc(actor_id: i64, email, note: string, request_origin := "") -> (Invite_Info, string) { _ = actor_id; _ = email; _ = note; _ = request_origin; return {}, "unavailable in wasm" }
+resend_invite :: proc(actor_id, invite_id: i64, request_origin := "") -> (Invite_Info, string) { _ = actor_id; _ = invite_id; _ = request_origin; return {}, "unavailable in wasm" }
 revoke_invite :: proc(actor_id, invite_id: i64) -> string { _ = actor_id; _ = invite_id; return "unavailable in wasm" }
-find_invite :: proc(code: string) -> (i64, string) { _ = code; return 0, "unavailable in wasm" }
+find_invite :: proc(token: string) -> (i64, string) { _ = token; return 0, "unavailable in wasm" }
+invite_email :: proc(token: string) -> (string, string) { _ = token; return "", "unavailable in wasm" }
 mark_invite_used :: proc(invite_id, user_id: i64) -> string { _ = invite_id; _ = user_id; return "unavailable in wasm" }
+email_settings :: proc() -> Email_Settings { return {} }
+update_email_settings :: proc(actor_id: i64, host, port, user, password, from_addr, tls_mode: string) -> string { _ = actor_id; _ = host; _ = port; _ = user; _ = password; _ = from_addr; _ = tls_mode; return "unavailable in wasm" }
+start_email_worker :: proc() {}
+drain_email_outbox :: proc() {}
+process_email_outbox :: proc(limit := 10) { _ = limit }
 base_url :: proc() -> string { return "" }
 delete_media :: proc(actor_id: i64, name: string) -> string { _ = actor_id; _ = name; return "unavailable in wasm" }
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification { _ = user_id; _ = limit; return nil }

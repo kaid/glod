@@ -276,13 +276,35 @@ CREATE INDEX IF NOT EXISTS idx_story_views_user ON story_views(user_id, name);
 CREATE TABLE IF NOT EXISTS invites (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	code TEXT NOT NULL UNIQUE,
+	email TEXT NOT NULL DEFAULT '',
 	note TEXT NOT NULL DEFAULT '',
 	created_by INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	used_by INTEGER NOT NULL DEFAULT 0,
 	used_at INTEGER NOT NULL DEFAULT 0,
-	revoked INTEGER NOT NULL DEFAULT 0
+	revoked INTEGER NOT NULL DEFAULT 0,
+	token_hash TEXT NOT NULL DEFAULT '',
+	expires_at INTEGER NOT NULL DEFAULT 0,
+	send_status TEXT NOT NULL DEFAULT 'pending',
+	send_error TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS email_outbox (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL DEFAULT 'invite',
+	invite_id INTEGER NOT NULL DEFAULT 0,
+	to_email TEXT NOT NULL DEFAULT '',
+	subject TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	invite_url TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'queued',
+	attempts INTEGER NOT NULL DEFAULT 0,
+	next_attempt_at INTEGER NOT NULL DEFAULT 0,
+	last_error TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	sent_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_email_outbox_due ON email_outbox(status, next_attempt_at, id);
+CREATE INDEX IF NOT EXISTS idx_email_outbox_invite ON email_outbox(invite_id, id DESC);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -326,6 +348,16 @@ CREATE TABLE IF NOT EXISTS invites (
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
+	for alter_sql in ([5]string{
+		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE invites ADD COLUMN send_status TEXT NOT NULL DEFAULT 'pending'",
+		"ALTER TABLE invites ADD COLUMN send_error TEXT NOT NULL DEFAULT ''",
+	}) {
+		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
+		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)
+	}
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -344,7 +376,7 @@ CREATE TABLE IF NOT EXISTS invites (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 13
+CURRENT_SCHEMA_VERSION :: 14
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -2987,113 +3019,8 @@ runtime_summary :: proc() -> Runtime_Summary {
 		session_file = session_file_path(),
 		storage_backend = backend,
 		max_upload = format_bytes(i64(max_upload_bytes())),
+		email_delivery = smtp_summary(),
 	}
-}
-
-list_invites :: proc() -> []Invite_Info {
-	out := make([dynamic]Invite_Info, 0, 16)
-	stmt := db_prepare(`SELECT i.id, i.code, i.note, i.created_at, i.used_at, i.revoked, COALESCE(u.display_name, '')
-		FROM invites i LEFT JOIN users u ON u.id = i.used_by
-		ORDER BY i.created_at DESC, i.id DESC LIMIT 100`)
-	if stmt == nil do return out[:]
-	defer _ = sqlite3_finalize(stmt)
-	for sqlite3_step(stmt) == SQLITE_ROW {
-		used_at := sqlite3_column_int64(stmt, 4)
-		revoked := sqlite3_column_int64(stmt, 5) != 0
-		status := "Active"
-		active := true
-		if revoked {
-			status = "Revoked"
-			active = false
-		} else if used_at > 0 {
-			status = "Used"
-			used_name := stmt_col_text(stmt, 6)
-			if len(used_name) > 0 do status = strings.concatenate([]string{"Used by ", used_name}, context.allocator)
-			active = false
-		}
-		append(&out, Invite_Info{
-			id = sqlite3_column_int64(stmt, 0),
-			code = stmt_col_text(stmt, 1),
-			note = stmt_col_text(stmt, 2),
-			status = status,
-			created_text = format_date(sqlite3_column_int64(stmt, 3)),
-			active = active,
-		})
-	}
-	return out[:]
-}
-
-create_invite :: proc(actor_id: i64, note: string) -> (Invite_Info, string) {
-	actor, aok := find_user_by_id(actor_id)
-	if !aok || !is_admin_role(actor.role) do return {}, "Only admins can create invites."
-	n := strings.trim_space(note)
-	if len(n) > 120 do return {}, "Invite note is too long (max 120 characters)."
-	code := ""
-	for attempt := 0; attempt < 5; attempt += 1 {
-		rnd: [8]u8
-		crypto.rand_bytes(rnd[:])
-		candidate := hex_encode(rnd[:])
-		check := db_prepare("SELECT id FROM invites WHERE code = ?1")
-		if check != nil {
-			stmt_bind_text(check, 1, candidate)
-			exists := sqlite3_step(check) == SQLITE_ROW
-			_ = sqlite3_finalize(check)
-			if exists do continue
-		}
-		code = candidate
-		break
-	}
-	if len(code) == 0 do return {}, "Could not generate invite code."
-	now := now_unix()
-	stmt := db_prepare("INSERT INTO invites (code, note, created_by, created_at) VALUES (?1, ?2, ?3, ?4)")
-	if stmt == nil do return {}, "Database error."
-	defer _ = sqlite3_finalize(stmt)
-	stmt_bind_text(stmt, 1, code)
-	stmt_bind_text(stmt, 2, n)
-	_ = sqlite3_bind_int64(stmt, 3, actor_id)
-	_ = sqlite3_bind_int64(stmt, 4, now)
-	if sqlite3_step(stmt) != SQLITE_DONE do return {}, "Could not create invite."
-	record_audit(actor_id, "invite_create", "invite", 0, n)
-	return Invite_Info{code = code, note = n, status = "Active", created_text = format_date(now), active = true}, ""
-}
-
-revoke_invite :: proc(actor_id, invite_id: i64) -> string {
-	actor, aok := find_user_by_id(actor_id)
-	if !aok || !is_admin_role(actor.role) do return "Only admins can revoke invites."
-	if invite_id <= 0 do return "Invite not found."
-	stmt := db_prepare("UPDATE invites SET revoked = 1 WHERE id = ?1 AND used_at = 0 AND revoked = 0")
-	if stmt == nil do return "Database error."
-	defer _ = sqlite3_finalize(stmt)
-	_ = sqlite3_bind_int64(stmt, 1, invite_id)
-	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not revoke invite."
-	if sqlite3_changes(g_db) == 0 do return "Invite is already used or revoked."
-	record_audit(actor_id, "invite_revoke", "invite", invite_id)
-	return ""
-}
-
-find_invite :: proc(code: string) -> (i64, string) {
-	c := strings.trim_space(code)
-	if len(c) == 0 do return 0, "Invite code is required."
-	stmt := db_prepare("SELECT id FROM invites WHERE code = ?1 COLLATE NOCASE AND used_at = 0 AND revoked = 0")
-	if stmt == nil do return 0, "Database error."
-	defer _ = sqlite3_finalize(stmt)
-	stmt_bind_text(stmt, 1, c)
-	if sqlite3_step(stmt) != SQLITE_ROW do return 0, "Invite code is invalid, used, or revoked."
-	return sqlite3_column_int64(stmt, 0), ""
-}
-
-mark_invite_used :: proc(invite_id, user_id: i64) -> string {
-	if invite_id <= 0 || user_id <= 0 do return "Invite not found."
-	stmt := db_prepare("UPDATE invites SET used_by = ?1, used_at = ?2 WHERE id = ?3 AND used_by = 0 AND revoked = 0")
-	if stmt == nil do return "Database error."
-	defer _ = sqlite3_finalize(stmt)
-	_ = sqlite3_bind_int64(stmt, 1, user_id)
-	_ = sqlite3_bind_int64(stmt, 2, now_unix())
-	_ = sqlite3_bind_int64(stmt, 3, invite_id)
-	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not record invite use."
-	if sqlite3_changes(g_db) == 0 do return "Invite code is no longer available."
-	record_audit(user_id, "invite_use", "invite", invite_id)
-	return ""
 }
 
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") {

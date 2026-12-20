@@ -9,6 +9,7 @@ State :: struct {
 	session_file:    string,
 	storage_backend: string,
 	max_upload:      string,
+	email_delivery:  string,
 }
 
 Props :: struct {
@@ -19,6 +20,7 @@ Props :: struct {
 	session_file:    string,
 	storage_backend: string,
 	max_upload:      string,
+	email_delivery:  string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -33,6 +35,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		session_file = info.session_file,
 		storage_backend = info.storage_backend,
 		max_upload = info.max_upload,
+		email_delivery = info.email_delivery,
 	}, ""
 }
 
@@ -44,6 +47,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.session_file = props.session_file
 	ctx.storage_backend = props.storage_backend
 	ctx.max_upload = props.max_upload
+	ctx.email_delivery = props.email_delivery
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
@@ -68,6 +72,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div><dt>Session store</dt><dd><code>{ctx.session_file}</code></dd></div>
 				<div><dt>Media backend</dt><dd>{ctx.storage_backend}</dd></div>
 				<div><dt>Max upload</dt><dd>{ctx.max_upload}</dd></div>
+				<div><dt>Email delivery</dt><dd>{ctx.email_delivery}</dd></div>
 			</dl>
 		</section>
 		<section class="admin-settings-card">

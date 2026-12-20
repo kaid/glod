@@ -5,7 +5,7 @@
   'use strict';
   var entries = [
     { src: '/editor.js', selector: '[data-editor-form]' },
-    { src: '/interactions.js', selector: '[data-clap-button], [data-avatar-input]' },
+    { src: '/interactions.js', selector: '[data-clap-button], [data-avatar-input], [data-copy-invite-link]' },
     { src: '/media.js', selector: '[data-media-input], [data-media-replace]' },
     { src: '/presence.js', selector: '[data-editor-presence]' },
     { src: '/presence-list.js', selector: '[data-presence-story]' },

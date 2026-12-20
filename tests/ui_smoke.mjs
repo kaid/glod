@@ -1043,12 +1043,17 @@ try {
 	await wait(`!document.querySelector('dialog[data-andvari-sheet][open]')`, 3000);
 	assert(await ev(`!!document.querySelector('.invite-card .invite-create-form .andvari-input-group')`), 'collaboration page should expose invite creation in an input group');
 	await ev(`(() => {
+		document.querySelector('.invite-email-input').value = 'ui-invite@example.com';
 		document.querySelector('.invite-note-input').value = 'UI invite';
 		document.querySelector('.invite-create-form button[type="submit"]').click();
 	})()`);
-	await wait(`location.search.includes('invite_created=1') && !!document.querySelector('.invite-row .invite-code')`, 5000);
-	assert(await ev(`document.querySelector('.invite-flash')?.textContent.includes('Invite code created')`), 'created invite should show flash');
-	assert(await ev(`document.querySelector('.invite-code')?.textContent.trim().length >= 8`), 'invite row should show code');
+	await wait(`location.search.includes('invite_created=1') && !!document.querySelector('.invite-row .invite-email')`, 5000);
+	assert(await ev(`document.querySelector('.invite-flash')?.textContent.includes('Invitation sent')`), 'created invite should show email flash');
+	assert(await ev(`document.querySelector('.invite-email')?.textContent.trim() === 'ui-invite@example.com'`), 'invite row should show invited email');
+	assert(await ev(`document.querySelector('.invite-row .invite-status')?.textContent.trim() === 'Sent'`), 'local outbox invite should show Sent status');
+	assert(await ev(`document.querySelector('.invite-link')?.value.includes('/register?invite=')`), 'invite row should show copyable fallback link');
+	assert(await ev(`!!document.querySelector('.invite-link-row .invite-copy-btn')`), 'invite row should expose copy link action');
+	assert(await ev(`!!document.querySelector('.email-settings-form input[name="smtp_host"]') && !!document.querySelector('#smtp-tls')?.closest('[data-andvari-select]') && document.querySelector('.email-card')?.textContent.includes('Local outbox')`), 'collaboration page should expose email delivery settings and custom TLS Select');
 	await goto(base + '/workspace/stories');
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');

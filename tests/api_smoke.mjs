@@ -1,7 +1,7 @@
 // Backend/API smoke test for Muninn: sessions across restarts, uploads, CSRF,
 // rich HTML sanitization, publish validation and multi-user ownership.
 // Usage: node tests/api_smoke.mjs [server_bin]
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,6 +78,16 @@ function replyIdFromStory(html, body) {
 	return Number(matches.at(-1)[1]);
 }
 
+function queryDb(sql) {
+	return execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), sql], { encoding: 'utf8' }).trim();
+}
+
+function inviteTokenFromLink(link) {
+	const m = /[?&]invite=([0-9a-f]+)/.exec(link || '');
+	assert(m, 'invite link should contain a token: ' + link);
+	return m[1];
+}
+
 function crc32(buf) {
 	let c = 0xffffffff;
 	for (let i = 0; i < buf.length; i++) {
@@ -132,7 +142,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 13);
+	assert.equal(healthJson.schema, 14);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -756,10 +766,10 @@ try {
 	let saveSite = await postForm('/workspace/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'invite' }, ada);
 	assert.equal(saveSite.status, 303);
 	assert.equal(saveSite.res.headers.get('location'), '/workspace/settings/general?saved=1');
-	// Invite-only registration: requires a single-use admin invite code; revoke works too.
+	// Invite-only registration: email invitations with single-use hashed tokens and local outbox fallback.
 	const inviteRegHtml = await (await fetch(base + '/register')).text();
-	assert(inviteRegHtml.includes('name="invite_code"'), 'invite-only register page should ask for an invite code');
-	assert(inviteRegHtml.includes('Have an invite code?'));
+	assert(inviteRegHtml.includes('invitation link is required'), 'invite-only register page should require an invitation link');
+	assert(!inviteRegHtml.includes('name="invite_code"'), 'legacy manual invite code input should be gone');
 	const inviteLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
 	assert(inviteLoginHtml.includes('href="/register"'), 'invite mode login should keep a signup link');
 	assert(inviteLoginHtml.includes('Create an account with an invite'), 'invite mode login should mention the invite requirement');
@@ -767,46 +777,123 @@ try {
 	assert(inviteHomeHtml.includes('Join with invite'), 'invite mode header/sidebar CTA should mention the invite');
 	let regNoInvite = await postForm('/register', { username: 'invitee', display_name: 'Invitee', password: 'secret12' });
 	assert.equal(regNoInvite.status, 400);
-	assert.match(regNoInvite.text, /Invite code is required/);
-	let bobInvite = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', note: 'Nope' }, bob);
+	assert.match(regNoInvite.text, /Invite link is required/i);
+	let bobInvite = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'nope@example.com', note: 'Nope' }, bob);
 	assert.equal(bobInvite.status, 303);
 	assert.equal(bobInvite.res.headers.get('location'), '/workspace/stories');
 	const collabInvites = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(collabInvites.includes('Invites &amp; registration'), 'collaboration page should include invite management');
-	assert(collabInvites.includes('Create invite code'));
-	let createInv = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', note: 'For invitee' }, ada);
+	assert(collabInvites.includes('Send invite'), 'collaboration page should expose email invite creation');
+	assert(collabInvites.includes('Email delivery'), 'collaboration page should include email delivery settings');
+	assert(collabInvites.includes('name="email"') && collabInvites.includes('data-andvari-input-group="1"'), 'invite creation should use the email InputGroup');
+	let badInviteEmail = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'not-an-email', note: 'Bad' }, ada);
+	assert.equal(badInviteEmail.status, 400);
+	assert.match(badInviteEmail.text, /valid email/);
+	let createInv = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'invitee@example.com', note: 'For invitee' }, ada);
 	assert.equal(createInv.status, 303);
 	assert.equal(createInv.res.headers.get('location'), '/workspace/settings/collaboration?invite_created=1');
 	const collabAfterCreate = await (await fetch(base + '/workspace/settings/collaboration?invite_created=1', { headers: { Cookie: ada } })).text();
-	assert(collabAfterCreate.includes('Invite code created.'));
-	const inviteCode = /class="invite-code">([0-9a-f]+)</.exec(collabAfterCreate)?.[1];
-	assert(inviteCode, 'created invite code should render');
-	let regInvite = await postForm('/register', { username: 'invitee', display_name: 'Invitee', password: 'secret12', invite_code: inviteCode });
+	assert(collabAfterCreate.includes('Invitation sent.'), 'created invite should show email flash');
+	assert(collabAfterCreate.includes('invitee@example.com'), 'invite row should show invited email');
+	assert(collabAfterCreate.includes('>Sent<'), 'local outbox should mark invitation sent');
+	const inviteLink = /class="invite-link"[^>]*value="([^"]+)"/.exec(collabAfterCreate)?.[1];
+	assert(inviteLink && inviteLink.startsWith('https://settings.example/register?invite='), 'invite link should use saved base URL');
+	const inviteToken = inviteTokenFromLink(inviteLink);
+	const outboxRow = queryDb("SELECT to_email || '|' || status || '|' || body || '|' || invite_url FROM email_outbox ORDER BY id DESC LIMIT 1");
+	assert(outboxRow.startsWith('invitee@example.com|sent|'), 'local outbox should record the sent invite email: ' + outboxRow.slice(0, 80));
+	assert(outboxRow.includes(inviteLink), 'outbox body should contain invite link');
+	assert(outboxRow.includes('invite'), 'outbox body should explain invitation');
+	const inviteDb = queryDb("SELECT token_hash || '|' || email || '|' || expires_at || '|' || send_status FROM invites WHERE email = 'invitee@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert(inviteDb[0].length === 64 && /^[0-9a-f]+$/.test(inviteDb[0]), 'invite should store a 64-hex token hash');
+	assert.notEqual(inviteDb[0], inviteToken, 'invite token should be hashed, not stored raw');
+	assert.equal(inviteDb[1], 'invitee@example.com');
+	assert(Number(inviteDb[2]) > 0, 'invite should have an expiry timestamp');
+	assert.equal(inviteDb[3], 'sent');
+	const registerInviteHtml = await (await fetch(base + '/register?invite=' + inviteToken)).text();
+	assert(registerInviteHtml.includes('name="invite"') && registerInviteHtml.includes('value="' + inviteToken + '"'), 'invite registration form should carry the hidden token');
+	assert(registerInviteHtml.includes('Invitation for') && registerInviteHtml.includes('invitee@example.com'), 'invite registration page should show invited email');
+	assert(!registerInviteHtml.includes('name="invite_code"'), 'invite registration should not ask for a manual code');
+	let regInvite = await postForm('/register', { username: 'invitee', display_name: 'Invitee', password: 'secret12', invite: inviteToken });
 	assert.equal(regInvite.status, 303);
 	assert.equal(regInvite.res.headers.get('location'), '/workspace/write');
 	assert(regInvite.cookie, 'invite registration should sign in');
 	const collabUsed = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(collabUsed.includes('Used by Invitee'), 'invite should show who used it');
-	let regReuse = await postForm('/register', { username: 'invitee2', display_name: 'Invitee Two', password: 'secret12', invite_code: inviteCode });
+	let regReuse = await postForm('/register', { username: 'invitee2', display_name: 'Invitee Two', password: 'secret12', invite: inviteToken });
 	assert.equal(regReuse.status, 400);
 	assert.match(regReuse.text, /invalid, used, or revoked/);
-	let createInv2 = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', note: 'Revokeme' }, ada);
+
+	// Resend rotates the token and cancels the old outbox job.
+	let createResend = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'resend@example.com', note: 'Resend me' }, ada);
+	assert.equal(createResend.status, 303);
+	const resendTokenOld = inviteTokenFromLink(queryDb("SELECT invite_url FROM email_outbox WHERE to_email = 'resend@example.com' ORDER BY id DESC LIMIT 1"));
+	const resendId = queryDb("SELECT id FROM invites WHERE email = 'resend@example.com' ORDER BY id DESC LIMIT 1");
+	let resendAction = await postForm('/workspace/settings/collaboration', { intent: 'resend_invite', invite_id: resendId }, ada);
+	assert.equal(resendAction.status, 303);
+	assert.equal(resendAction.res.headers.get('location'), '/workspace/settings/collaboration?invite_resent=1');
+	const collabResent = await (await fetch(base + '/workspace/settings/collaboration?invite_resent=1', { headers: { Cookie: ada } })).text();
+	assert(collabResent.includes('Invitation resent with a fresh single-use link.'), 'resend should show flash');
+	const resendLinkNew = new RegExp('resend@example\\.com[\\s\\S]{0,1200}?class="invite-link"[^>]*value="([^"]+)"').exec(collabResent)?.[1];
+	const resendTokenNew = inviteTokenFromLink(resendLinkNew);
+	assert.notEqual(resendTokenNew, resendTokenOld, 'resend should rotate token');
+	const oldResendPage = await (await fetch(base + '/register?invite=' + resendTokenOld)).text();
+	assert(oldResendPage.includes('invalid, used, or revoked'), 'old token should be invalid after resend');
+	const resendOutboxStatus = queryDb("SELECT status FROM email_outbox WHERE to_email = 'resend@example.com' ORDER BY id DESC LIMIT 1");
+	assert.equal(resendOutboxStatus, 'sent');
+	const resendQueuedCount = queryDb("SELECT COUNT(*) FROM email_outbox WHERE to_email = 'resend@example.com' AND status IN ('queued','failed')");
+	assert.equal(resendQueuedCount, '0');
+	let regResend = await postForm('/register', { username: 'resendee', display_name: 'Resendee', password: 'secret12', invite: resendTokenNew });
+	assert.equal(regResend.status, 303);
+	assert(regResend.cookie, 'fresh resend token should register');
+
+	// Expired invitations are rejected distinctly.
+	let createExpired = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'expired@example.com', note: 'Expired' }, ada);
+	assert.equal(createExpired.status, 303);
+	const expiredToken = inviteTokenFromLink(queryDb("SELECT invite_url FROM email_outbox WHERE to_email = 'expired@example.com' ORDER BY id DESC LIMIT 1"));
+	queryDb("UPDATE invites SET expires_at = 1 WHERE email = 'expired@example.com'");
+	const expiredPage = await (await fetch(base + '/register?invite=' + expiredToken)).text();
+	assert(expiredPage.includes('This invitation has expired.'), 'expired invite page should explain expiry');
+	let regExpired = await postForm('/register', { username: 'expireduser', display_name: 'Expired', password: 'secret12', invite: expiredToken });
+	assert.equal(regExpired.status, 400);
+	assert.match(regExpired.text, /expired/);
+
+	// Revoke cancels queued mail and invalidates the token.
+	let createInv2 = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'revokeme@example.com', note: 'Revokeme' }, ada);
 	assert.equal(createInv2.status, 303);
-	const collabSecond = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
-	const revokedRow = /class="invite-code">([0-9a-f]+)<\/code>[\s\S]{0,400}?Revokeme[\s\S]{0,600}?name="invite_id" value="(\d+)"/.exec(collabSecond);
-	assert(revokedRow, 'second invite should render with revoke form');
-	let revokeInv = await postForm('/workspace/settings/collaboration', { intent: 'revoke_invite', invite_id: revokedRow[2] }, ada);
+	const revokeToken = inviteTokenFromLink(queryDb("SELECT invite_url FROM email_outbox WHERE to_email = 'revokeme@example.com' ORDER BY id DESC LIMIT 1"));
+	const revokeId = queryDb("SELECT id FROM invites WHERE email = 'revokeme@example.com' ORDER BY id DESC LIMIT 1");
+	let revokeInv = await postForm('/workspace/settings/collaboration', { intent: 'revoke_invite', invite_id: revokeId }, ada);
 	assert.equal(revokeInv.status, 303);
 	assert.equal(revokeInv.res.headers.get('location'), '/workspace/settings/collaboration?invite_revoked=1');
 	const collabRevoked = await (await fetch(base + '/workspace/settings/collaboration?invite_revoked=1', { headers: { Cookie: ada } })).text();
-	assert(collabRevoked.includes('Invite code revoked.'));
+	assert(collabRevoked.includes('Invite revoked.'));
 	assert(collabRevoked.includes('Revoked'));
-	let regRevoked = await postForm('/register', { username: 'invitee3', display_name: 'Invitee Three', password: 'secret12', invite_code: revokedRow[1] });
+	let regRevoked = await postForm('/register', { username: 'invitee3', display_name: 'Invitee Three', password: 'secret12', invite: revokeToken });
 	assert.equal(regRevoked.status, 400);
 	assert.match(regRevoked.text, /invalid, used, or revoked/);
+
+	// Email delivery settings persist to muninn.toml and validate input; empty host restores local outbox mode.
+	let badEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '99999', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
+	assert.equal(badEmailSettings.status, 400);
+	assert.match(badEmailSettings.text, /SMTP port must be between 1 and 65535/);
+	let saveEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '2525', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
+	assert.equal(saveEmailSettings.status, 303);
+	assert.equal(saveEmailSettings.res.headers.get('location'), '/workspace/settings/collaboration?email_saved=1');
+	const collabEmailSaved = await (await fetch(base + '/workspace/settings/collaboration?email_saved=1', { headers: { Cookie: ada } })).text();
+	assert(collabEmailSaved.includes('Email settings saved.'));
+	assert(collabEmailSaved.includes('smtp.test.local') && collabEmailSaved.includes('invites@example.com'));
+	const cfgText = fs.readFileSync(path.join(tmp, 'muninn.toml'), 'utf8');
+	assert(cfgText.includes('smtp_host = "smtp.test.local"') && cfgText.includes('smtp_port = "2525"'), 'SMTP settings should persist in muninn.toml');
+	const advancedEmail = await (await fetch(base + '/workspace/settings/advanced', { headers: { Cookie: ada } })).text();
+	assert(advancedEmail.includes('smtp.test.local:2525'), 'advanced settings should show SMTP summary');
+	let clearEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: '', smtp_port: '587', smtp_user: '', smtp_password: '', smtp_from: '', smtp_tls: 'starttls' }, ada);
+	assert.equal(clearEmailSettings.status, 303);
+	const collabEmailCleared = await (await fetch(base + '/workspace/settings/collaboration?email_saved=1', { headers: { Cookie: ada } })).text();
+	assert(collabEmailCleared.includes('Local outbox'), 'clearing SMTP host should restore local outbox mode');
+
 	let sawInvite429 = false;
 	for (let i = 0; i < 12; i++) {
-		const r = await postForm('/register', { username: `inv_brute_${i}`, display_name: 'Invite Brute', password: 'secret12', invite_code: `badinvite_${i}` });
+		const r = await postForm('/register', { username: `inv_brute_${i}`, display_name: 'Invite Brute', password: 'secret12', invite: `badinvite_${i}` });
 		if (r.status === 429) {
 			sawInvite429 = true;
 			assert.match(r.text, /Too many invite attempts/);
@@ -814,7 +901,7 @@ try {
 		}
 		assert.equal(r.status, 400);
 	}
-	assert(sawInvite429, 'repeated invalid invite codes should be rate limited');
+	assert(sawInvite429, 'repeated invalid invite tokens should be rate limited');
 	// Closed registration hides the form and rejects accounts.
 	let closeReg = await postForm('/workspace/settings/general', { site_name: 'Muninn Settings', base_url: 'https://settings.example/', site_tagline: 'Thoughtful ideas', site_description: 'A test publication description.', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'closed' }, ada);
 	assert.equal(closeReg.status, 303);

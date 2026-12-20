@@ -25,6 +25,10 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
+	if app.setup_complete() {
+		app.start_email_worker()
+		app.drain_email_outbox()
+	}
 
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
 		if uid, iok := app.parse_i64(uid_raw); iok {

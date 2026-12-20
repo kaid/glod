@@ -2,6 +2,7 @@
 package app
 
 import "base:runtime"
+import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
@@ -30,6 +31,12 @@ Runtime_Config :: struct {
 	s3_secret_key:  string,
 	s3_prefix:      string,
 	s3_public_base: string,
+	smtp_host:      string,
+	smtp_port:      string,
+	smtp_user:      string,
+	smtp_password:  string,
+	smtp_from:      string,
+	smtp_tls:       string,
 }
 
 g_runtime_cfg: Runtime_Config
@@ -80,6 +87,8 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		session_file = "muninn_sessions.tsv",
 		storage_backend = "filesystem",
 		s3_prefix = "",
+		smtp_port = "587",
+		smtp_tls = "starttls",
 	}
 	path := config_file_path()
 	heap := runtime.heap_allocator()
@@ -115,6 +124,12 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "s3_secret_key": cfg.s3_secret_key = strings.clone(val, heap)
 		case "s3_prefix": cfg.s3_prefix = strings.clone(val, heap)
 		case "s3_public_base": cfg.s3_public_base = strings.clone(val, heap)
+		case "smtp_host": cfg.smtp_host = strings.clone(val, heap)
+		case "smtp_port": if len(val) > 0 do cfg.smtp_port = strings.clone(val, heap)
+		case "smtp_user": cfg.smtp_user = strings.clone(val, heap)
+		case "smtp_password": cfg.smtp_password = strings.clone(val, heap)
+		case "smtp_from": cfg.smtp_from = strings.clone(val, heap)
+		case "smtp_tls": if len(val) > 0 do cfg.smtp_tls = strings.clone(normalize_smtp_tls(val), heap)
 		}
 	}
 	return cfg
@@ -175,6 +190,12 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 	write_kv(&b, "s3_secret_key", cfg.s3_secret_key)
 	write_kv(&b, "s3_prefix", cfg.s3_prefix)
 	write_kv(&b, "s3_public_base", cfg.s3_public_base)
+	write_kv(&b, "smtp_host", cfg.smtp_host)
+	write_kv(&b, "smtp_port", cfg.smtp_port)
+	write_kv(&b, "smtp_user", cfg.smtp_user)
+	write_kv(&b, "smtp_password", cfg.smtp_password)
+	write_kv(&b, "smtp_from", cfg.smtp_from)
+	write_kv(&b, "smtp_tls", normalize_smtp_tls(cfg.smtp_tls))
 	path := config_file_path()
 	err := os.write_entire_file(path, strings.to_string(b))
 	if err != nil do return false
@@ -313,3 +334,50 @@ setup_defaults :: proc() -> (site_name, base_url, db, backend, s3_endpoint, s3_b
 		cfg.s3_access_key,
 		cfg.s3_prefix
 }
+
+normalize_smtp_tls :: proc(raw: string) -> string {
+	switch strings.to_lower(strings.trim_space(raw), context.allocator) {
+	case "ssl", "smtps", "tls": return "ssl"
+	case "none", "plain", "off", "insecure": return "none"
+	}
+	return "starttls"
+}
+
+// Effective SMTP settings: environment variables override muninn.toml.
+smtp_config :: proc() -> (host, port, user, password, from_addr, tls_mode: string) {
+	cfg := runtime_config()
+	env_env :: proc(name, fallback: string) -> string {
+		v := strings.trim_space(os.get_env(name, context.allocator))
+		if len(v) > 0 do return v
+		return fallback
+	}
+	host = env_env("MUNINN_SMTP_HOST", cfg.smtp_host)
+	port = env_env("MUNINN_SMTP_PORT", cfg.smtp_port)
+	user = env_env("MUNINN_SMTP_USER", cfg.smtp_user)
+	password = env_env("MUNINN_SMTP_PASSWORD", cfg.smtp_password)
+	from_addr = env_env("MUNINN_SMTP_FROM", cfg.smtp_from)
+	tls_mode = normalize_smtp_tls(env_env("MUNINN_SMTP_TLS", cfg.smtp_tls))
+	if len(port) == 0 {
+		switch tls_mode {
+		case "ssl": port = "465"
+		case "none": port = "25"
+		case: port = "587"
+		}
+	}
+	if len(from_addr) == 0 && len(host) > 0 do from_addr = "no-reply@localhost"
+	return
+}
+
+smtp_configured :: proc() -> bool {
+	host, _, _, _, _, _ := smtp_config()
+	return len(strings.trim_space(host)) > 0
+}
+
+smtp_summary :: proc() -> string {
+	host, port, _, _, from_addr, tls_mode := smtp_config()
+	if len(host) == 0 do return "Local outbox (SMTP not configured)"
+	mode_label := tls_mode == "ssl" ? "SMTPS" : (tls_mode == "none" ? "plain SMTP" : "STARTTLS")
+	return fmt.aprintf("%s:%s (%s) from %s", host, port, mode_label, from_addr)
+}
+
+

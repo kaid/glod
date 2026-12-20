@@ -192,6 +192,7 @@ Runtime_Summary :: struct {
 	session_file:    string,
 	storage_backend: string,
 	max_upload:      string,
+	email_delivery:  string,
 }
 
 Story_View :: struct {
@@ -646,6 +647,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "tag_delete": return "deleted tag"
 	case "tag_describe": return "updated tag description"
 	case "invite_create": return "created an invite"
+	case "invite_resend": return "resent an invite"
 	case "invite_revoke": return "revoked an invite"
 	case "invite_use": return "used an invite"
 	}
@@ -662,9 +664,14 @@ Tag_Info :: struct {
 Invite_Info :: struct {
 	id:           i64,
 	code:         string,
+	email:        string,
 	note:         string,
 	status:       string,
 	created_text: string,
+	expires_text: string,
+	send_status:  string,
+	send_error:   string,
+	link:         string,
 	active:       bool,
 }
 
@@ -1519,4 +1526,24 @@ media_href :: proc(q := "", sort := "", page := 1, base := "/workspace/media") -
 	}
 	if !sep do strings.write_string(&b, "media")
 	return strings.to_string(b)
+}
+
+Email_Settings :: struct {
+	host:     string,
+	port:     string,
+	user:     string,
+	from:     string,
+	tls_mode: string,
+	tls_label: string,
+	has_password: bool,
+	configured: bool,
+	summary:  string,
+}
+
+origin_from_host :: proc(host, proto: string) -> string {
+	h := strings.trim_space(host)
+	if len(h) == 0 do return ""
+	p := strings.to_lower(strings.trim_space(proto), context.allocator)
+	if p != "https" do p = "http"
+	return fmt.aprintf("%s://%s", p, h)
 }
