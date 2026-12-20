@@ -584,6 +584,37 @@
 					}
 					return 1;
 				},
+				dom_insert_before(ref, child) {
+					const r = handles[ref];
+					const c = handles[child];
+					if (!r || !c) return 0;
+					const parent = nodeParent(r);
+					if (!parent) return 0;
+					attachNode(parent, c, r);
+					return 1;
+				},
+				dom_detach_node(node) {
+					const n = handles[node];
+					if (!n) return 0;
+					detachNode(n);
+					releaseNode(n);
+					return 1;
+				},
+				dom_reorder_between(start, end, idsPtr, len) {
+					const s = handles[start];
+					const e = handles[end];
+					const parent = nodeParent(e);
+					if (!s || !e || !parent || len < 0) return 0;
+					if (len === 0) return 1;
+					const mem = memoryBytes();
+					for (let i = 0; i < len; i++) {
+						const off = idsPtr + i * 4;
+						const id = (mem[off] | (mem[off + 1] << 8) | (mem[off + 2] << 16) | (mem[off + 3] << 24)) >>> 0;
+						const node = handles[id];
+						if (node) attachNode(parent, node, e);
+					}
+					return 1;
+				},
 				dom_append_child(parent, child) {
 					const p = handles[parent];
 					const c = handles[child];

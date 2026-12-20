@@ -55,6 +55,13 @@ add_item :: proc(ctx: ^State) {
 	hg.set(ctx.items, next)
 }
 
+reverse_items :: proc(ctx: ^State) {
+	old := hg.get(ctx.items)
+	next := make([]string, len(old))
+	for it, i in old do next[i] = old[len(old) - 1 - i]
+	hg.set(ctx.items, next)
+}
+
 @(server_action)
 double_action :: proc(x: i64, factor: i64) -> i64 {
 	return x * factor
@@ -98,6 +105,12 @@ request_double :: proc(ctx: ^State) {
 		<input class="name" value={hg.get(ctx.name)} @input={hg.set(ctx.name, input_value)} />
 		<span class="name_out">{hg.get(ctx.name)}</span>
 		<input class="check" type="checkbox" checked={hg.get(ctx.show)} @change={hg.set(ctx.show, input_checked)} />
+		<button class="reverse" @click={reverse_items}>reverse</button>
+		<ul class="keyed">
+			{#each hg.get(ctx.items) as keyed_item (keyed_item)}
+				<li class="keyed_item">{keyed_item}</li>
+			{/each}
+		</ul>
 	</div>
 </template>
 <style>

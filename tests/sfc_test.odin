@@ -244,15 +244,35 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 		if strings.has_suffix(f.name, "_ssr.gen.odin") do ssr = f.content
 		if strings.has_suffix(f.name, "_hydrate.gen.odin") do hydrate = f.content
 	}
-	expect_true(t, strings.contains(ssr, `strings.write_string(sb, "<huginn-each data-hg-id=`))
+	expect_true(t, strings.contains(ssr, "<!--hg-each:"))
+	expect_true(t, strings.contains(ssr, "<!--hg-eeach:"))
+	expect_true(t, !strings.contains(ssr, "huginn-each"))
 	expect_true(t, strings.contains(ssr, "for item in hg.get(ctx.items) {"))
 	expect_true(t, strings.contains(ssr, "_write_val(sb, item)"))
 
 	expect_true(t, strings.contains(hydrate, "_Each_0 :: struct"))
 	expect_true(t, strings.contains(hydrate, "_each_0_build :: proc(ctx: ^State, item: $T_Item_0) -> dom.DOM_Node"))
-	expect_true(t, strings.contains(hydrate, "dom.clear_children(b.wrapper)"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-each:"))
+	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-eeach:"))
+	expect_true(t, strings.contains(hydrate, "dom.branch_clear(b.start, b.end)"))
+	expect_true(t, strings.contains(hydrate, "dom.branch_restore(b.start, b.end, b.frag)"))
+	expect_true(t, !strings.contains(hydrate, "huginn-each"))
 	expect_true(t, strings.contains(hydrate, `dom.create_element("li")`))
 	expect_true(t, strings.contains(hydrate, `hg.text(b.item_0)`))
+
+	// SSR-only components omit anchors/wrappers entirely.
+	ssr_opts := SFC_OPTS
+	ssr_opts.ssr_only = true
+	so_files, so_err := sfc.compile(src, ssr_opts)
+	testing.expect_value(t, so_err, "")
+	for f in so_files {
+		if strings.has_suffix(f.name, "_ssr.gen.odin") {
+			expect_true(t, !strings.contains(f.content, "hg-each:"))
+			expect_true(t, !strings.contains(f.content, "huginn-each"))
+			expect_true(t, strings.contains(f.content, "for item in hg.get(ctx.items) {"))
+		}
+	}
+	free_files(so_files)
 
 	// each body must have a single root element
 	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item}<li>a</li><li>b</li>{/each}</ul></template>`
@@ -275,6 +295,10 @@ test_sfc_each_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(nested_hy, "_EachRun_1 :: struct"))
 	expect_true(t, strings.contains(nested_hy, "_each_1_build :: proc(ctx: ^State, item: $T_Item_0, sub: $T_Item_1)"))
 	expect_true(t, strings.contains(nested_hy, `dom.set_attr(b.node, "title", hg.text(b.item_0))`))
+	expect_true(t, strings.contains(nested_hy, `dom.create_comment("hg-each:1")`))
+	expect_true(t, strings.contains(nested_hy, `dom.create_comment("hg-eeach:1")`))
+	expect_true(t, !strings.contains(nested_hy, "huginn-each"))
+	expect_true(t, !strings.contains(nested_ssr, "huginn-each"))
 	free_files(nested_files)
 }
 
@@ -296,7 +320,11 @@ test_sfc_keyed_each_codegen :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "strings.clone(_key, hg.allocator(_sc))"))
 	expect_true(t, strings.contains(hydrate, "_each_0_cleanup"))
 	expect_true(t, strings.contains(hydrate, "hg.destroy_scope(_old.child)"))
-	expect_true(t, strings.contains(hydrate, "dom.reorder_children(b.wrapper, _ids[:])"))
+	expect_true(t, strings.contains(hydrate, "dom.branch_clear(b.start, b.end)"))
+	expect_true(t, strings.contains(hydrate, "dom.insert_before(b.end, _node)"))
+	expect_true(t, strings.contains(hydrate, "dom.detach(_old.node)"))
+	expect_true(t, strings.contains(hydrate, "dom.reorder_between(b.start, b.end, _ids[:])"))
+	expect_true(t, !strings.contains(hydrate, "huginn-each"))
 
 	bad := `<script lang="odin">State :: struct{}</script><template><ul>{#each ctx.items as item ()}<li>a</li>{/each}</ul></template>`
 	bad_files, bad_err := sfc.compile(bad, SFC_OPTS)
@@ -724,6 +752,10 @@ test_sfc_await_block_codegen_and_errors :: proc(t: ^testing.T) {
 	expect_true(t, strings.contains(hydrate, "hg.get((b.ctx.res).data)"))
 	expect_true(t, strings.contains(hydrate, "dom.find_comment(root, \"hg-if:"))
 	expect_true(t, strings.contains(hydrate, "_if_") && strings.contains(hydrate, "_build_t"))
+	expect_true(t, strings.contains(ssr, "<!--hg-if:"))
+	expect_true(t, strings.contains(ssr, "<!--hg-eif:"))
+	expect_true(t, !strings.contains(ssr, "huginn-await"))
+	expect_true(t, !strings.contains(hydrate, "huginn-await"))
 
 	// {:then} without catch is allowed.
 	no_catch := `<script lang="odin">State :: struct { res: ^hg.Resource(int) }</script><template><div>{#await ctx.res}{:then v}<span>{v}</span>{/await}</div></template>`

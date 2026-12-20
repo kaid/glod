@@ -48,7 +48,8 @@ Compile_Options :: struct {
 	inline_static_children: bool,
 	// When the component never enters client hydration (no signals, events or
 	// bindings), SSR can render only the active {#if} branch with plain Odin
-	// conditionals, omitting <huginn-if> wrappers and hidden branch markup.
+	// conditionals and plain {#each} loops, omitting comment anchors, wrappers
+	// and hidden branch markup.
 	ssr_only: bool,
 }
 
@@ -1943,10 +1944,8 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 	case .Each:
 		if node.hydrate_id > 0 {
 			strings.write_string(sb, "\tstrings.write_string(sb, ")
-			write_odin_string(sb, fmt.tprintf("<huginn-each data-hg-id=\"%d\">", node.hydrate_id))
+			write_odin_string(sb, fmt.tprintf("<!--hg-each:%d-->", node.hydrate_id))
 			strings.write_string(sb, ")\n")
-		} else {
-			strings.write_string(sb, "\tstrings.write_string(sb, \"<huginn-each>\")\n")
 		}
 		strings.write_string(sb, "\tfor ")
 		strings.write_string(sb, node.item_name)
@@ -1955,7 +1954,11 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 		strings.write_string(sb, " {\n")
 		for c in node.children do emit_ssr_node(sb, c, scope_attr, child_counter, wrap_slot, ssr_only)
 		strings.write_string(sb, "\t}\n")
-		strings.write_string(sb, "\tstrings.write_string(sb, \"</huginn-each>\")\n")
+		if node.hydrate_id > 0 {
+			strings.write_string(sb, "\tstrings.write_string(sb, ")
+			write_odin_string(sb, fmt.tprintf("<!--hg-eeach:%d-->", node.hydrate_id))
+			strings.write_string(sb, ")\n")
+		}
 
 	case .If:
 		if ssr_only || !node.dynamic_if {
@@ -3350,24 +3353,28 @@ emit_build_node :: proc(
 		own_items[len(items)] = Item_Binding{name = node.item_name}
 		defer delete(own_items)
 
-		ew := fmt.tprintf("_each_w%d", id)
+		ea := fmt.tprintf("_each_a%d", id)
+		eb := fmt.tprintf("_each_b%d", id)
 		es := fmt.tprintf("_each_s%d", id)
 
 		strings.write_string(sb, "\t")
-		strings.write_string(sb, ew)
-		strings.write_string(sb, " := dom.create_element(\"huginn-each\")\n")
-		if len(scope_attr) > 0 {
-			strings.write_string(sb, "\tdom.set_attr(")
-			strings.write_string(sb, ew)
-			strings.write_string(sb, ", ")
-			write_odin_string(sb, scope_attr)
-			strings.write_string(sb, ", \"\")\n")
-		}
+		strings.write_string(sb, ea)
+		strings.write_string(sb, " := dom.create_comment(")
+		write_odin_string(sb, fmt.tprintf("hg-each:%d", id))
+		strings.write_string(sb, ")\n\t")
+		strings.write_string(sb, eb)
+		strings.write_string(sb, " := dom.create_comment(")
+		write_odin_string(sb, fmt.tprintf("hg-eeach:%d", id))
+		strings.write_string(sb, ")\n")
 		if len(parent_var) > 0 {
 			strings.write_string(sb, "\tdom.append_child(")
 			strings.write_string(sb, parent_var)
 			strings.write_string(sb, ", ")
-			strings.write_string(sb, ew)
+			strings.write_string(sb, ea)
+			strings.write_string(sb, ")\n\tdom.append_child(")
+			strings.write_string(sb, parent_var)
+			strings.write_string(sb, ", ")
+			strings.write_string(sb, eb)
 			strings.write_string(sb, ")\n")
 		}
 
@@ -3390,8 +3397,10 @@ emit_build_node :: proc(
 			strings.write_string(sb, es)
 			strings.write_string(sb, "^ = ")
 			strings.write_string(sb, name)
-			strings.write_string(sb, "{ctx = ctx, wrapper = ")
-			strings.write_string(sb, ew)
+			strings.write_string(sb, "{ctx = ctx, start = ")
+			strings.write_string(sb, ea)
+			strings.write_string(sb, ", end = ")
+			strings.write_string(sb, eb)
 			strings.write_string(sb, ", scope = hg.get_env().current_scope, entries = make([dynamic]")
 			strings.write_string(sb, entry)
 			strings.write_string(sb, ", context.allocator)")
@@ -3419,7 +3428,7 @@ emit_build_node :: proc(
 			for _, i in items {
 				strings.write_string(sb, fmt.tprintf("item_%d: T_Item_%d, ", i, i))
 			}
-			strings.write_string(sb, "wrapper: dom.DOM_Node, child: ^hg.Scope }\n")
+			strings.write_string(sb, "start: dom.DOM_Node, end: dom.DOM_Node, frag: dom.DOM_Node, child: ^hg.Scope }\n")
 			strings.write_string(sb, "\t")
 			strings.write_string(sb, run_fn)
 			strings.write_string(sb, " :: proc(b: ^")
@@ -3428,7 +3437,7 @@ emit_build_node :: proc(
 			strings.write_string(sb, "\t\tif b.child != nil do hg.destroy_scope(b.child)\n")
 			strings.write_string(sb, "\t\t_env := hg.get_env()\n\t\t_prev := _env.current_scope\n")
 			strings.write_string(sb, "\t\tb.child = hg.create_scope(nil, context.allocator)\n\t\t_env.current_scope = b.child\n")
-			strings.write_string(sb, "\t\tdom.clear_children(b.wrapper)\n\t\tfor ")
+			strings.write_string(sb, "\t\tdom.branch_clear(b.start, b.end)\n\t\tfor ")
 			strings.write_string(sb, node.item_name)
 			strings.write_string(sb, " in ")
 			strings.write_string(sb, rewrite_items_expr(node.cond, items, "b"))
@@ -3440,7 +3449,8 @@ emit_build_node :: proc(
 			}
 			strings.write_string(sb, ", ")
 			strings.write_string(sb, node.item_name)
-			strings.write_string(sb, ")\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t}\n")
+			strings.write_string(sb, ")\n\t\t\tdom.append_child(b.frag, _node)\n\t\t}\n")
+			strings.write_string(sb, "\t\tdom.branch_restore(b.start, b.end, b.frag)\n")
 			strings.write_string(sb, "\t\t_env.current_scope = _prev\n\t}\n")
 
 			strings.write_string(sb, "\t")
@@ -3455,15 +3465,18 @@ emit_build_node :: proc(
 			for _, i in items {
 				strings.write_string(sb, fmt.tprintf("item_%d = %s, ", i, items[i].name))
 			}
-			strings.write_string(sb, "wrapper = ")
-			strings.write_string(sb, ew)
-			strings.write_string(sb, ", child = nil}\n\t_ = hg.create_effect(")
+			strings.write_string(sb, "start = ")
+			strings.write_string(sb, ea)
+			strings.write_string(sb, ", end = ")
+			strings.write_string(sb, eb)
+			strings.write_string(sb, ", frag = dom.create_fragment(), child = nil}\n\t_ = hg.create_effect(")
 			strings.write_string(sb, es)
 			strings.write_string(sb, ", ")
 			strings.write_string(sb, run_fn)
 			strings.write_string(sb, ")\n")
 		}
-	}}
+	}
+}
 
 emit_each_build_def :: proc(
 	sb: ^strings.Builder,
@@ -3532,7 +3545,7 @@ emit_keyed_each_defs :: proc(
 	strings.write_string(out, " :: struct {\n\tkey: string,\n\tsig: string,\n\tnode: dom.DOM_Node,\n\tchild: ^hg.Scope,\n}\n\n")
 	strings.write_string(out, "@(private=\"file\")\n")
 	strings.write_string(out, name)
-	strings.write_string(out, " :: struct {\n\tctx: ^State,\n\twrapper: dom.DOM_Node,\n\tscope: ^hg.Scope,\n\tentries: [dynamic]")
+	strings.write_string(out, " :: struct {\n\tctx: ^State,\n\tstart: dom.DOM_Node,\n\tend: dom.DOM_Node,\n\tscope: ^hg.Scope,\n\tentries: [dynamic]")
 	strings.write_string(out, entry)
 	strings.write_string(out, ",\n\tinitialized: bool,\n")
 	for _, i in ancestor_items {
@@ -3550,7 +3563,7 @@ emit_keyed_each_defs :: proc(
 	strings.write_string(out, " :: proc(b: ^")
 	strings.write_string(out, name)
 	strings.write_string(out, ") {\n")
-	strings.write_string(out, "\tif !b.initialized {\n\t\tdom.clear_children(b.wrapper)\n\t\tb.initialized = true\n\t}\n")
+	strings.write_string(out, "\tif !b.initialized {\n\t\tdom.branch_clear(b.start, b.end)\n\t\tb.initialized = true\n\t}\n")
 	strings.write_string(out, "\t_env := hg.get_env()\n\t_prev := _env.current_scope\n\t_next := make([dynamic]")
 	strings.write_string(out, entry)
 	strings.write_string(out, ", context.allocator)\n\tfor ")
@@ -3569,11 +3582,11 @@ emit_keyed_each_defs :: proc(
 	}
 	strings.write_string(out, ", ")
 	strings.write_string(out, item_name)
-	strings.write_string(out, ")\n\t\t\t_env.current_scope = _prev\n\t\t\tdom.append_child(b.wrapper, _node)\n\t\t\tappend(&_next, ")
+	strings.write_string(out, ")\n\t\t\t_env.current_scope = _prev\n\t\t\tdom.insert_before(b.end, _node)\n\t\t\tappend(&_next, ")
 	strings.write_string(out, entry)
 	strings.write_string(out, "{key = strings.clone(_key, hg.allocator(_sc)), sig = strings.clone(_sig, hg.allocator(_sc)), node = _node, child = _sc})\n\t\t}\n\t}\n")
-	strings.write_string(out, "\tfor _old in b.entries {\n\t\t_kept := false\n\t\tfor _ne in _next {\n\t\t\tif _ne.node == _old.node {\n\t\t\t\t_kept = true\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tif !_kept {\n\t\t\tdom.remove_child(b.wrapper, _old.node)\n\t\t\thg.destroy_scope(_old.child)\n\t\t}\n\t}\n")
-	strings.write_string(out, "\t_ids := make([dynamic]u32, context.allocator)\n\tdefer delete(_ids)\n\tfor _ne in _next do append(&_ids, u32(_ne.node))\n\tdom.reorder_children(b.wrapper, _ids[:])\n")
+	strings.write_string(out, "\tfor _old in b.entries {\n\t\t_kept := false\n\t\tfor _ne in _next {\n\t\t\tif _ne.node == _old.node {\n\t\t\t\t_kept = true\n\t\t\t\tbreak\n\t\t\t}\n\t\t}\n\t\tif !_kept {\n\t\t\tdom.detach(_old.node)\n\t\t\thg.destroy_scope(_old.child)\n\t\t}\n\t}\n")
+	strings.write_string(out, "\t_ids := make([dynamic]u32, context.allocator)\n\tdefer delete(_ids)\n\tfor _ne in _next do append(&_ids, u32(_ne.node))\n\tdom.reorder_between(b.start, b.end, _ids[:])\n")
 	strings.write_string(out, "\tdelete(b.entries)\n\tb.entries = _next\n}\n\n")
 
 	emit_each_build_def(out, item_root, item_name, id, scope_attr, script, build_params, next_each_id, nested_defs)
@@ -3606,7 +3619,7 @@ emit_each_defs :: proc(
 
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, name)
-	strings.write_string(sb, " :: struct { ctx: ^State, wrapper: dom.DOM_Node, child: ^hg.Scope }\n\n")
+	strings.write_string(sb, " :: struct { ctx: ^State, start: dom.DOM_Node, end: dom.DOM_Node, frag: dom.DOM_Node, child: ^hg.Scope }\n\n")
 	strings.write_string(sb, "@(private=\"file\")\n")
 	strings.write_string(sb, run)
 	strings.write_string(sb, " :: proc(b: ^")
@@ -3615,7 +3628,7 @@ emit_each_defs :: proc(
 	strings.write_string(sb, "\tif b.child != nil do hg.destroy_scope(b.child)\n")
 	strings.write_string(sb, "\t_env := hg.get_env()\n\t_prev := _env.current_scope\n")
 	strings.write_string(sb, "\tb.child = hg.create_scope(nil, context.allocator)\n\t_env.current_scope = b.child\n")
-	strings.write_string(sb, "\tdom.clear_children(b.wrapper)\n\tfor ")
+	strings.write_string(sb, "\tdom.branch_clear(b.start, b.end)\n\tfor ")
 	strings.write_string(sb, item_name)
 	strings.write_string(sb, " in ")
 	strings.write_string(sb, replace_ctx(list_expr))
@@ -3623,7 +3636,8 @@ emit_each_defs :: proc(
 	strings.write_string(sb, build)
 	strings.write_string(sb, "(b.ctx, ")
 	strings.write_string(sb, item_name)
-	strings.write_string(sb, ")\n\t\tdom.append_child(b.wrapper, _node)\n\t}\n")
+	strings.write_string(sb, ")\n\t\tdom.append_child(b.frag, _node)\n\t}\n")
+	strings.write_string(sb, "\tdom.branch_restore(b.start, b.end, b.frag)\n")
 	strings.write_string(sb, "\t_env.current_scope = _prev\n}\n\n")
 
 	items := [1]Item_Binding{{name = item_name}}
@@ -3936,14 +3950,18 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 	}
 
 	for e, i in eachs {
-		w_var := fmt.tprintf("_each_w%d", i)
+		a_var := fmt.tprintf("_each_a%d", i)
+		b_var := fmt.tprintf("_each_b%d", i)
 		s_var := fmt.tprintf("_each_s%d", i)
 		ename := fmt.tprintf("_Each_%d", i)
 		strings.write_string(&sb, "\t{\n")
-		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_attr(root, \"data-hg-id\", ", w_var))
-		write_odin_string(&sb, fmt.tprintf("%d", e.hydrate_id))
+		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_comment(root, ", a_var))
+		write_odin_string(&sb, fmt.tprintf("hg-each:%d", e.hydrate_id))
 		strings.write_string(&sb, ")\n")
-		strings.write_string(&sb, fmt.tprintf("\t\tif %s != 0 ", w_var))
+		strings.write_string(&sb, fmt.tprintf("\t\t%s := dom.find_comment(root, ", b_var))
+		write_odin_string(&sb, fmt.tprintf("hg-eeach:%d", e.hydrate_id))
+		strings.write_string(&sb, ")\n")
+		strings.write_string(&sb, fmt.tprintf("\t\tif %s != 0 && %s != 0 ", a_var, b_var))
 		strings.write_string(&sb, "{\n")
 		strings.write_string(&sb, "\t\t\t")
 		strings.write_string(&sb, s_var)
@@ -3954,8 +3972,10 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 		strings.write_string(&sb, "^ = ")
 		strings.write_string(&sb, ename)
 		if len(e.key_expr) > 0 {
-			strings.write_string(&sb, "{ctx = ctx, wrapper = ")
-			strings.write_string(&sb, w_var)
+			strings.write_string(&sb, "{ctx = ctx, start = ")
+			strings.write_string(&sb, a_var)
+			strings.write_string(&sb, ", end = ")
+			strings.write_string(&sb, b_var)
 			strings.write_string(&sb, ", scope = hg.get_env().current_scope, entries = make([dynamic]")
 			strings.write_string(&sb, ename)
 			strings.write_string(&sb, "_Entry, context.allocator)}\n\t\t")
@@ -3965,9 +3985,11 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 			strings.write_string(&sb, s_var)
 			strings.write_string(&sb, "))\n\t\t_ = hg.create_effect(")
 		} else {
-			strings.write_string(&sb, "{ctx = ctx, wrapper = ")
-			strings.write_string(&sb, w_var)
-			strings.write_string(&sb, ", child = nil}\n\t\t_ = hg.create_effect(")
+			strings.write_string(&sb, "{ctx = ctx, start = ")
+			strings.write_string(&sb, a_var)
+			strings.write_string(&sb, ", end = ")
+			strings.write_string(&sb, b_var)
+			strings.write_string(&sb, ", frag = dom.create_fragment(), child = nil}\n\t\t_ = hg.create_effect(")
 		}
 		strings.write_string(&sb, s_var)
 		strings.write_string(&sb, ", ")

@@ -122,15 +122,35 @@ function buildIsland(propsBase64) {
 	checkbox.attrs.type = "checkbox";
 	checkbox.attrs["data-hg-id"] = "10";
 	checkbox.checked = false;
-	const eachWrapper = new FakeNode(1, "huginn-each");
-	eachWrapper.attrs["data-hg-id"] = "7";
+	const eachStart = comment("hg-each:7");
 	const li1 = new FakeNode(1, "li");
 	li1.append(new FakeNode(3, "#text", "alpha"));
 	const li2 = new FakeNode(1, "li");
 	li2.append(new FakeNode(3, "#text", "beta"));
-	eachWrapper.append(li1);
-	eachWrapper.append(li2);
-	list.append(eachWrapper);
+	const eachEnd = comment("hg-eeach:7");
+	list.append(eachStart);
+	list.append(li1);
+	list.append(li2);
+	list.append(eachEnd);
+
+	const reverseBtn = new FakeNode(1, "button");
+	reverseBtn.attrs.class = "reverse";
+	reverseBtn.attrs["data-hg-id"] = "11";
+	reverseBtn.append(new FakeNode(3, "#text", "reverse"));
+	const keyedList = new FakeNode(1, "ul");
+	keyedList.attrs.class = "keyed";
+	const keyedStart = comment("hg-each:12");
+	const keyedLi1 = new FakeNode(1, "li");
+	keyedLi1.attrs.class = "keyed_item";
+	keyedLi1.append(new FakeNode(3, "#text", "alpha"));
+	const keyedLi2 = new FakeNode(1, "li");
+	keyedLi2.attrs.class = "keyed_item";
+	keyedLi2.append(new FakeNode(3, "#text", "beta"));
+	const keyedEnd = comment("hg-eeach:12");
+	keyedList.append(keyedStart);
+	keyedList.append(keyedLi1);
+	keyedList.append(keyedLi2);
+	keyedList.append(keyedEnd);
 
 	div.append(span);
 	div.append(btn);
@@ -145,8 +165,10 @@ function buildIsland(propsBase64) {
 	div.append(input);
 	div.append(nameOut);
 	div.append(checkbox);
+	div.append(reverseBtn);
+	div.append(keyedList);
 	island.append(div);
-	return { island, div, text, btn, toggleBtn, ifStart, ifEnd, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox };
+	return { island, div, text, btn, toggleBtn, ifStart, ifEnd, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, input, nameOut, checkbox };
 }
 
 (async () => {
@@ -180,7 +202,7 @@ function buildIsland(propsBase64) {
 	});
 	const props10 = Buffer.alloc(8);
 	props10.writeBigInt64LE(10n);
-	const { island, div, text, btn, toggleBtn, addBtn, doubleBtn, resetBtn, eachWrapper, input, nameOut, checkbox } =
+	const { island, div, text, btn, toggleBtn, addBtn, doubleBtn, resetBtn, list, eachStart, eachEnd, reverseBtn, keyedList, keyedStart, keyedEnd, input, nameOut, checkbox } =
 		buildIsland(props10.toString("base64"));
 	await loader.ensureWasm();
 	assert.strictEqual(loader.hydrateElement(island), 1);
@@ -201,26 +223,51 @@ function buildIsland(propsBase64) {
 	toggleBtn.click();
 	assert.ok(visibleText(div).includes("shown") && !visibleText(div).includes("hidden"));
 
-	// {#each} rendered two items (rebuild replaced SSR children with fresh nodes)
-	assert.strictEqual(eachWrapper.childNodes.length, 2);
-	assert.strictEqual(visibleText(eachWrapper.childNodes[0]), "alpha");
-	assert.strictEqual(visibleText(eachWrapper.childNodes[1]), "beta");
+	// {#each} renders between comment anchors without any huginn-each wrapper
+	assert.ok(!div.childNodes.some(n => n.nodeType === 1 && n.tagName === "huginn-each"), "huginn-each nodes should not exist");
+	const eachItems = () => list.childNodes.filter(n => n.nodeType === 1 && n.tagName === "li");
+	assert.ok(list.childNodes.includes(eachStart) && list.childNodes.includes(eachEnd));
+	assert.strictEqual(eachItems().length, 2);
+	assert.strictEqual(visibleText(eachItems()[0]), "alpha");
+	assert.strictEqual(visibleText(eachItems()[1]), "beta");
 	addBtn.click();
-	assert.strictEqual(eachWrapper.childNodes.length, 3);
-	assert.strictEqual(visibleText(eachWrapper.childNodes[2]), "new item");
+	assert.strictEqual(eachItems().length, 3);
+	assert.strictEqual(visibleText(eachItems()[2]), "new item");
+
+	// keyed {#each} reuses item nodes while inserting and reordering between anchors
+	const keyedItems = () => keyedList.childNodes.filter(n => n.nodeType === 1 && n.tagName === "li");
+	assert.ok(keyedList.childNodes.includes(keyedStart) && keyedList.childNodes.includes(keyedEnd));
+	assert.strictEqual(keyedItems().length, 3);
+	assert.deepStrictEqual(keyedItems().map(n => visibleText(n)), ["alpha", "beta", "new"]);
+	const keyedAlphaNode = keyedItems()[0];
+	const keyedBetaNode = keyedItems()[1];
+	reverseBtn.click();
+	assert.deepStrictEqual(keyedItems().map(n => visibleText(n)), ["new", "beta", "alpha"]);
+	assert.strictEqual(keyedItems()[1], keyedBetaNode);
+	assert.strictEqual(keyedItems()[2], keyedAlphaNode);
+	reverseBtn.click();
+	assert.strictEqual(keyedItems()[0], keyedAlphaNode);
+	assert.strictEqual(keyedItems()[1], keyedBetaNode);
 
 	// per-item event handler receives (ctx, item): remove the first "alpha" item
-	const firstLi = eachWrapper.childNodes[0];
+	const firstLi = eachItems()[0];
 	const removeBtn = findButton(firstLi, "rm");
 	assert.strictEqual(removeBtn.tagName, "button");
 	removeBtn.click();
-	assert.strictEqual(eachWrapper.childNodes.length, 2);
-	assert.strictEqual(visibleText(eachWrapper.childNodes[0]), "beta");
-	assert.strictEqual(visibleText(eachWrapper.childNodes[1]), "new item");
+	assert.strictEqual(eachItems().length, 2);
+	assert.strictEqual(visibleText(eachItems()[0]), "beta");
+	assert.strictEqual(visibleText(eachItems()[1]), "new item");
+	assert.deepStrictEqual(keyedItems().map(n => visibleText(n)), ["beta", "new"]);
+	assert.ok(!keyedList.childNodes.includes(keyedAlphaNode), "removed keyed item should be detached");
 
 	// Repeated list rebuilds recycle DOM handle ids instead of growing forever
 	for (let i = 0; i < 8; i++) addBtn.click();
-	assert.strictEqual(eachWrapper.childNodes.length, 10);
+	assert.strictEqual(eachItems().length, 10);
+	assert.strictEqual(keyedItems().length, 10);
+	assert.ok(keyedList.childNodes.indexOf(keyedStart) < keyedList.childNodes.indexOf(keyedItems()[0]));
+	assert.ok(keyedList.childNodes.indexOf(keyedEnd) > keyedList.childNodes.indexOf(keyedItems()[9]));
+	reverseBtn.click();
+	assert.strictEqual(keyedItems().length, 10);
 	assert.ok(loader.handles.length < 300, "handle table grew: " + loader.handles.length);
 
 	// SFC @(server_action) client stub: double 12 -> 24

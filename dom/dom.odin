@@ -37,6 +37,9 @@ foreign env {
 	dom_branch_clear   :: proc(start: u32, end: u32) -> i32 ---
 	dom_branch_capture :: proc(start: u32, end: u32, frag: u32) -> i32 ---
 	dom_branch_restore :: proc(start: u32, end: u32, frag: u32) -> i32 ---
+	dom_insert_before   :: proc(ref: u32, child: u32) -> i32 ---
+	dom_detach_node     :: proc(node: u32) -> i32 ---
+	dom_reorder_between :: proc(start: u32, end: u32, ids: [^]u32, len: i32) -> i32 ---
 	dom_append_child   :: proc(parent: u32, child: u32) -> i32 ---
 	dom_remove_child   :: proc(parent: u32, child: u32) -> i32 ---
 	dom_reorder_children :: proc(parent: u32, ids: [^]u32, len: i32) ---
@@ -105,6 +108,22 @@ branch_capture :: proc(start, end, frag: DOM_Node) {
 
 branch_restore :: proc(start, end, frag: DOM_Node) {
 	_ = dom_branch_restore(u32(start), u32(end), u32(frag))
+}
+
+insert_before :: proc(ref, child: DOM_Node) -> bool {
+	return dom_insert_before(u32(ref), u32(child)) != 0
+}
+
+detach :: proc(node: DOM_Node) {
+	_ = dom_detach_node(u32(node))
+}
+
+reorder_between :: proc(start, end: DOM_Node, ids: []u32) {
+	if len(ids) > 0 {
+		_ = dom_reorder_between(u32(start), u32(end), raw_data(ids), i32(len(ids)))
+		return
+	}
+	_ = dom_reorder_between(u32(start), u32(end), nil, 0)
 }
 
 append_child :: proc(parent, child: DOM_Node) -> bool {
