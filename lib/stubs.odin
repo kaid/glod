@@ -119,6 +119,8 @@ list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> (
 unread_notification_count :: proc(user_id: i64) -> int { _ = user_id; return 0 }
 mark_notification_read :: proc(user_id, notification_id: i64) -> string { _ = user_id; _ = notification_id; return "unavailable in wasm" }
 mark_all_notifications_read :: proc(user_id: i64) -> string { _ = user_id; return "unavailable in wasm" }
+notification_prefs :: proc(user_id: i64) -> Notification_Prefs { _ = user_id; return Notification_Prefs{comments = true, replies = true, mentions = true, editorial = true} }
+update_notification_prefs :: proc(user_id: i64, comments, replies, mentions, editorial: bool) -> string { _ = user_id; _ = comments; _ = replies; _ = mentions; _ = editorial; return "unavailable in wasm" }
 unhide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
 list_all_comments :: proc(limit := 200) -> []Comment { _ = limit; return nil }
 list_all_comments_query :: proc(filter: Comment_Admin_Filter) -> ([]Comment, int) { _ = filter; return nil, 0 }

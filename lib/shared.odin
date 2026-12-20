@@ -582,6 +582,13 @@ Diff_Line :: struct {
 	text:         string,
 }
 
+Notification_Prefs :: struct {
+	comments:  bool,
+	replies:   bool,
+	mentions:  bool,
+	editorial: bool,
+}
+
 Notification :: struct {
 	id:             i64,
 	user_id:        i64,
@@ -656,6 +663,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "email_change": return "changed email"
 	case "email_verify": return "verified email"
 	case "email_verification_request": return "requested email verification"
+	case "notification_prefs": return "updated notification preferences"
 	}
 	return action
 }

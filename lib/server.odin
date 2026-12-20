@@ -131,7 +131,11 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   email TEXT NOT NULL DEFAULT '',
-  email_verified INTEGER NOT NULL DEFAULT 0
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  notify_email_comments INTEGER NOT NULL DEFAULT 1,
+  notify_email_replies INTEGER NOT NULL DEFAULT 1,
+  notify_email_mentions INTEGER NOT NULL DEFAULT 1,
+  notify_email_editorial INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS stories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -214,6 +218,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   kind TEXT NOT NULL DEFAULT 'comment',
   story_id INTEGER NOT NULL DEFAULT 0,
   comment_id INTEGER NOT NULL DEFAULT 0,
+  detail TEXT NOT NULL DEFAULT '',
   read_at INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
@@ -362,7 +367,7 @@ CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, ki
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([7]string{
+	for alter_sql in ([12]string{
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
@@ -370,6 +375,11 @@ CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, ki
 		"ALTER TABLE invites ADD COLUMN send_error TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN notify_email_comments INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN notify_email_replies INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN notify_email_mentions INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN notify_email_editorial INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
 	}) {
 		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
 		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)
@@ -394,7 +404,7 @@ CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, ki
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 15
+CURRENT_SCHEMA_VERSION :: 16
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -810,6 +820,7 @@ assign_story_editor :: proc(story_id, actor_id, editor_id: i64) -> string {
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not assign editor."
 	if editor_id > 0 {
 		record_audit(actor_id, "story_assign", "story", story_id, i64_string(editor_id))
+		if editor_id != actor_id do create_notification(editor_id, actor_id, "editorial", story_id, 0, "Assigned as editor")
 	} else {
 		record_audit(actor_id, "story_unassign", "story", story_id)
 	}
@@ -2141,6 +2152,49 @@ comment_belongs_to :: proc(comment_id, story_id: i64) -> bool {
 	return false
 }
 
+parse_comment_mentions :: proc(text: string) -> []string {
+	out := make([dynamic]string, 0, 4)
+	seen := make(map[string]bool)
+	defer delete(seen)
+	i := 0
+	for i < len(text) {
+		if text[i] != '@' {
+			i += 1
+			continue
+		}
+		if i > 0 {
+			prev := text[i - 1]
+			if (prev >= 'a' && prev <= 'z') || (prev >= 'A' && prev <= 'Z') || (prev >= '0' && prev <= '9') || prev == '_' || prev == '.' {
+				i += 1
+				continue
+			}
+		}
+		j := i + 1
+		for j < len(text) {
+			ch := text[j]
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' {
+				j += 1
+			} else {
+				break
+			}
+		}
+		name_len := j - i - 1
+		if name_len >= 3 && name_len <= 24 {
+			uname := strings.to_lower(text[i + 1:j], context.allocator)
+			if !seen[uname] && len(out) < 10 {
+				seen[uname] = true
+				append(&out, uname)
+			}
+		}
+		if j > i + 1 {
+			i = j
+		} else {
+			i += 1
+		}
+	}
+	return out[:]
+}
+
 create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
 	st, found := get_story(story_id)
@@ -2161,9 +2215,12 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not post response."
 	comment_id := sqlite3_last_insert_rowid(g_db)
+	notified := make(map[i64]bool)
+	defer delete(notified)
 	st_author := st.author_id
 	if st_author != author_id {
 		create_notification(st_author, author_id, "comment", story_id, comment_id)
+		notified[st_author] = true
 	}
 	if parent > 0 {
 		pstmt := db_prepare("SELECT author_id FROM comments WHERE id = ?1")
@@ -2171,12 +2228,19 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 			_ = sqlite3_bind_int64(pstmt, 1, parent)
 			if sqlite3_step(pstmt) == SQLITE_ROW {
 				parent_author := sqlite3_column_int64(pstmt, 0)
-				if parent_author > 0 && parent_author != author_id && parent_author != st_author {
+				if parent_author > 0 && parent_author != author_id && !notified[parent_author] {
 					create_notification(parent_author, author_id, "reply", story_id, comment_id)
+					notified[parent_author] = true
 				}
 			}
 			_ = sqlite3_finalize(pstmt)
 		}
+	}
+	for uname in parse_comment_mentions(text) {
+		mu, mok := find_user_by_username(uname)
+		if !mok || mu.id == author_id || notified[mu.id] do continue
+		notified[mu.id] = true
+		create_notification(mu.id, author_id, "mention", story_id, comment_id)
 	}
 	return comment_id, ""
 }
@@ -2408,9 +2472,9 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 // Image uploads (raw binary POST /api/uploads, served from /uploads/<name>)
 // ---------------------------------------------------------------------------
 
-create_notification :: proc(user_id, actor_id: i64, kind: string, story_id, comment_id: i64) {
+create_notification :: proc(user_id, actor_id: i64, kind: string, story_id, comment_id: i64, detail := "") {
 	if user_id <= 0 || actor_id <= 0 || user_id == actor_id do return
-	stmt := db_prepare("INSERT INTO notifications (user_id, actor_id, kind, story_id, comment_id, read_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)")
+	stmt := db_prepare("INSERT INTO notifications (user_id, actor_id, kind, story_id, comment_id, detail, read_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)")
 	if stmt == nil do return
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, user_id)
@@ -2418,8 +2482,9 @@ create_notification :: proc(user_id, actor_id: i64, kind: string, story_id, comm
 	stmt_bind_text(stmt, 3, kind)
 	_ = sqlite3_bind_int64(stmt, 4, story_id)
 	_ = sqlite3_bind_int64(stmt, 5, comment_id)
-	_ = sqlite3_bind_int64(stmt, 6, now_unix())
-	_ = sqlite3_step(stmt)
+	stmt_bind_text(stmt, 6, detail)
+	_ = sqlite3_bind_int64(stmt, 7, now_unix())
+	if sqlite3_step(stmt) == SQLITE_DONE do _ = enqueue_notification_email(user_id, actor_id, kind, story_id, comment_id, detail)
 }
 
 list_notifications :: proc(user_id: i64, limit := 100) -> []Notification {
@@ -2427,7 +2492,7 @@ list_notifications :: proc(user_id: i64, limit := 100) -> []Notification {
 	if user_id <= 0 do return out[:]
 	lim := limit
 	if lim <= 0 do lim = 100
-	sql := fmt.aprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(c.body, ''), n.read_at, n.created_at
+	sql := fmt.aprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(NULLIF(n.detail, ''), COALESCE(c.body, '')), n.read_at, n.created_at
 		FROM notifications n
 		LEFT JOIN users actor ON actor.id = n.actor_id
 		LEFT JOIN stories s ON s.id = n.story_id
@@ -2465,7 +2530,7 @@ list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> (
 	status := strings.trim_space(filter.filter)
 	if status == "unread" {
 		append(&clauses, "n.read_at = 0")
-	} else if status == "comment" || status == "reply" {
+	} else if status == "comment" || status == "reply" || status == "mention" || status == "editorial" {
 		append(&clauses, fmt.tprintf("n.kind = ?%d", len(args) + 2))
 		append(&args, status)
 	}
@@ -2473,7 +2538,7 @@ list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> (
 	if len(q) > 0 {
 		pat := fmt.tprintf("%%%s%%", q)
 		idx := len(args) + 2
-		append(&clauses, fmt.tprintf("(COALESCE(c.body, '') LIKE ?%d OR COALESCE(s.title, '') LIKE ?%d OR COALESCE(actor.username, '') LIKE ?%d OR COALESCE(actor.display_name, '') LIKE ?%d)", idx, idx, idx, idx))
+		append(&clauses, fmt.tprintf("(COALESCE(c.body, '') LIKE ?%d OR COALESCE(n.detail, '') LIKE ?%d OR COALESCE(s.title, '') LIKE ?%d OR COALESCE(actor.username, '') LIKE ?%d OR COALESCE(actor.display_name, '') LIKE ?%d)", idx, idx, idx, idx, idx))
 		append(&args, pat)
 	}
 	where_sql := strings.join(clauses[:], " AND ", context.allocator)
@@ -2493,7 +2558,7 @@ list_notifications_query :: proc(user_id: i64, filter: Notification_Filter) -> (
 	if per_page <= 0 do per_page = 30
 	if per_page > 100 do per_page = 100
 	offset := (page - 1) * per_page
-	sql := fmt.tprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(c.body, ''), n.read_at, n.created_at %s WHERE %s ORDER BY n.created_at DESC, n.id DESC LIMIT %d OFFSET %d`, base, where_sql, per_page, offset)
+	sql := fmt.tprintf(`SELECT n.id, n.user_id, n.actor_id, COALESCE(actor.username, 'Unknown'), COALESCE(actor.display_name, 'Someone'), n.kind, n.story_id, n.comment_id, COALESCE(s.title, 'Untitled'), COALESCE(NULLIF(n.detail, ''), COALESCE(c.body, '')), n.read_at, n.created_at %s WHERE %s ORDER BY n.created_at DESC, n.id DESC LIMIT %d OFFSET %d`, base, where_sql, per_page, offset)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:], total
 	defer _ = sqlite3_finalize(stmt)
@@ -2550,6 +2615,36 @@ mark_all_notifications_read :: proc(user_id: i64) -> string {
 	_ = sqlite3_bind_int64(stmt, 1, now_unix())
 	_ = sqlite3_bind_int64(stmt, 2, user_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update notifications."
+	return ""
+}
+
+notification_prefs :: proc(user_id: i64) -> Notification_Prefs {
+	if user_id <= 0 do return Notification_Prefs{comments = true, replies = true, mentions = true, editorial = true}
+	stmt := db_prepare("SELECT notify_email_comments, notify_email_replies, notify_email_mentions, notify_email_editorial FROM users WHERE id = ?1")
+	if stmt == nil do return Notification_Prefs{comments = true, replies = true, mentions = true, editorial = true}
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, user_id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return Notification_Prefs{comments = true, replies = true, mentions = true, editorial = true}
+	return Notification_Prefs{
+		comments = sqlite3_column_int64(stmt, 0) != 0,
+		replies = sqlite3_column_int64(stmt, 1) != 0,
+		mentions = sqlite3_column_int64(stmt, 2) != 0,
+		editorial = sqlite3_column_int64(stmt, 3) != 0,
+	}
+}
+
+update_notification_prefs :: proc(user_id: i64, comments, replies, mentions, editorial: bool) -> string {
+	if user_id <= 0 do return "Not signed in."
+	stmt := db_prepare("UPDATE users SET notify_email_comments = ?1, notify_email_replies = ?2, notify_email_mentions = ?3, notify_email_editorial = ?4 WHERE id = ?5")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, comments ? 1 : 0)
+	_ = sqlite3_bind_int64(stmt, 2, replies ? 1 : 0)
+	_ = sqlite3_bind_int64(stmt, 3, mentions ? 1 : 0)
+	_ = sqlite3_bind_int64(stmt, 4, editorial ? 1 : 0)
+	_ = sqlite3_bind_int64(stmt, 5, user_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save notification preferences."
+	record_audit(user_id, "notification_prefs", "user", user_id)
 	return ""
 }
 
@@ -3414,6 +3509,17 @@ restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 	return ""
 }
 
+notify_staff_of_review :: proc(story_id, actor_id: i64, detail: string) {
+	stmt := db_prepare("SELECT id FROM users WHERE role IN ('admin', 'editor') AND id != ?1 ORDER BY id ASC")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, actor_id)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		uid := sqlite3_column_int64(stmt, 0)
+		create_notification(uid, actor_id, "editorial", story_id, 0, detail)
+	}
+}
+
 submit_for_review :: proc(story_id, actor_id: i64) -> string {
 	st, ok := get_story(story_id)
 	if !ok do return "Story not found."
@@ -3427,6 +3533,11 @@ submit_for_review :: proc(story_id, actor_id: i64) -> string {
 	_ = sqlite3_bind_int64(up, 1, now_unix())
 	_ = sqlite3_bind_int64(up, 2, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not submit for review."
+	if st.assigned_editor_id > 0 {
+		if st.assigned_editor_id != actor_id do create_notification(st.assigned_editor_id, actor_id, "editorial", story_id, 0, "Submitted for review")
+	} else {
+		notify_staff_of_review(story_id, actor_id, "Submitted for review")
+	}
 	record_audit(actor_id, "story_submit_review", "story", story_id, st.title)
 	return ""
 }
@@ -3449,6 +3560,7 @@ approve_story :: proc(story_id, actor_id: i64) -> string {
 	_ = sqlite3_bind_int64(up, 3, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not approve story."
 	sync_story_fts(story_id)
+	if st.author_id != actor_id do create_notification(st.author_id, actor_id, "editorial", story_id, 0, "Approved and published")
 	record_audit(actor_id, "story_approve", "story", story_id, st.title)
 	return ""
 }
@@ -3465,6 +3577,7 @@ request_changes :: proc(story_id, actor_id: i64) -> string {
 	_ = sqlite3_bind_int64(up, 1, now_unix())
 	_ = sqlite3_bind_int64(up, 2, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not request changes."
+	if st.author_id != actor_id do create_notification(st.author_id, actor_id, "editorial", story_id, 0, "Changes requested")
 	record_audit(actor_id, "story_request_changes", "story", story_id, st.title)
 	return ""
 }

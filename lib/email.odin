@@ -712,6 +712,77 @@ attach_invited_email :: proc(user_id: i64, email: string) -> string {
 	return ""
 }
 
+notification_pref_allows :: proc(kind: string, prefs: Notification_Prefs) -> bool {
+	switch kind {
+	case "comment": return prefs.comments
+	case "reply": return prefs.replies
+	case "mention": return prefs.mentions
+	case "editorial": return prefs.editorial
+	}
+	return false
+}
+
+enqueue_notification_email :: proc(recipient_id, actor_id: i64, kind: string, story_id, comment_id: i64, detail: string) -> string {
+	if recipient_id <= 0 || actor_id <= 0 || recipient_id == actor_id do return ""
+	recipient, rok := find_user_by_id(recipient_id)
+	if !rok || len(recipient.email) == 0 || !recipient.email_verified do return ""
+	prefs := notification_prefs(recipient_id)
+	if !notification_pref_allows(kind, prefs) do return ""
+	actor_name := "Someone"
+	if actor, aok := find_user_by_id(actor_id); aok && len(strings.trim_space(actor.display_name)) > 0 do actor_name = strings.trim_space(actor.display_name)
+	title := "Untitled story"
+	if st, sok := get_story(story_id); sok && len(strings.trim_space(st.title)) > 0 do title = strings.trim_space(st.title)
+	snippet := strings.trim_space(detail)
+	if len(snippet) == 0 && comment_id > 0 {
+		cstmt := db_prepare("SELECT body FROM comments WHERE id = ?1")
+		if cstmt != nil {
+			_ = sqlite3_bind_int64(cstmt, 1, comment_id)
+			if sqlite3_step(cstmt) == SQLITE_ROW do snippet = strings.trim_space(stmt_col_text(cstmt, 0))
+			_ = sqlite3_finalize(cstmt)
+		}
+	}
+	if len(snippet) > 0 do snippet = excerpt(snippet, 240)
+	base := invite_public_base("")
+	link := fmt.aprintf("%s/story/%d", base, story_id)
+	if comment_id > 0 do link = fmt.aprintf("%s#comment-%d", link, comment_id)
+	subject := ""
+	prefix := ""
+	switch kind {
+	case "comment":
+		subject = fmt.aprintf("New response on \"%s\"", title)
+		prefix = fmt.aprintf("%s responded to \"%s\".", actor_name, title)
+	case "reply":
+		subject = fmt.aprintf("%s replied to your response on \"%s\"", actor_name, title)
+		prefix = fmt.aprintf("%s replied to your response on \"%s\".", actor_name, title)
+	case "mention":
+		subject = fmt.aprintf("%s mentioned you on \"%s\"", actor_name, title)
+		prefix = fmt.aprintf("%s mentioned you on \"%s\".", actor_name, title)
+	case "editorial":
+		subject = fmt.aprintf("Editorial update for \"%s\"", title)
+		if len(snippet) > 0 {
+			prefix = fmt.aprintf("%s: %s", actor_name, snippet)
+		} else {
+			prefix = fmt.aprintf("%s sent an editorial update.", actor_name)
+		}
+	case:
+		return ""
+	}
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "Hello,\n\n")
+	strings.write_string(&b, prefix)
+	strings.write_string(&b, "\n\n")
+	if len(snippet) > 0 && kind != "editorial" {
+		strings.write_string(&b, "\"")
+		strings.write_string(&b, snippet)
+		strings.write_string(&b, "\"\n\n")
+	}
+	strings.write_string(&b, "View: ")
+	strings.write_string(&b, link)
+	strings.write_string(&b, "\n\nYou can change which emails you receive in Account settings.\n")
+	return enqueue_account_mail("notification", recipient.email, subject, strings.to_string(b), link)
+}
+
 email_settings :: proc() -> Email_Settings {
 	cfg := runtime_config()
 	tls := normalize_smtp_tls(cfg.smtp_tls)

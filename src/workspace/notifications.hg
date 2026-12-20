@@ -70,6 +70,8 @@ valid_notif_filter :: proc(raw: string) -> string {
 	case "unread": return "unread"
 	case "comment": return "comment"
 	case "reply": return "reply"
+	case "mention": return "mention"
+	case "editorial": return "editorial"
 	}
 	return "all"
 }
@@ -106,6 +108,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		if len(story_title) == 0 do story_title = "Untitled story"
 		action_text := "responded to"
 		if n.kind == "reply" do action_text = "replied to your response on"
+		else if n.kind == "mention" do action_text = "mentioned you on"
+		else if n.kind == "editorial" do action_text = "sent an editorial update on"
 		body := app.excerpt(n.body, 140)
 		row_class := "notif-row"
 		if !n.read do row_class = "notif-row is-unread"
@@ -123,9 +127,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unread = !n.read,
 		}
 	}
-	tabs := make([]Filter_Tab, 4)
-	keys := [4]string{"all", "unread", "comment", "reply"}
-	labels := [4]string{"All", "Unread", "Comments", "Replies"}
+	tabs := make([]Filter_Tab, 6)
+	keys := [6]string{"all", "unread", "comment", "reply", "mention", "editorial"}
+	labels := [6]string{"All", "Unread", "Comments", "Replies", "Mentions", "Editorial"}
 	for key, i in keys {
 		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(key == filter))
 		if key == filter do cls = fmt.tprintf("%s is-active", cls)

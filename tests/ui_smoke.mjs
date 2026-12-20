@@ -584,8 +584,8 @@ try {
 	await wait(`!!document.querySelector('form[action="/workspace/account"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
 	await waitForScript('/interactions.js');
 	await assertLazyScripts(['/interactions.js'], 'account');
-	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 3 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
-	assert(await ev(`!!document.querySelector('input[name="email"]') && !!document.querySelector('.settings-card .email-status, .settings-card h2')`), 'account page should expose the email settings card');
+	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 4 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
+	assert(await ev(`!!document.querySelector('input[name="email"]') && document.querySelectorAll('input[name^="notify_"]').length === 4`), 'account page should expose email and notification preference controls');
 	assert(await ev(`(() => { const a = document.querySelector('.settings-actions a'); return a?.getAttribute('href') === '/u/ada'; })()`), 'View profile link should point at the resolved username route');
 	await shot('account_settings');
 	await ev(`(() => {
@@ -827,8 +827,8 @@ try {
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-side-link.is-active[href="/workspace/notifications"]')`), 'notifications page should render inside the workspace shell');
 	assert(await ev(`!!document.querySelector('.admin-sub')`), 'notification summary should render');
 	assert(await ev(`!!document.querySelector('.notif-filter-form input[name="q"]') && !!document.querySelector('[data-bulk-form][data-bulk-noun="notification"]')`), 'notification filters and bulk toolbar should render');
-	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 4`, 3000);
-	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 4, 'notification filters should expose four tabs');
+	await wait(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length === 6`, 3000);
+	assert.equal(await ev(`document.querySelectorAll('[data-andvari-tabs] [role="tab"]').length`), 6, 'notification filters should expose six tabs');
 	await ev(`(() => { const q=document.querySelector('.notif-filter-form input[name="q"]'); q.value='zzznomatch'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.notif-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=zzznomatch') && !!document.querySelector('.admin-empty') && document.querySelector('.admin-empty').textContent.includes('No matching notifications.')`, 5000);
 	assert(await ev(`document.querySelector('.admin-empty')?.getAttribute('data-slot') === 'empty-state' && document.querySelector('.admin-empty')?.classList.contains('andvari-empty')`), 'empty states should use the Andvari EmptyState component');

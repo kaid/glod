@@ -153,7 +153,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 15);
+	assert.equal(healthJson.schema, 16);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -1382,10 +1382,18 @@ try {
 	assert(!auditRows(auditRangeMiss).includes('approved story'), 'audit range should exclude events before from');
 	assert(auditRangeMiss.includes('No audit entries match these filters.'));
 
-	// ---- Notifications: comments, replies, read state, auth ----
+	// ---- Notifications: comments, replies, mentions, editorial mail, read state, auth ----
 	let notifAnon = await fetch(base + '/workspace/notifications', { redirect: 'manual' });
 	assert.equal(notifAnon.status, 303);
 	assert.equal(notifAnon.headers.get('location'), '/login');
+	// Give Bob a verified email so notification email delivery + preferences can be exercised.
+	let bobEmailSave = await postForm('/workspace/account', { intent: 'email', email: 'bob@example.com' }, bob);
+	assert.equal(bobEmailSave.status, 303);
+	await fetch(base + '/workspace/account', { headers: { Cookie: bob } });
+	const bobVerifyLink = queryDb("SELECT invite_url FROM email_outbox WHERE kind = 'email_verify' AND to_email = 'bob@example.com' ORDER BY id DESC LIMIT 1");
+	const bobEmailToken = accountTokenFromLink(bobVerifyLink, '/verify-email');
+	const bobVerifyPage = await (await fetch(base + '/verify-email?token=' + bobEmailToken)).text();
+	assert(bobVerifyPage.includes('Email verified'), 'bob email should verify');
 	let bobNotifyComment = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'Notify bob comment probe' }, bob);
 	assert.equal(bobNotifyComment.status, 303);
 	let adaNotifs = await fetch(base + '/workspace/notifications', { headers: { Cookie: ada } });
@@ -1396,6 +1404,11 @@ try {
 	assert(adaNotifsHtml.includes('Admin Edited Title'));
 	assert(adaNotifsHtml.includes('is-unread'));
 	assert(adaNotifsHtml.includes('Mark all read'));
+	const adaCommentMail = queryDb("SELECT status || '|' || subject || '|' || body || '|' || invite_url FROM email_outbox WHERE kind = 'notification' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(adaCommentMail[0], 'sent', 'comment notification email should be sent via local outbox');
+	assert(adaCommentMail[1].includes('New response'), 'comment email subject should describe a new response: ' + adaCommentMail[1]);
+	assert(adaCommentMail[2].includes('Notify bob comment probe'), 'comment email body should include the comment');
+	assert(adaCommentMail[3].includes(`/story/${storyId}#comment-`), 'comment email link should point at the comment');
 	const adaHomeNav = await (await fetch(base + '/', { headers: { Cookie: ada } })).text();
 	assert.match(adaHomeNav, /Inbox \(\d+\)/, 'unread notification count should show in nav');
 	const notifCommentFilter = await (await fetch(base + '/workspace/notifications?filter=comment&q=Notify', { headers: { Cookie: ada } })).text();
@@ -1429,6 +1442,20 @@ try {
 	const bobNotifs = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: bob } })).text();
 	assert(bobNotifs.includes('Reply notify probe'));
 	assert(bobNotifs.includes('replied to your response on'));
+	const bobReplyMail = queryDb("SELECT status || '|' || subject || '|' || body FROM email_outbox WHERE kind = 'notification' AND to_email = 'bob@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(bobReplyMail[0], 'sent', 'reply notification email should be sent');
+	assert(bobReplyMail[1].includes('replied to your response'), 'reply email subject should mention reply: ' + bobReplyMail[1]);
+	assert(bobReplyMail[2].includes('Reply notify probe'), 'reply email body should include the reply');
+	// @mentions create in-app notifications + email and support a dedicated filter.
+	let mentionComment = await postForm(`/story/${storyId}`, { story_id: String(storyId), body: 'Mention probe @bob please take a look' }, ada);
+	assert.equal(mentionComment.status, 303);
+	const bobMentionPage = await (await fetch(base + '/workspace/notifications?filter=mention', { headers: { Cookie: bob } })).text();
+	assert(bobMentionPage.includes('Mention probe @bob'), 'mention filter should include the mention');
+	assert(bobMentionPage.includes('mentioned you on'), 'mention notification should describe the mention');
+	const bobMentionMail = queryDb("SELECT status || '|' || subject || '|' || body FROM email_outbox WHERE kind = 'notification' AND to_email = 'bob@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(bobMentionMail[0], 'sent', 'mention notification email should be sent');
+	assert(bobMentionMail[1].includes('mentioned you'), 'mention email subject should mention mention: ' + bobMentionMail[1]);
+	assert(bobMentionMail[2].includes('Mention probe @bob'), 'mention email body should include the comment');
 	const bobReplyFilter = await (await fetch(base + '/workspace/notifications?filter=reply', { headers: { Cookie: bob } })).text();
 	assert(bobReplyFilter.includes('Reply notify probe'));
 	const bobNotifId = /name="notification_id" value="(\d+)"/.exec(bobReplyFilter)?.[1];
@@ -1458,6 +1485,51 @@ try {
 	assert(bobAfterRead.includes('All caught up.'));
 	const bobHomeNav = await (await fetch(base + '/', { headers: { Cookie: bob } })).text();
 	assert(!/Inbox \(\d+\)/.test(bobHomeNav), 'nav unread badge should clear after mark all read');
+
+	// Notification email preferences persist and gate email delivery (in-app notifications stay).
+	let bobPrefsOff = await postForm('/workspace/account', { intent: 'notifications', notify_comments: '1', notify_mentions: '1', notify_editorial: '1' }, bob);
+	assert.equal(bobPrefsOff.status, 303);
+	assert.equal(bobPrefsOff.res.headers.get('location'), '/workspace/account?prefs_saved=1');
+	const bobPrefsPage = await (await fetch(base + '/workspace/account?prefs_saved=1', { headers: { Cookie: bob } })).text();
+	assert(bobPrefsPage.includes('Notification preferences saved.'), 'preference save should show a flash');
+	assert(bobPrefsPage.includes('name="notify_comments"') && bobPrefsPage.includes('name="notify_replies"') && bobPrefsPage.includes('name="notify_mentions"') && bobPrefsPage.includes('name="notify_editorial"'), 'account page should render notification preference checkboxes');
+	assert.equal(queryDb("SELECT notify_email_comments || '|' || notify_email_replies || '|' || notify_email_mentions || '|' || notify_email_editorial FROM users WHERE username = 'bob'"), '1|0|1|1', 'notification prefs should persist unchecked categories');
+	let suppressedReply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: bobCommentId, body: 'Pref suppressed reply probe' }, ada);
+	assert.equal(suppressedReply.status, 303);
+	const bobSuppressedNotifs = await (await fetch(base + '/workspace/notifications', { headers: { Cookie: bob } })).text();
+	assert(bobSuppressedNotifs.includes('Pref suppressed reply probe'), 'in-app reply notification should still appear when email pref is off');
+	assert.equal(queryDb("SELECT COUNT(*) FROM email_outbox WHERE kind = 'notification' AND to_email = 'bob@example.com' AND body LIKE '%Pref suppressed reply probe%'"), '0', 'disabled reply email preference should suppress email');
+	let bobPrefsOn = await postForm('/workspace/account', { intent: 'notifications', notify_comments: '1', notify_replies: '1', notify_mentions: '1', notify_editorial: '1' }, bob);
+	assert.equal(bobPrefsOn.status, 303);
+	assert.equal(queryDb("SELECT notify_email_comments || '|' || notify_email_replies || '|' || notify_email_mentions || '|' || notify_email_editorial FROM users WHERE username = 'bob'"), '1|1|1|1');
+	let enabledReply = await postForm(`/story/${storyId}`, { story_id: String(storyId), parent_id: bobCommentId, body: 'Pref enabled reply probe' }, ada);
+	assert.equal(enabledReply.status, 303);
+	await fetch(base + '/workspace/notifications', { headers: { Cookie: bob } });
+	assert.equal(queryDb("SELECT COUNT(*) FROM email_outbox WHERE kind = 'notification' AND to_email = 'bob@example.com' AND body LIKE '%Pref enabled reply probe%'"), '1', 're-enabled reply pref should queue email');
+
+	// Editorial workflow notifications + email: submit review notifies staff, approval notifies author.
+	let erinEditorial = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Editorial Email Probe', subtitle: '', tags: '', body: '<p>Ready for editorial review</p>', cover_image: '' }, erin);
+	assert.equal(erinEditorial.status, 303);
+	const editorialId = Number(/id=(\d+)/.exec(erinEditorial.res.headers.get('location') || '')[1]);
+	let erinSubmit = await postForm('/workspace/stories', { id: String(editorialId), filter: 'drafts', intent: 'submit_review' }, erin);
+	assert.equal(erinSubmit.status, 303);
+	const adaEditorialPage = await (await fetch(base + '/workspace/notifications?filter=editorial', { headers: { Cookie: ada } })).text();
+	assert(adaEditorialPage.includes('Editorial Email Probe'), 'editorial filter should include submitted story');
+	assert(adaEditorialPage.includes('sent an editorial update on'), 'editorial notification should describe editorial update');
+	const adaSubmitMail = queryDb("SELECT status || '|' || subject || '|' || body || '|' || invite_url FROM email_outbox WHERE kind = 'notification' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(adaSubmitMail[0], 'sent', 'editorial submit email should be sent');
+	assert(adaSubmitMail[1].includes('Editorial update'), 'editorial email subject should mention editorial update: ' + adaSubmitMail[1]);
+	assert(adaSubmitMail[2].includes('Submitted for review'), 'editorial email body should include the update');
+	assert(adaSubmitMail[3].includes(`/story/${editorialId}`), 'editorial email link should point at the story');
+	let adaApproveEditorial = await postForm('/workspace/stories', { story_id: String(editorialId), intent: 'approve' }, ada);
+	assert.equal(adaApproveEditorial.status, 303);
+	const erinEditorialNotifs = await (await fetch(base + '/workspace/notifications?filter=editorial', { headers: { Cookie: erin } })).text();
+	assert(erinEditorialNotifs.includes('Editorial Email Probe'), 'author should receive editorial notification');
+	assert(erinEditorialNotifs.includes('Approved and published'), 'author editorial notification should include approval detail');
+	const erinEmailNow = queryDb("SELECT email FROM users WHERE username = 'erin'");
+	const erinEditorialMail = queryDb("SELECT status || '|' || subject || '|' || body FROM email_outbox WHERE kind = 'notification' AND to_email = '" + erinEmailNow + "' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(erinEditorialMail[0], 'sent', 'editorial approval email should be sent to author');
+	assert(erinEditorialMail[2].includes('Approved and published'), 'editorial approval email should include detail');
 
 	// ---- Comment moderation page: staff list, hide/unhide, permissions ----
 	let commentsAnon = await fetch(base + '/workspace/comments', { redirect: 'manual' });
