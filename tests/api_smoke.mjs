@@ -93,6 +93,12 @@ function inviteTokenFromLink(link) {
 	return m[1];
 }
 
+function accountTokenFromLink(link, route) {
+	const m = new RegExp(route + '\\?token=([0-9a-f]+)').exec(link || '');
+	assert(m, `${route} link should contain a token: ${link}`);
+	return m[1];
+}
+
 function crc32(buf) {
 	let c = 0xffffffff;
 	for (let i = 0; i < buf.length; i++) {
@@ -147,7 +153,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 14);
+	assert.equal(healthJson.schema, 15);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -827,6 +833,7 @@ try {
 	assert.equal(regInvite.status, 303);
 	assert.equal(regInvite.res.headers.get('location'), '/workspace/write');
 	assert(regInvite.cookie, 'invite registration should sign in');
+	assert.equal(queryDb("SELECT email || '|' || email_verified FROM users WHERE username = 'invitee'"), 'invitee@example.com|1', 'invite registration should attach and verify the invited email');
 	const collabUsed = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(collabUsed.includes('Used by Invitee'), 'invite should show who used it');
 	let regReuse = await postForm('/register', { username: 'invitee2', display_name: 'Invitee Two', password: 'secret12', invite: inviteToken });
@@ -1123,6 +1130,122 @@ try {
 		}
 	}
 	assert(regLimited, 'registration should be rate limited');
+
+	// ---- Email verification, account email updates and password reset ----
+	const loginWithForgot = visibleHtml(await (await fetch(base + '/login')).text());
+	assert(loginWithForgot.includes('href="/forgot-password"'), 'login page should link to forgot password');
+	const forgotPageRes = await fetch(base + '/forgot-password');
+	assert.equal(forgotPageRes.status, 200);
+	const forgotHtml = await forgotPageRes.text();
+	assert(forgotHtml.includes('action="/forgot-password"') && forgotHtml.includes('name="email"'), 'forgot password should render an email form');
+	let forgotBad = await postForm('/forgot-password', { email: 'not-an-email' });
+	assert.equal(forgotBad.status, 400);
+	assert.match(forgotBad.text, /valid email/);
+	let forgotUnknown = await postForm('/forgot-password', { email: 'nobody@example.com' });
+	assert.equal(forgotUnknown.status, 303);
+	assert.equal(forgotUnknown.res.headers.get('location'), '/forgot-password?sent=1');
+	const forgotSentHtml = await (await fetch(base + '/forgot-password?sent=1')).text();
+	assert(forgotSentHtml.includes('If an account with that email exists'), 'forgot password should use a generic sent message');
+	assert.equal(queryDb("SELECT COUNT(*) FROM email_outbox WHERE kind = 'password_reset' AND to_email = 'nobody@example.com'"), '0', 'unknown email should not enqueue reset mail');
+
+	// Open registration accepts an optional email and sends a verification link.
+	let erinReg = await postForm('/register', { username: 'erin', display_name: 'Erin', email: 'Erin@Example.com', password: 'secret12' });
+	assert.equal(erinReg.status, 303, 'registration with optional email should succeed');
+	let erin = erinReg.cookie;
+	assert(erin, 'registration with email should sign in');
+	const erinRow = queryDb("SELECT id || '|' || email || '|' || email_verified FROM users WHERE username = 'erin'").split('|');
+	const erinId = erinRow[0];
+	assert.equal(erinRow[1], 'erin@example.com', 'registration email should normalize to lowercase');
+	assert.equal(erinRow[2], '0', 'registration email should start unverified');
+	const erinAccountHtml = await (await fetch(base + '/workspace/account', { headers: { Cookie: erin } })).text();
+	assert(erinAccountHtml.includes('Email address') && erinAccountHtml.includes('Not verified') && erinAccountHtml.includes('Resend verification'), 'account page should show email status and resend action');
+	const verifyOutbox1 = queryDb("SELECT status || '|' || invite_url FROM email_outbox WHERE kind = 'email_verify' AND to_email = 'erin@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	assert.equal(verifyOutbox1[0], 'sent', 'local outbox should mark verification email sent');
+	assert(verifyOutbox1[1].startsWith(base + '/verify-email?token='), 'verification link should use request origin: ' + verifyOutbox1[1]);
+	const erinToken = accountTokenFromLink(verifyOutbox1[1], '/verify-email');
+	const verifyDbRow = queryDb("SELECT token_hash || '|' || kind || '|' || email FROM account_tokens WHERE user_id = " + erinId + " AND kind = 'email_verify' ORDER BY id DESC LIMIT 1").split('|');
+	assert(verifyDbRow[0].length === 64 && /^[0-9a-f]+$/.test(verifyDbRow[0]), 'verification token should be a 64-hex hash');
+	assert.notEqual(verifyDbRow[0], erinToken, 'verification token should not be stored raw');
+	assert.equal(verifyDbRow[1], 'email_verify');
+	assert.equal(verifyDbRow[2], 'erin@example.com');
+	const verifyPage = await fetch(base + '/verify-email?token=' + erinToken);
+	assert.equal(verifyPage.status, 200);
+	const verifyPageHtml = await verifyPage.text();
+	assert(verifyPageHtml.includes('Email verified'), 'verification page should confirm success');
+	assert.equal(queryDb("SELECT email_verified FROM users WHERE id = " + erinId), '1', 'verification should mark email verified');
+	assert.equal(queryDb("SELECT used_at > 0 FROM account_tokens WHERE token_hash = '" + verifyDbRow[0] + "'"), '1', 'verification token should be single-use');
+	const verifyReuseHtml = await (await fetch(base + '/verify-email?token=' + erinToken)).text();
+	assert(verifyReuseHtml.includes('Verification link problem'), 'used verification link should fail');
+
+	// Account email update validates, enforces uniqueness, resets verification, and can resend.
+	let adaBadEmail = await postForm('/workspace/account', { intent: 'email', email: 'not-an-email' }, ada);
+	assert.equal(adaBadEmail.status, 400);
+	assert.match(adaBadEmail.text, /valid email/);
+	let adaSaveEmail = await postForm('/workspace/account', { intent: 'email', email: 'ADA@Example.com' }, ada);
+	assert.equal(adaSaveEmail.status, 303);
+	assert.equal(adaSaveEmail.res.headers.get('location'), '/workspace/account?email_saved=1');
+	assert.equal(queryDb("SELECT email || '|' || email_verified FROM users WHERE username = 'ada'"), 'ada@example.com|0');
+	const adaSavedPage = await (await fetch(base + '/workspace/account?email_saved=1', { headers: { Cookie: ada } })).text();
+	assert(adaSavedPage.includes('Email saved. Check your inbox to verify your address.'), 'email save should show a verification flash');
+	assert(adaSavedPage.includes('Not verified'), 'new email should show unverified status');
+	const adaVerifyOldLink = queryDb("SELECT invite_url FROM email_outbox WHERE kind = 'email_verify' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1");
+	const adaVerifyOldToken = accountTokenFromLink(adaVerifyOldLink, '/verify-email');
+	let erinDuplicateEmail = await postForm('/workspace/account', { intent: 'email', email: 'ada@example.com' }, erin);
+	assert.equal(erinDuplicateEmail.status, 400);
+	assert.match(erinDuplicateEmail.text, /already in use/);
+	let adaResendVerify = await postForm('/workspace/account', { intent: 'resend_verification' }, ada);
+	assert.equal(adaResendVerify.status, 303);
+	assert.equal(adaResendVerify.res.headers.get('location'), '/workspace/account?email_resent=1');
+	const adaResentPage = await (await fetch(base + '/workspace/account?email_resent=1', { headers: { Cookie: ada } })).text();
+	assert(adaResentPage.includes('Verification email sent.'), 'resend should show a flash');
+	const adaVerifyNewLink = queryDb("SELECT invite_url FROM email_outbox WHERE kind = 'email_verify' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1");
+	const adaVerifyNewToken = accountTokenFromLink(adaVerifyNewLink, '/verify-email');
+	assert.notEqual(adaVerifyNewToken, adaVerifyOldToken, 'resend should rotate verification token');
+	const oldAdaVerifyHtml = await (await fetch(base + '/verify-email?token=' + adaVerifyOldToken)).text();
+	assert(oldAdaVerifyHtml.includes('Verification link problem'), 'old verification link should be invalid after resend');
+	const newAdaVerifyHtml = await (await fetch(base + '/verify-email?token=' + adaVerifyNewToken)).text();
+	assert(newAdaVerifyHtml.includes('Email verified'), 'resent verification link should verify email');
+	assert.equal(queryDb("SELECT email_verified FROM users WHERE username = 'ada'"), '1');
+
+	// Forgot/reset password: hashed single-use tokens, rotation, expiry validation, password update.
+	let forgotAda1 = await postForm('/forgot-password', { email: 'ada@example.com' });
+	assert.equal(forgotAda1.status, 303);
+	assert.equal(forgotAda1.res.headers.get('location'), '/forgot-password?sent=1');
+	const resetLink1 = queryDb("SELECT invite_url FROM email_outbox WHERE kind = 'password_reset' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1");
+	const resetToken1 = accountTokenFromLink(resetLink1, '/reset-password');
+	let forgotAda2 = await postForm('/forgot-password', { email: 'ada@example.com' });
+	assert.equal(forgotAda2.status, 303);
+	const resetLink2 = queryDb("SELECT invite_url FROM email_outbox WHERE kind = 'password_reset' AND to_email = 'ada@example.com' ORDER BY id DESC LIMIT 1");
+	const resetToken2 = accountTokenFromLink(resetLink2, '/reset-password');
+	assert.notEqual(resetToken2, resetToken1, 'new reset request should rotate reset token');
+	const resetTokenRow = queryDb("SELECT token_hash || '|' || user_id || '|' || expires_at FROM account_tokens WHERE kind = 'password_reset' AND email = 'ada@example.com' ORDER BY id DESC LIMIT 1").split('|');
+	const adaId = queryDb("SELECT id FROM users WHERE username = 'ada'");
+	assert(resetTokenRow[0].length === 64 && /^[0-9a-f]+$/.test(resetTokenRow[0]), 'reset token should be stored as 64-hex hash');
+	assert.notEqual(resetTokenRow[0], resetToken2, 'reset token should not be stored raw');
+	assert.equal(resetTokenRow[1], adaId);
+	assert(Number(resetTokenRow[2]) > Math.floor(Date.now() / 1000), 'reset token should have a future expiry');
+	const oldResetPageHtml = await (await fetch(base + '/reset-password?token=' + resetToken1)).text();
+	assert(oldResetPageHtml.includes('Reset link problem'), 'older reset link should be invalid after a new request');
+	const resetPageHtml = await (await fetch(base + '/reset-password?token=' + resetToken2)).text();
+	assert(resetPageHtml.includes('Choose a new password') && resetPageHtml.includes('name="confirm_password"'), 'valid reset link should render the password form');
+	let resetMismatch = await postForm('/reset-password', { token: resetToken2, new_password: 'newpass123', confirm_password: 'different123' });
+	assert.equal(resetMismatch.status, 400);
+	assert.match(resetMismatch.text, /Passwords do not match/);
+	let resetTooShort = await postForm('/reset-password', { token: resetToken2, new_password: '123', confirm_password: '123' });
+	assert.equal(resetTooShort.status, 400);
+	assert.match(resetTooShort.text, /at least 6 characters/);
+	let resetViaEmail = await postForm('/reset-password', { token: resetToken2, new_password: 'newpass123', confirm_password: 'newpass123' });
+	assert.equal(resetViaEmail.status, 303);
+	assert.equal(resetViaEmail.res.headers.get('location'), '/login?reset=1');
+	const loginResetHtml = visibleHtml(await (await fetch(base + '/login?reset=1')).text());
+	assert(loginResetHtml.includes('Password updated. Sign in with your new password.'), 'login should show reset confirmation');
+	let oldAdaLogin = await postForm('/login', { username: 'ada', password: 'secret12' });
+	assert.equal(oldAdaLogin.status, 400, 'old password should fail after email reset');
+	let newAdaLogin = await postForm('/login', { username: 'ada', password: 'newpass123' });
+	assert.equal(newAdaLogin.status, 303, 'new password should sign in after email reset');
+	let resetReuse = await postForm('/reset-password', { token: resetToken2, new_password: 'another123', confirm_password: 'another123' });
+	assert.equal(resetReuse.status, 400);
+	assert.match(resetReuse.text, /invalid or has expired/);
 
 	// ---- Editorial workflow, revisions, and audit log ----
 	const carol = await register('carol');

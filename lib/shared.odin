@@ -427,13 +427,15 @@ admin_stories_href :: proc(status, author, tag, q, sort: string) -> string {
 }
 
 User :: struct {
-	id:           i64,
-	username:     string,
-	display_name: string,
-	bio:          string,
-	avatar:       string,
-	role:         string,
-	created_at:   i64,
+	id:             i64,
+	username:       string,
+	display_name:   string,
+	bio:            string,
+	avatar:         string,
+	role:           string,
+	created_at:     i64,
+	email:          string,
+	email_verified: bool,
 }
 
 Story :: struct {
@@ -650,6 +652,10 @@ audit_action_label :: proc(action: string) -> string {
 	case "invite_resend": return "resent an invite"
 	case "invite_revoke": return "revoked an invite"
 	case "invite_use": return "used an invite"
+	case "password_reset_request": return "requested a password reset"
+	case "email_change": return "changed email"
+	case "email_verify": return "verified email"
+	case "email_verification_request": return "requested email verification"
 	}
 	return action
 }

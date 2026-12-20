@@ -1,0 +1,68 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	verified:     bool,
+	message:      string,
+	target_href:  string,
+	target_label: string,
+	button_class: string,
+}
+
+Props :: struct {
+	verified:    bool,
+	message:     string,
+	signed_in:   bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	token := app.trim(hg.load_query(req, "token"))
+	ok, msg, username := app.verify_email_token(token)
+	_ = username
+	uid, has_uid := hg.load_local_ok(req, "uid")
+	return Props{
+		verified = ok,
+		message = msg,
+		signed_in = has_uid && len(uid) > 0,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.verified = props.verified
+	ctx.message = props.message
+	ctx.target_href = props.signed_in ? "/workspace/account" : "/login"
+	ctx.target_label = props.signed_in ? "Go to account settings" : "Sign in"
+	ctx.button_class = app.button_classes_by_name("default", "default", "w-full")
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Verify email — Muninn"}
+}
+</script>
+<template>
+	<div class="auth-wrap">
+		<div class="auth-card">
+			{#if ctx.verified}
+				<h1 class="auth-title">Email verified</h1>
+				<p class="auth-sub">{ctx.message}</p>
+				<p class="auth-sub">You can now use this address for password recovery.</p>
+			{:else}
+				<h1 class="auth-title">Verification link problem</h1>
+				<p class="auth-sub">{ctx.message}</p>
+				<p class="auth-sub">If you still need to verify your email, sign in and request a new link from account settings.</p>
+			{/if}
+			<a class={ctx.button_class} href={ctx.target_href}>{ctx.target_label}</a>
+			<p class="auth-foot"><a href="/">Back to home</a></p>
+		</div>
+	</div>
+</template>
+<style>
+.auth-wrap { display: flex; justify-content: center; padding: 64px 20px; }
+.auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 12px; }
+.auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 4px; }
+.auth-sub { color: var(--text-muted); margin: 0; }
+.auth-card > a { justify-content: center; text-decoration: none; }
+.auth-foot { margin: 4px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
+.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+</style>

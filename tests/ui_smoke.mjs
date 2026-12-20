@@ -584,7 +584,8 @@ try {
 	await wait(`!!document.querySelector('form[action="/workspace/account"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
 	await waitForScript('/interactions.js');
 	await assertLazyScripts(['/interactions.js'], 'account');
-	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 2 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
+	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 3 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
+	assert(await ev(`!!document.querySelector('input[name="email"]') && !!document.querySelector('.settings-card .email-status, .settings-card h2')`), 'account page should expose the email settings card');
 	assert(await ev(`(() => { const a = document.querySelector('.settings-actions a'); return a?.getAttribute('href') === '/u/ada'; })()`), 'View profile link should point at the resolved username route');
 	await shot('account_settings');
 	await ev(`(() => {
@@ -950,8 +951,20 @@ try {
 	await send('Network.deleteCookies', { name: 'muninn_session', domain: '127.0.0.1', path: '/' });
 	await goto(base + '/login');
 	await wait(`!!document.querySelector('.auth-card')`);
+	assert(await ev(`document.querySelector('.auth-card a[href="/forgot-password"]')?.getClientRects().length > 0`), 'login should link to forgot password');
 	assert(await ev(`document.querySelector('.auth-card a[href="/register"]')?.getClientRects().length > 0`), 'invite mode should keep a visible signup link');
 	assert(await ev(`document.querySelector('.auth-card .auth-foot')?.textContent.includes('invite')`), 'invite mode signup link should mention the invite');
+	await goto(base + '/forgot-password');
+	await wait(`!!document.querySelector('#forgot-email')`);
+	await ev(`(() => {
+		const e = document.querySelector('#forgot-email'); e.value = 'nobody@example.com'; e.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.auth-form button[type="submit"]').click();
+	})()`);
+	await wait(`document.querySelector('.auth-card')?.textContent.includes('If an account with that email exists')`, 8000);
+	assert(await ev(`!document.querySelector('huginn-if')`), 'forgot password result should render without huginn-if wrappers');
+	await goto(base + '/reset-password?token=bad');
+	await wait(`document.querySelector('.auth-card')?.textContent.includes('Reset link problem')`, 5000);
+	assert(await ev(`document.querySelector('.auth-card a[href="/forgot-password"]')?.getClientRects().length > 0`), 'invalid reset page should link to request a new link');
 	await goto(base + '/');
 	await wait(`!!document.querySelector('.site-header')`);
 	assert.equal(await ev(`document.querySelector('.site-header a[href="/register"]')?.textContent.trim()`), 'Join with invite', 'invite mode header CTA should mention the invite');

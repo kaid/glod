@@ -8,6 +8,10 @@ State :: struct {
 	username:       string,
 	profile_href:   string,
 	handle_text:    string,
+	email:          string,
+	email_verified: bool,
+	email_flash:    string,
+	show_resend:    bool,
 	error:          string,
 	saved:          bool,
 	has_avatar:     bool,
@@ -27,6 +31,9 @@ Props :: struct {
 	avatar:         string,
 	username:       string,
 	handle_text:    string,
+	email:          string,
+	email_verified: bool,
+	email_flash:    string,
 	error:          string,
 	saved:          bool,
 	has_avatar:     bool,
@@ -45,15 +52,23 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	display_name := user.display_name
 	bio := user.bio
 	avatar := user.avatar
+	email := user.email
 	if v, has := hg.load_form_value(req, "display_name"); has do display_name = v
 	if v, has := hg.load_form_value(req, "bio"); has do bio = v
 	if v, has := hg.load_form_value(req, "avatar"); has do avatar = v
+	if v, has := hg.load_form_value(req, "email"); has do email = v
+	email_flash := ""
+	if hg.load_query(req, "email_saved") == "1" do email_flash = "Email saved. Check your inbox to verify your address."
+	else if hg.load_query(req, "email_resent") == "1" do email_flash = "Verification email sent."
 	return Props{
 		display_name = display_name,
 		bio          = bio,
 		avatar       = avatar,
 		username     = user.username,
 		handle_text  = fmt.tprintf("@%s", user.username),
+		email        = email,
+		email_verified = user.email_verified,
+		email_flash  = email_flash,
 		error        = hg.load_form_error(req),
 		saved        = hg.load_query(req, "saved") == "1",
 		has_avatar   = len(avatar) > 0,
@@ -70,6 +85,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.username = props.username
 	ctx.profile_href = fmt.tprintf("/u/%s", props.username)
 	ctx.handle_text = props.handle_text
+	ctx.email = props.email
+	ctx.email_verified = props.email_verified
+	ctx.email_flash = props.email_flash
+	ctx.show_resend = len(props.email) > 0 && !props.email_verified
 	ctx.error = props.error
 	ctx.saved = props.saved
 	ctx.has_avatar = props.has_avatar
@@ -90,12 +109,35 @@ settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
-	if hg.form_get(&fd, "intent") == "password" {
+	intent := hg.form_get(&fd, "intent")
+	request_origin := ""
+	if host, hok := server.header_get(req.headers, "Host"); hok && len(host) > 0 {
+		proto := "http"
+		if p, pok := server.header_get(req.headers, "X-Forwarded-Proto"); pok && len(p) > 0 do proto = p
+		request_origin = app.origin_from_host(host, proto)
+	}
+	if intent == "password" {
 		current := hg.form_get(&fd, "current_password")
 		new_password := hg.form_get(&fd, "new_password")
 		perr := app.change_password(uid, current, new_password)
 		if len(perr) > 0 do return server.Form_Result{status = 400, message = perr}
 		return server.Form_Result{redirect = "/workspace/account?saved=1"}
+	}
+	if intent == "email" {
+		email := hg.form_get(&fd, "email")
+		eerr := app.update_user_email(uid, email, request_origin)
+		if len(eerr) > 0 {
+			values := make([]server.Form_Value, 1)
+			values[0] = server.Form_Value{name = "email", value = email}
+			return server.Form_Result{status = 400, message = eerr, values = values}
+		}
+		return server.Form_Result{redirect = "/workspace/account?email_saved=1"}
+	}
+	if intent == "resend_verification" {
+		if app.verification_rate_limited(uid) do return server.Form_Result{status = 429, message = "Too many verification emails. Try again shortly."}
+		rerr := app.resend_verification_email(uid, request_origin)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
+		return server.Form_Result{redirect = "/workspace/account?email_resent=1"}
 	}
 	display_name := hg.form_get(&fd, "display_name")
 	bio := hg.form_get(&fd, "bio")
@@ -121,13 +163,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="settings-head">
 			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Account</span>
 			<h1 class="settings-title">Account settings</h1>
-			<p class="settings-sub">Manage your public profile and sign-in password.</p>
+			<p class="settings-sub">Manage your public profile, email address, and sign-in password.</p>
 		</div>
 		{#if len(ctx.error) > 0}
 			<Alert variant="destructive" description={ctx.error} extra_class="settings-error" />
 		{/if}
 		{#if ctx.saved}
 			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">Profile saved.</div>
+		{/if}
+		{#if len(ctx.email_flash) > 0}
+			<div class="settings-saved" role="status">{ctx.email_flash}</div>
 		{/if}
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<section class="settings-card">
@@ -164,6 +209,41 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</section>
 		</form>
 		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="email" />
+			<section class="settings-card">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="settings-section">Email address</h2>
+					{#if len(ctx.email) > 0}
+						{#if ctx.email_verified}
+							<span class="email-status is-verified">Verified</span>
+						{:else}
+							<span class="email-status is-unverified">Not verified</span>
+						{/if}
+					{/if}
+				</div>
+				<p class="settings-section-note">Used for password recovery and important account notices. We will send a verification link when you change it.</p>
+				<label class={ctx.label_class} for="settings-email">Email</label>
+				<input class={ctx.input_class} id="settings-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value={ctx.email} />
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Save email</button>
+				</div>
+			</section>
+		</form>
+		{#if ctx.show_resend}
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="resend_verification" />
+			<section class="settings-card settings-card-compact">
+				<div class="settings-resend-row">
+					<div>
+						<h2 class="settings-section">Verify your email</h2>
+						<p class="settings-section-note">We sent a verification link to your inbox. Did not get it?</p>
+					</div>
+					<button class={ctx.ghost_class} type="submit">Resend verification</button>
+				</div>
+			</section>
+		</form>
+		{/if}
+		<form class="settings-form" method="POST" action="/workspace/account">
 			<input type="hidden" name="intent" value="password" />
 			<section class="settings-card">
 				<div class="flex items-center justify-between gap-2">
@@ -190,6 +270,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .settings-sub { margin: 0; color: var(--text-muted); }
 .settings-saved { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
 .settings-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
+.email-status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px; }
+.email-status.is-verified { background: #e8f5ec; color: #1d6b3b; }
+.email-status.is-unverified { background: #fff7e6; color: #9a5b00; }
+.settings-card-compact { padding: 18px 24px; }
+.settings-resend-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.settings-resend-row .settings-section { margin-bottom: 4px; }
+.settings-resend-row .settings-section-note { margin: 0; }
 .settings-form { display: flex; flex-direction: column; gap: 18px; }
 .settings-form + .settings-form { margin-top: 22px; }
 .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px; }

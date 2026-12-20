@@ -11,6 +11,7 @@ State :: struct {
 	can_register: bool,
 	closed_registration: bool,
 	signup_text: string,
+	notice: string,
 }
 
 Props :: struct {
@@ -21,13 +22,18 @@ Props :: struct {
 	label_class:  string,
 	error_class:  string,
 	registration_mode: string,
+	notice: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	username, _ := hg.load_form_value(req, "username")
+	notice := ""
+	if hg.load_query(req, "reset") == "1" do notice = "Password updated. Sign in with your new password."
+	else if hg.load_query(req, "verified") == "1" do notice = "Your email address is verified."
 	return Props{
 		username = username,
 		error = hg.load_form_error(req),
+		notice = notice,
 		input_class = app.input_class(),
 		submit_class = app.button_classes_by_name("default", "default", "w-full"),
 		label_class = app.label_class(),
@@ -46,6 +52,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.can_register = props.registration_mode != "closed"
 	ctx.closed_registration = props.registration_mode == "closed"
 	ctx.signup_text = props.registration_mode == "invite" ? "Create an account with an invite" : "Create an account"
+	ctx.notice = props.notice
 }
 
 @(form_action)
@@ -80,13 +87,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="auth-card">
 			<h1 class="auth-title">Welcome back</h1>
 			<p class="auth-sub">Sign in to write and manage your stories.</p>
+			{#if len(ctx.notice) > 0}
+				<div class="auth-notice" role="status">{ctx.notice}</div>
+			{/if}
 			{#if len(ctx.error) > 0}
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<form method="POST" action="/login" class="auth-form">
 				<label class={ctx.label_class} for="login-username">Username</label>
 				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
-				<label class={ctx.label_class} for="login-password">Password</label>
+				<div class="auth-label-row">
+					<label class={ctx.label_class} for="login-password">Password</label>
+					<a class="auth-forgot" href="/forgot-password">Forgot password?</a>
+				</div>
 				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
 				<button class={ctx.submit_class} type="submit">Sign in</button>
 			</form>
@@ -107,4 +120,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
 .auth-foot-note { font-weight: 500; }
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
+.auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.auth-forgot { color: var(--accent-dark); text-decoration: none; font-size: 13px; font-weight: 600; }
+.auth-notice { border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
 </style>

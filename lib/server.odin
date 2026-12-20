@@ -129,7 +129,9 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'author',
   password_hash TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  email_verified INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS stories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,6 +307,18 @@ CREATE TABLE IF NOT EXISTS email_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_email_outbox_due ON email_outbox(status, next_attempt_at, id);
 CREATE INDEX IF NOT EXISTS idx_email_outbox_invite ON email_outbox(invite_id, id DESC);
+CREATE TABLE IF NOT EXISTS account_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_account_tokens_hash ON account_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, kind, id DESC);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -348,16 +362,20 @@ CREATE INDEX IF NOT EXISTS idx_email_outbox_invite ON email_outbox(invite_id, id
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([5]string{
+	for alter_sql in ([7]string{
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE invites ADD COLUMN send_status TEXT NOT NULL DEFAULT 'pending'",
 		"ALTER TABLE invites ADD COLUMN send_error TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0",
 	}) {
 		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
 		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)
 	}
+	csql_email_idx, _ := strings.clone_to_cstring("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(email) WHERE email != ''", context.allocator)
+	_ = sqlite3_exec(g_db, csql_email_idx, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	if !g_fts_ready {
 		g_fts_ready = true
@@ -376,7 +394,7 @@ CREATE INDEX IF NOT EXISTS idx_email_outbox_invite ON email_outbox(invite_id, id
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 14
+CURRENT_SCHEMA_VERSION :: 15
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -518,7 +536,7 @@ verify_password :: proc(password, record: string) -> bool {
 
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 	if id <= 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users WHERE id = ?1")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE id = ?1")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
@@ -531,12 +549,14 @@ find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 		created_at = sqlite3_column_int64(stmt, 4),
 		avatar = stmt_col_text(stmt, 5),
 		role = stmt_col_text(stmt, 6),
+		email = stmt_col_text(stmt, 7),
+		email_verified = sqlite3_column_int64(stmt, 8) != 0,
 	}, true
 }
 
 find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 	if len(username) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, username)
@@ -549,7 +569,41 @@ find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 		created_at = sqlite3_column_int64(stmt, 4),
 		avatar = stmt_col_text(stmt, 5),
 		role = stmt_col_text(stmt, 6),
+		email = stmt_col_text(stmt, 7),
+		email_verified = sqlite3_column_int64(stmt, 8) != 0,
 	}, true
+}
+
+find_user_by_email :: proc(email: string) -> (u: User, ok: bool) {
+	addr := strings.to_lower(strings.trim_space(email), context.allocator)
+	if len(addr) == 0 do return {}, false
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE email = ?1 COLLATE NOCASE")
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, addr)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return User{
+		id = sqlite3_column_int64(stmt, 0),
+		username = stmt_col_text(stmt, 1),
+		display_name = stmt_col_text(stmt, 2),
+		bio = stmt_col_text(stmt, 3),
+		created_at = sqlite3_column_int64(stmt, 4),
+		avatar = stmt_col_text(stmt, 5),
+		role = stmt_col_text(stmt, 6),
+		email = stmt_col_text(stmt, 7),
+		email_verified = sqlite3_column_int64(stmt, 8) != 0,
+	}, true
+}
+
+email_in_use :: proc(email: string, exclude_user_id: i64 = 0) -> bool {
+	addr := strings.to_lower(strings.trim_space(email), context.allocator)
+	if len(addr) == 0 do return false
+	stmt := db_prepare("SELECT id FROM users WHERE email = ?1 COLLATE NOCASE AND id != ?2 LIMIT 1")
+	if stmt == nil do return false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, addr)
+	_ = sqlite3_bind_int64(stmt, 2, exclude_user_id)
+	return sqlite3_step(stmt) == SQLITE_ROW
 }
 
 valid_username :: proc(name: string) -> bool {
@@ -593,12 +647,12 @@ create_user :: proc(username, display_name, password: string) -> (id: i64, err: 
 authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	uname := strings.trim_space(username)
 	if len(uname) == 0 || len(password) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, role, password_hash FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, password_hash, email, email_verified FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, uname)
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
-	record := stmt_col_text(stmt, 6)
+	record := stmt_col_text(stmt, 7)
 	if !verify_password(password, record) do return {}, false
 	return User{
 		id = sqlite3_column_int64(stmt, 0),
@@ -606,7 +660,10 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 		display_name = stmt_col_text(stmt, 2),
 		bio = stmt_col_text(stmt, 3),
 		created_at = sqlite3_column_int64(stmt, 4),
-		role = stmt_col_text(stmt, 5),
+		avatar = stmt_col_text(stmt, 5),
+		role = stmt_col_text(stmt, 6),
+		email = stmt_col_text(stmt, 8),
+		email_verified = sqlite3_column_int64(stmt, 9) != 0,
 	}, true
 }
 
@@ -1379,7 +1436,7 @@ list_all_comments_query :: proc(filter: Comment_Admin_Filter) -> ([]Comment, int
 
 list_users :: proc() -> []User {
 	out := make([dynamic]User, 0, 16)
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role FROM users ORDER BY created_at ASC, id ASC")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users ORDER BY created_at ASC, id ASC")
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	for sqlite3_step(stmt) == SQLITE_ROW {
@@ -1391,6 +1448,8 @@ list_users :: proc() -> []User {
 			created_at = sqlite3_column_int64(stmt, 4),
 			avatar = stmt_col_text(stmt, 5),
 			role = stmt_col_text(stmt, 6),
+			email = stmt_col_text(stmt, 7),
+			email_verified = sqlite3_column_int64(stmt, 8) != 0,
 		})
 	}
 	return out[:]
@@ -1655,6 +1714,17 @@ invite_rate_limited :: proc() -> bool {
 
 clear_invite_rate :: proc() {
 	rate_clear("invite:attempt")
+}
+
+forgot_rate_limited :: proc(email: string) -> bool {
+	u := strings.to_lower(strings.trim_space(email), runtime.heap_allocator())
+	key := strings.concatenate([]string{"forgot:", u}, runtime.heap_allocator())
+	return rate_limited(key, 5, 900)
+}
+
+verification_rate_limited :: proc(user_id: i64) -> bool {
+	key := strings.concatenate([]string{"verify:", i64_string(user_id)}, runtime.heap_allocator())
+	return rate_limited(key, 5, 600)
 }
 
 update_user_profile :: proc(id: i64, display_name, bio, avatar: string) -> string {

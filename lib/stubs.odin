@@ -7,7 +7,10 @@ package app
 
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) { _ = id; return {}, false }
 find_user_by_username :: proc(username: string) -> (u: User, ok: bool) { _ = username; return {}, false }
+find_user_by_email :: proc(email: string) -> (u: User, ok: bool) { _ = email; return {}, false }
+email_in_use :: proc(email: string, exclude_user_id: i64 = 0) -> bool { _ = email; _ = exclude_user_id; return false }
 valid_username :: proc(name: string) -> bool { _ = name; return false }
+valid_email :: proc(email: string) -> bool { _ = email; return false }
 create_user :: proc(username, display_name, password: string) -> (id: i64, err: string) { _ = username; _ = display_name; _ = password; return 0, "unavailable in wasm" }
 authenticate :: proc(username, password: string) -> (u: User, ok: bool) { _ = username; _ = password; return {}, false }
 story_from_row :: proc(stmt: ^rawptr) -> Story { _ = stmt; return {} }
@@ -67,6 +70,16 @@ register_rate_limited :: proc(username: string) -> bool { _ = username; return f
 invite_rate_limited :: proc() -> bool { return false }
 clear_invite_rate :: proc() {}
 clear_register_rate :: proc(username: string) { _ = username }
+forgot_rate_limited :: proc(email: string) -> bool { _ = email; return false }
+verification_rate_limited :: proc(user_id: i64) -> bool { _ = user_id; return false }
+request_password_reset :: proc(email: string, request_origin := "") -> (sent: bool, err: string) { _ = email; _ = request_origin; return false, "unavailable in wasm" }
+peek_password_reset_token :: proc(token: string) -> (valid: bool, err: string) { _ = token; return false, "unavailable in wasm" }
+reset_password_with_token :: proc(token, new_password: string) -> string { _ = token; _ = new_password; return "unavailable in wasm" }
+send_email_verification :: proc(user_id: i64, email: string, request_origin := "") -> (link: string, err: string) { _ = user_id; _ = email; _ = request_origin; return "", "unavailable in wasm" }
+update_user_email :: proc(user_id: i64, email: string, request_origin := "") -> string { _ = user_id; _ = email; _ = request_origin; return "unavailable in wasm" }
+resend_verification_email :: proc(user_id: i64, request_origin := "") -> string { _ = user_id; _ = request_origin; return "unavailable in wasm" }
+verify_email_token :: proc(token: string) -> (ok: bool, message, username: string) { _ = token; return false, "unavailable in wasm", "" }
+attach_invited_email :: proc(user_id: i64, email: string) -> string { _ = user_id; _ = email; return "unavailable in wasm" }
 list_story_revisions :: proc(story_id: i64) -> []Story_Revision { _ = story_id; return nil }
 restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string { _ = story_id; _ = revision_id; _ = actor_id; return "unavailable in wasm" }
 submit_for_review :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }
