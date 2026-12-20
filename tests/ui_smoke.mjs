@@ -1251,6 +1251,7 @@ try {
 	// Tag filter on the feed and search form.
 	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
+	assert(await ev(`!document.querySelector('huginn-each, huginn-await, huginn-if')`), 'home should render block content without wrapper elements');
 	await assertLazyScripts([], 'home feed');
 	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
 	assert(await ev(`!!document.querySelector('.search-form .andvari-search-input') && document.querySelector('.search-btn')?.textContent.trim() === 'Search'`), 'home search should use the embedded input group');
