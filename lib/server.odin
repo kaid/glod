@@ -11,6 +11,7 @@ import "base:runtime"
 import "core:slice"
 import "core:strings"
 import "core:time"
+import server "huginn:server"
 import stbi "vendor:stb/image"
 
 SQLite3 :: struct {}
@@ -106,6 +107,10 @@ prune_orphan_uploads :: proc(max_age_seconds := 86400) {
 db_last_error :: proc() -> string {
 	if g_db == nil do return "database unavailable"
 	return string(sqlite3_errmsg(g_db))
+}
+
+asset_url :: proc(path: string) -> string {
+	return server.asset_url(path)
 }
 
 db_ensure :: proc() -> bool {

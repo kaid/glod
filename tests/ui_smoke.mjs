@@ -880,7 +880,7 @@ try {
 		return rights.length > 3 && max - min < 1.5 && document.querySelector('.admin-command-wrap').textContent.includes('Runtime & storage') && !document.querySelector('.admin-command-wrap').textContent.includes('&amp;');
 	})()`);
 	assert.equal(quickJumpAligned, true, 'quick jump route labels should right-align and decode ampersand');
-	assert(await ev(`!document.querySelector('link[href="/app.css"]') && !!document.querySelector('link[href="/runes.css"]')`), 'global app CSS should ship in head via runes.css');
+	assert(await ev(`!document.querySelector('link[href="/app.css"]') && !!document.querySelector('link[rel="stylesheet"][href^="/runes.css"]')`), 'global app CSS should ship in head via runes.css');
 	assert.equal(await ev(`getComputedStyle(document.body).backgroundColor`), 'rgb(253, 252, 248)', 'base app theme variables should be available on first style pass');
 	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar')`), 'admin shell sidebar should render');
 	assert.equal(await ev(`document.querySelector('.site-header')?.getClientRects().length > 0`), false, 'admin shell should hide the public header');

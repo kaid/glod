@@ -38,7 +38,9 @@ function visibleHtml(html) {
 	return html.replace(/<huginn-if style="display:none">(?:(?!<\/?huginn-if)[\s\S])*?<\/huginn-if>/g, '');
 }
 function scriptSources(html) {
-	return [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
+	return [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => {
+		try { return new URL(m[1], base).pathname; } catch { return m[1]; }
+	});
 }
 const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
 function assertScripts(html, label) {
@@ -162,6 +164,37 @@ try {
 	assert.equal(homeHeaders.headers.get('x-frame-options'), 'DENY');
 	const homeHtmlHead = await (await fetch(base + '/')).text();
 	assertScripts(homeHtmlHead, 'home');
+	const hashedAsset = (name) => {
+		const m = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\?v=[0-9a-f]+').exec(homeHtmlHead);
+		return m ? m[0] : '';
+	};
+	assert(homeHtmlHead.includes('<script>window.__HUGINN_ASSETS={'), 'page head should inject the public asset version map');
+	assert(/"\/editor\.js":"\/editor\.js\?v=[0-9a-f]+"/.test(homeHtmlHead), 'lazy script entries should point at versioned URLs');
+	const andvariHashed = hashedAsset('/andvari.js');
+	const bootstrapHashed = hashedAsset('/bootstrap.js');
+	const huginnHashed = hashedAsset('/huginn.js');
+	const wasmHashed = hashedAsset('/app.wasm');
+	const runesHashed = hashedAsset('/runes.css');
+	assert(andvariHashed && bootstrapHashed && huginnHashed && wasmHashed && runesHashed, 'page HTML should reference versioned asset URLs');
+	const andvariCached = await fetch(base + andvariHashed);
+	assert.equal(andvariCached.status, 200);
+	assert.match(andvariCached.headers.get('cache-control') || '', /public, max-age=31536000, immutable/, 'hashed public JS should be immutable-cached');
+	assert.match(andvariCached.headers.get('vary') || '', /Accept-Encoding/);
+	const huginnHasherRes = await fetch(base + huginnHashed, { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(huginnHasherRes.status, 200);
+	assert.match(huginnHasherRes.headers.get('cache-control') || '', /public, max-age=31536000, immutable/, 'hashed huginn.js should be immutable-cached');
+	assert.match(huginnHasherRes.headers.get('vary') || '', /Accept-Encoding/);
+	await huginnHasherRes.arrayBuffer();
+	const wasmHasherRes = await fetch(base + wasmHashed, { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(wasmHasherRes.status, 200);
+	assert.match(wasmHasherRes.headers.get('cache-control') || '', /public, max-age=31536000, immutable/, 'hashed app.wasm should be immutable-cached');
+	await wasmHasherRes.arrayBuffer();
+	const runesHasherRes = await fetch(base + runesHashed);
+	assert.equal(runesHasherRes.status, 200);
+	assert.match(runesHasherRes.headers.get('cache-control') || '', /public, max-age=31536000, immutable/, 'hashed runes.css should be immutable-cached');
+	assert.match(runesHasherRes.headers.get('content-encoding') || '', /gzip/, 'hashed runes.css should be served precompressed');
+	assert.match(runesHasherRes.headers.get('vary') || '', /Accept-Encoding/);
+	await runesHasherRes.text();
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /default-src 'self'/);
 	assert.match(homeHeaders.headers.get('content-security-policy') || '', /'wasm-unsafe-eval'/);
 	assert.match(homeHeaders.headers.get('permissions-policy') || '', /camera=\(\)/);
@@ -171,7 +204,8 @@ try {
 	assert.match(jsRes.headers.get('cache-control') || '', /no-cache/);
 	const jsEtag = jsRes.headers.get('etag');
 	assert(jsEtag, 'huginn.js should emit an ETag');
-	await jsRes.text();
+	const jsBody = await jsRes.text();
+	assert(jsBody.length < 60000, 'huginn.js should be minified at build time: ' + jsBody.length);
 	const jsCached = await fetch(base + '/huginn.js', { headers: { 'If-None-Match': jsEtag } });
 	assert.equal(jsCached.status, 304, 'unchanged huginn.js should revalidate with 304');
 	assert.equal(jsCached.headers.get('etag'), jsEtag);

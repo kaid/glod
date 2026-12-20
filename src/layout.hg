@@ -15,6 +15,8 @@ State :: struct {
 	can_register:  bool,
 	signup_label:  string,
 	prefetch_attr: string,
+	andvari_src:   string,
+	bootstrap_src: string,
 }
 
 Props :: struct {
@@ -30,6 +32,8 @@ Props :: struct {
 	can_register: bool,
 	signup_label: string,
 	prefetch_enabled: bool,
+	andvari_src: string,
+	bootstrap_src: string,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -61,6 +65,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		can_register = can_register,
 		signup_label = signup_label,
 		prefetch_enabled = app.prefetch_enabled(),
+		andvari_src = app.asset_url("/andvari.js"),
+		bootstrap_src = app.asset_url("/bootstrap.js"),
 	}, ""
 }
 
@@ -79,6 +85,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.can_register = props.can_register
 	ctx.signup_label = props.signup_label
 	ctx.prefetch_attr = props.prefetch_enabled ? "on" : "off"
+	ctx.andvari_src = props.andvari_src
+	ctx.bootstrap_src = props.bootstrap_src
 }
 </script>
 <template>
@@ -182,8 +190,8 @@ setup :: proc(ctx: ^State, props: Props) {
 			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
 		</footer>
 		{/if}
-		<script src="/andvari.js"></script>
-		<script src="/bootstrap.js"></script>
+		<script src={ctx.andvari_src}></script>
+		<script src={ctx.bootstrap_src}></script>
 		<Toast />
 	</div>
 </template>

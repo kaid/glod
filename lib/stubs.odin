@@ -148,3 +148,5 @@ set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string { _ 
 replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Upload_Result, err: string) { _ = name; _ = actor_id; _ = data; return {}, "unavailable in wasm" }
 get_media_meta :: proc(name: string) -> (alt, caption: string) { _ = name; return "", "" }
 media_references :: proc(name: string) -> []Media_Use { _ = name; return nil }
+
+asset_url :: proc(path: string) -> string { return path }

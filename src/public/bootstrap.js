@@ -19,13 +19,14 @@
       try { loaded[new URL(src, location.href).pathname] = true; } catch (err) { loaded[src] = true; }
     });
   }
-  function load(src) {
-    if (loaded[src]) return;
-    loaded[src] = true;
+  function load(path) {
+    if (loaded[path]) return;
+    loaded[path] = true;
+    var map = window.__HUGINN_ASSETS || {};
     var el = document.createElement('script');
-    el.src = src;
+    el.src = map[path] || path;
     el.async = false;
-    el.setAttribute('data-muninn-lazy', src);
+    el.setAttribute('data-muninn-lazy', path);
     el.addEventListener('load', function () { el.setAttribute('data-muninn-loaded', '1'); });
     (document.body || document.documentElement).appendChild(el);
   }
