@@ -2739,6 +2739,85 @@ resolve_project_dependencies :: proc(cfg: ^Project_Config, cli_sdk := "") -> boo
 	return true
 }
 
+copy_tree :: proc(src, dst: string) -> bool {
+	entries, derr := os.read_all_directory_by_path(src, context.allocator)
+	if derr != nil {
+		fmt.eprintfln("huginc: cannot read directory %s: %v", src, derr)
+		return false
+	}
+	defer os.file_info_slice_delete(entries, context.allocator)
+	if !os.exists(dst) {
+		if mkerr := os.make_directory_all(dst); mkerr != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", dst, mkerr)
+			return false
+		}
+	}
+	for e in entries {
+		if e.name == ".git" || e.name == ".huginn" || e.name == ".DS_Store" do continue
+		target := join_path(dst, e.name)
+		if e.type == .Directory {
+			if !copy_tree(e.fullpath, target) do return false
+		} else {
+			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
+			if rerr != nil {
+				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
+				return false
+			}
+			werr := os.write_entire_file(target, data)
+			delete(data)
+			if werr != nil {
+				fmt.eprintfln("huginc: cannot write %s: %v", target, werr)
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// `huginc vendor [project_dir]` copies resolved dependency trees into
+// .huginn/vendor/<name> so offline/air-gapped builds can skip git/cache.
+run_vendor :: proc(args: []string) -> bool {
+	project_dir := "."
+	for i := 2; i < len(args); i += 1 {
+		a := args[i]
+		if strings.has_prefix(a, "--") do continue
+		project_dir = a
+		break
+	}
+	cfg, cok := load_project_config(project_dir)
+	if !cok do return false
+	if cfg.dep_count == 0 {
+		fmt.println("huginc: no dependencies declared in huginn.toml")
+		return true
+	}
+	if !resolve_project_dependencies(&cfg) do return false
+	lock := load_lockfile(cfg.dir)
+	for i in 0..<cfg.dep_count {
+		dep := cfg.deps[i]
+		root := ""
+		if ov := override_find(&cfg, dep.name); len(ov) > 0 {
+			root = path_under(cfg.dir, ov)
+		} else if strings.has_prefix(dep.source, "path:") || strings.has_prefix(dep.source, "path+") {
+			root = path_under(cfg.dir, dep.source[5:])
+		} else {
+			if e := lock_find(&lock, dep.name); e != nil && len(e.rev) > 0 {
+				cache_parent := join_path(join_path(cfg.dir, ".huginn"), "cache")
+				root = join_path(join_path(cache_parent, dep.name), e.rev)
+			}
+		}
+		if len(root) == 0 || !os.exists(root) {
+			fmt.eprintfln("huginc: cannot locate resolved dependency %q for vendoring", dep.name)
+			return false
+		}
+		vendor_base := join_path(join_path(cfg.dir, ".huginn"), "vendor")
+		dst := join_path(vendor_base, dep.name)
+		if os.exists(dst) do _ = os.remove_all(dst)
+		if !copy_tree(root, dst) do return false
+		fmt.printfln("vendored %s <- %s", dst, root)
+	}
+	return true
+}
+
 // `huginc link [name=]path ...` updates gitignored huginn.local.toml overrides.
 run_link :: proc(args: []string) -> bool {
 	project_dir := "."
@@ -3964,6 +4043,10 @@ main :: proc() {
 	}
 	if len(os.args) >= 2 && os.args[1] == "link" {
 		if !run_link(os.args) do os.exit(1)
+		return
+	}
+	if len(os.args) >= 2 && os.args[1] == "vendor" {
+		if !run_vendor(os.args) do os.exit(1)
 		return
 	}
 	if len(os.args) < 6 || len(os.args) > 7 {
