@@ -334,6 +334,26 @@ try {
 	await ev(`(() => { document.querySelector('[data-link-url]').value = 'https://example.com'; document.querySelector('[data-link-apply]').click(); })()`);
 	await sleep(180);
 	assert(await ev(`!!document.querySelector('[data-editor-content] a[href="https://example.com"]')`), 'link not created');
+	const linkEditorStyle = await ev(`(() => {
+		const a = document.querySelector('[data-editor-content] a[href="https://example.com"]');
+		const root = document.querySelector('[data-editor-content]');
+		if (!a || !root) return null;
+		const cs = getComputedStyle(a), rs = getComputedStyle(root);
+		return { deco: cs.textDecorationLine, color: cs.color, bg: cs.backgroundColor, ink: rs.color };
+	})()`);
+	assert(linkEditorStyle && linkEditorStyle.deco.includes('underline'), 'editor link should be underlined: ' + JSON.stringify(linkEditorStyle));
+	assert(linkEditorStyle.color !== linkEditorStyle.ink, 'editor link color should differ from body text: ' + JSON.stringify(linkEditorStyle));
+	assert(!/rgba\(0, 0, 0, 0\)|transparent/.test(linkEditorStyle.bg), 'editor link should have a visible highlight background: ' + JSON.stringify(linkEditorStyle));
+	await select('sample');
+	await click('[data-sel="link"]');
+	await ev(`document.querySelector('[data-link-remove]').click()`);
+	await sleep(180);
+	assert(await ev(`!document.querySelector('[data-editor-content] a[href="https://example.com"]')`), 'unlink should remove the anchor');
+	await select('sample');
+	await click('[data-sel="link"]');
+	await ev(`(() => { document.querySelector('[data-link-url]').value = 'https://example.com'; document.querySelector('[data-link-apply]').click(); })()`);
+	await sleep(180);
+	assert(await ev(`!!document.querySelector('[data-editor-content] a[href="https://example.com"]')`), 'link should be reapplied after unlink');
 	await select('Hello');
 	await click('[data-sel="code"]');
 	assert(await ev(`!!document.querySelector('[data-editor-content] code')`), 'inline code not created');
@@ -352,6 +372,57 @@ try {
 	assert.equal(await ev(hasSampleCode), true, 'inline code wrap failed');
 	await click('[data-sel="code"]');
 	assert.equal(await ev(hasSampleCode), false, 'inline code toggle off failed');
+
+	// Multi-line inline code should wrap each block/line separately (never block nodes inside code).
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p1 = document.createElement('p'); p1.textContent = 'Multi code one';
+		const p2 = document.createElement('p'); p2.textContent = 'Multi code two';
+		const p3 = document.createElement('p'); p3.textContent = 'Multi code three';
+		c.appendChild(p1); c.appendChild(p2); c.appendChild(p3);
+		const r = document.createRange();
+		r.setStart(p1.firstChild, 0);
+		r.setEnd(p3.firstChild, p3.firstChild.nodeValue.length);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+	})()`);
+	await click('[data-sel="code"]');
+	const multiLineCode = await ev(`(() => {
+		const blocks = Array.from(document.querySelectorAll('[data-editor-content] p')).filter(p => p.textContent.startsWith('Multi code'));
+		return {
+			count: blocks.length,
+			each: blocks.every(p => p.querySelectorAll(':scope > code').length === 1),
+			nestedBlock: !!document.querySelector('[data-editor-content] code p, [data-editor-content] code div, [data-editor-content] code br'),
+			texts: blocks.map(p => p.querySelector(':scope > code')?.textContent || '')
+		};
+	})()`);
+	assert.equal(multiLineCode.count, 3);
+	assert.equal(multiLineCode.each, true, 'multi-line code should create one inline code per paragraph: ' + JSON.stringify(multiLineCode));
+	assert.equal(multiLineCode.nestedBlock, false, 'inline code must not contain block elements or br');
+	assert.equal(multiLineCode.texts.join('|'), 'Multi code one|Multi code two|Multi code three');
+	await click('[data-sel="code"]');
+	const multiLineCodeOff = await ev(`Array.from(document.querySelectorAll('[data-editor-content] p')).filter(p => p.textContent.startsWith('Multi code')).every(p => !p.querySelector('code'))`);
+	assert.equal(multiLineCodeOff, true, 'multi-line code toggle off should remove all per-line code wrappers');
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const pb = document.createElement('p'); pb.innerHTML = 'Line br one<br>Line br two';
+		c.appendChild(pb);
+		const r = document.createRange();
+		r.setStart(pb.firstChild, 0);
+		r.setEnd(pb.lastChild, pb.lastChild.nodeValue.length);
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+	})()`);
+	await click('[data-sel="code"]');
+	const brLineCode = await ev(`(() => {
+		const p = Array.from(document.querySelectorAll('[data-editor-content] p')).find(p => p.textContent.includes('Line br one'));
+		if (!p) return null;
+		return { codes: Array.from(p.querySelectorAll('code')).map(c => c.textContent), nestedBr: !!p.querySelector('code br') };
+	})()`);
+	assert.deepEqual(brLineCode, { codes: ['Line br one', 'Line br two'], nestedBr: false }, 'inline code should split at line breaks');
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		Array.from(c.querySelectorAll('p')).filter(p => p.textContent.startsWith('Multi code') || p.textContent.includes('Line br')).forEach(p => p.remove());
+		if (!c.firstElementChild) c.innerHTML = '<p><br></p>';
+	})()`);
 
 	const press = (key, code, mods) => ev(`(() => {
 		const c = document.querySelector('[data-editor-content]');

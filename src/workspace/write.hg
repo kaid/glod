@@ -458,24 +458,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .editor-source { display: none; }
 .editor-wysiwyg { margin-top: 18px; width: 100%; min-height: 52vh; outline: 0; font-family: var(--serif); font-size: 21px; line-height: 1.65; color: var(--ink); padding: 0; word-break: break-word; }
 .editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
-.editor-wysiwyg p { margin: 0 0 18px; }
-.editor-wysiwyg h2 { font-family: var(--serif); font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 26px 0 12px; font-weight: 700; }
-.editor-wysiwyg h3 { font-family: var(--serif); font-size: 27px; line-height: 1.2; margin: 22px 0 10px; font-weight: 700; }
-.editor-wysiwyg blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--ink); font-style: italic; color: var(--ink-soft); }
-.editor-wysiwyg pre { background: #1e242b; color: #f3f4f6; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.55; white-space: pre-wrap; margin: 18px 0; }
-.editor-wysiwyg ul, .editor-wysiwyg ol { padding-left: 28px; margin: 0 0 18px; }
-.editor-wysiwyg ul { list-style: disc; }
-.editor-wysiwyg ol { list-style: decimal; }
-.editor-wysiwyg li { margin-bottom: 6px; }
-.editor-wysiwyg a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 2px; }
-.editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
-.editor-wysiwyg figure { margin: 24px 0; }
-.editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
-.editor-wysiwyg figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
-.editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
 .editor-cover { position: relative; margin: 0 0 24px; border: 1px solid var(--line); overflow: hidden; border-radius: 12px; background: var(--hover); }
-.editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
-.editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
 .slash-menu { position: fixed; z-index: 50; width: 220px; background: #fff; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .slash-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: 14px var(--sans); color: var(--ink); }
 .slash-item .icon { width: 18px; height: 18px; color: var(--text-muted); }

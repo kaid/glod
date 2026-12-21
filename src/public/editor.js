@@ -644,6 +644,129 @@
     if (popover) popover.classList.add('is-hidden');
   }
 
+  function isEditorBlockNode(node) {
+    return node && node.nodeType === 1 && /^(P|H2|H3|BLOCKQUOTE|LI|PRE|FIGCAPTION)$/.test(node.tagName);
+  }
+
+  function selectedBlocks(content, range) {
+    var out = [];
+    var all = content.querySelectorAll('p, h2, h3, blockquote, li, pre, figcaption');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.querySelector && el.querySelector('p, h2, h3, blockquote, li, pre, figcaption')) continue;
+      var hit = false;
+      try { hit = range.intersectsNode ? range.intersectsNode(el) : true; } catch (e) { hit = false; }
+      if (hit) out.push(el);
+    }
+    return out;
+  }
+
+  function moveBoundaryIntoChild(r, block, isEnd) {
+    if (isEnd) {
+      if (r.endContainer !== block || r.endOffset <= 0) return;
+      var endChild = block.childNodes[r.endOffset - 1];
+      if (!endChild) return;
+      var endText = textEdge(endChild, true);
+      if (endText) r.setEnd(endText, endText.nodeValue.length);
+      else r.setEnd(endChild, endChild.childNodes.length);
+    } else {
+      if (r.startContainer !== block || r.startOffset >= block.childNodes.length) return;
+      var startChild = block.childNodes[r.startOffset];
+      if (!startChild) return;
+      var startText = textEdge(startChild, false);
+      if (startText) r.setStart(startText, 0);
+      else r.setStart(startChild, 0);
+    }
+  }
+
+  function clipRangeToBlock(range, block) {
+    var r = range.cloneRange();
+    if (!block.contains(r.startContainer)) {
+      try { r.setStart(block, 0); } catch (e) { return null; }
+    }
+    if (!block.contains(r.endContainer)) {
+      try { r.setEnd(block, block.childNodes.length); } catch (e) { return null; }
+    }
+    try {
+      moveBoundaryIntoChild(r, block, false);
+      moveBoundaryIntoChild(r, block, true);
+    } catch (e) {}
+    if (r.collapsed) return null;
+    return r;
+  }
+
+  function rangeInnerCode(range, block) {
+    var startNode = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode;
+    var endNode = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentNode;
+    var startCode = findAncestorWithin(startNode, block, ['CODE']);
+    var endCode = findAncestorWithin(endNode, block, ['CODE']);
+    if (startCode && endCode && startCode === endCode) return { code: startCode, both: true };
+    return { start: startCode, end: endCode, both: false };
+  }
+
+  function textEdge(node, fromEnd) {
+    if (!node) return null;
+    if (node.nodeType === 3) return node;
+    var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    var first = null, last = null, fallback = null, n;
+    while ((n = walker.nextNode())) {
+      if (!fallback) fallback = n;
+      if (n.nodeValue.length === 0) continue;
+      if (!first) first = n;
+      last = n;
+    }
+    if (fromEnd) return last || fallback;
+    return first || fallback;
+  }
+
+  function selectCodeSpan(sel, codes) {
+    if (!codes || codes.length === 0) return;
+    var first = codes[0];
+    var last = codes[codes.length - 1];
+    var firstNode = textEdge(first, false);
+    var lastNode = textEdge(last, true);
+    var keep = document.createRange();
+    try {
+      if (firstNode) keep.setStart(firstNode, 0); else keep.setStart(first, 0);
+      if (lastNode) keep.setEnd(lastNode, lastNode.nodeValue.length); else keep.setEnd(last, last.childNodes.length);
+      sel.removeAllRanges();
+      sel.addRange(keep);
+    } catch (e) {}
+  }
+
+  function wrapRangeSegmentsWithCode(range) {
+    var frag = range.extractContents();
+    var nodes = Array.prototype.slice.call(frag.childNodes);
+    var out = document.createDocumentFragment();
+    var codes = [];
+    var current = null;
+    function ensureCode() {
+      if (!current) {
+        current = document.createElement('code');
+        codes.push(current);
+        out.appendChild(current);
+      }
+      return current;
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (node.nodeType === 1 && node.tagName === 'BR') {
+        out.appendChild(node);
+        current = null;
+        continue;
+      }
+      if (node.nodeType === 1 && isEditorBlockNode(node)) {
+        // Defensive fallback: never put block elements inside inline code.
+        out.appendChild(node);
+        current = null;
+        continue;
+      }
+      ensureCode().appendChild(node);
+    }
+    range.insertNode(out);
+    return codes;
+  }
+
   function toggleInline(form, kind) {
     var content = form.querySelector('[data-editor-content]');
     if (!content) return;
@@ -672,19 +795,41 @@
     var endNode = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentNode;
     var startAnc = findAncestorWithin(startNode, content, ['CODE']);
     var endAnc = findAncestorWithin(endNode, content, ['CODE']);
-    if (startAnc && endAnc && (startAnc === endAnc || startAnc.contains(endAnc))) {
+    if (startAnc && endAnc && startAnc === endAnc) {
       unwrapNode(startAnc);
-    } else {
-      var frag = range.extractContents();
-      var codeEl = document.createElement('code');
-      codeEl.appendChild(frag);
-      if (!codeEl.firstChild) codeEl.textContent = '\u200b';
-      range.insertNode(codeEl);
-      var keep = document.createRange();
-      keep.selectNodeContents(codeEl);
-      sel.removeAllRanges();
-      sel.addRange(keep);
+      afterFormat(form);
+      return;
     }
+    var blocks = selectedBlocks(content, range);
+    var entries = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var clipped = clipRangeToBlock(range, blocks[i]);
+      if (clipped) entries.push({ block: blocks[i], range: clipped });
+    }
+    if (entries.length === 0) {
+      var fallback = wrapRangeSegmentsWithCode(range);
+      selectCodeSpan(sel, fallback);
+      afterFormat(form);
+      return;
+    }
+    var codes = [];
+    for (var j = entries.length - 1; j >= 0; j--) {
+      var entry = entries[j];
+      var inner = rangeInnerCode(entry.range, entry.block);
+      if (inner.both) {
+        unwrapNode(inner.code);
+        continue;
+      }
+      if (inner.start || inner.end) {
+        if (inner.start) unwrapNode(inner.start);
+        if (inner.end && inner.end !== inner.start && inner.end.parentNode) unwrapNode(inner.end);
+        continue;
+      }
+      var produced = wrapRangeSegmentsWithCode(entry.range);
+      if (produced.length > 0) codes = produced.concat(codes);
+      if (entry.block.normalize) entry.block.normalize();
+    }
+    if (codes.length > 0) selectCodeSpan(sel, codes);
     afterFormat(form);
   }
 

@@ -301,25 +301,30 @@ h1, h2, h3 { color: var(--ink); }
   .site-footer { flex-direction: column; }
 }
 
-/* editor rich-text list markers (global fallback for contenteditable) */
-.editor-wysiwyg ul { list-style: disc; }
-.editor-wysiwyg ol { list-style: decimal; }
-
 .story-body figure { margin: 28px 0; }
 .story-body figure img { width: 100%; margin: 0; border-radius: 10px; }
 .story-body figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; }
 
-/* Dynamic rich-editor nodes created by JS do not carry Huginn scope attrs. */
-.editor-wysiwyg figure { margin: 24px 0; }
+/* Dynamic rich-editor nodes created by JS do not carry Huginn scope attrs, so
+ * content styles live globally while the editor wrapper itself stays scoped. */
+.editor-wysiwyg p { margin: 0 0 18px; }
+.editor-wysiwyg h2 { font-family: var(--serif); font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 26px 0 12px; font-weight: 700; }
+.editor-wysiwyg h3 { font-family: var(--serif); font-size: 27px; line-height: 1.2; margin: 22px 0 10px; font-weight: 700; }
+.editor-wysiwyg blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--ink); font-style: italic; color: var(--ink-soft); }
+.editor-wysiwyg pre { background: #1e242b; color: #f3f4f6; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.55; white-space: pre-wrap; margin: 18px 0; }
+.editor-wysiwyg ul, .editor-wysiwyg ol { padding-left: 28px; margin: 0 0 18px; }
+.editor-wysiwyg ul { list-style: disc; }
+.editor-wysiwyg ol { list-style: decimal; }
+.editor-wysiwyg li { margin-bottom: 6px; }
+.editor-wysiwyg a { color: var(--accent-dark); background: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; padding: 0 2px; border-radius: 2px; }
+.editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
+.editor-wysiwyg figure { margin: 24px 0; position: relative; }
 .editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
 .editor-wysiwyg figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
 .editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
+.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--brand); outline-offset: 3px; }
 .editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
 .editor-cover-remove { position: absolute; top: 12px; right: 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: rgba(255,255,255,.92); color: #111827; padding: 6px 11px; font: 600 12px var(--sans); cursor: pointer; backdrop-filter: blur(4px); }
-.story-body figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; }
-
-.editor-wysiwyg figure { position: relative; }
-.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--brand); outline-offset: 3px; }
 
 /* Inline sprite icons (andvari/icons/andvari.svg served at /icons.svg) */
 .icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.14em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
