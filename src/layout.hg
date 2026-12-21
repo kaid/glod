@@ -56,7 +56,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
-		theme_class  = public_theme ? (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon") : "site",
+		theme_class  = public_theme ? (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon") : "site admin-root",
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),

@@ -1764,8 +1764,14 @@
     handle.setAttribute('data-block-index', String(kids.indexOf(block)));
     var rect = block.getBoundingClientRect();
     handle.style.display = 'flex';
-    handle.style.left = Math.max(4, rect.left - 28) + 'px';
-    handle.style.top = (rect.top + 2) + 'px';
+    var minLeft = 8;
+    var host = form.closest('.admin-content');
+    if (host) minLeft = Math.max(minLeft, host.getBoundingClientRect().left + 8);
+    handle.style.left = Math.max(minLeft, rect.left - 28) + 'px';
+    var cs = window.getComputedStyle ? window.getComputedStyle(block) : null;
+    var lineH = cs ? parseFloat(cs.lineHeight) : 0;
+    if (!lineH || isNaN(lineH)) lineH = cs ? parseFloat(cs.fontSize) * 1.5 : 24;
+    handle.style.top = (rect.top + Math.max(0, (lineH - 28) / 2)) + 'px';
   });
 
   document.addEventListener('mouseup', function (ev) {

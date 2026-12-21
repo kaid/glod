@@ -263,10 +263,15 @@ try {
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#bold$/.test(document.querySelector('[data-sel="bold"] use')?.getAttribute('href') || '')`), 'bold tool icon should use a versioned sprite URL');
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.admin-sidebar a[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'sidebar settings icon should use a versioned sprite URL');
 	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar a.is-active[href="/workspace/write"]')`), 'editor should live inside the workspace shell with Write active');
+	await ev(`document.querySelector('.editor-tags-input .andvari-tag-field').focus()`);
+	assert(await ev(`getComputedStyle(document.querySelector('.editor-tags-input')).outlineStyle === 'none' && getComputedStyle(document.querySelector('.editor-tags-input .andvari-tag-field')).outlineStyle === 'none'`), 'editor tag input focus should not draw a blue outline');
+	assert(await ev(`(() => { const t = document.querySelector('.editor-tags-input'); const f = t && t.querySelector('.andvari-tag-field'); return !!t && !!f && parseFloat(getComputedStyle(t).borderTopWidth) >= 1 && parseFloat(getComputedStyle(f).borderTopWidth) === 0; })()`), 'editor tag input should render a single outer frame');
 	assert(await ev(`!!document.querySelector('.admin-topbar-search[data-dialog-open="command-dialog"]')`), 'workspace command palette trigger should render');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
 	await wait(`document.getElementById('command-dialog')?.open === true`, 3000);
 	await wait(`document.activeElement?.matches?.('#command-dialog [data-andvari-command-input]') === true`, 2000);
+	assert(await ev(`(() => { const p = document.querySelector('#command-dialog .andvari-dialog-panel'); const cs = getComputedStyle(p); const item = document.querySelector('#command-dialog [data-command-item]'); const ics = getComputedStyle(item); return cs.borderRadius === '0px' && cs.boxShadow === 'none' && parseFloat(cs.borderTopWidth) >= 2 && ics.borderRadius === '0px'; })()`), 'workspace command palette should use the square Blogware dialog style');
+	await shot('command_palette');
 	assert.equal(await ev(`document.body.style.overflow`), 'hidden', 'opening command palette should lock body scroll');
 	assert.equal(await ev(`document.body.getAttribute('data-andvari-scroll-lock')`), '1');
 	const paletteFiltered = await ev(`(() => {
@@ -612,6 +617,15 @@ try {
 		return true;
 	})()`); await sleep(40);
 	assert.equal(await ev(`document.querySelector('[data-drag-handle]')?.style.display`), 'flex', 'drag handle should appear on hover');
+	const handleGeom = await ev(`(() => {
+		const h = document.querySelector('[data-drag-handle]');
+		const hr = h.getBoundingClientRect();
+		const host = document.querySelector('.admin-content').getBoundingClientRect();
+		const block = document.querySelector('[data-editor-content]').children[0].getBoundingClientRect();
+		return { leftFromHost: hr.left - host.left, gapToBlock: block.left - hr.right };
+	})()`);
+	assert(handleGeom.leftFromHost >= 7, 'drag handle should clear the workspace sidebar edge');
+	assert(handleGeom.gapToBlock >= -0.5, 'drag handle should not overlap block content');
 	const handleGutter = await ev(`(() => {
 		const c = document.querySelector('[data-editor-content]');
 		const outside = document.querySelector('.admin-content');
@@ -1330,6 +1344,10 @@ try {
 	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]') && !!document.querySelector('.tag-row input[name="description"]')`), 'tag rows should expose rename, merge, and description controls');
 	assert(await ev(`document.querySelectorAll('.tag-row .andvari-input-group').length >= 3 && document.querySelectorAll('.tag-row .tag-inline .andvari-input-group').length >= 2 && document.querySelector('.tag-desc-form .andvari-input-group')`), 'tag action inputs should use unified input groups');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.tag-search-form .andvari-search-input')).borderRadius`), '0px', 'workspace search input group should use the square corners of the admin theme');
+	await ev(`document.querySelector('.tag-search-input').focus()`);
+	assert(await ev(`getComputedStyle(document.querySelector('.tag-search-form .andvari-search-input')).outlineStyle === 'none' && getComputedStyle(document.querySelector('.tag-search-input')).outlineStyle === 'none'`), 'workspace search focus should not draw a blue outline');
+	assert(await ev(`(() => { const g = document.querySelector('.tag-search-form .andvari-search-input'); const f = g.querySelector('input'); return parseFloat(getComputedStyle(g).borderTopWidth) >= 1 && parseFloat(getComputedStyle(f).borderTopWidth) === 0; })()`), 'search input+button group should share one outer border without inner input border');
+	assert(await ev(`(() => { const g = document.querySelector('.tag-row .andvari-input-group'); const f = g.querySelector('input'); return parseFloat(getComputedStyle(g).borderTopWidth) >= 1 && parseFloat(getComputedStyle(f).borderTopWidth) === 0; })()`), 'tag input groups should not double-border their fields');
 	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=Writing') && !!document.querySelector('.tag-row') && document.body.textContent.toLowerCase().includes('writing')`, 5000);
 	await ev(`document.querySelector('.tag-search-clear').click()`);

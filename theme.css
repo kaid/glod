@@ -1463,7 +1463,7 @@ h1, h2, h3 { color: var(--ink); }
 }
 
 /* form primitives & buttons inside workspace */
-.admin-shell .admin-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.editor-title):not(.editor-subtitle),
+.admin-shell .admin-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.editor-title):not(.editor-subtitle):not(.andvari-input-group-field):not(.andvari-search-input-field):not(.andvari-tag-field):not(.andvari-tag-input):not([data-andvari-command-input]):not(.andvari-select-input):not(.andvari-combobox-input),
 .admin-shell .admin-content textarea,
 .admin-shell .admin-content select {
 	border-radius: 0 !important;
@@ -1477,7 +1477,7 @@ h1, h2, h3 { color: var(--ink); }
 .admin-shell .admin-content textarea::placeholder { color: var(--admin-ink-50) !important; }
 .admin-shell .admin-content input:focus,
 .admin-shell .admin-content textarea:focus,
-.admin-shell .admin-content select:focus { outline: 2px solid var(--admin-blue) !important; outline-offset: -1px; border-color: var(--admin-ink) !important; }
+.admin-shell .admin-content select:focus { outline: none !important; border-color: var(--admin-ink) !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
 .admin-shell .admin-content .andvari-input-group,
 .admin-shell .admin-content .andvari-search,
 .admin-shell .admin-content .andvari-search-input,
@@ -1958,8 +1958,9 @@ h1, h2, h3 { color: var(--ink); }
 	border-bottom: var(--admin-hair) !important;
 	font-size: 12px !important;
 	color: var(--admin-ink-70);
-	vertical-align: top;
+	vertical-align: middle !important;
 }
+.admin-shell .admin-content .audit-table th { vertical-align: middle !important; }
 .admin-shell .admin-content .audit-table tbody tr:last-child td { border-bottom: 0 !important; }
 .admin-shell .admin-content .audit-table tbody tr:hover { background: rgba(247, 196, 26, .14) !important; }
 .admin-shell .admin-content .audit-table code {
@@ -2354,7 +2355,7 @@ h1, h2, h3 { color: var(--ink); }
 	box-shadow: none !important;
 	min-height: 34px;
 }
-.admin-shell .admin-content .andvari-tag-input:focus-within { border-color: var(--admin-ink) !important; box-shadow: none !important; outline: 2px solid var(--admin-blue); outline-offset: -1px; }
+.admin-shell .admin-content .andvari-tag-input:focus-within { border-color: var(--admin-ink) !important; box-shadow: none !important; outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
 .admin-shell .admin-content .andvari-tag-chip {
 	border: 1px solid var(--admin-ink) !important;
 	border-radius: 0 !important;
@@ -2386,3 +2387,230 @@ h1, h2, h3 { color: var(--ink); }
 }
 .admin-shell .admin-content .image-toolbar button:hover,
 .admin-shell .admin-content .selection-toolbar button:hover { background: rgba(243, 240, 231, .18) !important; }
+
+/* Workspace admin feedback fixes: icons instead of duplicate nav bullets,
+   flush single-border input groups/search/tag input, Blogware command palette,
+   aligned header controls, audit table vertical centering and editor drag handle room. */
+.admin-shell .admin-nav-link::before,
+.admin-shell .admin-nav-link.is-active::before { content: none !important; display: none !important; }
+.admin-shell .admin-nav-link .icon,
+.admin-shell .admin-nav-link.is-active .icon { display: inline-block !important; width: 14px !important; height: 14px !important; opacity: .65; }
+.admin-shell .admin-nav-link.is-active .icon { opacity: .9; }
+
+.admin-shell .admin-content .tag-search-form {
+	border: 0 !important;
+	background: transparent !important;
+	padding: 0 !important;
+}
+.admin-shell .admin-content .andvari-input-group,
+.admin-shell .admin-content .andvari-search-input {
+	border: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	box-shadow: none !important;
+	padding: 0 !important;
+	gap: 0 !important;
+	height: 36px !important;
+	overflow: hidden;
+}
+.admin-shell .admin-content .andvari-input-group:focus-within,
+.admin-shell .admin-content .andvari-search-input:focus-within { border-color: var(--admin-ink) !important; box-shadow: none !important; outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
+.admin-shell .admin-content .andvari-input-group-field,
+.admin-shell .admin-content .andvari-search-input-field,
+.admin-shell .admin-content .andvari-tag-field {
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	outline: none !important;
+	height: 100% !important;
+	padding: 0 10px !important;
+	width: 100%;
+	font-family: var(--admin-sans) !important;
+	font-size: 12.5px !important;
+	color: var(--admin-ink) !important;
+}
+.admin-shell .admin-content .andvari-input-group-button,
+.admin-shell .admin-content .andvari-search-input-button {
+	height: 100% !important;
+	margin: 0 !important;
+	padding: 0 12px !important;
+	border: 0 !important;
+	border-left: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-ink) !important;
+	color: var(--admin-rail) !important;
+	box-shadow: none !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 9.5px !important;
+	font-weight: 500 !important;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+.admin-shell .admin-content .andvari-input-group-button:hover,
+.admin-shell .admin-content .andvari-search-input-button:hover { background: var(--admin-blue) !important; color: #fff !important; opacity: 1 !important; }
+.admin-shell .admin-content .andvari-tag-input { padding: 4px 8px !important; }
+.admin-shell .admin-content .andvari-tag-field { padding: 0 2px !important; height: 26px !important; flex: 1; }
+
+.admin-shell .admin-content .stories-head-actions { align-items: center; gap: 10px; }
+.admin-shell .admin-content .stories-head-actions .bg-primary {
+	height: 36px !important;
+	display: inline-flex !important;
+	align-items: center;
+	padding: 0 14px !important;
+	font-size: 12.5px !important;
+	line-height: 1;
+}
+.admin-shell .admin-content .stories-scope {
+	height: 36px !important;
+	box-sizing: border-box;
+	align-items: stretch;
+}
+.admin-shell .admin-content .stories-scope-link {
+	display: inline-flex;
+	align-items: center;
+	height: 100% !important;
+	padding: 0 12px !important;
+	font-size: 12.5px !important;
+	line-height: 1;
+	outline: none !important;
+}
+.admin-shell .admin-content .stories-scope-link:focus { outline: none !important; box-shadow: none !important; }
+.admin-shell .admin-content .stories-scope-link:focus-visible { outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
+
+.admin-root #command-dialog[data-andvari-dialog] { width: min(560px, calc(100vw - 32px)) !important; }
+.admin-root #command-dialog::backdrop { background: rgba(13, 13, 11, .42) !important; backdrop-filter: none !important; }
+.admin-root #command-dialog .andvari-dialog-panel {
+	border: 2px solid #0D0D0B !important;
+	border-radius: 0 !important;
+	background: #F8F6EF !important;
+	box-shadow: none !important;
+	padding: 0 !important;
+	color: #0D0D0B !important;
+	font-family: 'Inter', 'Helvetica Neue', Arial, 'PingFang SC', 'Noto Sans SC', sans-serif !important;
+	animation: none !important;
+}
+.admin-root #command-dialog .andvari-dialog-head { padding: 0 !important; }
+.admin-root #command-dialog .andvari-dialog-title {
+	margin: 0 !important;
+	padding: 12px 14px !important;
+	border-bottom: 2px solid #0D0D0B !important;
+	background: #F1EDE0 !important;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif !important;
+	font-size: 14px !important;
+	font-weight: 650 !important;
+	letter-spacing: 0 !important;
+	color: #0D0D0B !important;
+}
+.admin-root #command-dialog .andvari-dialog-close {
+	top: 10px !important;
+	right: 10px !important;
+	width: 26px !important;
+	height: 26px !important;
+	border: 1.5px solid #0D0D0B !important;
+	border-radius: 0 !important;
+	background: #F8F6EF !important;
+	color: #0D0D0B !important;
+	font-size: 16px !important;
+	opacity: 1 !important;
+}
+.admin-root #command-dialog .andvari-dialog-close:hover { background: #F7C41A !important; }
+.admin-root #command-dialog .andvari-dialog-body { margin: 0 !important; padding: 0 !important; color: #0D0D0B !important; font-size: 13px !important; line-height: 1.5 !important; }
+.admin-root #command-dialog .andvari-dialog-footer { display: none !important; }
+.admin-root #command-dialog [data-andvari-command] {
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	overflow: visible !important;
+}
+.admin-root #command-dialog [data-andvari-command] > div:first-child {
+	border-bottom: 1.5px solid #0D0D0B !important;
+	background: #F8F6EF !important;
+	padding: 0 12px !important;
+	gap: 8px !important;
+}
+.admin-root #command-dialog [data-andvari-command-input] {
+	height: 42px !important;
+	padding: 0 !important;
+	background: transparent !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif !important;
+	font-size: 13px !important;
+	color: #0D0D0B !important;
+}
+.admin-root #command-dialog [data-andvari-command-input]::placeholder { color: rgba(13, 13, 11, .5) !important; }
+.admin-root #command-dialog [data-andvari-command-list] { padding: 0 !important; max-height: 320px !important; }
+.admin-root #command-dialog [data-command-group] { padding: 0 !important; }
+.admin-root #command-dialog [data-command-item] {
+	display: flex !important;
+	align-items: center;
+	gap: 8px;
+	margin: 0 !important;
+	padding: 8px 14px !important;
+	border-radius: 0 !important;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif !important;
+	font-size: 12.5px !important;
+	color: #0D0D0B !important;
+	outline: none !important;
+}
+.admin-root #command-dialog [data-command-item]:hover,
+.admin-root #command-dialog [data-command-item].bg-accent { background: #F7C41A !important; color: #0D0D0B !important; }
+.admin-root #command-dialog [data-command-item] span {
+	font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace !important;
+	font-size: 9px !important;
+	letter-spacing: 0 !important;
+	color: rgba(13, 13, 11, .52) !important;
+}
+.admin-root #command-dialog [data-andvari-command-empty] { padding: 22px 14px !important; font-family: 'Inter', Arial, sans-serif !important; font-size: 12px !important; color: rgba(13, 13, 11, .52) !important; }
+
+.admin-shell .admin-content .editor-page { padding-left: 36px !important; }
+@media (max-width: 900px) {
+	.admin-shell .admin-content .editor-page { padding-left: 28px !important; }
+}
+
+/* Workspace focus treatment: no blue browser/ring outline; inputs blend with the
+   black 2px structure via an inset ink hairline, interactive controls use a
+   restrained ink focus-visible ring. */
+.admin-shell .admin-content .andvari-input-group input:focus,
+.admin-shell .admin-content .andvari-search-input input:focus,
+.admin-shell .admin-content .andvari-search input:focus,
+.admin-shell .admin-content .andvari-tag-field:focus,
+.admin-shell .admin-content .andvari-tag-input input:focus,
+.admin-shell .admin-content .andvari-select-input:focus,
+.admin-shell .admin-content .andvari-combobox-input:focus,
+.admin-shell .admin-content .editor-title:focus,
+.admin-shell .admin-content .editor-subtitle:focus,
+.admin-shell .admin-content [data-andvari-command-input]:focus {
+	outline: none !important;
+	box-shadow: none !important;
+	border: 0 !important;
+}
+.admin-shell .admin-content .andvari-tag-input:focus-within,
+.admin-shell .admin-content .andvari-input-group:focus-within,
+.admin-shell .admin-content .andvari-search-input:focus-within,
+.admin-shell .admin-content .andvari-search:focus-within {
+	outline: none !important;
+	border-color: var(--admin-ink) !important;
+	box-shadow: inset 0 0 0 1px var(--admin-ink) !important;
+}
+.admin-shell .admin-content .andvari-tag-input:focus-within { box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
+.admin-shell .admin-content .stories-scope-link:focus,
+.admin-shell .admin-content .stories-scope-link:focus-visible { outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
+.admin-shell .admin-content a:focus-visible,
+.admin-shell .admin-content button:focus-visible,
+.admin-shell .admin-content summary:focus-visible {
+	outline: 1.5px solid rgba(13, 13, 11, .38) !important;
+	outline-offset: 2px;
+}
+.admin-root #command-dialog,
+.admin-root #command-dialog *:focus,
+.admin-root #command-dialog *:focus-visible,
+.admin-root #command-dialog *:focus-within { outline: none !important; box-shadow: none !important; }
+.admin-root #command-dialog [data-andvari-command] > div:first-child:focus-within {
+	outline: none !important;
+	box-shadow: inset 0 0 0 1px #0D0D0B !important;
+}
