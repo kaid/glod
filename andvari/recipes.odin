@@ -1,6 +1,6 @@
 package andvari
 
-import rune "../../runes/rune"
+import rune "runes:rune"
 
 Button_Variant :: enum {
 	Default,
