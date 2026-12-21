@@ -1196,14 +1196,14 @@
 		function fetchPage(key) {
 			const cached = pageCache.get(key);
 			if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) {
-				return Promise.resolve(cached.html);
+				return Promise.resolve(cached);
 			}
 			if (inflightPages.has(key)) return inflightPages.get(key);
 			const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
 			if (!fetchImpl) return Promise.reject(new Error("no fetch for navigation"));
 			const p = (async () => {
 				const resp = await fetchImpl(key, {
-					headers: { "X-Huginn-Navigation": "1" },
+					headers: { "X-Huginn-Navigation": "1", "X-Huginn-Fragment": "1" },
 				});
 				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
 				const ctype = resp.headers && typeof resp.headers.get === "function"
@@ -1211,12 +1211,21 @@
 					: "";
 				if (ctype && !ctype.includes("text/html")) throw new Error("not an HTML document");
 				const html = await resp.text();
-				pageCache.set(key, { html, ts: Date.now() });
+				let finalKey = key;
+				if (resp.url) {
+					try {
+						const u = new URL(resp.url, pageBase());
+						finalKey = u.pathname + u.search;
+					} catch (err) {}
+				}
+				const fragment = !!(resp.headers && typeof resp.headers.get === "function" && resp.headers.get("x-huginn-fragment") === "1");
+				const entry = { html, ts: Date.now(), url: finalKey, fragment };
+				pageCache.set(key, entry);
 				while (pageCache.size > PAGE_CACHE_LIMIT) {
 					const oldest = pageCache.keys().next().value;
 					pageCache.delete(oldest);
 				}
-				return html;
+				return entry;
 			})();
 			inflightPages.set(key, p);
 			p.catch(() => {}).then(() => {
@@ -1570,7 +1579,6 @@
 			const oldRoute = findRouteIsland(documentRef.body);
 			const newRoute = findRouteIsland(newDoc.body);
 			if (!oldRoute || !newRoute) return false;
-			if ((oldRoute.getAttribute("name") || "") !== (newRoute.getAttribute("name") || "")) return false;
 			notifyDestroy(oldRoute);
 			clearEventListeners(oldRoute);
 			if (exports && typeof exports.huginn_reset_route === "function") {
@@ -1579,6 +1587,10 @@
 			releaseNode(oldRoute);
 			morphNode(oldRoute, newRoute, false);
 			hydrateSubtree(oldRoute);
+			if (newDoc.title && documentRef) {
+				documentRef.title = newDoc.title;
+				syncManagedHead(newDoc);
+			}
 			return true;
 		}
 
@@ -1770,15 +1782,41 @@
 				const targetKey = url.pathname + url.search;
 				if (fromKey && fromScroll) scrollPositions.set(fromKey, fromScroll);
 				setNavigating(true);
-				const text = await fetchPage(targetKey);
+				const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+				const page = await fetchPage(targetKey);
 				if (seq !== navSeq) return false;
-				const newDoc = parseHTMLDoc(text);
+				let text = page && typeof page === "object" ? page.html : page;
+				let finalKey = page && typeof page === "object" && page.url ? page.url : targetKey;
+				let isFragment = !!(page && typeof page === "object" && page.fragment);
+				let newDoc = parseHTMLDoc(text);
 				if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
-				applyDocument(newDoc);
-				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
-					windowRef.history.pushState({}, "", url.pathname + url.search + url.hash);
+				if (isFragment && finalKey === targetKey) {
+					if (!applyRouteFragment(newDoc)) throw new Error("route fragment could not be applied");
+				} else {
+					if (isFragment) {
+						if (!fetchImpl) throw new Error("no fetch for full navigation");
+						const fullResp = await fetchImpl(finalKey, {
+							headers: { "X-Huginn-Navigation": "1" },
+						});
+						if (seq !== navSeq) return false;
+						if (!fullResp || fullResp.ok === false) throw new Error("full navigation fetch failed");
+						if (fullResp.url) {
+							try {
+								const fullUrl = new URL(fullResp.url, pageBase());
+								finalKey = fullUrl.pathname + fullUrl.search;
+							} catch (err) {}
+						}
+						text = await fullResp.text();
+						if (seq !== navSeq) return false;
+						newDoc = parseHTMLDoc(text);
+						if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
+					}
+					applyDocument(newDoc);
 				}
-				currentKey = targetKey;
+				if (push && windowRef && windowRef.history && typeof windowRef.history.pushState === "function") {
+					windowRef.history.pushState({}, "", finalKey + url.hash);
+				}
+				currentKey = finalKey;
 				if (url.hash && typeof documentRef.getElementById === "function") {
 					const id = decodeURIComponent(url.hash.slice(1));
 					const target = documentRef.getElementById(id);
@@ -1788,7 +1826,7 @@
 					}
 				}
 				if (!push) {
-					scrollToSaved(targetKey);
+					scrollToSaved(finalKey);
 				} else if (windowRef && typeof windowRef.scrollTo === "function") {
 					windowRef.scrollTo(0, 0);
 				}

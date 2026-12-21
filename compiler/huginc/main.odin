@@ -1063,13 +1063,28 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".setup(ctx, props)\n")
 		strings.write_string(&ssr, "\tw := hg.writer_init()\n\t_ = hg.encode_typed(&w, &props)\n")
+		if c.has_page_head {
+			strings.write_string(&ssr, "\tpage_meta := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
+		} else if c.has_title {
+			strings.write_string(&ssr, "\ttitle := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".head_title(ctx)\n")
+		} else {
+			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
+		}
 		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\tinner := strings.builder_make()\n\t\tc_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, ctx)\n\t\tisland_0 := strings.builder_make()\n\t\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\tres.status = _response_status\n\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+		if c.has_page_head {
+			write_meta_ssr(&ssr)
+		}
+		strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</head><body>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tstrings.write_string(&html, \"</body></html>\")\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
 		route_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, c.rel_dir) do append(&route_layouts, l)
@@ -1161,17 +1176,6 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		outer_idx := len(route_layouts)
 		has_layouts := outer_idx > 0
 		delete(route_layouts)
-		if c.has_page_head {
-			strings.write_string(&ssr, "\tpage_meta := c_")
-			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
-		} else if c.has_title {
-			strings.write_string(&ssr, "\ttitle := c_")
-			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, ".head_title(ctx)\n")
-		} else {
-			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
-		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
@@ -1245,7 +1249,22 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\tisland_0 := strings.builder_make()\n\tserver.render_route_island(&island_0, ")
 		write_odin_string(&ssr, ec.name)
 		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n")
-		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\tres.status = status\n\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\tres.body = transmute([]u8)strings.to_string(island_0)\n\t\treturn\n\t}\n")
+		if ec.has_page_head {
+			strings.write_string(&ssr, "\tpage_meta := c_")
+			strings.write_string(&ssr, ec.stem)
+			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
+		} else if ec.has_title {
+			strings.write_string(&ssr, "\ttitle := c_")
+			strings.write_string(&ssr, ec.stem)
+			strings.write_string(&ssr, ".head_title(ctx)\n")
+		} else {
+			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
+		}
+		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+		if ec.has_page_head {
+			write_meta_ssr(&ssr)
+		}
+		strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</head><body>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tstrings.write_string(&html, \"</body></html>\")\n\t\t\tres.status = status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
 		err_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, ec.rel_dir) do append(&err_layouts, l)
@@ -1322,17 +1341,6 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			outer_idx = idx
 		}
 		delete(err_layouts)
-		if ec.has_page_head {
-			strings.write_string(&ssr, "\tpage_meta := c_")
-			strings.write_string(&ssr, ec.stem)
-			strings.write_string(&ssr, ".page_head(ctx)\n\ttitle := len(page_meta.title) > 0 ? page_meta.title : \"Huginn\"\n")
-		} else if ec.has_title {
-			strings.write_string(&ssr, "\ttitle := c_")
-			strings.write_string(&ssr, ec.stem)
-			strings.write_string(&ssr, ".head_title(ctx)\n")
-		} else {
-			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
-		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
