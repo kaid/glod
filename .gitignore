@@ -10,3 +10,7 @@
 /muninn_sessions.tsv.tmp
 /backups/
 /muninn.toml
+huginn.local.toml
+/.huginn/cache/
+/.huginn/bin/
+/.huginn/bootstrap/

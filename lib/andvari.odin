@@ -1,6 +1,6 @@
 package app
 
-import andvari "../../andvari/andvari"
+import andvari "andvari:andvari"
 
 button_classes :: proc(variant := andvari.Button_Variant.Default, size := andvari.Button_Size.Default, extra := "") -> string {
 	return andvari.button_classes(variant, size, extra)
