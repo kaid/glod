@@ -19,6 +19,7 @@ Runtime_Config :: struct {
 	comments_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
+	public_theme:    string,
 	base_url:       string,
 	db:             string,
 	uploads:        string,
@@ -82,6 +83,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		comments_enabled = true,
 		prefetch_enabled = true,
 		registration_mode = "open",
+		public_theme = "marathon",
 		db = "muninn.db",
 		uploads = "uploads",
 		session_file = "muninn_sessions.tsv",
@@ -112,6 +114,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "comments_enabled": cfg.comments_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "prefetch_enabled": cfg.prefetch_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "registration_mode": if len(val) > 0 do cfg.registration_mode = strings.clone(normalize_registration_mode(val), heap)
+		case "public_theme": if len(val) > 0 do cfg.public_theme = strings.clone(normalize_public_theme(val), heap)
 		case "base_url": if len(val) > 0 do cfg.base_url = strings.clone(val, heap)
 		case "db": if len(val) > 0 do cfg.db = strings.clone(val, heap)
 		case "uploads": if len(val) > 0 do cfg.uploads = strings.clone(val, heap)
@@ -178,6 +181,7 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 	write_kv(&b, "comments_enabled", cfg.comments_enabled ? "true" : "false")
 	write_kv(&b, "prefetch_enabled", cfg.prefetch_enabled ? "true" : "false")
 	write_kv(&b, "registration_mode", normalize_registration_mode(cfg.registration_mode))
+	write_kv(&b, "public_theme", normalize_public_theme(cfg.public_theme))
 	write_kv(&b, "base_url", cfg.base_url)
 	write_kv(&b, "db", cfg.db)
 	write_kv(&b, "uploads", cfg.uploads)
@@ -251,6 +255,20 @@ registration_mode :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_REGISTRATION_MODE", context.allocator))
 	if len(env) > 0 do return normalize_registration_mode(env)
 	return normalize_registration_mode(runtime_config().registration_mode)
+}
+
+normalize_public_theme :: proc(raw: string) -> string {
+	v := strings.to_lower(strings.trim_space(raw), context.allocator)
+	switch v {
+	case "swiss", "swiss-grid", "bauhaus", "swiss-bauhaus": return "swiss"
+	}
+	return "marathon"
+}
+
+public_theme :: proc() -> string {
+	env := strings.trim_space(os.get_env("MUNINN_PUBLIC_THEME", context.allocator))
+	if len(env) > 0 do return normalize_public_theme(env)
+	return normalize_public_theme(runtime_config().public_theme)
 }
 
 base_url :: proc() -> string {

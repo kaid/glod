@@ -46,7 +46,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	inbox_label := "Inbox"
 	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
-	public_theme := req.path == "/" || strings.has_prefix(req.path, "/story/") || strings.has_prefix(req.path, "/u/")
+	public_theme := !strings.has_prefix(req.path, "/workspace") && !strings.has_prefix(req.path, "/setup")
+	theme_name := app.public_theme()
 	admin_shell := strings.has_prefix(req.path, "/workspace")
 	mode := app.registration_mode()
 	can_register := mode != "closed"
@@ -55,7 +56,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
-		theme_class  = public_theme ? "site theme-marathon" : "site",
+		theme_class  = public_theme ? (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon") : "site",
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),

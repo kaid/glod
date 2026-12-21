@@ -1047,6 +1047,8 @@ try {
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
 	assert(await ev(`!!document.querySelector('.admin-settings-form #admin-site-tagline') && !!document.querySelector('.admin-settings-form #admin-site-description')`), 'general settings should expose tagline and description');
 	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').closest('[data-andvari-select]')?.querySelector('input[name="registration_mode"]')?.value === 'open'`), 'general settings should expose custom registration mode Select');
+	const expectedTheme = process.env.MUNINN_PUBLIC_THEME === 'swiss' ? 'swiss' : 'marathon';
+	assert(await ev(`!!document.querySelector('#admin-public-theme') && document.querySelector('#admin-public-theme').closest('[data-andvari-select]')?.querySelector('input[name="public_theme"]')?.value === '${expectedTheme}'`), 'general settings should expose the public theme Select');
 	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="comments_enabled"]'); return !!cb && cb.checked; })()`), 'comments should be enabled by default');
 	assert(await ev(`(() => { const cb = document.querySelector('.admin-settings-form input[type="checkbox"][name="prefetch_enabled"]'); return !!cb && cb.checked; })()`), 'link prefetch should be enabled by default');
 	assert(await ev(`document.querySelector('[data-huginn-prefetch]')?.getAttribute('data-huginn-prefetch') === 'on'`), 'SSR root should expose prefetch on');

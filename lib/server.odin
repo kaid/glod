@@ -3231,7 +3231,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -3259,6 +3259,10 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	mode := strings.to_lower(strings.trim_space(registration_mode), context.allocator)
 	if mode != "open" && mode != "invite" && mode != "closed" do return "Choose a valid registration mode."
 	cfg.registration_mode = mode
+	theme_raw := strings.to_lower(strings.trim_space(public_theme), context.allocator)
+	if len(theme_raw) == 0 do theme_raw = normalize_public_theme(cfg.public_theme)
+	if theme_raw != "marathon" && theme_raw != "swiss" do return "Choose a valid public theme."
+	cfg.public_theme = theme_raw
 	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
 	record_audit(actor_id, "settings_update", "settings", 0, "site")
 	return ""

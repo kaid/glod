@@ -12,6 +12,10 @@ State :: struct {
 	reg_open: bool,
 	reg_invite: bool,
 	reg_closed: bool,
+	public_theme: string,
+	theme_marathon: bool,
+	theme_swiss: bool,
+	theme_label: string,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -29,6 +33,10 @@ Props :: struct {
 	reg_open: bool,
 	reg_invite: bool,
 	reg_closed: bool,
+	public_theme: string,
+	theme_marathon: bool,
+	theme_swiss: bool,
+	theme_label: string,
 	base_url:  string,
 	error:     string,
 	saved:     bool,
@@ -43,6 +51,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	comments_enabled := app.comments_enabled()
 	prefetch_enabled := app.prefetch_enabled()
 	registration_mode := app.registration_mode()
+	public_theme := app.public_theme()
 	base_url := app.base_url()
 	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
 	if v, has := hg.load_form_value(req, "site_tagline"); has do site_tagline = v
@@ -51,6 +60,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "prefetch_enabled"); has do prefetch_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
+	if v, has := hg.load_form_value(req, "public_theme"); has {
+		if v == "marathon" || v == "swiss" do public_theme = v
+	}
 	return Props{
 		site_name = site_name,
 		site_tagline = site_tagline,
@@ -58,6 +70,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		comments_enabled = comments_enabled,
 		prefetch_enabled = prefetch_enabled,
 		registration_mode = registration_mode,
+		public_theme = public_theme,
 		base_url = base_url,
 		error = hg.load_form_error(req),
 		saved = hg.load_query(req, "saved") == "1",
@@ -77,6 +90,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.registration_label = "Open — anyone can create an account"
 	if ctx.reg_invite do ctx.registration_label = "Invite only — requires an invitation"
 	if ctx.reg_closed do ctx.registration_label = "Closed — no new accounts"
+	ctx.public_theme = props.public_theme
+	ctx.theme_marathon = props.public_theme == "marathon"
+	ctx.theme_swiss = props.public_theme == "swiss"
+	ctx.theme_label = ctx.theme_swiss ? "Swiss Grid · Bauhaus" : "Marathon Acid Brutalism"
 	ctx.base_url = props.base_url
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -97,9 +114,10 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	comments_enabled := hg.form_get(&fd, "comments_enabled") == "1"
 	prefetch_enabled := hg.form_get(&fd, "prefetch_enabled") == "1"
 	registration_mode := hg.form_get(&fd, "registration_mode")
-	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, prefetch_enabled, registration_mode)
+	public_theme := hg.form_get(&fd, "public_theme")
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, prefetch_enabled, registration_mode, public_theme)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 7)
+		values := make([]server.Form_Value, 8)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
 		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
@@ -107,6 +125,7 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 		values[4] = server.Form_Value{name = "comments_enabled", value = comments_enabled ? "1" : "0"}
 		values[5] = server.Form_Value{name = "registration_mode", value = registration_mode}
 		values[6] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
+		values[7] = server.Form_Value{name = "public_theme", value = public_theme}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/workspace/settings/general?saved=1"}
@@ -155,6 +174,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Label text="Base URL" for_id="admin-base-url" />
 					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
 					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Front-end appearance</h2>
+					<p class="admin-settings-card-sub">Choose the visual language for the public site. The workspace always keeps its neutral admin theme.</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-label" for="admin-public-theme">Public theme</label>
+					<Select id="admin-public-theme" name="public_theme" value={ctx.public_theme} label={ctx.theme_label} placeholder="Choose a public theme">
+						<SelectItem value="marathon" selected={ctx.theme_marathon}>Marathon Acid Brutalism — acid neo-brutalist</SelectItem>
+						<SelectItem value="swiss" selected={ctx.theme_swiss}>Swiss Grid · Bauhaus — grid with primary blocks</SelectItem>
+					</Select>
+					<p class="admin-settings-hint">Applies to home, story and profile pages. You can also force a theme for local testing with <code>MUNINN_PUBLIC_THEME</code>.</p>
 				</div>
 			</section>
 			<section class="admin-settings-card">
