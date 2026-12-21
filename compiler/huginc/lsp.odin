@@ -1774,6 +1774,7 @@ run_lsp :: proc(args: []string) -> bool {
 	if !pok do return false
 	cfg, cok := load_project_config(opts.dir)
 	if !cok do return false
+	if !resolve_project_dependencies(&cfg, opts.sdk) do return false
 	sdk, sok := resolve_sdk_path(cfg, opts.sdk)
 	if !sok do return false
 	_ = ensure_ols_config(cfg, sdk)
