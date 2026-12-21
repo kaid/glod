@@ -56,7 +56,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
-		theme_class  = public_theme ? (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon") : "site admin-root",
+		theme_class  = public_theme ? (theme_name == "blogware" ? "site theme-blogware" : (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon")) : "site admin-root",
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),
@@ -186,7 +186,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		{/if}
 		<main class={ctx.main_class}><slot /></main>
 		{#if !ctx.admin_shell}
-		<footer class="site-footer">
+		<footer class="site-footer" data-brand={ctx.brand_name}>
 			<span>{ctx.footer_text}</span>
 			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
 		</footer>

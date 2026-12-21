@@ -83,7 +83,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		comments_enabled = true,
 		prefetch_enabled = true,
 		registration_mode = "open",
-		public_theme = "marathon",
+		public_theme = "blogware",
 		db = "muninn.db",
 		uploads = "uploads",
 		session_file = "muninn_sessions.tsv",
@@ -260,9 +260,11 @@ registration_mode :: proc() -> string {
 normalize_public_theme :: proc(raw: string) -> string {
 	v := strings.to_lower(strings.trim_space(raw), context.allocator)
 	switch v {
+	case "blogware", "blogware-admin", "blogware-front", "default": return "blogware"
 	case "swiss", "swiss-grid", "bauhaus", "swiss-bauhaus": return "swiss"
+	case "marathon", "acid": return "marathon"
 	}
-	return "marathon"
+	return "blogware"
 }
 
 public_theme :: proc() -> string {

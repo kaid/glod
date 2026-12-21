@@ -3261,7 +3261,7 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	cfg.registration_mode = mode
 	theme_raw := strings.to_lower(strings.trim_space(public_theme), context.allocator)
 	if len(theme_raw) == 0 do theme_raw = normalize_public_theme(cfg.public_theme)
-	if theme_raw != "marathon" && theme_raw != "swiss" do return "Choose a valid public theme."
+	if theme_raw != "blogware" && theme_raw != "marathon" && theme_raw != "swiss" do return "Choose a valid public theme."
 	cfg.public_theme = theme_raw
 	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
 	record_audit(actor_id, "settings_update", "settings", 0, "site")

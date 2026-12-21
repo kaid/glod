@@ -13,6 +13,7 @@ State :: struct {
 	reg_invite: bool,
 	reg_closed: bool,
 	public_theme: string,
+	theme_blogware: bool,
 	theme_marathon: bool,
 	theme_swiss: bool,
 	theme_label: string,
@@ -34,6 +35,7 @@ Props :: struct {
 	reg_invite: bool,
 	reg_closed: bool,
 	public_theme: string,
+	theme_blogware: bool,
 	theme_marathon: bool,
 	theme_swiss: bool,
 	theme_label: string,
@@ -61,7 +63,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "prefetch_enabled"); has do prefetch_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
 	if v, has := hg.load_form_value(req, "public_theme"); has {
-		if v == "marathon" || v == "swiss" do public_theme = v
+		if v == "blogware" || v == "marathon" || v == "swiss" do public_theme = v
 	}
 	return Props{
 		site_name = site_name,
@@ -91,9 +93,12 @@ setup :: proc(ctx: ^State, props: Props) {
 	if ctx.reg_invite do ctx.registration_label = "Invite only — requires an invitation"
 	if ctx.reg_closed do ctx.registration_label = "Closed — no new accounts"
 	ctx.public_theme = props.public_theme
+	ctx.theme_blogware = props.public_theme == "blogware"
 	ctx.theme_marathon = props.public_theme == "marathon"
 	ctx.theme_swiss = props.public_theme == "swiss"
-	ctx.theme_label = ctx.theme_swiss ? "Swiss Grid · Bauhaus" : "Marathon Acid Brutalism"
+	ctx.theme_label = "Blogware — Swiss grid, hard edges"
+	if ctx.theme_swiss do ctx.theme_label = "Swiss Grid · Bauhaus"
+	if ctx.theme_marathon do ctx.theme_label = "Marathon Acid Brutalism"
 	ctx.base_url = props.base_url
 	ctx.error = props.error
 	ctx.saved = props.saved
@@ -184,8 +189,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="admin-settings-field">
 					<label class="admin-settings-label" for="admin-public-theme">Public theme</label>
 					<Select id="admin-public-theme" name="public_theme" value={ctx.public_theme} label={ctx.theme_label} placeholder="Choose a public theme">
-						<SelectItem value="marathon" selected={ctx.theme_marathon}>Marathon Acid Brutalism — acid neo-brutalist</SelectItem>
+						<SelectItem value="blogware" selected={ctx.theme_blogware}>Blogware — Swiss grid, hard edges</SelectItem>
 						<SelectItem value="swiss" selected={ctx.theme_swiss}>Swiss Grid · Bauhaus — grid with primary blocks</SelectItem>
+						<SelectItem value="marathon" selected={ctx.theme_marathon}>Marathon Acid Brutalism — acid neo-brutalist</SelectItem>
 					</Select>
 					<p class="admin-settings-hint">Applies to home, story and profile pages. You can also force a theme for local testing with <code>MUNINN_PUBLIC_THEME</code>.</p>
 				</div>
