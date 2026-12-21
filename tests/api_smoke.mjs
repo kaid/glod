@@ -423,9 +423,20 @@ try {
 	assert.match(bobAuto.text, /only edit your own stories/);
 	let bobPub = await postForm('/workspace/write', { id: String(storyId), intent: 'publish', title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
 	assert.equal(bobPub.status, 400);
-	const afterStory = await (await fetch(base + `/story/${storyId}`)).text();
+	const fullStoryRes = await fetch(base + `/story/${storyId}`);
+	const afterStory = await fullStoryRes.text();
 	assert(afterStory.includes('Safe Title'));
 	assert(!afterStory.includes('Hacked'));
+	const fragStoryRes = await fetch(base + `/story/${storyId}`, { headers: { 'X-Huginn-Fragment': '1' } });
+	assert.equal(fragStoryRes.status, 200);
+	assert.equal(fragStoryRes.headers.get('x-huginn-fragment'), '1');
+	assert.match(fragStoryRes.headers.get('vary') || '', /X-Huginn-Fragment/i);
+	const fragStory = await fragStoryRes.text();
+	assert(fragStory.includes('<title>') && fragStory.includes('data-huginn-head="description"'), 'route fragment should include title/head metadata');
+	assert(fragStory.includes('data-huginn-route="1"') && fragStory.includes('<huginn-island'), 'route fragment should include the route island');
+	assert(fragStory.includes('Safe Title'));
+	assert(!fragStory.includes('class="site-header"') && !fragStory.includes('/huginn.js') && !fragStory.includes('<link rel="stylesheet"'), 'route fragment should omit layout and scripts');
+	assert(afterStory.includes('class="site-header"') && afterStory.includes('/huginn.js'), 'full navigation should still return the complete document');
 
 	// ---- Claps: auth, totals, per-user mine, max 50 (HTML fragment) ----
 	const clapPost = (fields, cookie) => postForm('/fragments/clap', fields, cookie, { 'X-Huginn-Fragment': '1' });

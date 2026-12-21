@@ -1498,8 +1498,37 @@ try {
 	assert.equal(await ev(`document.querySelector('.admin-brand')?.getAttribute('href')`), '/workspace/overview', 'staff brand should link to workspace overview');
 	// Soft navigation loads page-specific scripts on demand.
 	await assertLazyScripts([], 'overview');
+	const overviewTitle = await ev('document.title');
+	await ev(`(() => {
+		window.__huginnNavRequests = [];
+		if (!window.__huginnOrigFetch) {
+			window.__huginnOrigFetch = window.fetch;
+			window.fetch = function(input, init) {
+				const h = init && init.headers;
+				let fragment = '';
+				if (h) {
+					if (typeof h.get === 'function') fragment = h.get('X-Huginn-Fragment') || '';
+					else fragment = h['X-Huginn-Fragment'] || h['x-huginn-fragment'] || '';
+				}
+				const url = typeof input === 'string' ? input : (input && input.url) || '';
+				const reqIndex = url.includes('/workspace/stories') ? window.__huginnNavRequests.length : -1;
+				const p = window.__huginnOrigFetch.apply(this, arguments);
+				if (reqIndex >= 0) {
+					const entry = { url, fragment, respFragment: '' };
+					window.__huginnNavRequests.push(entry);
+					p.then(r => { entry.respFragment = r.headers.get('x-huginn-fragment') || ''; entry.status = r.status; }).catch(() => {});
+				}
+				return p;
+			};
+		}
+		window.__keepSidebar = document.querySelector('.admin-sidebar');
+		return true;
+	})()`);
 	await ev(`document.querySelector('.admin-sidebar a[href="/workspace/stories"]').click()`);
 	await wait(`location.pathname === '/workspace/stories' && !!document.querySelector('.story-row')`, 5000);
+	await wait(`window.__huginnNavRequests?.some(r => r.fragment === '1' && r.respFragment === '1')`, 3000);
+	assert(await ev(`window.__keepSidebar === document.querySelector('.admin-sidebar')`), 'soft nav should keep layout DOM in place');
+	assert(await ev(`document.title !== ${JSON.stringify(overviewTitle)} && document.title.length > 0`), 'soft nav should update the document title from fragment metadata');
 	assert(await waitForScript('/admin-stories.js'), 'soft nav should load admin-stories.js');
 	assert(await waitForScript('/presence-list.js'), 'soft nav should load presence-list.js');
 	await assertLazyScripts(['/admin-stories.js', '/presence-list.js'], 'soft nav stories');
