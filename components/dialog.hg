@@ -37,7 +37,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left">
 				<h2 class={ctx.title_class}>{ctx.title}</h2>
 			</div>
-			<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}>×</button>
+			<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
 			<div class="andvari-dialog-body"><slot /></div>
 			<div class="andvari-dialog-footer"><slot name="footer" /></div>
 		</div>
