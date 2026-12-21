@@ -245,6 +245,15 @@ try {
 	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
 	const writeHtml = await (await fetch(base + '/workspace/write', { headers: { Cookie: ada } })).text();
 	assertScripts(writeHtml, 'write');
+	const iconMatch = /\/icons\.svg\?v=[0-9a-f]+/.exec(writeHtml);
+	assert(iconMatch, 'write page should reference a versioned icons.svg URL');
+	const iconHashed = iconMatch[0];
+	assert(writeHtml.includes('href="' + iconHashed + '#'), 'icon sprite refs should use the versioned URL');
+	const iconHasherRes = await fetch(base + iconHashed);
+	assert.equal(iconHasherRes.status, 200);
+	assert.match(iconHasherRes.headers.get('cache-control') || '', /public, max-age=31536000, immutable/, 'hashed icons.svg should be immutable-cached');
+	assert.match(iconHasherRes.headers.get('vary') || '', /Accept-Encoding/);
+	await iconHasherRes.text();
 	let setupAgain = await fetch(base + '/setup');
 	assert((await setupAgain.text()).includes('Setup complete'));
 	let rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });

@@ -466,6 +466,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .selection-toolbar { position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9px; background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.22); }
 .selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
 .selection-toolbar button:hover, .selection-toolbar button.is-active { background: rgba(255,255,255,.26); color: #fff; }
+.selection-toolbar button.is-mixed { background: rgba(255,255,255,.14); color: #fff; }
 .link-popover { position: fixed; z-index: 61; display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 10px; background: #111827; color: #fff; box-shadow: 0 12px 34px rgba(0,0,0,.24); }
 .link-input { width: 230px; border: 1px solid rgba(255,255,255,.22); border-radius: 6px; background: rgba(255,255,255,.08); color: #fff; font: 13px var(--sans); padding: 7px 8px; outline: none; }
 .link-input::placeholder { color: rgba(255,255,255,.55); }

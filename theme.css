@@ -316,7 +316,7 @@ h1, h2, h3 { color: var(--ink); }
 .editor-wysiwyg ul { list-style: disc; }
 .editor-wysiwyg ol { list-style: decimal; }
 .editor-wysiwyg li { margin-bottom: 6px; }
-.editor-wysiwyg a { color: var(--accent-dark); background: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; padding: 0 2px; border-radius: 2px; }
+.editor-wysiwyg a { color: var(--accent-dark); background: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; padding: 0 2px; border-radius: 2px; }
 .editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
 .editor-wysiwyg figure { margin: 24px 0; position: relative; }
 .editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }

@@ -48,6 +48,7 @@ async function loadedScriptPaths() {
 	return JSON.parse(raw);
 }
 const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
+const ICON_RE = '\\/icons\\.svg\\?v=[0-9a-f]+';
 async function waitForScript(path, timeout = 4000) {
 	const start = Date.now();
 	while (Date.now() - start < timeout) {
@@ -208,7 +209,7 @@ try {
 	await sleep(200);
 	assert(await ev(`Array.from(document.querySelectorAll('.editor-actions button[value="publish"]')).some(b => b.getClientRects().length > 0) && !Array.from(document.querySelectorAll('.editor-actions button[value="unpublish"]')).some(b => b.getClientRects().length > 0)`), 'draft editor should show Publish and not Unpublish');
 	assert(await ev(`['history','notes','team'].every(k => document.querySelector('[data-editor-' + k + ']')?.classList.contains('is-hidden'))`), 'new draft should hide History/Notes/Team until saved');
-	assert(await ev(`document.querySelector('.editor-meta-row [data-editor-undo] use')?.getAttribute('href') === '/icons.svg#undo' && document.querySelector('.editor-meta-row [data-editor-redo] use')?.getAttribute('href') === '/icons.svg#redo' && !document.querySelector('.editor-meta-row')?.textContent.includes('PUBLISH TIME')`), 'undo/redo icon buttons should live in the meta row');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#undo$/.test(document.querySelector('.editor-meta-row [data-editor-undo] use')?.getAttribute('href') || '') && /^\\/icons\\.svg\\?v=[0-9a-f]+#redo$/.test(document.querySelector('.editor-meta-row [data-editor-redo] use')?.getAttribute('href') || '') && !document.querySelector('.editor-meta-row')?.textContent.includes('PUBLISH TIME')`), 'undo/redo icon buttons should live in the meta row');
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
@@ -259,8 +260,8 @@ try {
 	await ev(`document.querySelector('.editor-meta-row').scrollIntoView({ block: 'center' }); window.scrollTo(0, 0)`);
 	await sleep(120);
 	// Icon sprite: workspace shell, active Write nav, and inline SVG symbols from /icons.svg.
-	assert.equal(await ev(`document.querySelector('[data-sel="bold"] use')?.getAttribute('href')`), '/icons.svg#bold');
-	assert.equal(await ev(`document.querySelector('.admin-sidebar a[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#bold$/.test(document.querySelector('[data-sel="bold"] use')?.getAttribute('href') || '')`), 'bold tool icon should use a versioned sprite URL');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.admin-sidebar a[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'sidebar settings icon should use a versioned sprite URL');
 	assert(await ev(`!!document.querySelector('.admin-shell .admin-sidebar a.is-active[href="/workspace/write"]')`), 'editor should live inside the workspace shell with Write active');
 	assert(await ev(`!!document.querySelector('.admin-topbar-search[data-dialog-open="command-dialog"]')`), 'workspace command palette trigger should render');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }))`);
@@ -318,7 +319,7 @@ try {
 	await wait(`document.getElementById('command-dialog')?.open === false`, 3000);
 	assert.equal(await ev(`document.body.style.overflow`), '', 'closing fallback dialog should restore body scroll');
 	await wait(`document.activeElement === document.querySelector('.admin-topbar-search')`, 2000);
-	assert.equal(await ev(`document.querySelector('.editor-back use')?.getAttribute('href')`), '/icons.svg#arrow-left');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#arrow-left$/.test(document.querySelector('.editor-back use')?.getAttribute('href') || '')`), 'editor back icon should use a versioned sprite URL');
 	assert.equal(await ev(`document.querySelectorAll('.editor-toolbar').length`), 0, 'fixed toolbar should be gone');
 	const sprite = await fetch(base + '/icons.svg');
 	assert.equal(sprite.status, 200);
@@ -326,7 +327,7 @@ try {
 	assert((await sprite.text()).includes('<symbol id="clap"'), 'sprite must expose the clap symbol');
 	await select('world');
 	assert(await ev(`!document.querySelector('[data-selection-toolbar]').classList.contains('is-hidden')`), 'selection toolbar not visible');
-	assert.equal(await ev(`document.querySelector('[data-sel="code"] use')?.getAttribute('href')`), '/icons.svg#code');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#code$/.test(document.querySelector('[data-sel="code"] use')?.getAttribute('href') || '')`), 'code tool icon should use a versioned sprite URL');
 	await click('[data-sel="bold"]');
 	await select('sample');
 	await click('[data-sel="link"]');
@@ -334,6 +335,16 @@ try {
 	await ev(`(() => { document.querySelector('[data-link-url]').value = 'https://example.com'; document.querySelector('[data-link-apply]').click(); })()`);
 	await sleep(180);
 	assert(await ev(`!!document.querySelector('[data-editor-content] a[href="https://example.com"]')`), 'link not created');
+	await select('sample');
+	await sleep(140);
+	const linkOnlyButtons = await ev(`(() => {
+		const state = k => { const b = document.querySelector('[data-sel="' + k + '"]'); return { active: b.classList.contains('is-active'), mixed: b.classList.contains('is-mixed') }; };
+		return { bold: state('bold'), italic: state('italic'), code: state('code'), link: state('link') };
+	})()`);
+	assert.equal(linkOnlyButtons.link.active, true, 'link toolbar button should be active on linked text: ' + JSON.stringify(linkOnlyButtons));
+	assert.equal(linkOnlyButtons.bold.active, false, 'plain link must not activate bold: ' + JSON.stringify(linkOnlyButtons));
+	assert.equal(linkOnlyButtons.italic.active, false, 'plain link must not activate italic');
+	assert.equal(linkOnlyButtons.code.active, false, 'plain link must not activate code');
 	const linkEditorStyle = await ev(`(() => {
 		const a = document.querySelector('[data-editor-content] a[href="https://example.com"]');
 		const root = document.querySelector('[data-editor-content]');
@@ -422,6 +433,74 @@ try {
 		const c = document.querySelector('[data-editor-content]');
 		Array.from(c.querySelectorAll('p')).filter(p => p.textContent.startsWith('Multi code') || p.textContent.includes('Line br')).forEach(p => p.remove());
 		if (!c.firstElementChild) c.innerHTML = '<p><br></p>';
+	})()`);
+
+	// Interleaved inline styles: link + bold + mixed selection state.
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		const p = document.createElement('p'); p.textContent = 'Overlap alpha beta';
+		c.appendChild(p);
+	})()`);
+	await select('alpha');
+	await click('[data-sel="link"]');
+	await ev(`(() => { document.querySelector('[data-link-url]').value = 'https://overlap.example'; document.querySelector('[data-link-apply]').click(); })()`);
+	await sleep(180);
+	await select('alpha');
+	await click('[data-sel="bold"]');
+	await sleep(120);
+	await select('alpha');
+	await sleep(120);
+	const overlapState = await ev(`(() => {
+		const p = Array.from(document.querySelectorAll('[data-editor-content] p')).find(p => p.textContent.includes('Overlap alpha'));
+		const a = p && Array.from(p.querySelectorAll('a')).find(a => a.textContent.includes('alpha'));
+		const strong = p && Array.from(p.querySelectorAll('strong, b')).find(e => e.textContent.includes('alpha'));
+		const state = k => { const b = document.querySelector('[data-sel="' + k + '"]'); return { active: b.classList.contains('is-active'), mixed: b.classList.contains('is-mixed') }; };
+		return { hasLink: !!a, href: a?.getAttribute('href'), hasBold: !!strong, bold: state('bold'), link: state('link') };
+	})()`);
+	assert.equal(overlapState.href, 'https://overlap.example', 'overlap link href should persist: ' + JSON.stringify(overlapState));
+	assert.equal(overlapState.hasBold, true, 'bold should nest with link: ' + JSON.stringify(overlapState));
+	assert.equal(overlapState.bold.active, true, 'bold button should be active on bold+link text: ' + JSON.stringify(overlapState));
+	assert.equal(overlapState.link.active, true, 'link button should stay active on bold+link text: ' + JSON.stringify(overlapState));
+	// Mixed selection across styled and plain text should show mixed, not fully active.
+	await ev(`(() => {
+		const p = Array.from(document.querySelectorAll('[data-editor-content] p')).find(p => p.textContent.includes('Overlap alpha'));
+		if (!p) return;
+		const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+		let alpha = null, beta = null, n;
+		while ((n = walker.nextNode())) {
+			if (n.nodeValue.includes('alpha')) alpha = n;
+			if (n.nodeValue.includes('beta')) beta = n;
+		}
+		if (!alpha || !beta) return;
+		const r = document.createRange();
+		r.setStart(alpha, alpha.nodeValue.indexOf('alpha'));
+		r.setEnd(beta, beta.nodeValue.indexOf('beta') + 4);
+		const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+	})()`);
+	await sleep(140);
+	const mixedState = await ev(`(() => {
+		const state = k => { const b = document.querySelector('[data-sel="' + k + '"]'); return { active: b.classList.contains('is-active'), mixed: b.classList.contains('is-mixed') }; };
+		return { bold: state('bold'), link: state('link') };
+	})()`);
+	assert.equal(mixedState.bold.mixed, true, 'mixed bold selection should be marked mixed: ' + JSON.stringify(mixedState));
+	assert.equal(mixedState.bold.active, false, 'mixed bold selection must not be fully active');
+	assert.equal(mixedState.link.mixed, true, 'mixed link selection should be marked mixed: ' + JSON.stringify(mixedState));
+	assert.equal(mixedState.link.active, false, 'mixed link selection must not be fully active');
+	// Toggling bold off on linked text keeps the link, removes bold.
+	await select('alpha');
+	await click('[data-sel="bold"]');
+	await sleep(120);
+	const unBold = await ev(`(() => {
+		const p = Array.from(document.querySelectorAll('[data-editor-content] p')).find(p => p.textContent.includes('Overlap alpha'));
+		const a = p && Array.from(p.querySelectorAll('a')).find(a => a.textContent.includes('alpha'));
+		const strong = p && Array.from(p.querySelectorAll('strong, b')).find(e => e.textContent.includes('alpha'));
+		return { hasLink: !!a, href: a?.getAttribute('href'), hasBold: !!strong };
+	})()`);
+	assert.equal(unBold.hasLink, true, 'removing bold should preserve link: ' + JSON.stringify(unBold));
+	assert.equal(unBold.hasBold, false, 'bold toggle off should remove bold around linked text');
+	await ev(`(() => {
+		const c = document.querySelector('[data-editor-content]');
+		Array.from(c.querySelectorAll('p')).filter(p => p.textContent.includes('Overlap alpha')).forEach(p => p.remove());
 	})()`);
 
 	const press = (key, code, mods) => ev(`(() => {
@@ -612,7 +691,7 @@ try {
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
 	assert.equal(r.firstTagHref, '/tag/writing');
-	assert.equal(await ev(`document.querySelector('.clap-btn use')?.getAttribute('href')`), '/icons.svg#clap');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#clap$/.test(document.querySelector('.clap-btn use')?.getAttribute('href') || '')`), 'clap icon should use a versioned sprite URL');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
 	// Claps: click batching updates the counter via the HTML fragment endpoint.
@@ -1360,7 +1439,7 @@ try {
 	await shot('home');
 	assert(await ev(`!Array.from(document.querySelectorAll('.feed-side h3')).some(h => h.getClientRects().length > 0 && (h.textContent.includes('Welcome to Muninn') || h.textContent.includes('Writing tip')))`), 'logged-in home should not show signup or editor tip cards');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
-	assert.equal(await ev(`document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href')`), '/icons.svg#settings');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'account dropdown icon should use a versioned sprite URL');
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
