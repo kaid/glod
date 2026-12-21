@@ -1319,3 +1319,7 @@ h1, h2, h3 { color: var(--ink); }
   .audit-filter-form .audit-period-filter,
   .audit-filter-form .audit-range-filter { width: 100%; }
 }
+
+/* Cross-component spacing: scoped parent CSS cannot reach Andvari Alert roots. */
+.admin-settings-page .admin-settings-saved,
+.admin-settings-page .admin-settings-error { margin-bottom: 16px; }
