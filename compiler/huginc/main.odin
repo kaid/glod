@@ -2599,9 +2599,11 @@ ensure_dep_cached :: proc(project_dir: string, dep: Dep_Spec, lock: ^Lock_File, 
 	root = join_path(dep_root, rev)
 	if !os.exists(join_path(root, ".git")) {
 		if os.exists(root) do _ = os.remove_all(root)
-		if mkerr := os.make_directory_all(dep_root); mkerr != nil {
-			fmt.eprintfln("huginc: cannot create %s: %v", dep_root, mkerr)
-			return "", false
+		if !os.exists(dep_root) {
+			if mkerr := os.make_directory_all(dep_root); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", dep_root, mkerr)
+				return "", false
+			}
 		}
 		_, cok := run_cmd_capture([]string{"git", "clone", "--quiet", url, root}, "", false)
 		if !cok {
@@ -2643,11 +2645,14 @@ resolve_runes_bin_for_root :: proc(cfg: ^Project_Config, root: string) -> (bin: 
 	if os.exists(candidate) do return candidate, true
 	huginn_dir := join_path(cfg.dir, ".huginn")
 	out_dir := join_path(huginn_dir, "bin")
-	if mkerr := os.make_directory_all(out_dir); mkerr != nil {
-		fmt.eprintfln("huginc: cannot create %s: %v", out_dir, mkerr)
-		return "", false
+	if !os.exists(out_dir) {
+		if mkerr := os.make_directory_all(out_dir); mkerr != nil {
+			fmt.eprintfln("huginc: cannot create %s: %v", out_dir, mkerr)
+			return "", false
+		}
 	}
 	bin = join_path(out_dir, "rune")
+	if os.exists(bin) do return bin, true
 	out_arg := strings.concatenate([]string{"-out:", bin}, context.allocator)
 	_, bok := run_cmd_capture([]string{"odin", "build", "cli", out_arg}, root, false)
 	if !bok {
