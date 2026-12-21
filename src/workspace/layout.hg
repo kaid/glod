@@ -1,6 +1,8 @@
 <script lang="odin">
 import app "muninn:lib"
 
+fragment_refresh :: true
+
 Active_Nav :: enum u8 {
 	None,
 	Write,

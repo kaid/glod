@@ -1527,7 +1527,8 @@ try {
 	await ev(`document.querySelector('.admin-sidebar a[href="/workspace/stories"]').click()`);
 	await wait(`location.pathname === '/workspace/stories' && !!document.querySelector('.story-row')`, 5000);
 	await wait(`window.__huginnNavRequests?.some(r => r.fragment === '1' && r.respFragment === '1')`, 3000);
-	assert(await ev(`window.__keepSidebar === document.querySelector('.admin-sidebar')`), 'soft nav should keep layout DOM in place');
+	assert(await ev(`!!document.querySelector('.admin-sidebar a[href="/workspace/stories"]')?.classList.contains('is-active')`), 'soft nav should refresh opt-in layout nav state');
+	assert(await ev(`!document.querySelector('.admin-sidebar a[href="/workspace/overview"]')?.classList.contains('is-active')`), 'soft nav should clear old layout nav state');
 	assert(await ev(`document.title !== ${JSON.stringify(overviewTitle)} && document.title.length > 0`), 'soft nav should update the document title from fragment metadata');
 	assert(await waitForScript('/admin-stories.js'), 'soft nav should load admin-stories.js');
 	assert(await waitForScript('/presence-list.js'), 'soft nav should load presence-list.js');

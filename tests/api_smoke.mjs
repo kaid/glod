@@ -432,11 +432,20 @@ try {
 	assert.equal(fragStoryRes.headers.get('x-huginn-fragment'), '1');
 	assert.match(fragStoryRes.headers.get('vary') || '', /X-Huginn-Fragment/i);
 	const fragStory = await fragStoryRes.text();
+	assert(fragStory.startsWith('<template data-huginn-head>'), 'route fragment should use a clean fragment envelope');
+	assert(!fragStory.includes('<!doctype') && !fragStory.includes('<html'), 'route fragment should not wrap a full HTML document');
 	assert(fragStory.includes('<title>') && fragStory.includes('data-huginn-head="description"'), 'route fragment should include title/head metadata');
 	assert(fragStory.includes('data-huginn-route="1"') && fragStory.includes('<huginn-island'), 'route fragment should include the route island');
 	assert(fragStory.includes('Safe Title'));
 	assert(!fragStory.includes('class="site-header"') && !fragStory.includes('/huginn.js') && !fragStory.includes('<link rel="stylesheet"'), 'route fragment should omit layout and scripts');
 	assert(afterStory.includes('class="site-header"') && afterStory.includes('/huginn.js'), 'full navigation should still return the complete document');
+	const fragWorkspaceRes = await fetch(base + '/workspace/stories', { headers: { Cookie: ada, 'X-Huginn-Fragment': '1' } });
+	assert.equal(fragWorkspaceRes.status, 200);
+	assert.equal(fragWorkspaceRes.headers.get('x-huginn-fragment'), '1');
+	const fragWorkspace = await fragWorkspaceRes.text();
+	assert(fragWorkspace.startsWith('<template data-huginn-head>'), 'workspace fragment should be a clean fragment');
+	assert(fragWorkspace.includes('data-huginn-layout="1"') && fragWorkspace.includes('admin-sidebar'), 'opt-in layout refresh should include the updated layout');
+	assert(fragWorkspace.includes('data-huginn-route="1"'), 'workspace fragment should include the route island');
 
 	// ---- Claps: auth, totals, per-user mine, max 50 (HTML fragment) ----
 	const clapPost = (fields, cookie) => postForm('/fragments/clap', fields, cookie, { 'X-Huginn-Fragment': '1' });
