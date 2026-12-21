@@ -2811,6 +2811,30 @@ run_project :: proc(args: []string) -> bool {
 		return false
 	}
 
+	// Embed public assets (and compute their content versions) before compiling
+	// components so static asset refs like /icons.svg can be rewritten to their
+	// fingerprinted URL at build time instead of becoming JS-side bindings.
+	assets := make([dynamic]Project_Asset, context.allocator)
+	defer delete(assets)
+	public_dir := join_path(src_dir, "public")
+	if os.exists(public_dir) {
+		out_assets := join_path(out_dir, "assets")
+		if !os.exists(out_assets) {
+			if mkerr := os.make_directory_all(out_assets); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", out_assets, mkerr)
+				return false
+			}
+		}
+		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
+	}
+	icon_hashed_url := ""
+	for a in assets {
+		if a.url == "/icons.svg" {
+			icon_hashed_url = fmt.aprintf("/icons.svg?v=%s", a.version)
+			break
+		}
+	}
+
 	comps := make([dynamic]Project_Comp, context.allocator)
 	defer delete(comps)
 	endpoints := make([dynamic]Project_Endpoint, context.allocator)
@@ -2928,20 +2952,27 @@ run_project :: proc(args: []string) -> bool {
 			fmt.eprintfln("huginc: cannot read %s: %v", c.file, rerr)
 			return false
 		}
+		src_text := string(src)
+		src_replaced := false
+		if len(icon_hashed_url) > 0 && strings.contains(src_text, "/icons.svg") {
+			replaced_text, _ := strings.replace_all(src_text, "/icons.svg", icon_hashed_url)
+			src_text = replaced_text
+			src_replaced = true
+		}
 		// update has_load in comps array (range copy)
 		for &mc in comps {
 			if mc.stem == c.stem {
-				mc.has_load = strings.contains(string(src), "load :: proc")
-				mc.has_actions = strings.contains(string(src), "@(server_action)")
-				mc.has_title = strings.contains(string(src), "head_title :: proc")
-				mc.has_page_head = strings.contains(string(src), "page_head :: proc")
-				mc.has_form_action = strings.contains(string(src), "@(form_action)")
-				mc.interactive = component_is_interactive(string(src))
-				mc.has_on_mount = strings.contains(string(src), "on_mount :: proc") || strings.contains(string(src), "on_mount::proc")
-				mc.has_on_destroy = strings.contains(string(src), "on_destroy :: proc") || strings.contains(string(src), "on_destroy::proc")
+				mc.has_load = strings.contains(src_text, "load :: proc")
+				mc.has_actions = strings.contains(src_text, "@(server_action)")
+				mc.has_title = strings.contains(src_text, "head_title :: proc")
+				mc.has_page_head = strings.contains(src_text, "page_head :: proc")
+				mc.has_form_action = strings.contains(src_text, "@(form_action)")
+				mc.interactive = component_is_interactive(src_text)
+				mc.has_on_mount = strings.contains(src_text, "on_mount :: proc") || strings.contains(src_text, "on_mount::proc")
+				mc.has_on_destroy = strings.contains(src_text, "on_destroy :: proc") || strings.contains(src_text, "on_destroy::proc")
 			}
 		}
-		files, err := sfc.compile(string(src), sfc.Compile_Options{
+		files, err := sfc.compile(src_text, sfc.Compile_Options{
 			minify          = g_minify,
 			component_name  = c.name,
 			file_stem       = c.stem,
@@ -2954,6 +2985,7 @@ run_project :: proc(args: []string) -> bool {
 			inline_static_children = !c.interactive,
 			ssr_only        = !c.interactive,
 		})
+		if src_replaced do delete(src_text)
 		delete(src)
 		for ch in children do delete(ch.import_path)
 		delete(children)
@@ -3021,19 +3053,6 @@ run_project :: proc(args: []string) -> bool {
 		}
 		fmt.println("generated", path)
 		strings.builder_destroy(&src)
-	}
-	assets := make([dynamic]Project_Asset, context.allocator)
-	defer delete(assets)
-	public_dir := join_path(src_dir, "public")
-	if os.exists(public_dir) {
-		out_assets := join_path(out_dir, "assets")
-		if !os.exists(out_assets) {
-			if mkerr := os.make_directory_all(out_assets); mkerr != nil {
-				fmt.eprintfln("huginc: cannot create %s: %v", out_assets, mkerr)
-				return false
-			}
-		}
-		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
 	}
 	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import, dom_source_dir)
 	if !write_middleware_file(out_dir, src_dir, core_import) do return false
