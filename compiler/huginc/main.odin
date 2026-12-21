@@ -90,6 +90,7 @@ Project_Comp :: struct {
 	has_title:       bool,
 	has_page_head:   bool,
 	has_form_action: bool,
+	fragment_refresh: bool,
 	interactive:     bool,
 	has_on_mount:    bool,
 	has_on_destroy:  bool,
@@ -1074,17 +1075,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		} else {
 			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
 		}
-		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\tinner := strings.builder_make()\n\t\tc_")
-		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ".ssr_")
-		strings.write_string(&ssr, c.name)
-		strings.write_string(&ssr, "(&inner, ctx)\n\t\tisland_0 := strings.builder_make()\n\t\tserver.render_route_island(&island_0, ")
-		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
-		if c.has_page_head {
-			write_meta_ssr(&ssr)
-		}
-		strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</head><body>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tstrings.write_string(&html, \"</body></html>\")\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
+		strings.write_string(&ssr, "\t_frag_requested := false\n\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" { _frag_requested = true }\n")
 		route_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, c.rel_dir) do append(&route_layouts, l)
@@ -1092,6 +1083,23 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		slice.sort_by(route_layouts[:], proc(a, b: Project_Comp) -> bool {
 			return path_depth(a.rel_dir) > path_depth(b.rel_dir)
 		})
+		refresh_layouts := false
+		for l in route_layouts {
+			if l.fragment_refresh do refresh_layouts = true
+		}
+		if !refresh_layouts {
+			strings.write_string(&ssr, "\tif _frag_requested {\n\t\tinner := strings.builder_make()\n\t\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "(&inner, ctx)\n\t\tisland_0 := strings.builder_make()\n\t\tserver.render_route_island(&island_0, ")
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+			if c.has_page_head {
+				write_meta_ssr(&ssr)
+			}
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</template>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
+		}
 		for l, li in route_layouts {
 			idx := li + 1
 			prev := li
@@ -1176,6 +1184,21 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		outer_idx := len(route_layouts)
 		has_layouts := outer_idx > 0
 		delete(route_layouts)
+		if refresh_layouts {
+			strings.write_string(&ssr, "\tif _frag_requested {\n\t\tinner := strings.builder_make()\n\t\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "(&inner, ctx)\n\t\troute_island := strings.builder_make()\n\t\tserver.render_route_island(&route_island, ")
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+			if c.has_page_head {
+				write_meta_ssr(&ssr)
+			}
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</template>\")\n\t\t\t_frag_outer := strings.to_string(island_")
+			strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
+			strings.write_string(&ssr, ")\n\t\t\t_frag_slot := strings.index(_frag_outer, \"__HUGINN_ROUTE_SLOT__\")\n\t\t\tif _frag_slot >= 0 {\n\t\t\t\tstrings.write_string(&html, _frag_outer[:_frag_slot])\n\t\t\t\tstrings.write_string(&html, strings.to_string(route_island))\n\t\t\t\tstrings.write_string(&html, _frag_outer[_frag_slot + len(\"__HUGINN_ROUTE_SLOT__\"):])\n\t\t\t} else {\n\t\t\t\tstrings.write_string(&html, _frag_outer)\n\t\t\t}\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
+		}
 		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
@@ -1260,11 +1283,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		} else {
 			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
 		}
-		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+		strings.write_string(&ssr, "\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" {\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
 		if ec.has_page_head {
 			write_meta_ssr(&ssr)
 		}
-		strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</head><body>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tstrings.write_string(&html, \"</body></html>\")\n\t\t\tres.status = status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
+		strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</template>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tres.status = status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
 		err_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, ec.rel_dir) do append(&err_layouts, l)
@@ -3559,6 +3582,7 @@ run_project :: proc(args: []string) -> bool {
 				mc.has_title = strings.contains(src_text, "head_title :: proc")
 				mc.has_page_head = strings.contains(src_text, "page_head :: proc")
 				mc.has_form_action = strings.contains(src_text, "@(form_action)")
+					mc.fragment_refresh = strings.contains(src_text, "fragment_refresh :: true") || strings.contains(src_text, "fragment_refresh::true")
 				mc.interactive = component_is_interactive(src_text)
 				mc.has_on_mount = strings.contains(src_text, "on_mount :: proc") || strings.contains(src_text, "on_mount::proc")
 				mc.has_on_destroy = strings.contains(src_text, "on_destroy :: proc") || strings.contains(src_text, "on_destroy::proc")

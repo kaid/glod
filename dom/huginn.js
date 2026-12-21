@@ -1256,19 +1256,49 @@
 			prefetchHref(href);
 		}
 
-		function syncManagedHead(newDoc) {
+		function clearManagedHead() {
 			if (!documentRef || !documentRef.head || typeof documentRef.head.querySelectorAll !== "function") return;
 			const oldTags = documentRef.head.querySelectorAll("[data-huginn-head]");
 			for (const el of Array.from(oldTags)) {
 				if (el && typeof el.remove === "function") el.remove();
 				else if (el && el.parentNode) el.parentNode.removeChild(el);
 			}
-			if (!newDoc || !newDoc.head || typeof newDoc.head.querySelectorAll !== "function") return;
-			const nextTags = newDoc.head.querySelectorAll("[data-huginn-head]");
-			for (const el of Array.from(nextTags)) {
+		}
+
+		function appendManagedHeadTags(tags) {
+			if (!documentRef || !documentRef.head || !tags) return;
+			for (const el of Array.from(tags)) {
 				const node = typeof documentRef.importNode === "function" ? documentRef.importNode(el, true) : el;
 				documentRef.head.appendChild(node);
 			}
+		}
+
+		function syncManagedHead(newDoc) {
+			if (!documentRef || !documentRef.head || typeof documentRef.head.querySelectorAll !== "function") return;
+			clearManagedHead();
+			if (!newDoc || !newDoc.head || typeof newDoc.head.querySelectorAll !== "function") return;
+			const nextTags = newDoc.head.querySelectorAll("[data-huginn-head]");
+			appendManagedHeadTags(nextTags);
+		}
+
+		function fragmentHeadInfo(newDoc) {
+			if (!newDoc) return null;
+			const tpl = newDoc.querySelector ? newDoc.querySelector("template[data-huginn-head]") : null;
+			if (!tpl) return newDoc.title ? { title: newDoc.title, tags: newDoc.head && newDoc.head.querySelectorAll ? newDoc.head.querySelectorAll("[data-huginn-head]") : [] } : null;
+			const holder = tpl.content || tpl, tags = [];
+			let title = "";
+			for (const n of Array.from(holder.children || [])) {
+				if (String(n.tagName || "").toLowerCase() === "title") title = n.textContent || "";
+				else if (n.hasAttribute && n.hasAttribute("data-huginn-head")) tags.push(n);
+			}
+			return { title, tags };
+		}
+		function applyFragmentHead(newDoc) {
+			const info = fragmentHeadInfo(newDoc);
+			if (!info) return;
+			if (info.title && documentRef) documentRef.title = info.title;
+			clearManagedHead();
+			appendManagedHeadTags(info.tags);
 		}
 
 		function scrollToSaved(key) {
@@ -1579,6 +1609,35 @@
 			const oldRoute = findRouteIsland(documentRef.body);
 			const newRoute = findRouteIsland(newDoc.body);
 			if (!oldRoute || !newRoute) return false;
+			const oldLayouts = collectLayoutIslands(documentRef.body);
+			const newLayouts = collectLayoutIslands(newDoc.body);
+			if (newLayouts.length > 0) {
+				if (oldLayouts.length === 0) return false;
+				let diff = 0;
+				while (diff < oldLayouts.length && diff < newLayouts.length
+					&& (oldLayouts[diff].getAttribute("name") || "") === (newLayouts[diff].getAttribute("name") || "")
+					&& (oldLayouts[diff].getAttribute("data-props") || "") === (newLayouts[diff].getAttribute("data-props") || "")) {
+					diff++;
+				}
+				if (diff < oldLayouts.length || diff < newLayouts.length) {
+					if (diff >= oldLayouts.length || diff >= newLayouts.length) return false;
+					const oldTarget = oldLayouts[diff];
+					const newTarget = newLayouts[diff];
+					if (!oldTarget.parentNode) return false;
+					const imported = typeof documentRef.importNode === "function" ? documentRef.importNode(newTarget, true) : newTarget.cloneNode(true);
+					stripScripts(imported);
+					notifyDestroy(oldTarget);
+					clearEventListeners(oldTarget);
+					if (exports && typeof exports.huginn_reset_route === "function") {
+						exports.huginn_reset_route();
+					}
+					releaseNode(oldTarget);
+					oldTarget.parentNode.replaceChild(imported, oldTarget);
+					applyFragmentHead(newDoc);
+					hydrateSubtree(imported);
+					return true;
+				}
+			}
 			notifyDestroy(oldRoute);
 			clearEventListeners(oldRoute);
 			if (exports && typeof exports.huginn_reset_route === "function") {
@@ -1587,10 +1646,7 @@
 			releaseNode(oldRoute);
 			morphNode(oldRoute, newRoute, false);
 			hydrateSubtree(oldRoute);
-			if (newDoc.title && documentRef) {
-				documentRef.title = newDoc.title;
-				syncManagedHead(newDoc);
-			}
+			applyFragmentHead(newDoc);
 			return true;
 		}
 
