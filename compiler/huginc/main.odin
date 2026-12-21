@@ -2678,6 +2678,7 @@ apply_dep_root :: proc(cfg: ^Project_Config, name, root: string) -> bool {
 		bin, bok := resolve_runes_bin_for_root(cfg, root)
 		if !bok do return false
 		cfg.runes_bin = bin
+		cfg.collections = csv_append(cfg.collections, strings.concatenate([]string{"runes=", root}, context.allocator))
 	case "andvari":
 		components := join_path(root, "components")
 		if !os.exists(components) {

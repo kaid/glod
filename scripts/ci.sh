@@ -23,7 +23,7 @@ echo "== Runes tests + CLI"
 (cd "$RUNES" && odin test tests -vet && odin build cli -out:bin/rune)
 
 echo "== Andvari tests"
-(cd "$ANDVARI" && odin test tests -vet)
+(cd "$ANDVARI" && odin test tests -vet -collection:runes="$RUNES")
 
 echo "== Build Huginn compiler + Muninn"
 (cd "$HUGINN" && odin build compiler/huginc -out:"$tmp/huginc")
