@@ -7,6 +7,11 @@ State :: struct {
 	published_text: string,
 	comments_text:  string,
 	comments_note:  string,
+	site_label:     string,
+	theme_label:    string,
+	reg_label:      string,
+	comments_label: string,
+	prefetch_label: string,
 	is_admin:       bool,
 }
 
@@ -16,6 +21,11 @@ Props :: struct {
 	published: int,
 	comments:  int,
 	comments_note: string,
+	site_label:     string,
+	theme_label:    string,
+	reg_label:      string,
+	comments_label: string,
+	prefetch_label: string,
 	is_admin:  bool,
 }
 
@@ -25,7 +35,23 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	users, stories, published, comments := app.admin_stats()
 	note := ""
 	if !app.comments_enabled() do note = "Comments are disabled site-wide. Existing comments can still be moderated."
-	return Props{users = users, stories = stories, published = published, comments = comments, comments_note = note, is_admin = app.is_admin_role(role)}, ""
+	theme_name := app.public_theme()
+	theme_label := theme_name == "swiss" ? "Swiss Grid · Bauhaus" : "Marathon Acid Brutalism"
+	reg_mode := app.registration_mode()
+	reg_label := reg_mode == "invite" ? "Invite only" : (reg_mode == "closed" ? "Closed" : "Open")
+	return Props{
+		users = users,
+		stories = stories,
+		published = published,
+		comments = comments,
+		comments_note = note,
+		site_label = app.site_name(),
+		theme_label = theme_label,
+		reg_label = reg_label,
+		comments_label = app.comments_enabled() ? "Enabled" : "Disabled",
+		prefetch_label = app.prefetch_enabled() ? "On" : "Off",
+		is_admin = app.is_admin_role(role),
+	}, ""
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -34,6 +60,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.published_text = fmt.tprintf("%d", props.published)
 	ctx.comments_text = fmt.tprintf("%d", props.comments)
 	ctx.comments_note = props.comments_note
+	ctx.site_label = props.site_label
+	ctx.theme_label = props.theme_label
+	ctx.reg_label = props.reg_label
+	ctx.comments_label = props.comments_label
+	ctx.prefetch_label = props.prefetch_label
 	ctx.is_admin = props.is_admin
 }
 
@@ -58,8 +89,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.comments_note) > 0}
 			<p class="admin-comments-note">{ctx.comments_note}</p>
 		{/if}
+		<div class="admin-dash-grid">
 		<div class="admin-command-wrap">
-			<h2 class="admin-command-label">Quick jump</h2>
+			<div class="admin-command-head"><span class="admin-panel-idx">01</span><h2 class="admin-command-label">Quick jump</h2></div>
 			<Command placeholder="Jump to workspace page…" empty_text="No matching workspace page.">
 				<div data-command-group="1" class="py-1">
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
@@ -77,6 +109,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 				</div>
 			</Command>
+		</div>
+		<aside class="admin-status-panel" aria-label="System status">
+			<div class="admin-status-head"><span class="admin-panel-idx">02</span><h2>System status</h2></div>
+			<div class="admin-status-body">
+				<div class="admin-status-row"><span>Site</span><strong>{ctx.site_label}</strong></div>
+				<div class="admin-status-row"><span>Public theme</span><strong>{ctx.theme_label}</strong></div>
+				<div class="admin-status-row"><span>Registration</span><strong>{ctx.reg_label}</strong></div>
+				<div class="admin-status-row"><span>Comments</span><strong>{ctx.comments_label}</strong></div>
+				<div class="admin-status-row"><span>Link prefetch</span><strong>{ctx.prefetch_label}</strong></div>
+			</div>
+		</aside>
 		</div>
 	</div>
 </template>

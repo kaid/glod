@@ -1329,7 +1329,7 @@ try {
 	assert(await ev(`document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/workspace/tags"]')`), 'workspace nav should mark Tags active');
 	assert(await ev(`!!document.querySelector('.tag-row input[name="new_name"]') && !!document.querySelector('.tag-row input[name="target_slug"]') && !!document.querySelector('.tag-row input[name="description"]')`), 'tag rows should expose rename, merge, and description controls');
 	assert(await ev(`document.querySelectorAll('.tag-row .andvari-input-group').length >= 3 && document.querySelectorAll('.tag-row .tag-inline .andvari-input-group').length >= 2 && document.querySelector('.tag-desc-form .andvari-input-group')`), 'tag action inputs should use unified input groups');
-	assert.equal(await ev(`getComputedStyle(document.querySelector('.tag-search-form .andvari-search-input')).borderRadius`), '8px', 'search input group should use the standard rounded corners');
+	assert.equal(await ev(`getComputedStyle(document.querySelector('.tag-search-form .andvari-search-input')).borderRadius`), '0px', 'workspace search input group should use the square corners of the admin theme');
 	await ev(`(() => { const q=document.querySelector('.tag-search-input'); q.value='Writing'; q.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.tag-search-btn').click(); })()`);
 	await wait(`location.search.includes('q=Writing') && !!document.querySelector('.tag-row') && document.body.textContent.toLowerCase().includes('writing')`, 5000);
 	await ev(`document.querySelector('.tag-search-clear').click()`);
