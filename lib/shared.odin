@@ -26,7 +26,11 @@ same_text :: proc(a, b: string) -> bool {
 }
 
 trim :: proc(s: string) -> string {
-	return strings.trim_space(s)
+	t := strings.trim_space(s)
+	// Strip zero-width sentinel chars that can survive empty SSR text nodes.
+	for len(t) >= 3 && t[0] == 0xE2 && t[1] == 0x80 && t[2] == 0x8B do t = t[3:]
+	for len(t) >= 3 && t[len(t) - 3] == 0xE2 && t[len(t) - 2] == 0x80 && t[len(t) - 1] == 0x8B do t = t[:len(t) - 3]
+	return strings.trim_space(t)
 }
 
 input_text :: proc(s: string) -> string {
