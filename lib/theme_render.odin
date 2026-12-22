@@ -1,0 +1,808 @@
+#+build !js
+package app
+
+import "core:fmt"
+import "core:strings"
+import "core:time"
+import server "huginn:server"
+
+PAGE_SIZE :: 8
+
+theme_url_decode :: proc(s: string) -> string {
+	b := strings.builder_make()
+	i := 0
+	for i < len(s) {
+		if s[i] == '+' {
+			strings.write_byte(&b, ' ')
+			i += 1
+		} else if s[i] == '%' && i + 2 < len(s) {
+			hi := hex_val(s[i + 1])
+			lo := hex_val(s[i + 2])
+			if hi >= 0 && lo >= 0 {
+				strings.write_byte(&b, byte((hi << 4) | lo))
+				i += 3
+			} else {
+				strings.write_byte(&b, s[i])
+				i += 1
+			}
+		} else {
+			strings.write_byte(&b, s[i])
+			i += 1
+		}
+	}
+	return strings.to_string(b)
+}
+
+hex_val :: proc(ch: byte) -> int {
+	if ch >= '0' && ch <= '9' do return int(ch - '0')
+	if ch >= 'a' && ch <= 'f' do return int(ch - 'a') + 10
+	if ch >= 'A' && ch <= 'F' do return int(ch - 'A') + 10
+	return -1
+}
+
+theme_query_param :: proc(query, key: string) -> string {
+	pos := 0
+	for pos <= len(query) {
+		end := strings.index_byte(query[pos:], '&')
+		if end < 0 do end = len(query) - pos
+		part := query[pos:pos + end]
+		eq := strings.index_byte(part, '=')
+		k := eq >= 0 ? part[:eq] : part
+		if k == key {
+			v := eq >= 0 ? part[eq + 1:] : ""
+			return theme_url_decode(v)
+		}
+		pos += end + 1
+	}
+	return ""
+}
+
+theme_card_values :: proc(s: Story) -> Value {
+	title := s.title
+	if len(title) == 0 do title = "Untitled"
+	ex := s.subtitle
+	if len(ex) == 0 do ex = excerpt(s.body, 170)
+	tb := strings.builder_make()
+	for t, ti in s.tags {
+		if ti > 0 do strings.write_string(&tb, " · ")
+		strings.write_byte(&tb, '#')
+		strings.write_string(&tb, t.name)
+	}
+	tag_vals := make([]Value, len(s.tags))
+	for t, ti in s.tags {
+		tag_vals[ti] = v_obj(
+			Pair{"name", v_str(t.name)},
+			Pair{"slug", v_str(t.slug)},
+			Pair{"href", v_str(fmt.tprintf("/tag/%s", t.slug))},
+		)
+	}
+	return v_obj(
+		Pair{"id", v_int(s.id)},
+		Pair{"id_raw", v_str(fmt.tprintf("%d", s.id))},
+		Pair{"title", v_str(title)},
+		Pair{"title_html", v_str(len(s.title_html) > 0 ? s.title_html : html_escape_text(title))},
+		Pair{"excerpt", v_str(ex)},
+		Pair{"excerpt_html", v_str(len(s.excerpt_html) > 0 ? s.excerpt_html : html_escape_text(ex))},
+		Pair{"href", v_str(story_path(s.id))},
+		Pair{"author_name", v_str(s.author_name)},
+		Pair{"author_username", v_str(s.author_username)},
+		Pair{"author_href", v_str(fmt.tprintf("/u/%s", s.author_username))},
+		Pair{"date", v_str(format_date(s.published_at))},
+		Pair{"read_time", v_str(fmt.tprintf("%d min read", reading_time(s.body)))},
+		Pair{"tags_text", v_str(strings.to_string(tb))},
+		Pair{"tags", v_list(tag_vals)},
+		Pair{"cover_image", v_str(s.cover_image)},
+	)
+}
+
+theme_user_value :: proc(uid: i64) -> Value {
+	role := ""
+	display_name := ""
+	username := ""
+	unread := 0
+	if uid > 0 {
+		if u, ok := find_user_by_id(uid); ok {
+			role = u.role
+			display_name = u.display_name
+			username = u.username
+			unread = unread_notification_count(uid)
+		}
+	}
+	logged := uid > 0
+	initial := display_name != "" ? initial_of(display_name) : ""
+	nav := make([dynamic]Value)
+	append(&nav, v_obj(Pair{"label", v_str("Home")}, Pair{"href", v_str("/")}, Pair{"key", v_str("home")}))
+	if logged {
+		append(&nav, v_obj(Pair{"label", v_str("Write")}, Pair{"href", v_str("/write")}, Pair{"key", v_str("write")}))
+		append(&nav, v_obj(Pair{"label", v_str("Library")}, Pair{"href", v_str("/workspace/stories")}, Pair{"key", v_str("library")}))
+		append(&nav, v_obj(Pair{"label", v_str("Workspace")}, Pair{"href", v_str("/workspace")}, Pair{"key", v_str("workspace")}))
+		if is_admin_role(role) {
+			append(&nav, v_obj(Pair{"label", v_str("Settings")}, Pair{"href", v_str("/workspace/settings")}, Pair{"key", v_str("settings")}))
+		}
+	} else {
+		append(&nav, v_obj(Pair{"label", v_str("Sign in")}, Pair{"href", v_str("/login")}, Pair{"key", v_str("login")}))
+		if registration_mode() != "closed" {
+			label := registration_mode() == "invite" ? "Join with invite" : "Get started"
+			append(&nav, v_obj(Pair{"label", v_str(label)}, Pair{"href", v_str("/register")}, Pair{"key", v_str("register")}))
+		}
+	}
+	nav_list := make([]Value, len(nav))
+	copy(nav_list, nav[:])
+	return v_obj(
+		Pair{"logged_in", v_bool(logged)},
+		Pair{"id", v_int(uid)},
+		Pair{"display_name", v_str(display_name)},
+		Pair{"username", v_str(username)},
+		Pair{"initial", v_str(initial)},
+		Pair{"role", v_str(role)},
+		Pair{"is_staff", v_bool(is_staff_role(role))},
+		Pair{"is_admin", v_bool(is_admin_role(role))},
+		Pair{"unread", v_int(i64(unread))},
+		Pair{"can_register", v_bool(registration_mode() != "closed")},
+		Pair{"signup_label", v_str(registration_mode() == "invite" ? "Join with invite" : "Get started")},
+		Pair{"nav", v_list(nav_list)},
+	)
+}
+
+theme_site_value :: proc() -> Value {
+	year := time.year(time.now())
+	return v_obj(
+		Pair{"name", v_str(site_name())},
+		Pair{"tagline", v_str(site_tagline())},
+		Pair{"description", v_str(site_description())},
+		Pair{"url", v_str(base_url())},
+		Pair{"year", v_int(i64(year))},
+	)
+}
+
+theme_tags_value :: proc() -> Value {
+	tags := list_tags_with_counts()
+	vals := make([]Value, len(tags))
+	for t, i in tags {
+		vals[i] = v_obj(
+			Pair{"name", v_str(t.name)},
+			Pair{"slug", v_str(t.slug)},
+			Pair{"href", v_str(tag_href(t.slug))},
+			Pair{"count", v_int(i64(t.count))},
+		)
+	}
+	return v_list(vals)
+}
+
+theme_base_root :: proc(uid: i64) -> Value {
+	root := v_obj()
+	obj_put(&root, "site", theme_site_value())
+	obj_put(&root, "user", theme_user_value(uid))
+	return root
+}
+
+theme_attach_header :: proc(root: ^Value, active_key, query: string, title, desc, canonical: string) {
+	obj_put(root, "nav", v_obj(
+		Pair{"active", v_str(active_key)},
+		Pair{"search_query", v_str(query)},
+	))
+	obj_put(root, "page", v_obj(
+		Pair{"title", v_str(title)},
+		Pair{"description", v_str(desc)},
+		Pair{"canonical", v_str(canonical)},
+	))
+}
+
+theme_page_link_active :: proc(key, active: string) -> string {
+	return key == active ? "is-active" : ""
+}
+
+theme_query_href :: proc(base_path, q, tag, author, sort: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, base_path)
+	sep := false
+	if len(q) > 0 {
+		strings.write_byte(&b, sep ? '&' : '?')
+		sep = true
+		strings.write_string(&b, "q=")
+		strings.write_string(&b, url_encode(q))
+	}
+	if len(tag) > 0 {
+		strings.write_byte(&b, sep ? '&' : '?'); sep = true
+		strings.write_string(&b, "tag="); strings.write_string(&b, url_encode(tag))
+	}
+	if len(author) > 0 {
+		strings.write_byte(&b, sep ? '&' : '?'); sep = true
+		strings.write_string(&b, "author="); strings.write_string(&b, url_encode(author))
+	}
+	if len(sort) > 0 {
+		strings.write_byte(&b, sep ? '&' : '?'); sep = true
+		strings.write_string(&b, "sort="); strings.write_string(&b, sort)
+	}
+	if page > 1 {
+		strings.write_byte(&b, sep ? '&' : '?'); sep = true
+		strings.write_string(&b, "page="); strings.write_string(&b, fmt.tprintf("%d", page))
+	}
+	return strings.to_string(b)
+}
+
+theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
+	root := theme_base_root(uid)
+	q := strings.trim_space(theme_query_param(req.query, "q"))
+	tag := strings.trim_space(theme_query_param(req.query, "tag"))
+	author := strings.trim_space(theme_query_param(req.query, "author"))
+	sort := strings.to_lower(strings.trim_space(theme_query_param(req.query, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	page := int(parse_i64_or_zero(theme_query_param(req.query, "page")))
+	if page < 1 do page = 1
+	stories, total, cur_page := feed_query(page, PAGE_SIZE, tag, q, author, sort)
+	cards := make([]Value, len(stories))
+	for s, i in stories do cards[i] = theme_card_values(s)
+	tags := list_tags_with_counts()
+	tag_vals := make([]Value, len(tags))
+	tag_label := tag
+	for t, i in tags {
+		if t.slug == tag do tag_label = t.name
+		tag_vals[i] = v_obj(
+			Pair{"name", v_str(t.name)},
+			Pair{"slug", v_str(t.slug)},
+			Pair{"href", v_str(tag_href(t.slug))},
+			Pair{"count", v_int(i64(t.count))},
+		)
+	}
+	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
+	if pages < 1 do pages = 1
+	heading := "Latest stories"
+	if len(q) > 0 {
+		heading = fmt.tprintf("Search results for “%s”", q)
+	} else if len(tag) > 0 {
+		heading = fmt.tprintf("#%s", tag_label)
+	} else if len(author) > 0 {
+		heading = fmt.tprintf("Stories by @%s", author)
+	} else if sort == "popular" {
+		heading = "Popular stories"
+	}
+	desc := strings.trim_space(site_description())
+	if len(desc) == 0 do desc = "A quiet place for thoughtful stories, written by people like you."
+	head_title := len(q) > 0 ? fmt.tprintf("Search: %s — %s", q, site_name()) : site_name()
+	base_path := "/"
+	obj_put(&root, "home", v_obj(
+		Pair{"heading", v_str(heading)},
+		Pair{"stories", v_list(cards)},
+		Pair{"count", v_int(i64(total))},
+		Pair{"tags", v_list(tag_vals)},
+		Pair{"has_tags", v_bool(len(tag_vals) > 0)},
+		Pair{"empty", v_bool(total == 0)},
+		Pair{"query", v_str(q)},
+		Pair{"tag", v_str(tag)},
+		Pair{"tag_label", v_str(tag_label)},
+		Pair{"author", v_str(author)},
+		Pair{"sort", v_str(sort)},
+		Pair{"has_filter", v_bool(len(q) > 0 || len(tag) > 0 || len(author) > 0)},
+		Pair{"searching", v_bool(len(q) > 0)},
+		Pair{"latest_href", v_str(theme_query_href(base_path, q, tag, author, "", 1))},
+		Pair{"popular_href", v_str(theme_query_href(base_path, q, tag, author, "popular", 1))},
+		Pair{"latest_class", v_str(sort == "" ? "is-active" : "")},
+		Pair{"popular_class", v_str(sort == "popular" ? "is-active" : "")},
+		Pair{"has_prev", v_bool(cur_page > 1)},
+		Pair{"has_next", v_bool(cur_page < pages)},
+		Pair{"prev_href", v_str(theme_query_href(base_path, q, tag, author, sort, cur_page - 1))},
+		Pair{"next_href", v_str(theme_query_href(base_path, q, tag, author, sort, cur_page + 1))},
+		Pair{"page_label", v_str(fmt.tprintf("Page %d of %d", cur_page, pages))},
+	))
+	theme_attach_header(&root, "home", q, head_title, desc, "/")
+	return root
+}
+
+theme_story_slots :: proc(st: Story, uid: i64, can_comment, can_clap, can_bookmark, bookmarked: bool, clap_total, mine_count: int, comments_html: string) -> (clap_html, bookmark_html, comments_slot: string) {
+	if can_clap {
+		b := strings.builder_make()
+		strings.write_string(&b, `<div class="clap-controls" data-clap-controls="1">`)
+		strings.write_string(&b, `<button class="clap-btn`)
+		if mine_count > 0 do strings.write_string(&b, " is-clapped")
+		if mine_count >= 50 do strings.write_string(&b, " is-maxed")
+		strings.write_string(&b, `" type="button" data-clap-button="1" data-story-id="`)
+		strings.write_string(&b, fmt.tprintf("%d", st.id))
+		strings.write_string(&b, `" data-clap-count="`)
+		strings.write_string(&b, fmt.tprintf("%d", clap_total))
+		strings.write_string(&b, `" data-clap-mine="`)
+		strings.write_string(&b, fmt.tprintf("%d", mine_count))
+		strings.write_string(&b, `" data-clap-max="50" aria-label="Clap for this story" aria-pressed="`)
+		strings.write_string(&b, mine_count > 0 ? "true" : "false")
+		strings.write_string(&b, `"><span class="clap-label">Clap</span></button>`)
+		strings.write_string(&b, `<span class="clap-count" data-clap-total="1">`)
+		strings.write_string(&b, fmt.tprintf("%d", clap_total))
+		strings.write_string(&b, `</span><span class="clap-hint">up to 50 claps</span></div>`)
+		clap_html = strings.to_string(b)
+	}
+	if can_bookmark {
+		b := strings.builder_make()
+		strings.write_string(&b, `<form class="bookmark-form" method="POST" action="/story/`)
+		strings.write_string(&b, fmt.tprintf("%d", st.id))
+		strings.write_string(&b, `" data-huginn-native="1">`)
+		strings.write_string(&b, `<input type="hidden" name="story_id" value="`)
+		strings.write_string(&b, fmt.tprintf("%d", st.id))
+		strings.write_string(&b, `" /><input type="hidden" name="intent" value="bookmark" /><button class="bookmark-btn`)
+		if bookmarked do strings.write_string(&b, " is-bookmarked")
+		strings.write_string(&b, `" type="submit">`)
+		strings.write_string(&b, bookmarked ? "Saved" : "Bookmark")
+		strings.write_string(&b, `</button></form>`)
+		bookmark_html = strings.to_string(b)
+	}
+	comments_slot = comments_html
+	return
+}
+
+theme_render_comment_thread :: proc(out: ^strings.Builder, comments: []Comment, parent: i64, depth: int, story_id: i64, uid: i64, is_staff, can_comment: bool) {
+	for c in comments {
+		if c.parent_id != parent do continue
+		cls := depth > 0 ? "comment-item is-reply" : "comment-item"
+		strings.write_string(out, `<article class="`)
+		strings.write_string(out, cls)
+		strings.write_string(out, `" id="`)
+		strings.write_string(out, fmt.tprintf("%d", c.id))
+		strings.write_string(out, `" style="--comment-depth:`)
+		strings.write_string(out, fmt.tprintf("%d", depth))
+		strings.write_string(out, `">`)
+		strings.write_string(out, `<div class="comment-meta"><a class="comment-author" href="/u/`)
+		strings.write_string(out, html_escape_text(c.author_username))
+		strings.write_string(out, `">`)
+		strings.write_string(out, html_escape_text(c.author_name))
+		strings.write_string(out, `</a><span class="meta-dot">·</span><span class="comment-date">`)
+		strings.write_string(out, html_escape_text(format_date(c.created_at)))
+		strings.write_string(out, `</span>`)
+		if uid > 0 && (uid == c.author_id || is_staff) {
+			strings.write_string(out, `<form class="comment-hide-form" method="POST" action="/story/`)
+			strings.write_string(out, fmt.tprintf("%d", story_id))
+			strings.write_string(out, `" data-huginn-native="1"><input type="hidden" name="story_id" value="`)
+			strings.write_string(out, fmt.tprintf("%d", story_id))
+			strings.write_string(out, `" /><input type="hidden" name="comment_id" value="`)
+			strings.write_string(out, fmt.tprintf("%d", c.id))
+			strings.write_string(out, `" /><input type="hidden" name="intent" value="hide" /><button class="comment-hide" type="submit">Hide</button></form>`)
+		}
+		strings.write_string(out, `</div><p class="comment-body">`)
+		strings.write_string(out, html_escape_text(c.body))
+		strings.write_string(out, `</p>`)
+		if can_comment {
+			strings.write_string(out, `<details class="comment-reply"><summary class="comment-reply-toggle">Reply</summary><form class="comment-form is-reply" method="POST" action="/story/`)
+			strings.write_string(out, fmt.tprintf("%d", story_id))
+			strings.write_string(out, `" data-huginn-native="1"><input type="hidden" name="story_id" value="`)
+			strings.write_string(out, fmt.tprintf("%d", story_id))
+			strings.write_string(out, `" /><input type="hidden" name="parent_id" value="`)
+			strings.write_string(out, fmt.tprintf("%d", c.id))
+			strings.write_string(out, `" /><textarea class="comment-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">Reply</button></div></form></details>`)
+		}
+		strings.write_string(out, `</article>`)
+		theme_render_comment_thread(out, comments, c.id, depth + 1, story_id, uid, is_staff, can_comment)
+	}
+}
+
+theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, string, bool) {
+	id_raw := ""
+	if strings.has_prefix(req.path, "/story/") {
+		id_raw = strings.trim_right(req.path[len("/story/"):], "/")
+	}
+	id, ok := parse_i64(id_raw)
+	if !ok do return {}, "", "", "", false
+	st, found := get_story(id)
+	if !found do return {}, "", "", "", false
+	if _, _, deleted, mok := story_meta(id); !mok || deleted do return {}, "", "", "", false
+	if st.status != "published" {
+		role := server.get_local(req, "role")
+		is_author := uid > 0 && uid == st.author_id
+		is_preview := false
+		if !is_author {
+			ptoken := theme_query_param(req.query, "preview")
+			if len(ptoken) > 0 && len(st.preview_token) > 0 && ptoken == st.preview_token do is_preview = true
+		}
+		if !is_author && !is_preview do return {}, "", "", "", false
+	}
+	root := theme_base_root(uid)
+	role := server.get_local(req, "role")
+	is_staff := is_staff_role(role)
+	title := st.title
+	if len(title) == 0 do title = "Untitled"
+	tags := make([]Value, len(st.tags))
+	for t, i in st.tags {
+		tags[i] = v_obj(Pair{"name", v_str(t.name)}, Pair{"href", v_str(tag_href(t.slug))})
+	}
+	comments_raw := list_comments(id)
+	comment_vals := make([]Value, len(comments_raw))
+	for c, i in comments_raw {
+		comment_vals[i] = v_obj(
+			Pair{"id", v_int(c.id)},
+			Pair{"id_raw", v_str(fmt.tprintf("%d", c.id))},
+			Pair{"author_name", v_str(c.author_name)},
+			Pair{"author_href", v_str(fmt.tprintf("/u/%s", c.author_username))},
+			Pair{"body", v_str(c.body)},
+			Pair{"date", v_str(format_date(c.created_at))},
+			Pair{"can_hide", v_bool(uid > 0 && (uid == c.author_id || is_staff))},
+			Pair{"can_report", v_bool(uid > 0 && uid != c.author_id)},
+		)
+	}
+	total_claps := clap_total(id)
+	mine_count := clap_mine(id, uid)
+	bookmarked := uid > 0 && is_bookmarked(uid, id)
+	draft := st.status != "published"
+	can_comment := uid > 0 && !draft
+	can_clap := uid > 0 && !draft
+	can_bookmark := uid > 0 && !draft
+	comments_enabled := comments_enabled()
+	// Build comments slot markup.
+	cb := strings.builder_make()
+	if comments_enabled {
+		strings.write_string(&cb, `<section class="comments" id="comments">`)
+		strings.write_string(&cb, `<h2 class="comments-heading">Responses (`)
+		strings.write_string(&cb, fmt.tprintf("%d", len(comments_raw)))
+		strings.write_string(&cb, `)</h2>`)
+		if can_comment {
+			strings.write_string(&cb, `<form class="comment-form" method="POST" action="/story/`)
+			strings.write_string(&cb, fmt.tprintf("%d", id))
+			strings.write_string(&cb, `" data-huginn-native="1"><input type="hidden" name="story_id" value="`)
+			strings.write_string(&cb, fmt.tprintf("%d", id))
+			strings.write_string(&cb, `" /><input type="hidden" name="parent_id" value="0" /><textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">Respond</button></div></form>`)
+		} else {
+			strings.write_string(&cb, `<p class="comment-signin"><a href="/login">Sign in</a> to respond.</p>`)
+		}
+		if len(comments_raw) == 0 {
+			strings.write_string(&cb, `<p class="comment-empty">No responses yet. Start the conversation.</p>`)
+		} else {
+			strings.write_string(&cb, `<div class="comment-list">`)
+			theme_render_comment_thread(&cb, comments_raw, 0, 0, id, uid, is_staff, can_comment)
+			strings.write_string(&cb, `</div>`)
+		}
+		strings.write_string(&cb, `</section>`)
+	}
+	comments_html := strings.to_string(cb)
+	clap_html, bookmark_html, comments_slot := theme_story_slots(st, uid, can_comment, can_clap, can_bookmark, bookmarked, total_claps, mine_count, comments_html)
+	obj_put(&root, "story", v_obj(
+		Pair{"id", v_int(st.id)},
+		Pair{"story_id", v_int(st.id)},
+		Pair{"story_id_raw", v_str(fmt.tprintf("%d", id))},
+		Pair{"title", v_str(title)},
+		Pair{"subtitle", v_str(st.subtitle)},
+		Pair{"tags", v_list(tags)},
+		Pair{"body_html", v_str(enhance_img_srcset(story_html(st.body), "(min-width: 760px) 720px, 100vw"))},
+		Pair{"author_name", v_str(st.author_name)},
+		Pair{"author_username", v_str(st.author_username)},
+		Pair{"author_href", v_str(fmt.tprintf("/u/%s", st.author_username))},
+		Pair{"date", v_str(format_date(st.published_at > 0 ? st.published_at : st.updated_at))},
+		Pair{"read_time", v_str(fmt.tprintf("%d min read", reading_time(st.body)))},
+		Pair{"cover_image", v_str(st.cover_image)},
+		Pair{"cover_srcset", v_str(image_srcset(st.cover_image))},
+		Pair{"draft", v_bool(draft)},
+		Pair{"is_author", v_bool(uid > 0 && uid == st.author_id)},
+		Pair{"edit_href", v_str(write_path(st.id))},
+		Pair{"can_comment", v_bool(can_comment)},
+		Pair{"can_clap", v_bool(can_clap)},
+		Pair{"can_bookmark", v_bool(can_bookmark)},
+		Pair{"can_react", v_bool(can_clap || can_bookmark)},
+		Pair{"bookmarked", v_bool(bookmarked)},
+		Pair{"bookmark_label", v_str(bookmarked ? "Saved" : "Bookmark")},
+		Pair{"clap_total", v_int(i64(total_claps))},
+		Pair{"clap_total_text", v_str(fmt.tprintf("%d", total_claps))},
+		Pair{"clap_mine", v_int(i64(mine_count))},
+		Pair{"clap_mine_text", v_str(fmt.tprintf("%d", mine_count))},
+		Pair{"comments_enabled", v_bool(comments_enabled)},
+		Pair{"can_comment_visible", v_bool(can_comment)},
+		Pair{"comments", v_list(comment_vals)},
+		Pair{"comments_empty", v_bool(len(comment_vals) == 0)},
+		Pair{"comments_heading", v_str(fmt.tprintf("Responses (%d)", len(comment_vals)))},
+		Pair{"comment_action", v_str(fmt.tprintf("/story/%d", id))},
+		Pair{"draft_banner", v_str(draft ? "Draft preview — not published yet." : "")},
+		Pair{"is_staff", v_bool(is_staff)},
+		Pair{"slots", v_obj(
+			Pair{"clap", v_str(clap_html)},
+			Pair{"bookmark", v_str(bookmark_html)},
+			Pair{"comments", v_str(comments_slot)},
+		)},
+	))
+	head_title := fmt.tprintf("%s — %s", title, site_name())
+	desc := len(st.subtitle) > 0 ? st.subtitle : excerpt(st.body, 160)
+	canonical := story_path(st.id)
+	theme_attach_header(&root, "story", "", head_title, desc, canonical)
+	return root, clap_html, bookmark_html, comments_slot, true
+}
+
+theme_profile_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
+	username := ""
+	if strings.has_prefix(req.path, "/u/") do username = strings.trim_right(req.path[len("/u/"):], "/")
+	user, ok := find_user_by_username(username)
+	if !ok do return {}, "", "", false
+	root := theme_base_root(uid)
+	stories := list_published_by_author(user.id)
+	cards := make([]Value, len(stories))
+	for s, i in stories do cards[i] = theme_card_values(s)
+	obj_put(&root, "profile", v_obj(
+		Pair{"found", v_bool(true)},
+		Pair{"display_name", v_str(user.display_name)},
+		Pair{"username", v_str(user.username)},
+		Pair{"handle_text", v_str(fmt.tprintf("@%s", user.username))},
+		Pair{"bio", v_str(user.bio)},
+		Pair{"avatar", v_str(user.avatar)},
+		Pair{"has_avatar", v_bool(len(user.avatar) > 0)},
+		Pair{"initial", v_str(initial_of(user.display_name))},
+		Pair{"joined", v_str(format_date(user.created_at))},
+		Pair{"joined_text", v_str(fmt.tprintf("Joined %s", format_date(user.created_at)))},
+		Pair{"stories", v_list(cards)},
+		Pair{"empty", v_bool(len(cards) == 0)},
+	))
+	head_title := fmt.tprintf("%s — %s", user.display_name, site_name())
+	desc := len(user.bio) > 0 ? user.bio : fmt.tprintf("Stories by %s on %s.", user.display_name, site_name())
+	theme_attach_header(&root, "profile", "", head_title, desc, fmt.tprintf("/u/%s", user.username))
+	return root, head_title, desc, true
+}
+
+theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
+	slug := ""
+	if strings.has_prefix(req.path, "/tag/") do slug = strings.trim_right(req.path[len("/tag/"):], "/")
+	tag, ok := tag_by_slug(slug)
+	if !ok do return {}, "", "", false
+	sort := strings.to_lower(strings.trim_space(theme_query_param(req.query, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	page := int(parse_i64_or_zero(theme_query_param(req.query, "page")))
+	if page < 1 do page = 1
+	stories, total, cur_page := feed_query(page, PAGE_SIZE, tag.slug, "", "", sort)
+	cards := make([]Value, len(stories))
+	for s, i in stories do cards[i] = theme_card_values(s)
+	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
+	if pages < 1 do pages = 1
+	desc := strings.trim_space(tag.description)
+	if len(desc) == 0 do desc = fmt.tprintf("Stories tagged #%s on %s.", tag.name, site_name())
+	root := theme_base_root(uid)
+	obj_put(&root, "tag", v_obj(
+		Pair{"found", v_bool(true)},
+		Pair{"name", v_str(tag.name)},
+		Pair{"slug", v_str(tag.slug)},
+		Pair{"description", v_str(desc)},
+		Pair{"count", v_int(i64(total))},
+		Pair{"count_text", v_str(fmt.tprintf("%d published %s", total, total == 1 ? "story" : "stories"))},
+		Pair{"stories", v_list(cards)},
+		Pair{"empty", v_bool(total == 0)},
+		Pair{"sort", v_str(sort)},
+		Pair{"latest_href", v_str(tag_href(tag.slug, 1, ""))},
+		Pair{"popular_href", v_str(tag_href(tag.slug, 1, "popular"))},
+		Pair{"latest_class", v_str(sort == "" ? "is-active" : "")},
+		Pair{"popular_class", v_str(sort == "popular" ? "is-active" : "")},
+		Pair{"has_prev", v_bool(cur_page > 1)},
+		Pair{"has_next", v_bool(cur_page < pages)},
+		Pair{"prev_href", v_str(tag_href(tag.slug, cur_page - 1, sort))},
+		Pair{"next_href", v_str(tag_href(tag.slug, cur_page + 1, sort))},
+		Pair{"page_label", v_str(fmt.tprintf("Page %d of %d", cur_page, pages))},
+	))
+	head_title := fmt.tprintf("#%s — %s", tag.name, site_name())
+	theme_attach_header(&root, "tag", "", head_title, desc, fmt.tprintf("/tag/%s", tag.slug))
+	return root, head_title, desc, true
+}
+
+// Collect fragment names (layout, page and recursive includes) for scoped styles.
+theme_collect_fragments :: proc(rc: ^Render_Context, name: string, seen: ^map[string]bool, out: ^[dynamic]string) {
+	if seen^[name] do return
+	seen^[name] = true
+	append(out, name)
+	body, ok := rc.fragments[name]
+	if !ok do return
+	pos := 0
+	for {
+		idx := strings.index(body[pos:], "{#include ")
+		if idx < 0 do break
+		at := pos + idx + len("{#include ")
+		end := strings.index_byte(body[at:], '}')
+		if end < 0 do break
+		inc := strings.trim(strings.trim_space(body[at:at + end]), "\"'")
+		theme_collect_fragments(rc, inc, seen, out)
+		pos = at + end + 1
+	}
+}
+
+theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, page_frag: string, root: Value, title, desc, canonical: string, extra_slots: map[string]string, extra_fragments: string) -> bool {
+	cache := theme_runtime_get(slug)
+	if len(cache.err) > 0 || !cache.template.ok do return false
+	tpl := cache.template
+	if !(page_frag in tpl.fragments) do return false
+	rc := Render_Context{root = root, fragments = tpl.fragments}
+	page_out := strings.builder_make()
+	if !tmpl_render_fragment(page_frag, &rc, nil, &page_out, nil) do return false
+	// Route island with empty props; interactive list is empty so it stays static.
+	route_island := strings.builder_make()
+	server.render_route_island(&route_island, "ThemeRoute", nil, strings.to_string(page_out))
+	// Slots for the layout template.
+	layout_slots := make(map[string]string)
+	layout_slots["content"] = strings.to_string(route_island)
+	for k, v in extra_slots do layout_slots[k] = v
+	layout_out := strings.builder_make()
+	if !tmpl_render_fragment("layout", &rc, layout_slots, &layout_out, nil) do return false
+	layout_island := strings.builder_make()
+	server.render_layout_island(&layout_island, "ThemeLayout", nil, strings.to_string(layout_out))
+	if len(rc.errors) > 0 do return false
+	// Fragment set for scoped styles.
+	seen := make(map[string]bool)
+	used := make([dynamic]string)
+	theme_collect_fragments(&rc, "layout", &seen, &used)
+	theme_collect_fragments(&rc, page_frag, &seen, &used)
+	for name in strings.split(extra_fragments, " ", context.allocator) {
+		n := strings.trim_space(name)
+		if len(n) > 0 && !seen[n] {
+			seen[n] = true
+			append(&used, n)
+		}
+	}
+	frag_b := strings.builder_make()
+	for name, i in used {
+		if i > 0 do strings.write_byte(&frag_b, ' ')
+		strings.write_string(&frag_b, name)
+	}
+	fragments_attr := strings.to_string(frag_b)
+	css_url := fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.record.template_hash)
+	xml_title := html_escape_text(title)
+	xml_desc := html_escape_text(desc)
+	is_fragment := false
+	if frag, ok := server.header_get(req.headers, "X-Huginn-Fragment"); ok && frag == "1" do is_fragment = true
+	if is_fragment {
+		b := strings.builder_make()
+		strings.write_string(&b, "<template data-huginn-head><title>")
+		strings.write_string(&b, xml_title)
+		strings.write_string(&b, "</title>")
+		if len(desc) > 0 {
+			strings.write_string(&b, "<meta name=\"description\" content=\"")
+			strings.write_string(&b, xml_desc)
+			strings.write_string(&b, "\" data-huginn-head=\"description\" />")
+		}
+		strings.write_string(&b, "<link rel=\"stylesheet\" href=\"")
+		strings.write_string(&b, css_url)
+		strings.write_string(&b, "\" data-huginn-head=\"theme-css\" />")
+		strings.write_string(&b, "<meta name=\"huginn-fragment-layouts\" content=\"ThemeLayout\" />")
+		strings.write_string(&b, "<meta name=\"huginn-theme-fragments\" content=\"")
+		strings.write_string(&b, html_escape_text(fragments_attr))
+		strings.write_string(&b, "\" /></template>")
+		strings.write_string(&b, strings.to_string(route_island))
+		server.set_header(res, "Content-Type", "text/html; charset=utf-8")
+		server.set_header(res, "X-Huginn-Fragment", "1")
+		server.set_header(res, "Vary", "X-Huginn-Fragment")
+		server.set_header(res, "Cache-Control", "no-cache")
+		res.status = 200
+		res.body = transmute([]u8)strings.to_string(b)
+		return true
+	}
+	b := strings.builder_make()
+	strings.write_string(&b, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>")
+	strings.write_string(&b, xml_title)
+	strings.write_string(&b, "</title>")
+	if len(desc) > 0 {
+		strings.write_string(&b, "<meta name=\"description\" content=\"")
+		strings.write_string(&b, xml_desc)
+		strings.write_string(&b, "\" />")
+	}
+	if len(canonical) > 0 {
+		strings.write_string(&b, "<link rel=\"canonical\" href=\"")
+		strings.write_string(&b, html_escape_text(canonical))
+		strings.write_string(&b, "\" />")
+	}
+	strings.write_string(&b, "<link rel=\"stylesheet\" href=\"")
+	strings.write_string(&b, css_url)
+	strings.write_string(&b, "\" data-huginn-head=\"theme-css\" />")
+	strings.write_string(&b, "</head><body class=\"site theme-")
+	strings.write_string(&b, slug)
+	strings.write_string(&b, "\" data-theme-fragments=\"")
+	strings.write_string(&b, html_escape_text(fragments_attr))
+	strings.write_string(&b, "\">")
+	strings.write_string(&b, strings.to_string(layout_island))
+	strings.write_string(&b, "<script src=\"")
+	strings.write_string(&b, asset_url("/huginn.js"))
+	strings.write_string(&b, "\"></script><script>Huginn.load(\"/app.wasm\",{interactive:[]});</script>")
+	strings.write_string(&b, "<script src=\"")
+	strings.write_string(&b, asset_url("/bootstrap.js"))
+	strings.write_string(&b, "\"></script>")
+	strings.write_string(&b, "</body></html>")
+	server.set_header(res, "Content-Type", "text/html; charset=utf-8")
+	server.set_header(res, "Cache-Control", "no-cache")
+	res.status = 200
+	res.body = transmute([]u8)strings.to_string(b)
+	return true
+}
+
+theme_serve_asset :: proc(req: ^server.Request, res: ^server.Response, slug, hash, rest: string) -> bool {
+	if req.method != .GET && req.method != .HEAD {
+		server.respond_text(res, 405, "method not allowed")
+		return true
+	}
+	if rest == "theme.css" {
+		css, ok := theme_theme_css_response(slug, hash)
+		if !ok {
+			server.respond_text(res, 404, "theme stylesheet not found")
+			return true
+		}
+		server.set_header(res, "Content-Type", "text/css; charset=utf-8")
+		server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
+		res.status = 200
+		res.body = transmute([]u8)css
+		return true
+	}
+	if rec, ok := theme_db_get(slug); !ok || rec.template_hash != hash {
+		server.respond_text(res, 404, "theme asset not found")
+		return true
+	}
+	content, ct, found := theme_asset_get(slug, rest)
+	if !found {
+		server.respond_text(res, 404, "theme asset not found")
+		return true
+	}
+	server.set_header(res, "Content-Type", ct)
+	server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
+	res.status = 200
+	res.body = content
+	return true
+}
+
+// Entry point called from middleware. Serves theme assets and renders custom
+// (DB-installed, non-built-in) themes for home, story, profile and tag routes.
+theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+	path := req.path
+	if strings.has_prefix(path, "/themes/") {
+		rest := path[len("/themes/"):]
+		slash1 := strings.index_byte(rest, '/')
+		if slash1 <= 0 do return false
+		slug := rest[:slash1]
+		after := rest[slash1 + 1:]
+		slash2 := strings.index_byte(after, '/')
+		if slash2 <= 0 do return false
+		hash := after[:slash2]
+		asset_path := after[slash2 + 1:]
+		if len(asset_path) == 0 do return false
+		return theme_serve_asset(req, res, slug, hash, asset_path)
+	}
+	if req.method != .GET && req.method != .HEAD do return false
+	if strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/setup") || strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/fragments/") || strings.has_prefix(path, "/uploads/") || strings.equal_fold(path, "/healthz") || strings.equal_fold(path, "/feed.xml") || strings.equal_fold(path, "/sitemap.xml") || strings.equal_fold(path, "/runes.css") || strings.equal_fold(path, "/huginn.js") || strings.equal_fold(path, "/app.wasm") || strings.equal_fold(path, "/icons.svg") || strings.equal_fold(path, "/andvari.js") || strings.equal_fold(path, "/bootstrap.js") || strings.equal_fold(path, "/interactions.js") {
+		return false
+	}
+	theme_slug := public_theme()
+	if is_builtin_theme(theme_slug) || !theme_exists(theme_slug) do return false
+	uid, _ := parse_i64(server.get_local(req, "uid"))
+	// Only intercept the routes custom themes define.
+	if path == "/" || path == "" {
+		root := theme_home_root(req, uid)
+		page := get_value_path(root, "page")
+		title := value_to_string(obj_field(page, "title"))
+		desc := value_to_string(obj_field(page, "description"))
+		canonical := site_name()
+		_ = canonical
+		return theme_render_html(req, res, theme_slug, "home", root, title, desc, "/", nil, "")
+	}
+	if strings.has_prefix(path, "/story/") && strings.count(path, "/") == 2 {
+		root, clap_html, bookmark_html, comments_html, ok := theme_story_root(req, uid)
+		if !ok do return false
+		page := get_value_path(root, "page")
+		title := value_to_string(obj_field(page, "title"))
+		desc := value_to_string(obj_field(page, "description"))
+		canonical := value_to_string(obj_field(page, "canonical"))
+		slots := make(map[string]string)
+		slots["clap"] = clap_html
+		slots["bookmark"] = bookmark_html
+		slots["comments"] = comments_html
+		extra := "slot:clap slot:bookmark slot:comments slot:comments-form"
+		return theme_render_html(req, res, theme_slug, "story", root, title, desc, canonical, slots, extra)
+	}
+	if strings.has_prefix(path, "/u/") && strings.count(path, "/") == 2 {
+		root, title, desc, ok := theme_profile_root(req, uid)
+		if !ok do return false
+		page := get_value_path(root, "page")
+		canonical := value_to_string(obj_field(page, "canonical"))
+		return theme_render_html(req, res, theme_slug, "profile", root, title, desc, canonical, nil, "")
+	}
+	if strings.has_prefix(path, "/tag/") && strings.count(path, "/") == 2 {
+		root, title, desc, ok := theme_tag_root(req, uid)
+		if !ok do return false
+		page := get_value_path(root, "page")
+		canonical := value_to_string(obj_field(page, "canonical"))
+		return theme_render_html(req, res, theme_slug, "tag", root, title, desc, canonical, nil, "")
+	}
+	return false
+}
+
+// Small helpers for nested Value lookup (only used by the renderer itself).
+get_value_path :: proc(root: Value, key: string) -> Value {
+	if root.kind != .Object do return v_null()
+	if v, ok := root.obj[key]; ok do return v
+	return v_null()
+}
+
+obj_field :: proc(obj: Value, key: string) -> Value {
+	if obj.kind != .Object do return v_null()
+	if v, ok := obj.obj[key]; ok do return v
+	return v_null()
+}

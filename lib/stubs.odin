@@ -63,6 +63,16 @@ delete_story_view :: proc(user_id, view_id: i64) -> string { _ = user_id; _ = vi
 update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode, public_theme: string) -> string { _ = actor_id; _ = site_name; _ = base_url; _ = site_tagline; _ = site_description; _ = comments_enabled; _ = prefetch_enabled; _ = registration_mode; _ = public_theme; return "unavailable in wasm" }
 public_theme :: proc() -> string { return "blogware" }
 runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB", email_delivery = "Local outbox (SMTP not configured)"} }
+list_themes :: proc() -> []Theme_Option {
+	@(static) builtins := [?]Theme_Option{
+		{slug = "blogware", label = "Blogware — Swiss grid, hard edges"},
+		{slug = "swiss", label = "Swiss Grid · Bauhaus — grid with primary blocks"},
+		{slug = "marathon", label = "Marathon Acid Brutalism — acid neo-brutalist"},
+	}
+	return builtins[:]
+}
+is_builtin_theme :: proc(slug: string) -> bool { return slug == "blogware" || slug == "swiss" || slug == "marathon" }
+theme_exists :: proc(slug: string) -> bool { return is_builtin_theme(slug) }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
 login_rate_limited :: proc(username: string) -> bool { _ = username; return false }

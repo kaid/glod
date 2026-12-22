@@ -188,6 +188,13 @@ xml_escape :: proc(s: string) -> string {
 	return strings.to_string(b)
 }
 
+Theme_Option :: struct {
+	slug:        string,
+	label:       string,
+	description: string,
+	selected:    bool,
+}
+
 Runtime_Summary :: struct {
 	site_name:       string,
 	base_url:        string,

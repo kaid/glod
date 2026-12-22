@@ -12,6 +12,8 @@ import "core:time"
 
 g_settings_cache: map[string]string
 g_settings_loaded: bool
+g_settings_loaded_at: i64
+SETTINGS_CACHE_TTL_SECONDS :: 1
 
 settings_cache_clear :: proc() {
 	for k, v in g_settings_cache {
@@ -21,6 +23,7 @@ settings_cache_clear :: proc() {
 	delete(g_settings_cache)
 	g_settings_cache = nil
 	g_settings_loaded = false
+	g_settings_loaded_at = 0
 }
 
 settings_cache_invalidate :: proc() {
@@ -38,7 +41,11 @@ stmt_col_text_dup :: proc(stmt: ^SQLite3_Stmt, col: c.int, allocator := context.
 }
 
 settings_ensure_loaded :: proc() -> bool {
-	if g_settings_loaded do return g_settings_cache != nil
+	now := time.time_to_unix(time.now())
+	if g_settings_loaded && g_settings_cache != nil {
+		if now - g_settings_loaded_at < SETTINGS_CACHE_TTL_SECONDS do return true
+		settings_cache_clear()
+	}
 	if !db_ensure() do return false
 	g_settings_cache = make(map[string]string, runtime.heap_allocator())
 	stmt := db_prepare("SELECT key, value FROM settings")
@@ -51,6 +58,7 @@ settings_ensure_loaded :: proc() -> bool {
 		g_settings_cache[key] = val
 	}
 	g_settings_loaded = true
+	g_settings_loaded_at = time.time_to_unix(time.now())
 	return true
 }
 
@@ -93,6 +101,7 @@ setting_put :: proc(key, value: string) -> bool {
 			delete(old_val, heap)
 		}
 		g_settings_cache[strings.clone(key, heap)] = strings.clone(value, heap)
+		g_settings_loaded_at = time.time_to_unix(time.now())
 	}
 	return ok
 }

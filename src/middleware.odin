@@ -54,6 +54,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
+	if app.setup_complete() && app.theme_handle_request(req, res) do return true
 	role := server.get_local(req, "role")
 	workspace_path := strings.has_prefix(req.path, "/workspace")
 	needs_auth := workspace_path

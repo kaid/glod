@@ -53,10 +53,16 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	can_register := mode != "closed"
 	signup_label := "Get started"
 	if mode == "invite" do signup_label = "Join with invite"
+	theme_class := "site admin-root"
+	if public_theme {
+		if theme_name == "swiss" do theme_class = "site theme-swiss"
+		else if theme_name == "marathon" do theme_class = "site theme-marathon"
+		else do theme_class = "site theme-blogware"
+	}
 	return Props{
 		logged_in    = logged,
 		display_name = logged ? hg.load_local(req, "display_name") : "",
-		theme_class  = public_theme ? (theme_name == "blogware" ? "site theme-blogware" : (theme_name == "swiss" ? "site theme-swiss" : "site theme-marathon")) : "site admin-root",
+		theme_class  = theme_class,
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),

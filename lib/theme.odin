@@ -1,9 +1,713 @@
 #+build !js
 package app
 
+import "base:runtime"
+import "core:archive"
+import archive_tar "core:archive/tar"
+import "core:c"
+import "core:fmt"
+import "core:os"
 import "core:strings"
+import "core:time"
+
+// ---------------------------------------------------------------------------
+// Theme packages: manifest, DB storage, validation, runtime compilation.
+// SQLite is authoritative for installed themes; built-ins live in app code.
+// ---------------------------------------------------------------------------
+
+Theme_Manifest :: struct {
+	api:         int,
+	slug:        string,
+	name:        string,
+	version:     string,
+	description: string,
+	extends:     string,
+	template:    string,
+	tokens:      map[string]string,
+}
+
+Theme_Record :: struct {
+	id:              i64,
+	slug:            string,
+	name:            string,
+	version:         string,
+	description:     string,
+	extends:         string,
+	manifest:        string,
+	template_source: string,
+	template_hash:   string,
+	builtin:         bool,
+}
+
+Theme_Asset :: struct {
+	path:    string,
+	content: []u8,
+}
+
+Theme_Install_Data :: struct {
+	manifest:        Theme_Manifest,
+	manifest_text:   string,
+	template_source: string,
+	template_hash:   string,
+	assets:          [dynamic]Theme_Asset,
+}
+
+Theme_Cache :: struct {
+	valid:    bool,
+	slug:     string,
+	hash:     string,
+	record:   Theme_Record,
+	manifest: Theme_Manifest,
+	template: Compiled_Template,
+	css:      string,
+	err:      string,
+}
+
+@(private = "file")
+g_theme_cache: Theme_Cache
+
+theme_cache_invalidate :: proc() {
+	g_theme_cache = {}
+}
+
+is_builtin_theme :: proc(slug: string) -> bool {
+	return slug == "blogware" || slug == "swiss" || slug == "marathon"
+}
+
+theme_builtin_label :: proc(slug: string) -> string {
+	switch slug {
+	case "blogware": return "Blogware — Swiss grid, hard edges"
+	case "swiss": return "Swiss Grid · Bauhaus — grid with primary blocks"
+	case "marathon": return "Marathon Acid Brutalism — acid neo-brutalist"
+	}
+	return ""
+}
+
+theme_builtin_description :: proc(slug: string) -> string {
+	switch slug {
+	case "blogware": return "Swiss grid, paper tones, hard ink edges."
+	case "swiss": return "Bauhaus grid with primary color blocks."
+	case "marathon": return "Acid neo-brutalist editorial treatment."
+	}
+	return ""
+}
+
+theme_slug_valid :: proc(slug: string) -> bool {
+	s := strings.trim_space(slug)
+	if len(s) == 0 || len(s) > 48 do return false
+	prev_dash := false
+	for i in 0..<len(s) {
+		ch := s[i]
+		if ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' {
+			prev_dash = false
+		} else if ch == '-' {
+			if i == 0 || prev_dash || i == len(s) - 1 do return false
+			prev_dash = true
+		} else {
+			return false
+		}
+	}
+	return true
+}
+
+theme_strip_quotes :: proc(s: string) -> string {
+	t := strings.trim_space(s)
+	if len(t) >= 2 && ((t[0] == '"' && t[len(t)-1] == '"') || (t[0] == '\'' && t[len(t)-1] == '\'')) {
+		return t[1:len(t)-1]
+	}
+	return t
+}
+
+parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
+	m.api = 1
+	m.version = "0.1.0"
+	m.template = "theme.hg"
+	m.tokens = make(map[string]string)
+	section := ""
+	for raw_line in strings.split_lines(text) {
+		line := strings.trim_space(raw_line)
+		if len(line) == 0 || line[0] == '#' do continue
+		if line[0] == '[' {
+			if line[len(line)-1] != ']' do return m, "invalid manifest section header"
+			section = strings.trim_space(line[1:len(line)-1])
+			continue
+		}
+		eq := strings.index_byte(line, '=')
+		if eq < 0 do return m, fmt.aprintf("invalid manifest line: %s", line)
+		key := strings.trim_space(line[:eq])
+		val := theme_strip_quotes(line[eq+1:])
+		if len(key) == 0 do return m, "empty manifest key"
+		if section == "tokens" {
+			m.tokens[key] = val
+			continue
+		}
+		if section == "theme" || section == "package" || section == "" {
+			switch key {
+			case "api":
+				v := 0
+				for ch in val do if ch < '0' || ch > '9' do return m, "manifest api must be a number"
+				v = atoi_simple(val)
+				if v <= 0 do return m, "manifest api must be a positive number"
+				m.api = v
+			case "slug": m.slug = val
+			case "name": m.name = val
+			case "version": m.version = val
+			case "description": m.description = val
+			case "extends": m.extends = val
+			case "template": m.template = val
+			case: return m, fmt.aprintf("unknown manifest key %q", key)
+			}
+			continue
+		}
+		return m, fmt.aprintf("unknown manifest section %q", section)
+	}
+	if m.api != 1 do return m, fmt.aprintf("unsupported theme API version %d (expected 1)", m.api)
+	if !theme_slug_valid(m.slug) do return m, "manifest slug must be lowercase a-z, 0-9 and single hyphens (max 48 chars)"
+	if len(strings.trim_space(m.template)) == 0 do return m, "manifest template filename is empty"
+	if strings.contains(m.template, "..") || strings.has_prefix(m.template, "/") || strings.contains(m.template, "\\") {
+		return m, "manifest template must be a relative filename inside the theme directory"
+	}
+	if len(strings.trim_space(m.name)) == 0 do m.name = m.slug
+	return m, ""
+}
+
+atoi_simple :: proc(s: string) -> int {
+	v := 0
+	for i in 0..<len(s) {
+		if s[i] >= '0' && s[i] <= '9' do v = v * 10 + int(s[i] - '0')
+	}
+	return v
+}
+
+theme_path_join :: proc(dir, rel: string) -> string {
+	d := strings.trim_right(dir, "/")
+	r := strings.trim_left(rel, "/")
+	if len(d) == 0 do return strings.clone(r)
+	if len(r) == 0 do return strings.clone(d)
+	return strings.concatenate([]string{d, "/", r})
+}
+
+theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, ".theme-")
+	strings.write_string(&b, slug)
+	strings.write_string(&b, " {\n")
+	for key, val in tokens {
+		valid_key := len(key) > 0
+		for i in 0..<len(key) {
+			ch := key[i]
+			if !((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') do valid_key = false
+		}
+		if !valid_key do continue
+		if strings.contains(val, ";") || strings.contains(val, "}") || strings.contains(val, "{") || strings.contains(val, "<") do continue
+		strings.write_string(&b, "  --")
+		strings.write_string(&b, key)
+		strings.write_string(&b, ": ")
+		strings.write_string(&b, val)
+		strings.write_string(&b, ";\n")
+	}
+	strings.write_string(&b, "}\n")
+	return strings.to_string(b)
+}
+
+theme_compile_css :: proc(slug, manifest_text, template_source: string) -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
+	manifest, err = parse_theme_manifest(manifest_text)
+	if len(err) > 0 do return "", manifest, tpl, err
+	tpl = compile_template_file(template_source)
+	if !tpl.ok do return "", manifest, tpl, tpl.err
+	for style in tpl.styles {
+		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return "", manifest, tpl, derr
+	}
+	b := strings.builder_make()
+	strings.write_string(&b, theme_tokens_css(slug, manifest.tokens))
+	for style in tpl.styles {
+		name := strings.trim_space(style.name)
+		prefix := fmt.aprintf(".theme-%s", slug)
+		if len(name) > 0 {
+			prefix = fmt.aprintf(":where(body[data-theme-fragments~=\"%s\"]).theme-%s", name, slug)
+		}
+		css_scope_into(&b, style.css, prefix)
+	}
+	return strings.to_string(b), manifest, tpl, ""
+}
+
+theme_required_fragments_ok :: proc(tpl: Compiled_Template) -> string {
+	required := [?]string{"layout", "home", "story", "profile", "tag"}
+	for name in required {
+		if !(name in tpl.fragments) do return fmt.aprintf("template is missing required fragment %q", name)
+	}
+	for name, body in tpl.fragments {
+		_ = name
+		pos := 0
+		for {
+			idx := strings.index(body[pos:], "{#include ")
+			if idx < 0 do break
+			at := pos + idx + len("{#include ")
+			end := strings.index_byte(body[at:], '}')
+			if end < 0 do break
+			inc := strings.trim(strings.trim_space(body[at:at + end]), "\"'")
+			if !(inc in tpl.fragments) do return fmt.aprintf("fragment includes unknown fragment %q", inc)
+			pos = at + end + 1
+		}
+	}
+	return ""
+}
+
+theme_load_dir :: proc(dir: string) -> (data: Theme_Install_Data, err: string) {
+	if !os.is_directory(dir) do return data, fmt.aprintf("%s is not a theme directory", dir)
+	manifest_path := theme_path_join(dir, "theme.toml")
+	manifest_bytes, merr := os.read_entire_file(manifest_path, context.allocator)
+	if merr != nil do return data, "cannot read theme.toml"
+	if len(manifest_bytes) > 64 * 1024 do return data, "theme.toml is too large"
+	data.manifest_text = string(manifest_bytes)
+	m, perr := parse_theme_manifest(data.manifest_text)
+	if len(perr) > 0 do return data, perr
+	data.manifest = m
+	if is_builtin_theme(m.slug) do return data, fmt.aprintf("slug %q is reserved for a built-in theme", m.slug)
+	tpl_path := theme_path_join(dir, m.template)
+	tpl_bytes, terr := os.read_entire_file(tpl_path, context.allocator)
+	if terr != nil do return data, fmt.aprintf("cannot read template file %s", m.template)
+	if len(tpl_bytes) > 512 * 1024 do return data, "template file is too large (max 512 KB)"
+	data.template_source = string(tpl_bytes)
+	tpl := compile_template_file(data.template_source)
+	if !tpl.ok do return data, tpl.err
+	if rerr := theme_required_fragments_ok(tpl); len(rerr) > 0 do return data, rerr
+	for style in tpl.styles {
+		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return data, derr
+		if len(style.name) > 0 {
+			okname := true
+			for i in 0..<len(style.name) {
+				ch := style.name[i]
+				if !((ch >= 'a' && ch <= 'z') || ch >= '0' && ch <= '9' || ch == '-' || ch == ':' || ch == '_') do okname = false
+			}
+			if !okname do return data, fmt.aprintf("invalid style name %q", style.name)
+		}
+	}
+	assets_dir := theme_path_join(dir, "assets")
+	if abs_assets, abs_err := os.get_absolute_path(assets_dir, context.allocator); abs_err == nil do assets_dir = abs_assets
+	if os.is_directory(assets_dir) {
+		w := os.walker_create(assets_dir)
+		defer os.walker_destroy(&w)
+		total := 0
+		for info in os.walker_walk(&w) {
+			if info.type != .Regular do continue
+			full := info.fullpath
+			if !strings.has_prefix(full, assets_dir) do continue
+			rel := full[len(assets_dir):]
+			rel = strings.trim_left(rel, "/")
+			if len(rel) == 0 || strings.contains(rel, "..") || strings.contains(rel, "\\") {
+				return data, fmt.aprintf("invalid asset path %q", rel)
+			}
+			if len(data.assets) >= 128 do return data, "theme has too many asset files (max 128)"
+			raw, rerr := os.read_entire_file(full, context.allocator)
+			if rerr != nil do return data, fmt.aprintf("cannot read asset %s", rel)
+			if len(raw) > 4 * 1024 * 1024 do return data, fmt.aprintf("asset %s is too large (max 4 MB)", rel)
+			total += len(raw)
+			if total > 8 * 1024 * 1024 do return data, "theme assets exceed 8 MB total"
+			append(&data.assets, Theme_Asset{path = strings.clone(rel), content = raw})
+		}
+	}
+	// Sort assets by path for a deterministic content hash.
+	for i in 1..<len(data.assets) {
+		j := i
+		for j > 0 && data.assets[j-1].path > data.assets[j].path {
+			tmp := data.assets[j-1]
+			data.assets[j-1] = data.assets[j]
+			data.assets[j] = tmp
+			j -= 1
+		}
+	}
+	hb := strings.builder_make()
+	strings.write_string(&hb, data.manifest_text)
+	strings.write_string(&hb, "\n")
+	strings.write_string(&hb, data.template_source)
+	for a in data.assets {
+		strings.write_string(&hb, "\nasset:")
+		strings.write_string(&hb, a.path)
+		strings.write_string(&hb, ":")
+		strings.write_string(&hb, sha256_hex(a.content))
+	}
+	data.template_hash = sha256_hex(transmute([]u8)strings.to_string(hb))
+	return data, ""
+}
+
+theme_db_get :: proc(slug: string) -> (rec: Theme_Record, ok: bool) {
+	if !db_ensure() do return rec, false
+	stmt := db_prepare("SELECT id, slug, name, version, description, extends, manifest, template_source, template_hash, builtin FROM themes WHERE slug = ?1")
+	if stmt == nil do return rec, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, slug)
+	if sqlite3_step(stmt) != SQLITE_ROW do return rec, false
+	rec.id = sqlite3_column_int64(stmt, 0)
+	rec.slug = stmt_col_text_dup(stmt, 1, runtime.heap_allocator())
+	rec.name = stmt_col_text_dup(stmt, 2, runtime.heap_allocator())
+	rec.version = stmt_col_text_dup(stmt, 3, runtime.heap_allocator())
+	rec.description = stmt_col_text_dup(stmt, 4, runtime.heap_allocator())
+	rec.extends = stmt_col_text_dup(stmt, 5, runtime.heap_allocator())
+	rec.manifest = stmt_col_text_dup(stmt, 6, runtime.heap_allocator())
+	rec.template_source = stmt_col_text_dup(stmt, 7, runtime.heap_allocator())
+	rec.template_hash = stmt_col_text_dup(stmt, 8, runtime.heap_allocator())
+	rec.builtin = sqlite3_column_int64(stmt, 9) != 0
+	return rec, true
+}
 
 theme_exists :: proc(slug: string) -> bool {
-	s := strings.to_lower(strings.trim_space(slug), context.allocator)
-	return s == "blogware" || s == "swiss" || s == "marathon"
+	s := strings.trim_space(slug)
+	if is_builtin_theme(s) do return true
+	if !theme_slug_valid(s) do return false
+	_, ok := theme_db_get(s)
+	return ok
+}
+
+list_themes :: proc() -> []Theme_Option {
+	out := make([dynamic]Theme_Option)
+	append(&out, Theme_Option{slug = "blogware", label = theme_builtin_label("blogware"), description = theme_builtin_description("blogware")})
+	append(&out, Theme_Option{slug = "swiss", label = theme_builtin_label("swiss"), description = theme_builtin_description("swiss")})
+	append(&out, Theme_Option{slug = "marathon", label = theme_builtin_label("marathon"), description = theme_builtin_description("marathon")})
+	if db_ensure() {
+		stmt := db_prepare("SELECT slug, name, version, description FROM themes WHERE builtin = 0 ORDER BY name COLLATE NOCASE")
+		if stmt != nil {
+			defer _ = sqlite3_finalize(stmt)
+			for sqlite3_step(stmt) == SQLITE_ROW {
+				slug := stmt_col_text_dup(stmt, 0, context.allocator)
+				name := stmt_col_text_dup(stmt, 1, context.allocator)
+				version := stmt_col_text_dup(stmt, 2, context.allocator)
+				desc := stmt_col_text_dup(stmt, 3, context.allocator)
+				label := name
+				if len(version) > 0 do label = fmt.aprintf("%s · v%s", name, version)
+				append(&out, Theme_Option{slug = slug, label = label, description = desc})
+			}
+		}
+	}
+	res := make([]Theme_Option, len(out))
+	copy(res, out[:])
+	return res
+}
+
+theme_db_install :: proc(data: Theme_Install_Data) -> (slug: string, err: string) {
+	slug = data.manifest.slug
+	if !db_ensure() do return slug, "database unavailable"
+	if !db_begin() do return slug, "could not begin transaction"
+	ok := true
+	existing_id := i64(0)
+	stmt := db_prepare("SELECT id FROM themes WHERE slug = ?1")
+	if stmt != nil {
+		stmt_bind_text(stmt, 1, slug)
+		if sqlite3_step(stmt) == SQLITE_ROW do existing_id = sqlite3_column_int64(stmt, 0)
+		_ = sqlite3_finalize(stmt)
+	}
+	if existing_id > 0 {
+		upd := db_prepare("UPDATE themes SET name=?1, version=?2, description=?3, extends=?4, manifest=?5, template_source=?6, template_hash=?7, api=?8, updated_at=?9 WHERE id=?10")
+		if upd == nil {
+			ok = false
+		} else {
+			stmt_bind_text(upd, 1, data.manifest.name)
+			stmt_bind_text(upd, 2, data.manifest.version)
+			stmt_bind_text(upd, 3, data.manifest.description)
+			stmt_bind_text(upd, 4, data.manifest.extends)
+			stmt_bind_text(upd, 5, data.manifest_text)
+			stmt_bind_text(upd, 6, data.template_source)
+			stmt_bind_text(upd, 7, data.template_hash)
+			_ = sqlite3_bind_int64(upd, 8, i64(data.manifest.api))
+			_ = sqlite3_bind_int64(upd, 9, now_unix())
+			_ = sqlite3_bind_int64(upd, 10, existing_id)
+			ok = sqlite3_step(upd) == SQLITE_DONE
+			_ = sqlite3_finalize(upd)
+		}
+		if ok {
+			del := db_prepare("DELETE FROM theme_assets WHERE theme_id = ?1")
+			if del == nil {
+				ok = false
+			} else {
+				_ = sqlite3_bind_int64(del, 1, existing_id)
+				ok = sqlite3_step(del) == SQLITE_DONE
+				_ = sqlite3_finalize(del)
+			}
+		}
+	} else {
+		ins := db_prepare("INSERT INTO themes (slug, name, version, api, extends, description, manifest, template_source, template_hash, builtin, installed_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,0,?10,?11)")
+		if ins == nil {
+			ok = false
+		} else {
+			stmt_bind_text(ins, 1, slug)
+			stmt_bind_text(ins, 2, data.manifest.name)
+			stmt_bind_text(ins, 3, data.manifest.version)
+			_ = sqlite3_bind_int64(ins, 4, i64(data.manifest.api))
+			stmt_bind_text(ins, 5, data.manifest.extends)
+			stmt_bind_text(ins, 6, data.manifest.description)
+			stmt_bind_text(ins, 7, data.manifest_text)
+			stmt_bind_text(ins, 8, data.template_source)
+			stmt_bind_text(ins, 9, data.template_hash)
+			now := now_unix()
+			_ = sqlite3_bind_int64(ins, 10, now)
+			_ = sqlite3_bind_int64(ins, 11, now)
+			ok = sqlite3_step(ins) == SQLITE_DONE
+			_ = sqlite3_finalize(ins)
+			if ok do existing_id = sqlite3_last_insert_rowid(g_db)
+		}
+	}
+	if ok {
+		for asset in data.assets {
+			ains := db_prepare("INSERT INTO theme_assets (theme_id, path, mime, content, sha256, size) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+			if ains == nil { ok = false; break }
+			_ = sqlite3_bind_int64(ains, 1, existing_id)
+			stmt_bind_text(ains, 2, asset.path)
+			stmt_bind_text(ains, 3, theme_asset_content_type(asset.path))
+			if len(asset.content) > 0 {
+				_ = sqlite3_bind_blob(ains, 4, rawptr(raw_data(asset.content)), c.int(len(asset.content)), nil)
+			} else {
+				_ = sqlite3_bind_blob(ains, 4, nil, 0, nil)
+			}
+			stmt_bind_text(ains, 5, sha256_hex(asset.content))
+			_ = sqlite3_bind_int64(ains, 6, i64(len(asset.content)))
+			ok = sqlite3_step(ains) == SQLITE_DONE
+			_ = sqlite3_finalize(ains)
+			if !ok do break
+		}
+	}
+	if ok {
+		ok = db_commit()
+	} else {
+		db_rollback()
+	}
+	if !ok do return slug, "could not install theme into database"
+	theme_cache_invalidate()
+	return slug, ""
+}
+
+theme_manifest_json :: proc(m: Theme_Manifest) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "{")
+	strings.write_string(&b, "\"api\":")
+	strings.write_string(&b, fmt.tprintf("%d", m.api))
+	strings.write_string(&b, ",\"slug\":\"")
+	strings.write_string(&b, json_escape(m.slug))
+	strings.write_string(&b, "\",\"name\":\"")
+	strings.write_string(&b, json_escape(m.name))
+	strings.write_string(&b, "\",\"version\":\"")
+	strings.write_string(&b, json_escape(m.version))
+	strings.write_string(&b, "\",\"description\":\"")
+	strings.write_string(&b, json_escape(m.description))
+	strings.write_string(&b, "\",\"extends\":\"")
+	strings.write_string(&b, json_escape(m.extends))
+	strings.write_string(&b, "\",\"template\":\"")
+	strings.write_string(&b, json_escape(m.template))
+	strings.write_string(&b, "\",\"tokens\":{")
+	first := true
+	for k, v in m.tokens {
+		if !first do strings.write_string(&b, ",")
+		first = false
+		strings.write_string(&b, "\"")
+		strings.write_string(&b, json_escape(k))
+		strings.write_string(&b, "\":\"")
+		strings.write_string(&b, json_escape(v))
+		strings.write_string(&b, "\"")
+	}
+	strings.write_string(&b, "}}")
+	return strings.to_string(b)
+}
+
+theme_asset_content_type :: proc(path: string) -> string {
+	low := strings.to_lower(path, context.allocator)
+	if strings.has_suffix(low, ".css") do return "text/css; charset=utf-8"
+	if strings.has_suffix(low, ".js") do return "text/javascript; charset=utf-8"
+	if strings.has_suffix(low, ".svg") do return "image/svg+xml"
+	if strings.has_suffix(low, ".png") do return "image/png"
+	if strings.has_suffix(low, ".jpg") || strings.has_suffix(low, ".jpeg") do return "image/jpeg"
+	if strings.has_suffix(low, ".webp") do return "image/webp"
+	if strings.has_suffix(low, ".woff2") do return "font/woff2"
+	if strings.has_suffix(low, ".woff") do return "font/woff"
+	if strings.has_suffix(low, ".json") do return "application/json"
+	return "application/octet-stream"
+}
+
+theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
+	// Cached template maps/strings must outlive the request arena.
+	prev_alloc := context.allocator
+	context.allocator = runtime.heap_allocator()
+	defer context.allocator = prev_alloc
+	if g_theme_cache.valid && g_theme_cache.slug == slug {
+		rec, ok := theme_db_get(slug)
+		if ok && rec.template_hash == g_theme_cache.hash do return &g_theme_cache
+	}
+	cache := Theme_Cache{slug = slug}
+	rec, ok := theme_db_get(slug)
+	if !ok {
+		cache.err = "theme not installed"
+		cache.valid = true
+		g_theme_cache = cache
+		return &g_theme_cache
+	}
+	css, manifest, tpl, err := theme_compile_css(slug, rec.manifest, rec.template_source)
+	cache = Theme_Cache{valid = true, slug = slug, hash = rec.template_hash, record = rec, manifest = manifest, template = tpl, css = css, err = err}
+	g_theme_cache = cache
+	return &g_theme_cache
+}
+
+theme_stylesheet_url :: proc(slug: string) -> string {
+	rec, ok := theme_db_get(slug)
+	if !ok do return ""
+	return fmt.aprintf("/themes/%s/%s/theme.css", slug, rec.template_hash)
+}
+
+theme_theme_css_response :: proc(slug, hash: string) -> (css: string, ok: bool) {
+	rec, found := theme_db_get(slug)
+	if !found || rec.template_hash != hash do return "", false
+	cache := theme_runtime_get(slug)
+	if len(cache.err) > 0 do return "", false
+	return cache.css, true
+}
+
+theme_asset_get :: proc(slug, path: string) -> (content: []u8, content_type: string, found: bool) {
+	if !db_ensure() do return nil, "", false
+	stmt := db_prepare("SELECT a.content, a.mime FROM theme_assets a JOIN themes t ON t.id = a.theme_id WHERE t.slug = ?1 AND a.path = ?2")
+	if stmt == nil do return nil, "", false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, slug)
+	stmt_bind_text(stmt, 2, path)
+	if sqlite3_step(stmt) != SQLITE_ROW do return nil, "", false
+	ptr := sqlite3_column_blob(stmt, 0)
+	n := int(sqlite3_column_bytes(stmt, 0))
+	out := make([]u8, n)
+	if n > 0 && ptr != nil {
+		src := ([^]u8)(ptr)[:n]
+		copy(out, src)
+	}
+	ct := stmt_col_text_dup(stmt, 1, context.allocator)
+	if len(ct) == 0 do ct = theme_asset_content_type(path)
+	return out, ct, true
+}
+
+// ---------------- Package packing / install from archive ----------------
+
+theme_collect_files :: proc(dir: string, files: ^[dynamic]Theme_Asset) {
+	walk_dir := dir
+	if abs_dir, abs_err := os.get_absolute_path(dir, context.allocator); abs_err == nil do walk_dir = abs_dir
+	w := os.walker_create(walk_dir)
+	defer os.walker_destroy(&w)
+	for info in os.walker_walk(&w) {
+		if info.type != .Regular do continue
+		full := info.fullpath
+		if !strings.has_prefix(full, walk_dir) do continue
+		rel := strings.trim_left(full[len(walk_dir):], "/")
+		raw, err := os.read_entire_file(full, context.allocator)
+		if err != nil do continue
+		append(files, Theme_Asset{path = strings.clone(rel), content = raw})
+	}
+	for i in 1..<len(files^) {
+		j := i
+		for j > 0 && files[j-1].path > files[j].path {
+			tmp := files[j-1]
+			files[j-1] = files[j]
+			files[j] = tmp
+			j -= 1
+		}
+	}
+}
+
+theme_pack_dir :: proc(dir, out_path: string, level := 6) -> (err: string) {
+	if !os.is_directory(dir) do return fmt.aprintf("%s is not a directory", dir)
+	// Validate before packing so broken themes never ship.
+	if _, verr := theme_load_dir(dir); len(verr) > 0 do return verr
+	files := make([dynamic]Theme_Asset)
+	theme_collect_files(dir, &files)
+	tw: archive_tar.Writer
+	opts := archive_tar.Writer_Options{
+		compression = .Deflate,
+		level = level,
+		format = .Pax,
+		deterministic = true,
+	}
+	cerr := archive_tar.create_from_path(&tw, out_path, opts)
+	if cerr != nil do return fmt.aprintf("cannot create archive: %v", cerr)
+	for f in files {
+		fi := archive.File_Info{}
+		fi.path = f.path
+		fi.type = .Regular
+		fi.size = i64(len(f.content))
+		fi.unix_mode = 0o644
+		fi.modification_time = time.Time{}
+		if werr := archive_tar.write_entry_with_info(&tw, fi, f.content); werr != nil {
+			archive_tar.close_writer(&tw)
+			return fmt.aprintf("cannot write %s: %v", f.path, werr)
+		}
+	}
+	if cerr = archive_tar.commit(&tw); cerr != nil do return fmt.aprintf("cannot commit archive: %v", cerr)
+	archive_tar.close_writer(&tw)
+	return ""
+}
+
+theme_extract_archive :: proc(archive_path: string) -> (dir: string, err: string) {
+	@(static) tmp_counter: int
+	tmp_counter += 1
+	tmp := fmt.aprintf("/tmp/muninn-theme-%d-%d", time.time_to_unix(time.now()), tmp_counter)
+	if mk := os.make_directory_all(tmp); mk != nil do return "", "cannot create temporary directory"
+	a, oerr := archive.open(archive_path)
+	if oerr != nil {
+		_ = os.remove_all(tmp)
+		return "", fmt.aprintf("cannot open theme archive: %v", oerr)
+	}
+	extract_err := archive.extract_all(&a, tmp)
+	archive.close(&a)
+	if extract_err != nil {
+		_ = os.remove_all(tmp)
+		return "", fmt.aprintf("cannot extract theme archive: %v", extract_err)
+	}
+	// Support archives wrapped in a single top-level directory.
+	if !os.exists(theme_path_join(tmp, "theme.toml")) {
+		entries, rerr := os.read_all_directory_by_path(tmp, context.allocator)
+		if rerr == nil {
+			for e in entries {
+				if e.type == .Directory {
+					cand := theme_path_join(tmp, e.name)
+					if os.exists(theme_path_join(cand, "theme.toml")) {
+						return cand, ""
+					}
+				}
+			}
+		}
+	}
+	return tmp, ""
+}
+
+theme_install_path :: proc(path: string) -> (slug: string, err: string) {
+	dir := path
+	tmp_dir := ""
+	if os.is_directory(path) {
+		dir = path
+	} else {
+		extracted, xerr := theme_extract_archive(path)
+		if len(xerr) > 0 do return "", xerr
+		dir = extracted
+		tmp_dir = extracted
+	}
+	defer if len(tmp_dir) > 0 { _ = os.remove_all(tmp_dir) }
+	data, lerr := theme_load_dir(dir)
+	if len(lerr) > 0 do return "", lerr
+	return theme_db_install(data)
+}
+
+theme_list_installed :: proc() -> []Theme_Record {
+	out := make([dynamic]Theme_Record)
+	if !db_ensure() do return nil
+	stmt := db_prepare("SELECT id, slug, name, version, description, extends, manifest, template_source, template_hash, builtin FROM themes ORDER BY builtin DESC, name COLLATE NOCASE")
+	if stmt == nil do return nil
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		rec := Theme_Record{}
+		rec.id = sqlite3_column_int64(stmt, 0)
+		rec.slug = stmt_col_text_dup(stmt, 1, context.allocator)
+		rec.name = stmt_col_text_dup(stmt, 2, context.allocator)
+		rec.version = stmt_col_text_dup(stmt, 3, context.allocator)
+		rec.description = stmt_col_text_dup(stmt, 4, context.allocator)
+		rec.extends = stmt_col_text_dup(stmt, 5, context.allocator)
+		rec.manifest = stmt_col_text_dup(stmt, 6, context.allocator)
+		rec.template_source = stmt_col_text_dup(stmt, 7, context.allocator)
+		rec.template_hash = stmt_col_text_dup(stmt, 8, context.allocator)
+		rec.builtin = sqlite3_column_int64(stmt, 9) != 0
+		append(&out, rec)
+	}
+	res := make([]Theme_Record, len(out))
+	copy(res, out[:])
+	return res
 }
