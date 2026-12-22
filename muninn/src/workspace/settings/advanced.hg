@@ -1,0 +1,107 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	site_name:       string,
+	base_url:        string,
+	db:              string,
+	uploads:         string,
+	session_file:    string,
+	storage_backend: string,
+	max_upload:      string,
+	email_delivery:  string,
+}
+
+Props :: struct {
+	site_name:       string,
+	base_url:        string,
+	db:              string,
+	uploads:         string,
+	session_file:    string,
+	storage_backend: string,
+	max_upload:      string,
+	email_delivery:  string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	info := app.runtime_summary()
+	return Props{
+		site_name = info.site_name,
+		base_url = info.base_url,
+		db = info.db,
+		uploads = info.uploads,
+		session_file = info.session_file,
+		storage_backend = info.storage_backend,
+		max_upload = info.max_upload,
+		email_delivery = info.email_delivery,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = props.site_name
+	ctx.base_url = props.base_url
+	ctx.db = props.db
+	ctx.uploads = props.uploads
+	ctx.session_file = props.session_file
+	ctx.storage_backend = props.storage_backend
+	ctx.max_upload = props.max_upload
+	ctx.email_delivery = props.email_delivery
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Advanced settings — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Settings · Advanced</span>
+			<h1 class="admin-settings-title">Runtime & storage</h1>
+			<p class="admin-settings-sub">Read-only configuration resolved from environment variables and <code>muninn.toml</code>.</p>
+		</header>
+		<section class="admin-settings-card">
+			<h2 class="admin-settings-section-title">Resolved runtime</h2>
+			<dl class="admin-runtime-list">
+				<div><dt>Site name</dt><dd>{ctx.site_name}</dd></div>
+				<div><dt>Base URL</dt><dd>{ctx.base_url}</dd></div>
+				<div><dt>Database</dt><dd><code>{ctx.db}</code></dd></div>
+				<div><dt>Uploads directory</dt><dd><code>{ctx.uploads}</code></dd></div>
+				<div><dt>Session store</dt><dd><code>{ctx.session_file}</code></dd></div>
+				<div><dt>Media backend</dt><dd>{ctx.storage_backend}</dd></div>
+				<div><dt>Max upload</dt><dd>{ctx.max_upload}</dd></div>
+				<div><dt>Email delivery</dt><dd>{ctx.email_delivery}</dd></div>
+			</dl>
+		</section>
+		<section class="admin-settings-card">
+			<h2 class="admin-settings-section-title">Operations</h2>
+			<p class="admin-settings-hint">Storage backend credentials and paths are configured through the first-run wizard or environment overrides. Backups use <code>scripts/backup.sh</code> against the SQLite WAL database.</p>
+			<div class="admin-settings-links">
+				<a class="admin-ops-link" href="/healthz">Health check JSON →</a>
+				<a class="admin-ops-link" href="/workspace/media">Media library →</a>
+				<a class="admin-ops-link" href="/setup">Setup wizard →</a>
+				<a class="admin-ops-link" href="/workspace/audit">Audit log →</a>
+			</div>
+		</section>
+	</div>
+</template>
+<style>
+.admin-settings-page { max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
+.admin-settings-head { margin-bottom: 2px; }
+.admin-settings-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 36px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; font-size: 14px; }
+.admin-settings-card { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 20px; }
+.admin-runtime-list { display: flex; flex-direction: column; margin: 0; font-size: 13px; }
+.admin-runtime-list div { display: flex; gap: 16px; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.admin-runtime-list div:last-child { border-bottom: 0; }
+.admin-runtime-list dt { color: var(--text-muted); }
+.admin-runtime-list dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.admin-settings-hint { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+.admin-settings-links { display: flex; gap: 10px; flex-wrap: wrap; }
+.admin-ops-link { display: inline-flex; align-items: center; height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; text-decoration: none; }
+.admin-ops-link:hover { background: var(--hover); }
+</style>

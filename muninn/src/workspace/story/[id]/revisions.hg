@@ -1,0 +1,157 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Revision_Item :: struct {
+	id_raw:      string,
+	title:       string,
+	subtitle:    string,
+	preview:     string,
+	editor_name: string,
+	date:        string,
+	note:        string,
+	meta_text:   string,
+	has_subtitle: bool,
+	compare_href: string,
+}
+
+State :: struct {
+	items:      []Revision_Item,
+	empty:      bool,
+	story_title: string,
+	story_id_raw: string,
+	view_href:  string,
+	edit_href:  string,
+	action_class: string,
+	restore_action: string,
+	error:      string,
+}
+
+Props :: struct {
+	items:      []Revision_Item,
+	story_title: string,
+	story_id_raw: string,
+	view_href:  string,
+	edit_href:  string,
+	error:      string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	id_raw := hg.load_param(req, "id")
+	sid, sok := app.parse_i64(id_raw)
+	if !sok do return {}, "Story not found."
+	st, found := app.get_story(sid)
+	if !found || !app.can_edit_story(uid, st.id) do return {}, "Story not found."
+	revs := app.list_story_revisions(sid)
+	items := make([]Revision_Item, len(revs))
+	for r, i in revs {
+		title := r.title
+		if len(title) == 0 do title = "Untitled draft"
+		items[i] = Revision_Item{
+			id_raw = app.i64_string(r.id),
+			title = title,
+			subtitle = r.subtitle,
+			preview = app.excerpt(r.body, 180),
+			editor_name = r.editor_name,
+			date = app.format_date(r.created_at),
+			meta_text = fmt.tprintf("%s · %s · Revision #%d%s", r.editor_name, app.format_date(r.created_at), r.id, len(r.note) > 0 ? fmt.tprintf(" · %s", r.note) : ""),
+			has_subtitle = len(r.subtitle) > 0,
+			compare_href = fmt.tprintf("/workspace/story/%d/revisions/compare?from=%d", sid, r.id),
+		}
+	}
+	title := st.title
+	if len(title) == 0 do title = "Untitled story"
+	return Props{
+		items = items,
+		story_title = title,
+		story_id_raw = app.i64_string(sid),
+		view_href = app.story_path(sid),
+		edit_href = app.write_path(sid),
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.story_title = props.story_title
+	ctx.story_id_raw = props.story_id_raw
+	ctx.view_href = props.view_href
+	ctx.edit_href = props.edit_href
+	ctx.error = props.error
+	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.restore_action = fmt.tprintf("/workspace/story/%s/revisions", props.story_id_raw)
+}
+
+@(form_action)
+revisions_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+	rid, rok := app.parse_i64(hg.form_get(&fd, "revision_id"))
+	if !sok || !rok || sid <= 0 || rid <= 0 do return server.Form_Result{status = 400, message = "Revision not found."}
+	err := app.restore_revision(sid, rid, uid)
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = app.write_path(sid)}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = fmt.tprintf("History — %s — Muninn", ctx.story_title)}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
+		<h1 class="admin-title">Revision history</h1>
+		<p class="admin-sub">{ctx.story_title}</p>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if ctx.empty}
+			<EmptyState title="No revisions yet." description="Revisions are captured as you edit." extra_class="admin-empty is-compact" />
+		{/if}
+		<div class="revision-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class="revision-row">
+					<div class="revision-main">
+						<h2 class="revision-title">{item.title}</h2>
+						{#if item.has_subtitle}
+							<p class="revision-subtitle">{item.subtitle}</p>
+						{/if}
+						<p class="revision-preview">{item.preview}</p>
+						<p class="revision-meta">{item.meta_text}</p>
+					</div>
+					<div class="revision-actions">
+						<a class={ctx.action_class} href={item.compare_href}><span>Compare</span></a>
+						<form method="POST" action={ctx.restore_action}>
+							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+							<input type="hidden" name="revision_id" value={item.id_raw} />
+							<button class={ctx.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
+						</form>
+					</div>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 900px; margin: 0; padding: 0; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.revision-row { display: flex; gap: 20px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 22px 0; }
+.revision-main { flex: 1; min-width: 0; }
+.revision-title { font-family: var(--serif); font-size: 24px; margin: 0 0 4px; letter-spacing: -0.02em; }
+.revision-subtitle { margin: 0 0 6px; color: var(--ink-soft); font-family: var(--serif); }
+.revision-preview { margin: 0 0 8px; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.revision-meta { margin: 0; font-size: 12px; color: var(--text-muted); }
+.revision-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.revision-row form { display: inline-flex; margin: 0; }
+</style>

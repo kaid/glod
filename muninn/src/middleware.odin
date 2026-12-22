@@ -1,0 +1,98 @@
+package app
+
+import "core:fmt"
+import "core:strings"
+import "core:time"
+import app "muninn:lib"
+import server "huginn:server"
+
+before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
+	app.ensure_runtime()
+	app.publish_due_stories()
+	if !server.guard_same_origin(req, res) do return true
+
+	if !app.setup_complete() {
+		allowed := strings.equal_fold(req.path, "/setup") || strings.equal_fold(req.path, "/healthz") ||
+			strings.equal_fold(req.path, "/runes.css") ||
+			strings.equal_fold(req.path, "/huginn.js") || strings.equal_fold(req.path, "/app.wasm") ||
+			strings.equal_fold(req.path, "/icons.svg") || strings.equal_fold(req.path, "/andvari.js") || strings.equal_fold(req.path, "/bootstrap.js") || strings.equal_fold(req.path, "/setup.js") || strings.equal_fold(req.path, "/presence.js") || strings.equal_fold(req.path, "/presence-list.js") || strings.equal_fold(req.path, "/admin-stories.js")
+		if !allowed {
+			if req.method == .GET || req.method == .HEAD {
+				server.respond_redirect(res, "/setup")
+			} else {
+				server.respond_json(res, 503, `{"ok":false,"error":"setup required"}`)
+			}
+			return true
+		}
+	}
+	if app.setup_complete() {
+		app.start_email_worker()
+		app.drain_email_outbox()
+	}
+	if strings.has_prefix(req.path, "/fragments/") {
+		if frag, fok := server.header_get(req.headers, "X-Huginn-Fragment"); !fok || frag != "1" {
+			server.respond_text(res, 404, "not found")
+			return true
+		}
+	}
+
+	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
+		if uid, iok := app.parse_i64(uid_raw); iok {
+			if user, uok := app.find_user_by_id(uid); uok {
+				server.set_local(req, "uid", app.i64_string(user.id))
+				server.set_local(req, "username", user.username)
+				server.set_local(req, "display_name", user.display_name)
+				server.set_local(req, "role", user.role)
+			}
+		}
+	}
+
+	logged_in := len(server.get_local(req, "uid")) > 0
+	if len(server.get_local(req, "uid")) > 0 {
+		if strings.equal_fold(req.path, "/login") || strings.equal_fold(req.path, "/register") {
+			server.respond_redirect(res, "/")
+			return true
+		}
+	}
+	if app.setup_complete() && app.theme_handle_request(req, res) do return true
+	role := server.get_local(req, "role")
+	workspace_path := strings.has_prefix(req.path, "/workspace")
+	needs_auth := workspace_path
+	if needs_auth && !logged_in {
+		server.respond_redirect(res, "/login")
+		return true
+	}
+	if workspace_path && logged_in {
+		if req.path == "/workspace" || req.path == "/workspace/" {
+			target := "/workspace/stories"
+			if len(req.query) > 0 do target = strings.concatenate([]string{target, "?", req.query}, context.allocator)
+			server.respond_redirect(res, target)
+			return true
+		}
+		admin_only := strings.has_prefix(req.path, "/workspace/settings") || strings.has_prefix(req.path, "/workspace/audit")
+		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags")
+		if admin_only && !app.is_admin_role(role) {
+			server.respond_redirect(res, "/workspace/stories")
+			return true
+		}
+		if staff_only && !app.is_staff_role(role) {
+			server.respond_redirect(res, "/workspace/stories")
+			return true
+		}
+	}
+	return false
+}
+
+after_response :: proc(req: ^server.Request, res: ^server.Response) {
+	server.set_header(res, "X-Content-Type-Options", "nosniff")
+	server.set_header(res, "X-Frame-Options", "DENY")
+	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")
+	server.set_header(res, "Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+	server.set_header(res, "Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+	if strings.has_prefix(app.base_url(), "https://") {
+		server.set_header(res, "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	}
+	if app.request_log_enabled() {
+		fmt.printf("{\"ts\":%d,\"method\":\"%v\",\"path\":\"%s\",\"status\":%d}\n", time.time_to_unix(time.now()), req.method, app.json_escape(req.path), res.status)
+	}
+}

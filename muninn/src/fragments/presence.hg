@@ -1,0 +1,196 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Avatar_Item :: struct {
+	username: string,
+	initial:  string,
+	avatar:   string,
+	title:    string,
+}
+
+State :: struct {
+	error:             string,
+	lease_mine_attr:   string,
+	lease_user:        string,
+	lease_tab:         string,
+	own_tabs_attr:     string,
+	lease_other:       bool,
+	lease_other_label: string,
+	lease_other_tab:   bool,
+	own_tabs_multi:    bool,
+	own_tabs_text:     string,
+	active:            []Avatar_Item,
+	more_text:         string,
+	active_label:      string,
+	active_title:      string,
+}
+
+Props :: struct {
+	story_id: string,
+	tab_id:   string,
+	uid:      string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw := app.trim(hg.load_local(req, "uid"))
+	sid_raw := app.trim(hg.load_local(req, "presence_story_id"))
+	if len(sid_raw) == 0 do sid_raw = app.trim(hg.load_query(req, "story_id"))
+	tab := app.trim(hg.load_local(req, "presence_tab_id"))
+	if len(tab) == 0 do tab = app.trim(hg.load_query(req, "tab_id"))
+	return Props{story_id = sid_raw, tab_id = tab, uid = uid_raw}, ""
+}
+
+display_name_of :: proc(p: app.Presence_Person) -> string {
+	if len(p.display_name) > 0 do return p.display_name
+	if len(p.username) > 0 do return p.username
+	return "Someone"
+}
+
+join_names :: proc(people: []app.Presence_Person) -> string {
+	b := strings.builder_make()
+	for p, i in people {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, display_name_of(p))
+	}
+	return strings.to_string(b)
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.lease_mine_attr = "0"
+	ctx.own_tabs_attr = "0"
+	uid, uok := app.parse_i64(props.uid)
+	sid, sok := app.parse_i64(props.story_id)
+	if !uok || uid <= 0 || !sok || sid <= 0 {
+		ctx.error = "Presence unavailable."
+		return
+	}
+	view := app.presence_view(sid, uid)
+	ctx.lease_mine_attr = view.has_lease && view.lease.mine ? "1" : "0"
+	ctx.own_tabs_attr = fmt.tprintf("%d", view.own_editing_tabs)
+	if view.has_lease {
+		ctx.lease_user = view.lease.username
+		ctx.lease_tab = view.lease.tab_id
+		name := view.lease.display_name
+		if len(name) == 0 do name = view.lease.username
+		if len(name) == 0 do name = "Someone"
+		if !view.lease.mine {
+			ctx.lease_other = true
+			ctx.lease_other_label = fmt.tprintf("%s is editing this story.", name)
+		} else if view.lease.tab_id != props.tab_id {
+			ctx.lease_other_tab = true
+		}
+	}
+	if view.own_editing_tabs > 1 {
+		ctx.own_tabs_multi = true
+		extra := view.own_editing_tabs - 1
+		ctx.own_tabs_text = fmt.tprintf("Also open in %d %s.", extra, extra == 1 ? "other tab" : "other tabs")
+	}
+	shown := len(view.active)
+	if shown > 4 do shown = 4
+	items := make([]Avatar_Item, shown)
+	for i in 0..<shown {
+		p := view.active[i]
+		name := display_name_of(p)
+		verb := p.editing ? "is editing" : "is viewing"
+		items[i] = Avatar_Item{
+			username = p.username,
+			initial = p.initial,
+			avatar = p.avatar,
+			title = fmt.tprintf("%s %s this story", name, verb),
+		}
+	}
+	ctx.active = items
+	if len(view.active) > shown do ctx.more_text = fmt.tprintf("+%d", len(view.active) - shown)
+	if len(view.active) == 1 {
+		p := view.active[0]
+		name := display_name_of(p)
+		ctx.active_label = fmt.tprintf("%s %s", name, p.editing ? "is editing" : "is viewing")
+	} else if len(view.active) > 1 {
+		ctx.active_label = fmt.tprintf("%d people here", len(view.active))
+	}
+	ctx.active_title = join_names(view.active)
+}
+
+@(form_action)
+presence_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{status = 401, message = "not signed in"}
+	user, found := app.find_user_by_id(uid)
+	if !found do return server.Form_Result{status = 401, message = "account not found"}
+	allowed, retry_after := app.presence_check_rate(uid)
+	if !allowed {
+		server.set_header(res, "Retry-After", app.i64_string(i64(retry_after)))
+		return server.Form_Result{status = 429, message = "rate limited"}
+	}
+	fd := hg.parse_form(req.body)
+	tab_id := app.trim(hg.form_get(&fd, "tab_id"))
+	if len(tab_id) == 0 do tab_id = "default"
+	if len(tab_id) > 80 do tab_id = tab_id[:80]
+	sid, sok := app.parse_i64(app.trim(hg.form_get(&fd, "story_id")))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "invalid story"}
+	story, exists := app.get_story(sid)
+	if !exists do return server.Form_Result{status = 404, message = "story not found"}
+	if story.status != "published" && !app.can_edit_story(uid, sid) {
+		return server.Form_Result{status = 403, message = "forbidden"}
+	}
+	if hg.form_get(&fd, "leave") == "1" {
+		app.presence_leave(sid, uid, tab_id)
+		server.set_local(req, "presence_story_id", app.i64_string(sid))
+		server.set_local(req, "presence_tab_id", tab_id)
+		return server.Form_Result{}
+	}
+	editing := hg.form_get(&fd, "editing") != "0"
+	app.presence_touch(user, sid, tab_id, editing)
+	if hg.form_get(&fd, "release_lease") == "1" {
+		app.presence_release_lease(sid, uid, tab_id)
+	} else if hg.form_get(&fd, "wants_lease") == "1" {
+		app.presence_acquire_lease(user, sid, tab_id, hg.form_get(&fd, "takeover") == "1")
+	}
+	server.set_local(req, "presence_story_id", app.i64_string(sid))
+	server.set_local(req, "presence_tab_id", tab_id)
+	return server.Form_Result{}
+}
+</script>
+<template>
+	<div class="editor-presence" data-editor-presence="1" data-lease-mine={ctx.lease_mine_attr} data-lease-user={ctx.lease_user} data-lease-tab={ctx.lease_tab} data-own-editing-tabs={ctx.own_tabs_attr} aria-live="polite">
+		{#if len(ctx.error) > 0}
+			<span class="presence-label">{ctx.error}</span>
+		{/if}
+		{#if ctx.lease_other}
+			<div class="presence-lease" role="status">
+				<span>{ctx.lease_other_label}</span>
+				<button class="presence-takeover" type="button" data-presence-takeover="1">Take over</button>
+			</div>
+		{/if}
+		{#if ctx.lease_other_tab}
+			<div class="presence-multi-tab" role="status">
+				<span>This story is being edited in another tab.</span>
+				<button class="presence-tab-takeover" type="button" data-presence-use-tab="1">Edit in this tab</button>
+			</div>
+		{/if}
+		{#if ctx.own_tabs_multi}
+			<div class="presence-multi-tab" role="status"><span>{ctx.own_tabs_text}</span></div>
+		{/if}
+		{#if len(ctx.active) > 0}
+			<div class="presence-group">
+				<div class="presence-avatars">
+					{#each ctx.active as person}
+						<span class="presence-avatar" data-presence-user={person.username} title={person.title} aria-label={person.title}>
+							{#if len(person.avatar) > 0}
+								<img src={person.avatar} alt="" />
+							{:else}
+								{person.initial}
+							{/if}
+						</span>
+					{/each}
+					{#if len(ctx.more_text) > 0}
+						<span class="presence-avatar">{ctx.more_text}</span>
+					{/if}
+				</div>
+				<span class="presence-label" title={ctx.active_title}>{ctx.active_label}</span>
+			</div>
+		{/if}
+	</div>
+</template>
+<style></style>

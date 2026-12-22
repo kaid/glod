@@ -1,0 +1,386 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Comment_Item :: struct {
+	id_raw:       string,
+	author_name:  string,
+	author_href:  string,
+	story_title:  string,
+	story_href:   string,
+	body:         string,
+	date:         string,
+	status:       string,
+	status_class: string,
+	badge_variant: string,
+	intent:       string,
+	action_label: string,
+	row_class:    string,
+	action_class: string,
+}
+
+State :: struct {
+	items:         []Comment_Item,
+	empty:         bool,
+	empty_title:   string,
+	empty_message: string,
+	error:         string,
+	flash_text:    string,
+	action_class:  string,
+	count_text:    string,
+	status_value:  string,
+	status_label:  string,
+	q_value:       string,
+	author_value:  string,
+	has_filters:   bool,
+	clear_status_href: string,
+	clear_q_href:      string,
+	clear_author_href: string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	current_href:  string,
+	comments_disabled: bool,
+}
+
+Props :: struct {
+	items:         []Comment_Item,
+	error:         string,
+	flash_text:    string,
+	status_value:  string,
+	status_label:  string,
+	q_value:       string,
+	author_value:  string,
+	has_filters:   bool,
+	clear_status_href: string,
+	clear_q_href:      string,
+	clear_author_href: string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	total:         int,
+	current_href:  string,
+	comments_disabled: bool,
+}
+
+valid_comment_status :: proc(raw: string) -> string {
+	s := strings.trim_space(raw)
+	if s == "visible" || s == "hidden" do return s
+	return ""
+}
+
+comment_status_label :: proc(status: string) -> string {
+	switch status {
+	case "visible": return "Visible"
+	case "hidden": return "Hidden"
+	}
+	return "All statuses"
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	status_filter := valid_comment_status(hg.load_query(req, "status"))
+	q := app.trim(hg.load_query(req, "q"))
+	author := app.trim(hg.load_query(req, "author"))
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	rows, total := app.list_all_comments_query(app.Comment_Admin_Filter{
+		status = status_filter,
+		q = q,
+		author = author,
+		page = page,
+		per_page = 30,
+	})
+	total_pages := (total + 29) / 30
+	if total_pages < 1 do total_pages = 1
+	if page > total_pages {
+		page = total_pages
+		rows, total = app.list_all_comments_query(app.Comment_Admin_Filter{
+			status = status_filter,
+			q = q,
+			author = author,
+			page = page,
+			per_page = 30,
+		})
+	}
+	items := make([]Comment_Item, len(rows))
+	for c, i in rows {
+		status := "Visible"
+		status_class := "status-badge status-visible"
+		badge_variant := "default"
+		intent := "hide"
+		action_label := "Hide"
+		row_class := "comment-row"
+		if c.hidden {
+			status = "Hidden"
+			status_class = "status-badge status-hidden"
+			badge_variant = "secondary"
+			intent = "unhide"
+			action_label = "Unhide"
+			row_class = "comment-row is-hidden-comment"
+		}
+		items[i] = Comment_Item{
+			id_raw = app.i64_string(c.id),
+			author_name = c.author_name,
+			author_href = fmt.tprintf("/u/%s", c.author_username),
+			story_title = c.story_title,
+			story_href = app.story_path(c.story_id),
+			body = app.excerpt(c.body, 180),
+			date = app.format_date(c.created_at),
+			status = status,
+			status_class = status_class,
+			badge_variant = badge_variant,
+			intent = intent,
+			action_label = action_label,
+			row_class = row_class,
+		}
+	}
+	has_filters := len(status_filter) > 0 || len(q) > 0 || len(author) > 0
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "comment" : "comments")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Comment updated."
+	}
+	return Props{
+		items = items,
+		error = hg.load_form_error(req),
+		flash_text = flash,
+		status_value = status_filter,
+		status_label = comment_status_label(status_filter),
+		q_value = q,
+		author_value = author,
+		has_filters = has_filters,
+		clear_status_href = app.admin_comments_href("", q, author, 1),
+		clear_q_href = app.admin_comments_href(status_filter, "", author, 1),
+		clear_author_href = app.admin_comments_href(status_filter, q, "", 1),
+		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
+		prev_href = app.admin_comments_href(status_filter, q, author, page - 1),
+		next_href = app.admin_comments_href(status_filter, q, author, page + 1),
+		has_prev = page > 1,
+		has_next = page < total_pages,
+		total = total,
+		current_href = app.admin_comments_href(status_filter, q, author, page),
+		comments_disabled = !app.comments_enabled(),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.error = props.error
+	ctx.flash_text = props.flash_text
+	ctx.action_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.status_value = props.status_value
+	ctx.status_label = props.status_label
+	ctx.q_value = props.q_value
+	ctx.author_value = props.author_value
+	ctx.has_filters = props.has_filters
+	ctx.clear_status_href = props.clear_status_href
+	ctx.clear_q_href = props.clear_q_href
+	ctx.clear_author_href = props.clear_author_href
+	ctx.count_text = fmt.tprintf("%d comment%s", props.total, props.total == 1 ? "" : "s")
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.current_href = props.current_href
+	ctx.comments_disabled = props.comments_disabled
+	ctx.empty_title = ctx.has_filters ? "No matching comments." : "No comments yet."
+	ctx.empty_message = ctx.has_filters ? "No comments match these filters." : "Comments appear here as readers respond to stories."
+}
+
+@(form_action)
+admin_comments_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		ids_raw := hg.form_get(&fd, "comment_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one comment."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				cid, cok := app.parse_i64(part)
+				if cok && cid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_hide": berr = app.hide_comment(cid, uid)
+					case "bulk_unhide": berr = app.unhide_comment(cid, uid)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No comments were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		return server.Form_Result{redirect = app.admin_comments_bulk_redirect(return_href, count)}
+	}
+	cid, cok := app.parse_i64(hg.form_get(&fd, "comment_id"))
+	if !cok || cid <= 0 do return server.Form_Result{status = 400, message = "Comment not found."}
+	err := ""
+	if intent == "unhide" {
+		err = app.unhide_comment(cid, uid)
+	} else {
+		err = app.hide_comment(cid, uid)
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	if len(app.trim(return_href)) > 0 do return server.Form_Result{redirect = app.admin_append_query(return_href, "updated=1")}
+	return server.Form_Result{redirect = "/workspace/comments"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Comments — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
+			<div>
+				<h1 class="admin-title">Comments</h1>
+				<p class="admin-sub">Moderate responses across every story.</p>
+			</div>
+			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
+		</div>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="admin-flash" role="status">{ctx.flash_text}</div>
+		{/if}
+		{#if ctx.comments_disabled}
+			<div class="admin-comments-note" role="status">Comments are disabled site-wide. Existing comments can still be moderated; enable comments in General settings to reopen responses.</div>
+		{/if}
+		<form class="comment-filter-form" method="GET" action="/workspace/comments">
+			<Label text="Status" for_id="comment-filter-status" extra_class="sr-only" />
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="comment-status-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
+				<div data-combobox-item="1" data-value="visible" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Visible</div>
+				<div data-combobox-item="1" data-value="hidden" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Hidden</div>
+			</Combobox>
+			<Label text="Search comments" for_id="comment-filter-q" extra_class="sr-only" />
+			<Input id="comment-filter-q" name="q" value={ctx.q_value} placeholder="Search comment text…" extra_class="comment-filter-input comment-filter-q" />
+			<Label text="Author" for_id="comment-filter-author" extra_class="sr-only" />
+			<Input id="comment-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="comment-filter-input" />
+			<button class="comment-filter-submit" type="submit">Filter</button>
+			{#if ctx.has_filters}
+				<a class="comment-filter-clear" href="/workspace/comments">Clear</a>
+			{/if}
+		</form>
+		{#if ctx.has_filters}
+			<div class="comment-filter-chips" aria-label="Active filters">
+				{#if len(ctx.status_value) > 0}
+					<a class="comment-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.q_value) > 0}
+					<a class="comment-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.author_value) > 0}
+					<a class="comment-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+			</div>
+		{/if}
+		<form class="bulk-form" method="POST" action="/workspace/comments" data-bulk-form="1" data-bulk-noun="comment" data-bulk-plural="comments">
+			<input type="hidden" name="comment_ids" value="" data-bulk-ids="1" />
+			<input type="hidden" name="return_href" value={ctx.current_href} />
+			<div class="bulk-toolbar">
+				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide selected</button>
+				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide">Unhide selected</button>
+			</div>
+		</form>
+		{#if ctx.empty}
+			<EmptyState title={ctx.empty_title} description={ctx.empty_message} extra_class="admin-empty is-compact" />
+		{/if}
+		<div class="comment-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class={item.row_class}>
+					<label class="comment-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select comment" /></label>
+					<div class="comment-main">
+						<div class="comment-meta flex items-center gap-2 flex-wrap">
+							<Badge label={item.status} variant={item.badge_variant} extra_class="status-badge" />
+							<a class="comment-author" href={item.author_href}>{item.author_name}</a>
+							<span class="comment-on text-muted-foreground">on</span>
+							<a class="comment-story" href={item.story_href}>{item.story_title}</a>
+							<span class="comment-date text-muted-foreground">{item.date}</span>
+						</div>
+						<p class="comment-body">{item.body}</p>
+					</div>
+					<form method="POST" action="/workspace/comments" class="inline-flex m-0 shrink-0">
+						<input type="hidden" name="comment_id" value={item.id_raw} />
+						<input type="hidden" name="intent" value={item.intent} />
+						<input type="hidden" name="return_href" value={ctx.current_href} />
+						<button class={ctx.action_class} type="submit">{item.action_label}</button>
+					</form>
+				</article>
+			{/each}
+		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--text-muted); }
+.admin-comments-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+.comment-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+.comment-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.comment-filter-submit:hover { background: var(--hover); }
+.comment-filter-clear { font-size: 13px; color: var(--text-muted); }
+.comment-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.comment-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.comment-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.comment-filter-chip strong { font-weight: 600; color: var(--ink); }
+.comment-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.comment-bulk-btn:hover { background: var(--hover); }
+.comment-row { display: flex; align-items: flex-start; gap: 14px; border-bottom: 1px solid var(--line); padding: 18px 0; }
+.comment-row.is-hidden-comment { opacity: .68; }
+.comment-select { display: inline-flex; align-items: center; padding-top: 3px; flex-shrink: 0; }
+.comment-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.comment-main { flex: 1; min-width: 0; }
+.comment-meta { margin-bottom: 8px; font-size: 13px; }
+.comment-author { font-weight: 700; color: var(--ink); text-decoration: none; }
+.comment-author:hover { color: var(--accent-dark); }
+.comment-on { font-size: 12px; }
+.comment-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+.comment-story:hover { color: var(--accent-dark); }
+.comment-date { font-size: 12px; }
+.comment-body { margin: 0; color: var(--ink-soft); font-family: var(--serif); font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+	.comment-row { flex-direction: column; gap: 8px; }
+}
+</style>

@@ -1,0 +1,153 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Avatar_Item :: struct {
+	username: string,
+	initial:  string,
+	avatar:   string,
+	title:    string,
+}
+
+Story_Presence_Item :: struct {
+	id_raw:    string,
+	people:    []Avatar_Item,
+	more_text: string,
+	title:     string,
+	label:     string,
+}
+
+State :: struct {
+	error:   string,
+	stories: []Story_Presence_Item,
+}
+
+Props :: struct {
+	resources: string,
+	uid:       string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw := app.trim(hg.load_local(req, "uid"))
+	res := app.trim(hg.load_local(req, "presence_resources"))
+	if len(res) == 0 do res = app.trim(hg.load_query(req, "resources"))
+	return Props{resources = res, uid = uid_raw}, ""
+}
+
+display_name_of :: proc(p: app.Presence_Person) -> string {
+	if len(p.display_name) > 0 do return p.display_name
+	if len(p.username) > 0 do return p.username
+	return "Someone"
+}
+
+join_names :: proc(people: []app.Presence_Person) -> string {
+	b := strings.builder_make()
+	for p, i in people {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, display_name_of(p))
+	}
+	return strings.to_string(b)
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	uid, uok := app.parse_i64(props.uid)
+	if !uok || uid <= 0 {
+		ctx.error = "Presence unavailable."
+		return
+	}
+	ids := app.presence_parse_ids(props.resources, uid)
+	views := app.presence_list_views(ids[:], uid)
+	items := make([]Story_Presence_Item, len(views))
+	for view, vi in views {
+		shown := len(view.people)
+		if shown > 3 do shown = 3
+		people := make([]Avatar_Item, shown)
+		for i in 0..<shown {
+			p := view.people[i]
+			name := display_name_of(p)
+			verb := p.editing ? "is editing" : "is viewing"
+			people[i] = Avatar_Item{
+				username = p.username,
+				initial = p.initial,
+				avatar = p.avatar,
+				title = fmt.tprintf("%s %s this story", name, verb),
+			}
+		}
+		more_text := ""
+		if len(view.people) > shown do more_text = fmt.tprintf("+%d", len(view.people) - shown)
+		label := ""
+		if len(view.people) == 1 {
+			p := view.people[0]
+			label = fmt.tprintf("%s %s", display_name_of(p), p.editing ? "is editing" : "is viewing")
+		} else if len(view.people) > 1 {
+			label = fmt.tprintf("%d here", len(view.people))
+		}
+		items[vi] = Story_Presence_Item{
+			id_raw = view.story_id_raw,
+			people = people,
+			more_text = more_text,
+			title = join_names(view.people),
+			label = label,
+		}
+	}
+	ctx.stories = items
+}
+
+@(form_action)
+presence_list_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{status = 401, message = "not signed in"}
+	user, found := app.find_user_by_id(uid)
+	if !found do return server.Form_Result{status = 401, message = "account not found"}
+	allowed, retry_after := app.presence_check_rate(uid)
+	if !allowed {
+		server.set_header(res, "Retry-After", app.i64_string(i64(retry_after)))
+		return server.Form_Result{status = 429, message = "rate limited"}
+	}
+	fd := hg.parse_form(req.body)
+	tab_id := app.trim(hg.form_get(&fd, "tab_id"))
+	if len(tab_id) == 0 do tab_id = "default"
+	if len(tab_id) > 80 do tab_id = tab_id[:80]
+	leave := hg.form_get(&fd, "leave") == "1"
+	resources_raw := hg.form_get(&fd, "resources")
+	ids := app.presence_parse_ids(resources_raw, uid)
+	for sid in ids {
+		if leave {
+			app.presence_leave(sid, uid, tab_id)
+		} else {
+			app.presence_touch(user, sid, tab_id, false)
+		}
+	}
+	server.set_local(req, "presence_resources", app.presence_join_ids(ids))
+	return server.Form_Result{}
+}
+</script>
+<template>
+	<div class="presence-fragment" data-presence-fragment="1">
+		{#if len(ctx.error) > 0}
+			<span class="presence-label">{ctx.error}</span>
+		{/if}
+		{#each ctx.stories as story}
+			<span class="presence-result" data-presence-for={story.id_raw}>
+				<span class="presence-group">
+					<span class="presence-avatars">
+						{#each story.people as person}
+							<span class="presence-avatar" data-presence-user={person.username} title={person.title} aria-label={person.title}>
+								{#if len(person.avatar) > 0}
+									<img src={person.avatar} alt="" />
+								{:else}
+									{person.initial}
+								{/if}
+							</span>
+						{/each}
+						{#if len(story.more_text) > 0}
+							<span class="presence-avatar">{story.more_text}</span>
+						{/if}
+					</span>
+					<span class="presence-label" title={story.title}>{story.label}</span>
+				</span>
+			</span>
+		{/each}
+	</div>
+</template>
+<style></style>

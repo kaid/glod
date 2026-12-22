@@ -1,0 +1,221 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	username:     ^hg.Signal(string),
+	display_name: ^hg.Signal(string),
+	email:        ^hg.Signal(string),
+	invite_token: string,
+	invite_email: string,
+	invite_invalid: bool,
+	closed:       bool,
+	invite_required: bool,
+	error:        string,
+	input_class:  string,
+	submit_class: string,
+	label_class:  string,
+	error_class:  string,
+}
+
+Props :: struct {
+	username:     string,
+	display_name: string,
+	email:        string,
+	invite_token: string,
+	invite_email: string,
+	invite_invalid: bool,
+	closed:       bool,
+	invite_required: bool,
+	error:        string,
+	input_class:  string,
+	submit_class: string,
+	label_class:  string,
+	error_class:  string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	username, _ := hg.load_form_value(req, "username")
+	display_name, _ := hg.load_form_value(req, "display_name")
+	email, _ := hg.load_form_value(req, "email")
+	invite_token, has_invite := hg.load_form_value(req, "invite")
+	if !has_invite do invite_token = hg.load_query(req, "invite")
+	invite_token = app.trim(invite_token)
+	mode := app.registration_mode()
+	invite_email := ""
+	invite_error := ""
+	if mode == "invite" {
+		if len(invite_token) == 0 {
+			invite_error = "An invite link is required to create an account."
+		} else {
+			iemail, ierr := app.invite_email(invite_token)
+			if len(ierr) > 0 {
+				invite_error = ierr
+			} else {
+				invite_email = iemail
+			}
+		}
+	}
+	form_error := hg.load_form_error(req)
+	if len(form_error) == 0 do form_error = invite_error
+	return Props{
+		username = username,
+		display_name = display_name,
+		email = email,
+		invite_token = invite_token,
+		invite_email = invite_email,
+		invite_invalid = mode == "invite" && len(invite_email) == 0,
+		closed = mode == "closed",
+		invite_required = mode == "invite",
+		error = form_error,
+		input_class = app.input_class(),
+		submit_class = app.button_classes_by_name("default", "default", "w-full"),
+		label_class = app.label_class(),
+		error_class = app.error_class(),
+	}, ""
+}
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.username = hg.create_signal(props.username)
+	ctx.display_name = hg.create_signal(props.display_name)
+	ctx.email = hg.create_signal(props.email)
+	ctx.invite_token = props.invite_token
+	ctx.invite_email = props.invite_email
+	ctx.invite_invalid = props.invite_invalid
+	ctx.closed = props.closed
+	ctx.invite_required = props.invite_required
+	ctx.error = props.error
+	ctx.input_class = props.input_class
+	ctx.submit_class = props.submit_class
+	ctx.label_class = props.label_class
+	ctx.error_class = props.error_class
+}
+@(form_action)
+register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	fd := hg.parse_form(req.body)
+	username := app.trim(hg.form_get(&fd, "username"))
+	display_name := app.trim(hg.form_get(&fd, "display_name"))
+	email := app.trim(hg.form_get(&fd, "email"))
+	password := hg.form_get(&fd, "password")
+	invite_token := app.trim(hg.form_get(&fd, "invite"))
+	if len(invite_token) == 0 {
+		lreq := hg.Load_Request{query = req.query}
+		invite_token = app.trim(hg.load_query(&lreq, "invite"))
+	}
+	mode := app.registration_mode()
+	fail := proc(msg: string, username, display_name, email, invite_token: string) -> server.Form_Result {
+		values := make([]server.Form_Value, 4)
+		values[0] = server.Form_Value{name = "username", value = username}
+		values[1] = server.Form_Value{name = "display_name", value = display_name}
+		values[2] = server.Form_Value{name = "email", value = email}
+		values[3] = server.Form_Value{name = "invite", value = invite_token}
+		return server.Form_Result{status = 400, message = msg, values = values}
+	}
+	if mode == "closed" do return server.Form_Result{status = 400, message = "Registration is currently closed."}
+	invite_id: i64 = 0
+	invite_email := ""
+	if mode == "invite" {
+		if app.invite_rate_limited() do return server.Form_Result{status = 429, message = "Too many invite attempts. Try again shortly."}
+		iid, ierr := app.find_invite(invite_token)
+		if len(ierr) > 0 do return fail(ierr, username, display_name, "", invite_token)
+		invite_id = iid
+		ie, ierr2 := app.invite_email(invite_token)
+		if len(ierr2) > 0 do return fail(ierr2, username, display_name, "", invite_token)
+		invite_email = app.trim(ie)
+		if len(invite_email) > 0 && app.email_in_use(invite_email, 0) do return fail("That email address is already in use.", username, display_name, "", invite_token)
+	} else if len(email) > 0 {
+		if !app.valid_email(email) do return fail("Enter a valid email address.", username, display_name, email, invite_token)
+		if app.email_in_use(email, 0) do return fail("That email address is already in use.", username, display_name, email, invite_token)
+	}
+	if app.register_rate_limited(username) do return server.Form_Result{status = 429, message = "Too many registration attempts. Try again shortly."}
+	request_origin := ""
+	if host, hok := server.header_get(req.headers, "Host"); hok && len(host) > 0 {
+		proto := "http"
+		if p, pok := server.header_get(req.headers, "X-Forwarded-Proto"); pok && len(p) > 0 do proto = p
+		request_origin = app.origin_from_host(host, proto)
+	}
+	id, err := app.create_user(username, display_name, password)
+	if len(err) > 0 do return fail(err, username, display_name, email, invite_token)
+	if invite_id > 0 {
+		merr := app.mark_invite_used(invite_id, id)
+		if len(merr) > 0 do return fail(merr, username, display_name, email, invite_token)
+		if len(invite_email) > 0 {
+			aerr := app.attach_invited_email(id, invite_email)
+			if len(aerr) > 0 do return fail(aerr, username, display_name, email, invite_token)
+		}
+		app.clear_invite_rate()
+	} else if len(email) > 0 {
+		uerr := app.update_user_email(id, email, request_origin)
+		if len(uerr) > 0 do return fail(uerr, username, display_name, email, invite_token)
+	}
+	app.clear_register_rate(username)
+	server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(id), app.SESSION_MAX_AGE, server.Cookie_Options{
+		path      = "/",
+		http_only = true,
+		same_site = "Lax",
+	})
+	return server.Form_Result{redirect = "/workspace/write"}
+}
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Create account — Muninn"}
+}
+</script>
+<template>
+	<div class="auth-wrap">
+		<div class="auth-card">
+			{#if ctx.closed}
+			<h1 class="auth-title">Registration is closed</h1>
+			<p class="auth-sub">This publication is not accepting new accounts right now. If you already have an account, sign in below.</p>
+			{#if len(ctx.error) > 0}
+				<div class={ctx.error_class}>{ctx.error}</div>
+			{/if}
+			<p class="auth-foot"><a href="/login">Sign in</a></p>
+			{:else}
+			<h1 class="auth-title">Join Muninn</h1>
+			{#if ctx.invite_required && ctx.invite_invalid}
+				<p class="auth-sub">An invitation link is required to create an account. Ask an admin to invite you by email.</p>
+				{#if len(ctx.error) > 0}
+					<div class={ctx.error_class}>{ctx.error}</div>
+				{/if}
+				<p class="auth-foot"><a href="/login">Sign in</a></p>
+			{:else}
+				<p class="auth-sub">{ctx.invite_required ? "You've been invited to join. Create your account and start telling your story." : "Create an account and start telling your story."}</p>
+				{#if ctx.invite_required}
+					<p class="auth-invite">Invitation for <strong>{ctx.invite_email}</strong></p>
+				{/if}
+				{#if len(ctx.error) > 0}
+					<div class={ctx.error_class}>{ctx.error}</div>
+				{/if}
+				<form method="POST" action="/register" class="auth-form">
+					{#if ctx.invite_required}
+						<input type="hidden" name="invite" value={ctx.invite_token} />
+					{/if}
+					<label class={ctx.label_class} for="reg-display">Display name</label>
+					<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
+					<label class={ctx.label_class} for="reg-username">Username</label>
+					<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
+					{#if !ctx.invite_required}
+						<label class={ctx.label_class} for="reg-email">Email (optional)</label>
+						<input class={ctx.input_class} id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" bind:value={ctx.email} />
+						<p class="auth-hint">For password recovery and email verification.</p>
+					{/if}
+					<label class={ctx.label_class} for="reg-password">Password</label>
+					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+					<button class={ctx.submit_class} type="submit">Create account</button>
+				</form>
+				<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>
+			{/if}
+			{/if}
+		</div>
+	</div>
+</template>
+<style>
+.auth-wrap { display: flex; justify-content: center; padding: 56px 20px; }
+.auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); }
+.auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
+.auth-sub { color: var(--text-muted); margin: 0 0 22px; }
+.auth-form { display: flex; flex-direction: column; gap: 8px; }
+.auth-invite { margin: -10px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink-soft); font-size: 13px; }
+.auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
+.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
+.auth-hint { margin: -4px 0 4px; color: var(--text-muted); font-size: 12px; }
+</style>

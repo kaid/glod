@@ -1,0 +1,385 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	display_name:   string,
+	bio:            string,
+	avatar:         string,
+	username:       string,
+	profile_href:   string,
+	handle_text:    string,
+	email:          string,
+	email_verified: bool,
+	email_flash:    string,
+	show_resend:    bool,
+	show_email_missing: bool,
+	show_email_unverified: bool,
+	pref_comments:  bool,
+	pref_replies:   bool,
+	pref_mentions:  bool,
+	pref_editorial: bool,
+	prefs_flash:    string,
+	error:          string,
+	saved:          bool,
+	has_avatar:     bool,
+	initial:        string,
+	label_class:    string,
+	input_class:    string,
+	textarea_class: string,
+	submit_class:   string,
+	ghost_class:    string,
+	joined_text:    string,
+	joined_meta:    string,
+}
+
+Props :: struct {
+	display_name:   string,
+	bio:            string,
+	avatar:         string,
+	username:       string,
+	handle_text:    string,
+	email:          string,
+	email_verified: bool,
+	email_flash:    string,
+	pref_comments:  bool,
+	pref_replies:   bool,
+	pref_mentions:  bool,
+	pref_editorial: bool,
+	prefs_flash:    string,
+	error:          string,
+	saved:          bool,
+	has_avatar:     bool,
+	initial:        string,
+	joined_text:    string,
+	joined_meta:    string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	user, found := app.find_user_by_id(uid)
+	if !found do return {}, "Account not found."
+	display_name := user.display_name
+	bio := user.bio
+	avatar := user.avatar
+	email := user.email
+	if v, has := hg.load_form_value(req, "display_name"); has do display_name = v
+	if v, has := hg.load_form_value(req, "bio"); has do bio = v
+	if v, has := hg.load_form_value(req, "avatar"); has do avatar = v
+	if v, has := hg.load_form_value(req, "email"); has do email = v
+	email_flash := ""
+	if hg.load_query(req, "email_saved") == "1" do email_flash = "Email saved. Check your inbox to verify your address."
+	else if hg.load_query(req, "email_resent") == "1" do email_flash = "Verification email sent."
+	prefs_flash := ""
+	if hg.load_query(req, "prefs_saved") == "1" do prefs_flash = "Notification preferences saved."
+	prefs := app.notification_prefs(uid)
+	return Props{
+		display_name = display_name,
+		bio          = bio,
+		avatar       = avatar,
+		username     = user.username,
+		handle_text  = fmt.tprintf("@%s", user.username),
+		email        = email,
+		email_verified = user.email_verified,
+		email_flash  = email_flash,
+		pref_comments = prefs.comments,
+		pref_replies = prefs.replies,
+		pref_mentions = prefs.mentions,
+		pref_editorial = prefs.editorial,
+		prefs_flash  = prefs_flash,
+		error        = hg.load_form_error(req),
+		saved        = hg.load_query(req, "saved") == "1",
+		has_avatar   = len(avatar) > 0,
+		initial      = app.initial_of(display_name),
+		joined_text  = fmt.tprintf("Joined %s", app.format_date(user.created_at)),
+		joined_meta  = fmt.tprintf("Joined %s", app.format_date(user.created_at)),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.display_name = props.display_name
+	ctx.bio = props.bio
+	ctx.avatar = props.avatar
+	ctx.username = props.username
+	ctx.profile_href = fmt.tprintf("/u/%s", props.username)
+	ctx.handle_text = props.handle_text
+	ctx.email = props.email
+	ctx.email_verified = props.email_verified
+	ctx.email_flash = props.email_flash
+	ctx.show_resend = len(props.email) > 0 && !props.email_verified
+	ctx.show_email_missing = len(props.email) == 0
+	ctx.show_email_unverified = len(props.email) > 0 && !props.email_verified
+	ctx.pref_comments = props.pref_comments
+	ctx.pref_replies = props.pref_replies
+	ctx.pref_mentions = props.pref_mentions
+	ctx.pref_editorial = props.pref_editorial
+	ctx.prefs_flash = props.prefs_flash
+	ctx.error = props.error
+	ctx.saved = props.saved
+	ctx.has_avatar = props.has_avatar
+	ctx.initial = props.initial
+	ctx.joined_text = props.joined_text
+	ctx.joined_meta = props.joined_meta
+	ctx.label_class = app.label_class("")
+	ctx.input_class = app.input_class("")
+	ctx.textarea_class = app.textarea_class("")
+	ctx.submit_class = app.button_classes_by_name("default", "sm", "")
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+}
+
+@(form_action)
+settings_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	request_origin := ""
+	if host, hok := server.header_get(req.headers, "Host"); hok && len(host) > 0 {
+		proto := "http"
+		if p, pok := server.header_get(req.headers, "X-Forwarded-Proto"); pok && len(p) > 0 do proto = p
+		request_origin = app.origin_from_host(host, proto)
+	}
+	if intent == "password" {
+		current := hg.form_get(&fd, "current_password")
+		new_password := hg.form_get(&fd, "new_password")
+		perr := app.change_password(uid, current, new_password)
+		if len(perr) > 0 do return server.Form_Result{status = 400, message = perr}
+		return server.Form_Result{redirect = "/workspace/account?saved=1"}
+	}
+	if intent == "email" {
+		email := hg.form_get(&fd, "email")
+		eerr := app.update_user_email(uid, email, request_origin)
+		if len(eerr) > 0 {
+			values := make([]server.Form_Value, 1)
+			values[0] = server.Form_Value{name = "email", value = email}
+			return server.Form_Result{status = 400, message = eerr, values = values}
+		}
+		return server.Form_Result{redirect = "/workspace/account?email_saved=1"}
+	}
+	if intent == "resend_verification" {
+		if app.verification_rate_limited(uid) do return server.Form_Result{status = 429, message = "Too many verification emails. Try again shortly."}
+		rerr := app.resend_verification_email(uid, request_origin)
+		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
+		return server.Form_Result{redirect = "/workspace/account?email_resent=1"}
+	}
+	if intent == "notifications" {
+		comments := false
+		replies := false
+		mentions := false
+		editorial := false
+		for f in fd.fields {
+			if f.value != "1" do continue
+			if f.name == "notify_comments" do comments = true
+			else if f.name == "notify_replies" do replies = true
+			else if f.name == "notify_mentions" do mentions = true
+			else if f.name == "notify_editorial" do editorial = true
+		}
+		perr := app.update_notification_prefs(uid, comments, replies, mentions, editorial)
+		if len(perr) > 0 do return server.Form_Result{status = 400, message = perr}
+		return server.Form_Result{redirect = "/workspace/account?prefs_saved=1"}
+	}
+	display_name := hg.form_get(&fd, "display_name")
+	bio := hg.form_get(&fd, "bio")
+	avatar := hg.form_get(&fd, "avatar")
+	err := app.update_user_profile(uid, display_name, bio, avatar)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 3)
+		values[0] = server.Form_Value{name = "display_name", value = display_name}
+		values[1] = server.Form_Value{name = "bio", value = bio}
+		values[2] = server.Form_Value{name = "avatar", value = avatar}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = "/workspace/account?saved=1"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Account settings — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="settings-wrap">
+		<div class="settings-head">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Account</span>
+			<h1 class="settings-title">Account settings</h1>
+			<p class="settings-sub">Manage your public profile, email address, and sign-in password.</p>
+		</div>
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" description={ctx.error} extra_class="settings-error" />
+		{/if}
+		{#if ctx.saved}
+			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">Profile saved.</div>
+		{/if}
+		{#if len(ctx.email_flash) > 0}
+			<div class="settings-saved" role="status">{ctx.email_flash}</div>
+		{/if}
+		{#if len(ctx.prefs_flash) > 0}
+			<div class="settings-saved" role="status">{ctx.prefs_flash}</div>
+		{/if}
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<section class="settings-card">
+				<h2 class="settings-section">Profile photo</h2>
+				<div class="avatar-row">
+					<div class="avatar-preview" data-avatar-preview="1">
+						{#if ctx.has_avatar}
+							<img class="avatar-img" src={ctx.avatar} alt="Your avatar" decoding="async" />
+						{:else}
+							<span class="avatar-initial">{ctx.initial}</span>
+						{/if}
+					</div>
+					<div class="avatar-controls">
+						<input type="hidden" name="avatar" value={ctx.avatar} data-avatar-value="1" />
+						<input class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
+						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><Icon name="upload" size="sm" /><span>Upload photo</span></button>
+						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><Icon name="x" size="sm" /><span>Remove</span></button>
+						<p class="avatar-hint">PNG, JPEG, WebP or GIF, up to 5MB.</p>
+					</div>
+				</div>
+			</section>
+			<section class="settings-card">
+				<h2 class="settings-section">Public profile</h2>
+				<p class="settings-section-note">This is how readers see you on stories and your profile page.</p>
+				<label class={ctx.label_class} for="settings-display">Display name</label>
+				<input class={ctx.input_class} id="settings-display" name="display_name" autocomplete="name" value={ctx.display_name} />
+				<label class={ctx.label_class} for="settings-bio">Short bio</label>
+				<textarea class={ctx.textarea_class} id="settings-bio" name="bio" rows="4" placeholder="Write a sentence or two about yourself." value={ctx.bio}></textarea>
+				<p class="settings-note"><span>Username</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">·</span><span>{ctx.joined_meta}</span></p>
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<a class={ctx.ghost_class} href={ctx.profile_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
+				</div>
+			</section>
+		</form>
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="email" />
+			<section class="settings-card">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="settings-section">Email address</h2>
+					{#if len(ctx.email) > 0}
+						{#if ctx.email_verified}
+							<span class="email-status is-verified">Verified</span>
+						{:else}
+							<span class="email-status is-unverified">Not verified</span>
+						{/if}
+					{/if}
+				</div>
+				<p class="settings-section-note">Used for password recovery and important account notices. We will send a verification link when you change it.</p>
+				<label class={ctx.label_class} for="settings-email">Email</label>
+				<input class={ctx.input_class} id="settings-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value={ctx.email} />
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Save email</button>
+				</div>
+			</section>
+		</form>
+		{#if ctx.show_resend}
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="resend_verification" />
+			<section class="settings-card settings-card-compact">
+				<div class="settings-resend-row">
+					<div>
+						<h2 class="settings-section">Verify your email</h2>
+						<p class="settings-section-note">We sent a verification link to your inbox. Did not get it?</p>
+					</div>
+					<button class={ctx.ghost_class} type="submit">Resend verification</button>
+				</div>
+			</section>
+		</form>
+		{/if}
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="notifications" />
+			<section class="settings-card">
+				<h2 class="settings-section">Email notifications</h2>
+				<p class="settings-section-note">Choose which events send an email to your verified address. In-app notifications always stay in your inbox.</p>
+				{#if ctx.show_email_missing}
+					<p class="prefs-warning">Add an email address above to receive notification emails.</p>
+				{:else}
+					{#if ctx.show_email_unverified}
+						<p class="prefs-warning">Verify your email address above to start receiving notification emails.</p>
+					{/if}
+				{/if}
+				<div class="pref-list">
+					<label class="pref-row" for="pref-comments">
+						<input id="pref-comments" type="checkbox" name="notify_comments" value="1" checked={ctx.pref_comments} />
+						<span class="pref-text"><strong>Comments on my stories</strong><span class="pref-desc">New responses on stories you wrote.</span></span>
+					</label>
+					<label class="pref-row" for="pref-replies">
+						<input id="pref-replies" type="checkbox" name="notify_replies" value="1" checked={ctx.pref_replies} />
+						<span class="pref-text"><strong>Replies to my responses</strong><span class="pref-desc">When someone replies to a comment you posted.</span></span>
+					</label>
+					<label class="pref-row" for="pref-mentions">
+						<input id="pref-mentions" type="checkbox" name="notify_mentions" value="1" checked={ctx.pref_mentions} />
+						<span class="pref-text"><strong>Mentions</strong><span class="pref-desc">When someone mentions you with @username in a response.</span></span>
+					</label>
+					<label class="pref-row" for="pref-editorial">
+						<input id="pref-editorial" type="checkbox" name="notify_editorial" value="1" checked={ctx.pref_editorial} />
+						<span class="pref-text"><strong>Editorial updates</strong><span class="pref-desc">Review submissions, approvals, change requests, and editor assignments.</span></span>
+					</label>
+				</div>
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Save notification preferences</button>
+				</div>
+			</section>
+		</form>
+		<form class="settings-form" method="POST" action="/workspace/account">
+			<input type="hidden" name="intent" value="password" />
+			<section class="settings-card">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="settings-section">Password</h2>
+					<Popover label="Password tips">
+						<p class="settings-tip-text">Use at least 6 characters. Changing your password keeps your current session active.</p>
+					</Popover>
+				</div>
+				<label class={ctx.label_class} for="settings-current">Current password</label>
+				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
+				<label class={ctx.label_class} for="settings-new">New password</label>
+				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+				<div class="settings-actions">
+					<button class={ctx.submit_class} type="submit">Update password</button>
+				</div>
+			</section>
+		</form>
+	</div>
+</template>
+<style>
+.settings-wrap { max-width: 720px; margin: 0; padding: 0; }
+.settings-head { margin-bottom: 26px; }
+.settings-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.settings-sub { margin: 0; color: var(--text-muted); }
+.settings-saved { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
+.settings-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
+.email-status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px; }
+.email-status.is-verified { background: #e8f5ec; color: #1d6b3b; }
+.email-status.is-unverified { background: #fff7e6; color: #9a5b00; }
+.settings-card-compact { padding: 18px 24px; }
+.settings-resend-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.settings-resend-row .settings-section { margin-bottom: 4px; }
+.settings-resend-row .settings-section-note { margin: 0; }
+.prefs-warning { margin: 2px 0 0; padding: 10px 12px; border: 1px solid #f0d49a; background: #fff8e8; color: #7a4b00; border-radius: 8px; font-size: 13px; }
+.pref-list { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; }
+.pref-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pref-row:last-child { border-bottom: 0; }
+.pref-row input { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--accent-dark); cursor: pointer; }
+.pref-text { display: flex; flex-direction: column; gap: 2px; }
+.pref-text strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.pref-desc { font-size: 12px; color: var(--text-muted); }
+.settings-form { display: flex; flex-direction: column; gap: 18px; }
+.settings-form + .settings-form { margin-top: 22px; }
+.settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 8px; }
+.settings-section { margin: 0 0 6px; font-family: var(--serif); font-size: 22px; letter-spacing: -0.01em; }
+.settings-section-note { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.avatar-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.avatar-preview { width: 92px; height: 92px; border-radius: 50%; overflow: hidden; background: var(--accent-soft); color: var(--accent-dark); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-family: var(--serif); font-size: 34px; font-weight: 700; border: 1px solid var(--line); }
+.avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.avatar-hint { flex-basis: 100%; margin: 4px 0 0; color: var(--text-muted); font-size: 12px; }
+.settings-note { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; }
+.settings-note strong { color: var(--ink-soft); margin-left: 4px; }
+.settings-tip-text { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.settings-dot { margin: 0 6px; opacity: .6; }
+.settings-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .settings-actions { flex-direction: column; align-items: stretch; } }
+</style>

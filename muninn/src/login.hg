@@ -1,0 +1,126 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	username:    ^hg.Signal(string),
+	error:       string,
+	input_class: string,
+	submit_class: string,
+	label_class: string,
+	error_class: string,
+	can_register: bool,
+	closed_registration: bool,
+	signup_text: string,
+	notice: string,
+}
+
+Props :: struct {
+	username:     string,
+	error:        string,
+	input_class:  string,
+	submit_class: string,
+	label_class:  string,
+	error_class:  string,
+	registration_mode: string,
+	notice: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	username, _ := hg.load_form_value(req, "username")
+	notice := ""
+	if hg.load_query(req, "reset") == "1" do notice = "Password updated. Sign in with your new password."
+	else if hg.load_query(req, "verified") == "1" do notice = "Your email address is verified."
+	return Props{
+		username = username,
+		error = hg.load_form_error(req),
+		notice = notice,
+		input_class = app.input_class(),
+		submit_class = app.button_classes_by_name("default", "default", "w-full"),
+		label_class = app.label_class(),
+		error_class = app.error_class(),
+		registration_mode = app.registration_mode(),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.username = hg.create_signal(props.username)
+	ctx.error = props.error
+	ctx.input_class = props.input_class
+	ctx.submit_class = props.submit_class
+	ctx.label_class = props.label_class
+	ctx.error_class = props.error_class
+	ctx.can_register = props.registration_mode != "closed"
+	ctx.closed_registration = props.registration_mode == "closed"
+	ctx.signup_text = props.registration_mode == "invite" ? "Create an account with an invite" : "Create an account"
+	ctx.notice = props.notice
+}
+
+@(form_action)
+login_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	fd := hg.parse_form(req.body)
+	username := app.trim(hg.form_get(&fd, "username"))
+	password := hg.form_get(&fd, "password")
+	if app.login_rate_limited(username) do return server.Form_Result{status = 429, message = "Too many sign-in attempts. Try again shortly."}
+	user, ok := app.authenticate(username, password)
+	if !ok {
+		values := make([]server.Form_Value, 1)
+		values[0] = server.Form_Value{name = "username", value = username}
+		return server.Form_Result{status = 400, message = "Incorrect username or password.", values = values}
+	}
+	app.clear_login_rate(username)
+	app.record_audit(user.id, "login", "user", user.id)
+	server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(user.id), app.SESSION_MAX_AGE, server.Cookie_Options{
+		path      = "/",
+		http_only = true,
+		same_site = "Lax",
+	})
+	return server.Form_Result{redirect = "/"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Sign in — Muninn"}
+}
+</script>
+<template>
+	<div class="auth-wrap">
+		<div class="auth-card">
+			<h1 class="auth-title">Welcome back</h1>
+			<p class="auth-sub">Sign in to write and manage your stories.</p>
+			{#if len(ctx.notice) > 0}
+				<div class="auth-notice" role="status">{ctx.notice}</div>
+			{/if}
+			{#if len(ctx.error) > 0}
+				<div class={ctx.error_class}>{ctx.error}</div>
+			{/if}
+			<form method="POST" action="/login" class="auth-form">
+				<label class={ctx.label_class} for="login-username">Username</label>
+				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
+				<div class="auth-label-row">
+					<label class={ctx.label_class} for="login-password">Password</label>
+					<a class="auth-forgot" href="/forgot-password">Forgot password?</a>
+				</div>
+				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
+				<button class={ctx.submit_class} type="submit">Sign in</button>
+			</form>
+			{#if ctx.can_register}
+				<p class="auth-foot"><span>New to Muninn?</span><a href="/register">{ctx.signup_text}</a></p>
+			{:else}
+				<p class="auth-foot auth-foot-note">Registration is currently closed.</p>
+			{/if}
+		</div>
+	</div>
+</template>
+<style>
+.auth-wrap { display: flex; justify-content: center; padding: 64px 20px; }
+.auth-card { width: 100%; max-width: 400px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); }
+.auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
+.auth-sub { color: var(--text-muted); margin: 0 0 22px; }
+.auth-form { display: flex; flex-direction: column; gap: 8px; }
+.auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
+.auth-foot-note { font-weight: 500; }
+.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
+.auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.auth-forgot { color: var(--accent-dark); text-decoration: none; font-size: 13px; font-weight: 600; }
+.auth-notice { border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
+</style>

@@ -1,0 +1,7 @@
+[theme]
+api = 1
+slug = "neobrutalism"
+name = "Neobrutalism"
+version = "1.0.0"
+description = "Bold grid, paper tones, hard ink edges."
+template = "theme.hg"

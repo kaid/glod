@@ -1,0 +1,369 @@
+<script lang="odin">
+import app "muninn:lib"
+
+PAGE_SIZE :: 8
+
+Tag_Item :: struct {
+	name:  string,
+	slug:  string,
+	href:  string,
+	count: int,
+	count_text: string,
+	class: string,
+}
+
+Story_Card :: struct {
+	id:              i64,
+	title:           string,
+	excerpt:         string,
+	title_html:      string,
+	excerpt_html:    string,
+	author_name:     string,
+	author_href:     string,
+	href:            string,
+	date:            string,
+	read_time:       string,
+	tags_text:       string,
+}
+
+State :: struct {
+	cards:        []Story_Card,
+	tags:         []Tag_Item,
+	empty:        bool,
+	has_filter:   bool,
+	searching:    bool,
+	query:        string,
+	tag:          string,
+	author:       string,
+	sort:         string,
+	has_author:   bool,
+	author_label: string,
+	latest_href:  string,
+	popular_href: string,
+	latest_class: string,
+	popular_class: string,
+	has_prev:     bool,
+	has_next:     bool,
+	prev_href:    string,
+	next_href:    string,
+	page_label:   string,
+	empty_title:  string,
+	empty_text:   string,
+	head_title:   string,
+	heading:      string,
+	meta_description: string,
+	can_register: bool,
+	signup_label: string,
+	logged_in: bool,
+}
+
+Props :: struct {
+	cards:        []Story_Card,
+	tags:         []Tag_Item,
+	empty:        bool,
+	has_filter:   bool,
+	searching:    bool,
+	query:        string,
+	tag:          string,
+	author:       string,
+	sort:         string,
+	has_author:   bool,
+	author_label: string,
+	latest_href:  string,
+	popular_href: string,
+	latest_class: string,
+	popular_class: string,
+	has_prev:     bool,
+	has_next:     bool,
+	prev_href:    string,
+	next_href:    string,
+	page_label:   string,
+	empty_title:  string,
+	empty_text:   string,
+	head_title:   string,
+	heading:      string,
+	meta_description: string,
+	can_register: bool,
+	signup_label: string,
+	logged_in: bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	q := app.trim(hg.load_query(req, "q"))
+	tag := app.trim(hg.load_query(req, "tag"))
+	author := app.trim(hg.load_query(req, "author"))
+	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	stories, total, cur_page := app.feed_query(page, PAGE_SIZE, tag, q, author, sort)
+
+	cards := make([]Story_Card, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled"
+		ex := s.subtitle
+		if len(ex) == 0 do ex = app.excerpt(s.body, 170)
+		tb := strings.builder_make()
+		for t, ti in s.tags {
+			if ti > 0 do strings.write_string(&tb, "  ·  ")
+			strings.write_byte(&tb, '#')
+			strings.write_string(&tb, t.name)
+		}
+		cards[i] = Story_Card{
+			id          = s.id,
+			title       = title,
+			excerpt     = ex,
+			title_html  = len(s.title_html) > 0 ? s.title_html : app.html_escape_text(title),
+			excerpt_html = len(s.excerpt_html) > 0 ? s.excerpt_html : app.html_escape_text(ex),
+			author_name = s.author_name,
+			author_href = fmt.tprintf("/u/%s", s.author_username),
+			href        = fmt.tprintf("/story/%d", s.id),
+			date        = app.format_date(s.published_at),
+			read_time   = fmt.tprintf("%d min read", app.reading_time(s.body)),
+			tags_text   = strings.to_string(tb),
+		}
+	}
+
+	all_tags := app.list_tags_with_counts()
+	tags := make([]Tag_Item, len(all_tags))
+	tag_label := tag
+	for t, i in all_tags {
+		cls := "tag-chip"
+		if t.slug == tag do cls = "tag-chip is-active"
+		if t.slug == tag do tag_label = t.name
+		tags[i] = Tag_Item{
+			name       = t.name,
+			slug       = t.slug,
+			href       = app.tag_href(t.slug),
+			count      = t.count,
+			count_text = fmt.tprintf("%d", t.count),
+			class      = cls,
+		}
+	}
+
+	has_filter := len(q) > 0 || len(tag) > 0 || len(author) > 0
+	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
+	if pages < 1 do pages = 1
+	heading := "Latest stories"
+	if len(q) > 0 {
+		heading = fmt.tprintf("Search results for “%s”", q)
+	} else if len(tag) > 0 {
+		heading = fmt.tprintf("#%s", tag_label)
+	} else if len(author) > 0 {
+		heading = fmt.tprintf("Stories by @%s", author)
+	} else if sort == "popular" {
+		heading = "Popular stories"
+	}
+	empty_title := "Nothing published yet."
+	empty_text := "Be the first to put something thoughtful into the world."
+	if has_filter {
+		empty_title = "No matching stories."
+		empty_text = "Try a different search or topic."
+	}
+	head_title := "Muninn — Ideas worth reading"
+	if len(q) > 0 {
+		head_title = fmt.tprintf("Search: %s — Muninn", q)
+	} else if len(tag) > 0 {
+		head_title = fmt.tprintf("#%s — Muninn", tag_label)
+	} else if len(author) > 0 {
+		head_title = fmt.tprintf("Stories by @%s — Muninn", author)
+	}
+
+	uid_raw, uid_ok := hg.load_local_ok(req, "uid")
+	logged_in := uid_ok && len(uid_raw) > 0
+	desc := app.trim(app.site_description())
+	return Props{
+		cards       = cards,
+		tags        = tags,
+		empty       = len(cards) == 0,
+		has_filter  = has_filter,
+		searching   = len(q) > 0,
+		query       = q,
+		tag         = tag,
+		author      = author,
+		sort        = sort,
+		has_author  = len(author) > 0,
+		author_label = len(author) > 0 ? fmt.tprintf("Filtered to @%s", author) : "",
+		latest_href = app.feed_href(q, tag, 1, author, ""),
+		popular_href = app.feed_href(q, tag, 1, author, "popular"),
+		latest_class = sort == "" ? "sort-link is-active" : "sort-link",
+		popular_class = sort == "popular" ? "sort-link is-active" : "sort-link",
+		has_prev    = cur_page > 1,
+		has_next    = cur_page < pages,
+		prev_href   = app.feed_href(q, tag, cur_page - 1, author, sort),
+		next_href   = app.feed_href(q, tag, cur_page + 1, author, sort),
+		page_label  = fmt.tprintf("Page %d of %d", cur_page, pages),
+		empty_title = empty_title,
+		empty_text  = empty_text,
+		head_title  = head_title,
+		heading     = heading,
+		meta_description = len(desc) > 0 ? desc : "A quiet place for thoughtful stories, written by people like you.",
+		can_register = app.registration_mode() != "closed",
+		signup_label = app.registration_mode() == "invite" ? "Join with invite" : "Get started",
+		logged_in = logged_in,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.cards = props.cards
+	ctx.tags = props.tags
+	ctx.empty = props.empty
+	ctx.has_filter = props.has_filter
+	ctx.searching = props.searching
+	ctx.query = props.query
+	ctx.tag = props.tag
+	ctx.author = props.author
+	ctx.sort = props.sort
+	ctx.has_author = props.has_author
+	ctx.author_label = props.author_label
+	ctx.latest_href = props.latest_href
+	ctx.popular_href = props.popular_href
+	ctx.latest_class = props.latest_class
+	ctx.popular_class = props.popular_class
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.page_label = props.page_label
+	ctx.empty_title = props.empty_title
+	ctx.empty_text = props.empty_text
+	ctx.head_title = props.head_title
+	ctx.heading = props.heading
+	ctx.meta_description = props.meta_description
+	ctx.can_register = props.can_register
+	ctx.signup_label = props.signup_label
+	ctx.logged_in = props.logged_in
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{
+		title       = ctx.head_title,
+		description = ctx.meta_description,
+		canonical   = "/",
+	}
+}
+</script>
+<template>
+	<div class="feed-wrap">
+		<div class="feed-layout">
+			<section class="feed">
+				<div class="section-head">
+					<div>
+						<span class="section-label">{ctx.heading}</span>
+					</div>
+					<form class="search-form" method="GET" action="/">
+						{#if len(ctx.tag) > 0}
+							<input type="hidden" name="tag" value={ctx.tag} />
+						{/if}
+						<div class="search-field">
+							<SearchInput name="q" value={ctx.query} placeholder="Search stories" aria_label="Search stories" input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
+						</div>
+						{#if ctx.has_filter}
+							<a class="clear-filter" href="/">Clear</a>
+						{/if}
+					</form>
+				</div>
+				<div class="feed-tools">
+					{#if ctx.has_author}
+						<span class="feed-filter-label">{ctx.author_label}</span>
+					{/if}
+					<a class={ctx.latest_class} href={ctx.latest_href}>Latest</a>
+					<a class={ctx.popular_class} href={ctx.popular_href}>Popular</a>
+				</div>
+				{#if ctx.empty}
+					{#if ctx.has_filter}
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Clear filters" action_href="/" />
+					{:else}
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Write the first story" action_href="/workspace/write" />
+					{/if}
+				{/if}
+				{#each ctx.cards as story (story.id)}
+					<article class="story-card">
+						<div class="story-meta">
+							<a class="author-chip" href={story.author_href}>
+								<span class="avatar">{story.author_name}</span>
+							</a>
+							<span class="meta-text">{story.author_name}</span>
+							<span class="meta-dot">·</span>
+							<span class="meta-text">{story.date}</span>
+						</div>
+						<a class="story-link" href={story.href}>
+							{#if ctx.searching}
+								<h2 class="story-title">{@html story.title_html}</h2>
+								<p class="story-excerpt">{@html story.excerpt_html}</p>
+							{:else}
+								<h2 class="story-title">{story.title}</h2>
+								<p class="story-excerpt">{story.excerpt}</p>
+							{/if}
+						</a>
+						{#if len(story.tags_text) > 0}
+							<div class="card-tags-text">{story.tags_text}</div>
+						{/if}
+						<div class="story-foot">
+							<span class="read-time">{story.read_time}</span>
+							<a class="read-link icon-button" href={story.href}><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+						</div>
+					</article>
+				{/each}
+				{#if ctx.has_prev || ctx.has_next}
+					<nav class="pagination" aria-label="Pagination">
+						{#if ctx.has_prev}
+							<a class="page-link icon-button" href={ctx.prev_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></a>
+						{:else}
+							<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></span>
+						{/if}
+						<span class="page-info">{ctx.page_label}</span>
+						{#if ctx.has_next}
+							<a class="page-link icon-button" href={ctx.next_href}><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+						{:else}
+							<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></span>
+						{/if}
+					</nav>
+				{/if}
+			</section>
+
+		</div>
+	</div>
+</template>
+<style>
+.feed-wrap { max-width: 1180px; margin: 0 auto; padding: 34px 24px 64px; }
+.feed-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 56px; padding-top: 34px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 4px; }
+.section-label { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.search-form { display: flex; align-items: center; gap: 8px; }
+.search-field { width: 260px; max-width: 100%; }
+.feed-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.feed-filter-label { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+.sort-link { font-size: 13px; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid transparent; }
+.sort-link:hover { background: var(--hover); color: var(--ink); }
+.sort-link.is-active { color: var(--ink); border-color: var(--line-strong); background: var(--paper); font-weight: 700; }
+.clear-filter { font-size: 13px; color: var(--text-muted); text-decoration: underline; }
+.story-card { border-bottom: 1px solid var(--line); padding: 26px 0; }
+.story-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.author-chip { text-decoration: none; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); font-size: 11px; font-weight: 700; max-width: 140px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.meta-text { font-size: 13px; color: var(--ink-soft); }
+.meta-dot { color: var(--text-muted); }
+.story-link { text-decoration: none; color: inherit; display: block; }
+.story-title { font-family: var(--serif); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--ink); }
+.story-link:hover .story-title { color: var(--accent-dark); }
+.story-excerpt { font-family: var(--serif); font-size: 16px; line-height: 1.55; color: var(--text-muted); margin: 0 0 12px; }
+.story-title mark, .story-excerpt mark { background: #fff1a8; color: inherit; padding: 0 2px; border-radius: 2px; }
+.card-tags-text { margin: 0 0 12px; color: var(--text-muted); font-size: 12px; }
+.story-foot { display: flex; justify-content: space-between; align-items: center; }
+.read-time { font-size: 13px; color: var(--text-muted); }
+.read-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.feed-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 86px; align-self: start; }
+.tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: var(--hover); color: var(--ink-soft); font-size: 13px; text-decoration: none; }
+.tag-chip:hover, .tag-chip.is-active { background: var(--accent-soft); color: var(--accent-dark); }
+.tag-name::before { content: "#"; opacity: .65; }
+.tag-count { font-size: 11px; opacity: .65; }
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 26px 0 8px; }
+.page-link { font-size: 14px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.page-link.is-disabled { color: var(--text-muted); opacity: .5; }
+.page-info { font-size: 13px; color: var(--text-muted); }
+@media (max-width: 900px) { .feed-layout { grid-template-columns: 1fr; gap: 28px; } .feed-side { position: static; } }
+@media (max-width: 640px) { .search-form { width: 100%; } .search-input { flex: 1; width: auto; } }
+</style>

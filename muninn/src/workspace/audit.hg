@@ -1,0 +1,364 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Audit_Item :: struct {
+	id_raw:     string,
+	actor_name: string,
+	action:     string,
+	target:     string,
+	detail:     string,
+	date:       string,
+}
+
+Option_Item :: struct {
+	value: string,
+	label: string,
+}
+
+State :: struct {
+	items:         []Audit_Item,
+	empty:         bool,
+	empty_title:   string,
+	empty_message: string,
+	error:         string,
+	count_text:    string,
+	actor_value:   string,
+	action_value:  string,
+	action_label:  string,
+	target_value:  string,
+	target_label:  string,
+	q_value:       string,
+	period_value:  string,
+	period_label:  string,
+	from_value:    string,
+	to_value:      string,
+	has_filters:   bool,
+	clear_actor_href:  string,
+	clear_action_href: string,
+	clear_target_href: string,
+	clear_q_href:      string,
+	clear_period_href: string,
+	clear_from_href:   string,
+	clear_to_href:     string,
+	clear_all_href:    string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	actions:       []Option_Item,
+	targets:       []Option_Item,
+}
+
+Props :: struct {
+	items:         []Audit_Item,
+	error:         string,
+	actor_value:   string,
+	action_value:  string,
+	action_label:  string,
+	target_value:  string,
+	target_label:  string,
+	q_value:       string,
+	period_value:  string,
+	period_label:  string,
+	from_value:    string,
+	to_value:      string,
+	has_filters:   bool,
+	clear_actor_href:  string,
+	clear_action_href: string,
+	clear_target_href: string,
+	clear_q_href:      string,
+	clear_period_href: string,
+	clear_from_href:   string,
+	clear_to_href:     string,
+	clear_all_href:    string,
+	page_label:    string,
+	prev_href:     string,
+	next_href:     string,
+	has_prev:      bool,
+	has_next:      bool,
+	actions:       []Option_Item,
+	targets:       []Option_Item,
+	total:         int,
+}
+
+valid_period :: proc(raw: string) -> string {
+	switch raw {
+	case "today": return "today"
+	case "7d": return "7d"
+	case "30d": return "30d"
+	}
+	return "all"
+}
+
+period_label_for :: proc(period: string) -> string {
+	switch period {
+	case "today": return "Last 24 hours"
+	case "7d": return "Last 7 days"
+	case "30d": return "Last 30 days"
+	}
+	return "All time"
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	actor := app.trim(hg.load_query(req, "actor"))
+	action := app.trim(hg.load_query(req, "action"))
+	target := app.trim(hg.load_query(req, "target"))
+	q := app.trim(hg.load_query(req, "q"))
+	period := valid_period(app.trim(hg.load_query(req, "period")))
+	from_value := app.trim(hg.load_query(req, "from"))
+	to_value := app.trim(hg.load_query(req, "to"))
+	from_ts, fok := app.parse_datetime_local(from_value)
+	if !fok do from_ts = 0
+	if from_ts > 0 { from_value = app.format_datetime_local(from_ts) } else { from_value = "" }
+	to_ts, tok := app.parse_datetime_local(to_value)
+	if !tok do to_ts = 0
+	if to_ts > 0 { to_value = app.format_datetime_local(to_ts) } else { to_value = "" }
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	entries, total := app.list_audit_query(app.Audit_Filter{
+		actor = actor,
+		action = action,
+		target = target,
+		q = q,
+		period = period,
+		from_ts = from_ts,
+		to_ts = to_ts,
+		page = page,
+		per_page = 30,
+	})
+	total_pages := (total + 29) / 30
+	if total_pages < 1 do total_pages = 1
+	if page > total_pages {
+		page = total_pages
+		entries, total = app.list_audit_query(app.Audit_Filter{
+			actor = actor,
+			action = action,
+			target = target,
+			q = q,
+			period = period,
+			from_ts = from_ts,
+			to_ts = to_ts,
+			page = page,
+			per_page = 30,
+		})
+	}
+	items := make([]Audit_Item, len(entries))
+	for e, i in entries {
+		t := e.target_type
+		if e.target_id > 0 do t = fmt.tprintf("%s #%d", e.target_type, e.target_id)
+		items[i] = Audit_Item{
+			id_raw = app.i64_string(e.id),
+			actor_name = e.actor_name,
+			action = app.audit_action_label(e.action),
+			target = t,
+			detail = e.detail,
+			date = app.format_date(e.created_at),
+		}
+	}
+	action_values := app.list_audit_action_values()
+	actions := make([]Option_Item, len(action_values))
+	for v, i in action_values do actions[i] = Option_Item{value = v, label = app.audit_action_label(v)}
+	target_values := app.list_audit_target_values()
+	targets := make([]Option_Item, len(target_values))
+	for v, i in target_values do targets[i] = Option_Item{value = v, label = v}
+	action_label := "All actions"
+	if len(action) > 0 do action_label = app.audit_action_label(action)
+	target_label := "All targets"
+	if len(target) > 0 do target_label = target
+	has_filters := len(actor) > 0 || len(action) > 0 || len(target) > 0 || len(q) > 0 || period != "all" || from_ts > 0 || to_ts > 0
+	return Props{
+		items = items,
+		error = hg.load_form_error(req),
+		actor_value = actor,
+		action_value = action,
+		action_label = action_label,
+		target_value = target,
+		target_label = target_label,
+		q_value = q,
+		period_value = period,
+		period_label = period_label_for(period),
+		from_value = from_value,
+		to_value = to_value,
+		has_filters = has_filters,
+		clear_actor_href = app.audit_href("", action, target, q, period, from_value, to_value, 1),
+		clear_action_href = app.audit_href(actor, "", target, q, period, from_value, to_value, 1),
+		clear_target_href = app.audit_href(actor, action, "", q, period, from_value, to_value, 1),
+		clear_q_href = app.audit_href(actor, action, target, "", period, from_value, to_value, 1),
+		clear_period_href = app.audit_href(actor, action, target, q, "all", from_value, to_value, 1),
+		clear_from_href = app.audit_href(actor, action, target, q, period, "", to_value, 1),
+		clear_to_href = app.audit_href(actor, action, target, q, period, from_value, "", 1),
+		clear_all_href = app.audit_href("", "", "", "", "all", "", "", 1),
+		page_label = fmt.tprintf("Page %d of %d", page, total_pages),
+		prev_href = app.audit_href(actor, action, target, q, period, from_value, to_value, page - 1),
+		next_href = app.audit_href(actor, action, target, q, period, from_value, to_value, page + 1),
+		has_prev = page > 1,
+		has_next = page < total_pages,
+		actions = actions,
+		targets = targets,
+		total = total,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.error = props.error
+	ctx.actor_value = props.actor_value
+	ctx.action_value = props.action_value
+	ctx.action_label = props.action_label
+	ctx.target_value = props.target_value
+	ctx.target_label = props.target_label
+	ctx.q_value = props.q_value
+	ctx.period_value = props.period_value
+	ctx.period_label = props.period_label
+	ctx.from_value = props.from_value
+	ctx.to_value = props.to_value
+	ctx.has_filters = props.has_filters
+	ctx.clear_actor_href = props.clear_actor_href
+	ctx.clear_action_href = props.clear_action_href
+	ctx.clear_target_href = props.clear_target_href
+	ctx.clear_q_href = props.clear_q_href
+	ctx.clear_period_href = props.clear_period_href
+	ctx.clear_from_href = props.clear_from_href
+	ctx.clear_to_href = props.clear_to_href
+	ctx.clear_all_href = props.clear_all_href
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.actions = props.actions
+	ctx.targets = props.targets
+	ctx.count_text = fmt.tprintf("%d event%s", props.total, props.total == 1 ? "" : "s")
+	ctx.empty_title = ctx.has_filters ? "No matching audit entries." : "No activity recorded yet."
+	ctx.empty_message = ctx.has_filters ? "No audit entries match these filters." : "Staff actions will show up here in order."
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Audit log — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
+			<div>
+				<h1 class="admin-title">Audit log</h1>
+				<p class="admin-sub">Every staff action, in order.</p>
+			</div>
+			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
+		</div>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		<form class="audit-filter-form" method="GET" action="/workspace/audit">
+			<Label text="Search" for_id="audit-filter-q" extra_class="sr-only" />
+			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder="Search detail…" extra_class="audit-filter-input audit-filter-q" />
+			<Label text="Actor" for_id="audit-filter-actor" extra_class="sr-only" />
+			<Input id="audit-filter-actor" name="actor" value={ctx.actor_value} placeholder="Actor" extra_class="audit-filter-input" />
+			<Label text="Action" for_id="audit-filter-action" extra_class="sr-only" />
+			<Combobox name="action" value={ctx.action_value} label={ctx.action_label} placeholder="All actions" search_placeholder="Search actions…" empty_text="No action found." extra_class="audit-action-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All actions</div>
+				{#each ctx.actions as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
+				{/each}
+			</Combobox>
+			<Label text="Target" for_id="audit-filter-target" extra_class="sr-only" />
+			<Combobox name="target" value={ctx.target_value} label={ctx.target_label} placeholder="All targets" search_placeholder="Search targets…" empty_text="No target found." extra_class="audit-target-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All targets</div>
+				{#each ctx.targets as opt (opt.value)}
+					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
+				{/each}
+			</Combobox>
+			<Label text="Time range" for_id="audit-filter-period" extra_class="sr-only" />
+			<Combobox name="period" value={ctx.period_value} label={ctx.period_label} placeholder="All time" search_placeholder="Search range…" empty_text="No range found." extra_class="audit-period-filter">
+				<div data-combobox-item="1" data-value="all" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All time</div>
+				<div data-combobox-item="1" data-value="today" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 24 hours</div>
+				<div data-combobox-item="1" data-value="7d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 7 days</div>
+				<div data-combobox-item="1" data-value="30d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 30 days</div>
+			</Combobox>
+			<Label text="Date and time range" for_id="audit-filter-range" extra_class="sr-only" />
+			<DateTimeRangePicker id="audit-filter-range" name="from" end_name="to" value={ctx.from_value} end_value={ctx.to_value} placeholder="Any time" extra_class="audit-range-filter" />
+			<button class="audit-filter-submit" type="submit">Filter</button>
+			{#if ctx.has_filters}
+				<a class="audit-filter-clear" href={ctx.clear_all_href}>Clear</a>
+			{/if}
+		</form>
+		{#if ctx.has_filters}
+			<div class="audit-filter-chips" aria-label="Active filters">
+				{#if len(ctx.q_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.actor_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_actor_href}><span>Actor: <strong>{ctx.actor_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.action_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_action_href}><span>Action: <strong>{ctx.action_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.target_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_target_href}><span>Target: <strong>{ctx.target_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if ctx.period_value != "all"}
+					<a class="audit-filter-chip" href={ctx.clear_period_href}><span>Range: <strong>{ctx.period_label}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.from_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_from_href}><span>From: <strong>{ctx.from_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+				{#if len(ctx.to_value) > 0}
+					<a class="audit-filter-chip" href={ctx.clear_to_href}><span>To: <strong>{ctx.to_value}</strong></span><span aria-hidden="true">×</span></a>
+				{/if}
+			</div>
+		{/if}
+		{#if ctx.empty}
+			<EmptyState title={ctx.empty_title} description={ctx.empty_message} extra_class="admin-empty is-compact" />
+		{/if}
+		<Table extra_class="audit-table">
+			<TableHeader>
+				<TableRow extra_class="audit-head">
+					<TableHead>Actor</TableHead>
+					<TableHead>Action</TableHead>
+					<TableHead>Target & Detail</TableHead>
+					<TableHead extra_class="text-right">When</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{#each ctx.items as item (item.id_raw)}
+					<TableRow extra_class="audit-row">
+						<TableCell extra_class="audit-actor font-medium whitespace-nowrap">{item.actor_name}</TableCell>
+						<TableCell extra_class="audit-action text-ink-soft">{item.action}</TableCell>
+						<TableCell extra_class="audit-target">
+							<span class="audit-target-type">{item.target}</span>
+							{#if len(item.detail) > 0}
+								<span class="audit-detail">{item.detail}</span>
+							{/if}
+						</TableCell>
+						<TableCell extra_class="audit-date text-right text-muted-foreground whitespace-nowrap">{item.date}</TableCell>
+					</TableRow>
+				{/each}
+			</TableBody>
+		</Table>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--text-muted); }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.audit-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+.audit-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+.audit-filter-submit:hover { background: var(--hover); }
+.audit-filter-clear { font-size: 13px; color: var(--text-muted); }
+.audit-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.audit-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+.audit-filter-chip:hover { background: var(--hover); color: var(--ink); }
+.audit-filter-chip strong { font-weight: 600; color: var(--ink); }
+.audit-target-type { display: block; font-size: 12px; color: var(--text-muted); }
+.audit-detail { display: block; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.audit-table tbody tr:last-child { border-bottom: 0; }
+</style>

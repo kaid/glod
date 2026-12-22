@@ -1,0 +1,223 @@
+<script lang="odin">
+import app "muninn:lib"
+State :: struct {
+	logged_in:     bool,
+	display_name:  string,
+	signup_class:  string,
+	theme_class:   string,
+	is_staff:      bool,
+	is_admin:      bool,
+	brand_name:    string,
+	footer_text:   string,
+	inbox_label:   string,
+	admin_shell:   bool,
+	main_class:    string,
+	can_register:  bool,
+	signup_label:  string,
+	prefetch_attr: string,
+	andvari_src:   string,
+	bootstrap_src: string,
+}
+
+Props :: struct {
+	logged_in:    bool,
+	display_name: string,
+	theme_class:  string,
+	is_staff:     bool,
+	is_admin:     bool,
+	brand_name:   string,
+	footer_text:  string,
+	inbox_label:  string,
+	admin_shell:  bool,
+	can_register: bool,
+	signup_label: string,
+	prefetch_enabled: bool,
+	andvari_src: string,
+	bootstrap_src: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid, ok := hg.load_local_ok(req, "uid")
+	logged := ok && len(uid) > 0
+	role := logged ? hg.load_local(req, "role") : ""
+	unread := 0
+	if logged {
+		if uid_val, uok := app.parse_i64(uid); uok do unread = app.unread_notification_count(uid_val)
+	}
+	inbox_label := "Inbox"
+	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
+	public_theme := !strings.has_prefix(req.path, "/workspace") && !strings.has_prefix(req.path, "/setup")
+	theme_name := app.public_theme()
+	admin_shell := strings.has_prefix(req.path, "/workspace")
+	mode := app.registration_mode()
+	can_register := mode != "closed"
+	signup_label := "Get started"
+	if mode == "invite" do signup_label = "Join with invite"
+	theme_class := "site admin-root"
+	if public_theme {
+		if theme_name == "swiss" do theme_class = "site theme-swiss"
+		else if theme_name == "marathon" do theme_class = "site theme-marathon"
+		else do theme_class = "site theme-neobrutalism"
+	}
+	return Props{
+		logged_in    = logged,
+		display_name = logged ? hg.load_local(req, "display_name") : "",
+		theme_class  = theme_class,
+		is_staff     = logged && app.is_staff_role(role),
+		is_admin     = logged && app.is_admin_role(role),
+		brand_name   = app.site_name(),
+		footer_text  = len(app.site_tagline()) > 0 ? fmt.tprintf("%s — %s", app.site_name(), app.site_tagline()) : app.site_name(),
+		inbox_label  = inbox_label,
+		admin_shell  = admin_shell,
+		can_register = can_register,
+		signup_label = signup_label,
+		prefetch_enabled = app.prefetch_enabled(),
+		andvari_src = app.asset_url("/andvari.js"),
+		bootstrap_src = app.asset_url("/bootstrap.js"),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.logged_in = props.logged_in
+	ctx.display_name = props.display_name
+	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
+	ctx.theme_class = props.theme_class
+	ctx.is_staff = props.is_staff
+	ctx.is_admin = props.is_admin
+	ctx.brand_name = props.brand_name
+	ctx.footer_text = props.footer_text
+	ctx.inbox_label = props.inbox_label
+	ctx.admin_shell = props.admin_shell
+	ctx.main_class = props.admin_shell ? "admin-main" : "site-main"
+	ctx.can_register = props.can_register
+	ctx.signup_label = props.signup_label
+	ctx.prefetch_attr = props.prefetch_enabled ? "on" : "off"
+	ctx.andvari_src = props.andvari_src
+	ctx.bootstrap_src = props.bootstrap_src
+}
+</script>
+<template>
+	<div class={ctx.theme_class} data-huginn-prefetch={ctx.prefetch_attr}>
+		{#if !ctx.admin_shell}
+		<header class="site-header">
+			<div class="header-inner flex items-center gap-2">
+				<div class="header-left flex items-center gap-3">
+					<a class="logo select-none" href="/">{ctx.brand_name}</a>
+					<Tooltip text="Search stories (⌘K)" side="bottom">
+						<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label="Search stories">
+							<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+							<span class="nav-command-label">Search</span>
+							<kbd class="nav-command-kbd">⌘K</kbd>
+						</button>
+					</Tooltip>
+				</div>
+				<nav class="nav">
+					{#if ctx.logged_in}
+						<a class="nav-link" href="/workspace/write">Write</a>
+						<a class="nav-link" href="/workspace">Workspace</a>
+						<a class="nav-link" href="/workspace/notifications">{ctx.inbox_label}</a>
+						<a class="nav-link" href="/workspace/bookmarks">Saved</a>
+						<Dropdown label={ctx.display_name} extra_class="account-dropdown" trigger_class="nav-link" menu_class="account-menu">
+							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account"><Icon name="settings" size="sm" /><span>Settings</span></a>
+							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
+								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">Sign out</button>
+							</form>
+						</Dropdown>
+					{:else}
+						<a class="nav-link" href="/login">Sign in</a>
+						{#if ctx.can_register}
+						<a class={ctx.signup_class} href="/register">{ctx.signup_label}</a>
+						{/if}
+					{/if}
+				</nav>
+				<Tooltip text="Menu" side="bottom" extra_class="mobile-nav-tooltip">
+					<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation">
+						<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+					</button>
+				</Tooltip>
+			</div>
+		</header>
+		{/if}
+		{#if !ctx.admin_shell}
+		<Dialog id="search-dialog" title="Search stories" close_label="Close search">
+			<form class="site-search-dialog-form" method="GET" action="/">
+				<label class="sr-only" for="site-search-q">Search stories</label>
+				<div class="site-search-dialog-row">
+					<input id="site-search-q" name="q" type="search" placeholder="Search stories, topics…" autocomplete="off" data-site-search-input="1" />
+					<button type="submit">Search</button>
+				</div>
+			</form>
+			<p class="site-search-dialog-hint">Press Enter to search the archive · Esc to close</p>
+		</Dialog>
+		{/if}
+		{#if ctx.admin_shell}
+		<Dialog id="command-dialog" title="Command palette" close_label="Close command palette">
+			<Command placeholder="Jump to a page or action…" empty_text="No matching page or action.">
+				<div data-command-group="1" class="py-1">
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">Home <span class="ml-auto text-xs text-muted-foreground">/</span></a>
+					{#if ctx.logged_in}
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/workspace/notifications</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/bookmarks">Saved stories <span class="ml-auto text-xs text-muted-foreground">/workspace/bookmarks</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/account">Account settings <span class="ml-auto text-xs text-muted-foreground">/workspace/account</span></a>
+						{#if ctx.is_staff}
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/overview">Workspace overview <span class="ml-auto text-xs text-muted-foreground">/workspace/overview</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
+							{#if ctx.is_admin}
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">Collaboration <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
+							{/if}
+						{/if}
+					{:else}
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/login">Sign in <span class="ml-auto text-xs text-muted-foreground">/login</span></a>
+						{#if ctx.can_register}
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/register">{ctx.signup_label} <span class="ml-auto text-xs text-muted-foreground">/register</span></a>
+						{/if}
+					{/if}
+				</div>
+			</Command>
+		</Dialog>
+		{/if}
+		{#if !ctx.admin_shell}
+		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
+			<nav class="mobile-nav-list" aria-label="Mobile navigation">
+				{#if ctx.logged_in}
+					<a class="mobile-nav-link" href="/workspace/write">Write</a>
+					<a class="mobile-nav-link" href="/workspace">Workspace</a>
+					<a class="mobile-nav-link" href="/workspace/notifications">{ctx.inbox_label}</a>
+					<a class="mobile-nav-link" href="/workspace/bookmarks">Saved</a>
+					<a class="mobile-nav-link" href="/workspace/account">Account settings</a>
+					<form method="POST" action="/api/logout" class="mobile-nav-form">
+						<button class="nav-btn mobile-nav-signout" type="submit">Sign out</button>
+					</form>
+				{:else}
+					<a class="mobile-nav-link" href="/login">Sign in</a>
+					{#if ctx.can_register}
+					<a class="mobile-nav-link" href="/register">{ctx.signup_label}</a>
+					{/if}
+				{/if}
+			</nav>
+		</Sheet>
+		{/if}
+		<main class={ctx.main_class}><slot /></main>
+		{#if !ctx.admin_shell}
+		<footer class="site-footer" data-brand={ctx.brand_name}>
+			<span>{ctx.footer_text}</span>
+			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a></span>
+		</footer>
+		{/if}
+		<script src={ctx.andvari_src}></script>
+		<script src={ctx.bootstrap_src}></script>
+		<Toast />
+	</div>
+</template>
+<style>
+.site { min-height: 100vh; display: flex; flex-direction: column; }
+.site-main { flex: 1; }
+.admin-main { flex: 1; min-width: 0; }
+</style>

@@ -1,0 +1,271 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	site_name: string,
+	site_tagline: string,
+	site_description: string,
+	comments_enabled: bool,
+	prefetch_enabled: bool,
+	registration_mode: string,
+	registration_label: string,
+	reg_open: bool,
+	reg_invite: bool,
+	reg_closed: bool,
+	public_theme: string,
+	themes: []app.Theme_Option,
+	theme_label: string,
+	base_url:  string,
+	error:     string,
+	saved:     bool,
+	submit_class: string,
+}
+
+Props :: struct {
+	site_name: string,
+	site_tagline: string,
+	site_description: string,
+	comments_enabled: bool,
+	prefetch_enabled: bool,
+	registration_mode: string,
+	registration_label: string,
+	reg_open: bool,
+	reg_invite: bool,
+	reg_closed: bool,
+	public_theme: string,
+	themes: []app.Theme_Option,
+	theme_label: string,
+	base_url:  string,
+	error:     string,
+	saved:     bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	site_name := app.site_name()
+	site_tagline := app.site_tagline()
+	site_description := app.site_description()
+	comments_enabled := app.comments_enabled()
+	prefetch_enabled := app.prefetch_enabled()
+	registration_mode := app.registration_mode()
+	public_theme := app.public_theme()
+	base_url := app.base_url()
+	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
+	if v, has := hg.load_form_value(req, "site_tagline"); has do site_tagline = v
+	if v, has := hg.load_form_value(req, "site_description"); has do site_description = v
+	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
+	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "prefetch_enabled"); has do prefetch_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
+	if v, has := hg.load_form_value(req, "public_theme"); has {
+		if app.theme_exists(v) do public_theme = v
+	}
+	theme_opts := app.list_themes()
+	themes := make([]app.Theme_Option, len(theme_opts))
+	for opt, i in theme_opts {
+		themes[i] = opt
+		themes[i].selected = opt.slug == public_theme
+	}
+	return Props{
+		site_name = site_name,
+		site_tagline = site_tagline,
+		site_description = site_description,
+		comments_enabled = comments_enabled,
+		prefetch_enabled = prefetch_enabled,
+		registration_mode = registration_mode,
+		public_theme = public_theme,
+		themes = themes,
+		base_url = base_url,
+		error = hg.load_form_error(req),
+		saved = hg.load_query(req, "saved") == "1",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = props.site_name
+	ctx.site_tagline = props.site_tagline
+	ctx.site_description = props.site_description
+	ctx.comments_enabled = props.comments_enabled
+	ctx.prefetch_enabled = props.prefetch_enabled
+	ctx.registration_mode = props.registration_mode
+	ctx.reg_open = props.registration_mode == "open"
+	ctx.reg_invite = props.registration_mode == "invite"
+	ctx.reg_closed = props.registration_mode == "closed"
+	ctx.registration_label = "Open — anyone can create an account"
+	if ctx.reg_invite do ctx.registration_label = "Invite only — requires an invitation"
+	if ctx.reg_closed do ctx.registration_label = "Closed — no new accounts"
+	ctx.public_theme = props.public_theme
+	ctx.themes = props.themes
+	ctx.theme_label = ""
+	for opt in props.themes {
+		if opt.selected do ctx.theme_label = opt.label
+	}
+	ctx.base_url = props.base_url
+	ctx.error = props.error
+	ctx.saved = props.saved
+	ctx.submit_class = app.button_classes_by_name("default", "default", "")
+}
+
+@(form_action)
+settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	site_name := hg.form_get(&fd, "site_name")
+	base_url := hg.form_get(&fd, "base_url")
+	site_tagline := hg.form_get(&fd, "site_tagline")
+	site_description := hg.form_get(&fd, "site_description")
+	comments_enabled := hg.form_get(&fd, "comments_enabled") == "1"
+	prefetch_enabled := hg.form_get(&fd, "prefetch_enabled") == "1"
+	registration_mode := hg.form_get(&fd, "registration_mode")
+	public_theme := hg.form_get(&fd, "public_theme")
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, prefetch_enabled, registration_mode, public_theme)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 8)
+		values[0] = server.Form_Value{name = "site_name", value = site_name}
+		values[1] = server.Form_Value{name = "base_url", value = base_url}
+		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
+		values[3] = server.Form_Value{name = "site_description", value = site_description}
+		values[4] = server.Form_Value{name = "comments_enabled", value = comments_enabled ? "1" : "0"}
+		values[5] = server.Form_Value{name = "registration_mode", value = registration_mode}
+		values[6] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
+		values[7] = server.Form_Value{name = "public_theme", value = public_theme}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = "/workspace/settings/general?saved=1"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "General settings — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Settings · General</span>
+			<h1 class="admin-settings-title">Site basics</h1>
+			<p class="admin-settings-sub">How this publication identifies itself across pages, feeds and metadata.</p>
+		</header>
+		{#if ctx.saved}
+			<Alert title="Site settings saved" description="Changes are live across the site." extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" title="Could not save settings" description={ctx.error} extra_class="admin-settings-error" />
+		{/if}
+		<form class="admin-settings-form" method="POST" action="/workspace/settings/general">
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Site identity</h2>
+					<p class="admin-settings-card-sub">Displayed across the publication, feeds and metadata.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Site name" for_id="admin-site-name" />
+					<Input id="admin-site-name" name="site_name" value={ctx.site_name} required="true" placeholder="Muninn" />
+					<p class="admin-settings-hint">Shown in the header, page titles, feeds and footer.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Site tagline" for_id="admin-site-tagline" />
+					<Input id="admin-site-tagline" name="site_tagline" value={ctx.site_tagline} placeholder="Stories worth reading" />
+					<p class="admin-settings-hint">Short line used in the footer and across sharing surfaces.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Site description" for_id="admin-site-description" />
+					<Textarea id="admin-site-description" name="site_description" value={ctx.site_description} rows="3" placeholder="A quiet place for thoughtful stories." />
+					<p class="admin-settings-hint">Used as the homepage hero subtitle and default meta description.</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text="Base URL" for_id="admin-base-url" />
+					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
+					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Front-end appearance</h2>
+					<p class="admin-settings-card-sub">Choose the visual language for the public site. The workspace always keeps its neutral admin theme.</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-label" for="admin-public-theme">Public theme</label>
+					<Select id="admin-public-theme" name="public_theme" value={ctx.public_theme} label={ctx.theme_label} placeholder="Choose a public theme">
+						{#each ctx.themes as opt}
+							<SelectItem value={opt.slug} selected={opt.selected}>{opt.label}</SelectItem>
+						{/each}
+					</Select>
+					<p class="admin-settings-hint">Applies to home, story and profile pages. You can also force a theme for local testing with <code>MUNINN_PUBLIC_THEME</code>.</p>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">Audience & features</h2>
+					<p class="admin-settings-card-sub">Control who can join and which reader features are active.</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-label" for="admin-registration-mode">Registration</label>
+					<Select id="admin-registration-mode" name="registration_mode" value={ctx.registration_mode} label={ctx.registration_label} placeholder="Choose registration mode">
+						<SelectItem value="open" selected={ctx.reg_open}>Open — anyone can create an account</SelectItem>
+						<SelectItem value="invite" selected={ctx.reg_invite}>Invite only — requires an invitation</SelectItem>
+						<SelectItem value="closed" selected={ctx.reg_closed}>Closed — no new accounts</SelectItem>
+					</Select>
+					<p class="admin-settings-hint">Invitations are sent by email from Collaboration. Invite only requires an invitation link; Closed hides the public registration form and disables new accounts.</p>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<label class="admin-settings-toggle">
+							<input type="checkbox" name="comments_enabled" value="1" checked={ctx.comments_enabled} />
+							<span>Enable comments</span>
+						</label>
+						<input type="hidden" name="comments_enabled" value="0" />
+						<p class="admin-settings-hint">When disabled, comment and report controls are hidden on story pages and new responses are rejected.</p>
+					</div>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<label class="admin-settings-toggle">
+							<input type="checkbox" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled} />
+							<span>Prefetch links on hover</span>
+						</label>
+						<input type="hidden" name="prefetch_enabled" value="0" />
+						<p class="admin-settings-hint">When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.</p>
+					</div>
+				</div>
+				<div class="admin-settings-actions">
+					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<a class="admin-settings-cancel" href="/workspace/settings">Back to settings</a>
+				</div>
+			</section>
+			<div class="admin-settings-note">
+				<strong>Environment overrides</strong>
+				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code> or <code>MUNINN_BASE_URL</code> take precedence over what is saved here.</span>
+			</div>
+		</form>
+	</div>
+</template>
+<style>
+.admin-settings-page { max-width: 720px; }
+.admin-settings-head { margin-bottom: 20px; }
+.admin-settings-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 36px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.admin-settings-saved, .admin-settings-error { margin-bottom: 16px; border-radius: 10px; font-size: 13px; }
+.admin-settings-form { display: flex; flex-direction: column; gap: 16px; }
+.admin-settings-card { display: flex; flex-direction: column; gap: 18px; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.admin-settings-card-head { display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 21px; letter-spacing: -0.01em; }
+.admin-settings-card-sub { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.admin-settings-field { display: flex; flex-direction: column; gap: 7px; }
+.admin-settings-toggle-row { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+.admin-settings-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.admin-settings-select { height: 38px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font-size: 14px; background: var(--paper); color: var(--ink); }
+.admin-settings-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.admin-settings-toggle input { width: 16px; height: 16px; accent-color: var(--accent-dark); }
+.admin-settings-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.admin-settings-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+.admin-settings-cancel { font-size: 13px; color: var(--text-muted); text-decoration: none; }
+.admin-settings-cancel:hover { color: var(--ink); }
+.admin-settings-note { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 10px; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.admin-settings-note strong { color: var(--ink-soft); font-size: 12px; }
+</style>

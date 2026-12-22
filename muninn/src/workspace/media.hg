@@ -1,0 +1,331 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Use_Item :: struct {
+	label: string,
+	href:  string,
+}
+
+Media_Item :: struct {
+	name:        string,
+	name_short:  string,
+	url:         string,
+	thumb_url:   string,
+	srcset:      string,
+	details:     string,
+	alt:         string,
+	caption:     string,
+	status:      string,
+	status_class: string,
+	badge_variant: string,
+	can_delete:  bool,
+	uses:        []Use_Item,
+	has_uses:    bool,
+	uses_label:  string,
+}
+
+State :: struct {
+	items: []Media_Item,
+	empty: bool,
+	error: string,
+	count_text: string,
+	storage_text: string,
+	delete_class: string,
+	q: string,
+	sort: string,
+	has_query: bool,
+	newest_class: string,
+	oldest_class: string,
+	name_class: string,
+	size_class: string,
+	newest_href: string,
+	oldest_href: string,
+	name_href: string,
+	size_href: string,
+	has_prev: bool,
+	has_next: bool,
+	prev_href: string,
+	next_href: string,
+	page_label: string,
+}
+
+Props :: struct {
+	items: []Media_Item,
+	q: string,
+	sort: string,
+	has_query: bool,
+	newest_href: string,
+	oldest_href: string,
+	name_href: string,
+	size_href: string,
+	has_prev: bool,
+	has_next: bool,
+	prev_href: string,
+	next_href: string,
+	page_label: string,
+	count_text: string,
+	storage_text: string,
+	error: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	_, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	q := app.trim(hg.load_query(req, "q"))
+	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
+	if sort != "oldest" && sort != "name" && sort != "size" do sort = "newest"
+	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
+	if page < 1 do page = 1
+	files, total, cur_page, pages := app.list_media_query(q, sort, page, 12)
+	items := make([]Media_Item, len(files))
+	for f, i in files {
+		short := f.name
+		if len(short) > 18 {
+			head := short[:8]
+			tail := short[len(short) - 9:]
+			short = fmt.tprintf("%s…%s", head, tail)
+		}
+		status := "Unused"
+		status_class := "media-status media-status-unused"
+		badge_variant := "outline"
+		if f.used {
+			status = "In use"
+			status_class = "media-status media-status-used"
+			badge_variant = "default"
+		}
+		details := fmt.tprintf("%s · %s", f.size_text, f.date_text)
+		if f.variants > 0 do details = fmt.tprintf("%s · %d variants", details, f.variants)
+		uses := make([]Use_Item, len(f.uses))
+		for u, ui in f.uses {
+			uses[ui] = Use_Item{label = u.label, href = u.href}
+		}
+		thumb_url := f.url
+		if v, vok := app.variant_url(f.url, "thumb"); vok do thumb_url = v
+		items[i] = Media_Item{
+			name = f.name,
+			name_short = short,
+			url = f.url,
+			thumb_url = thumb_url,
+			srcset = app.image_srcset(f.url),
+			details = details,
+			alt = f.alt,
+			caption = f.caption,
+			status = status,
+			status_class = status_class,
+			badge_variant = badge_variant,
+			can_delete = !f.used,
+			uses = uses,
+			has_uses = len(uses) > 0,
+			uses_label = fmt.tprintf("Used in %d place%s", len(uses), len(uses) == 1 ? "" : "s"),
+		}
+	}
+	images, variants, total_bytes, variant_bytes := app.media_storage_stats()
+	storage_text := fmt.tprintf("%d images · %d variants · %s originals · %s variants", images, variants, app.format_bytes(total_bytes), app.format_bytes(variant_bytes))
+	return Props{
+		items = items,
+		q = q,
+		sort = sort,
+		has_query = len(q) > 0,
+		newest_href = app.media_href(q, "newest", 1, "/workspace/media"),
+		oldest_href = app.media_href(q, "oldest", 1, "/workspace/media"),
+		name_href = app.media_href(q, "name", 1, "/workspace/media"),
+		size_href = app.media_href(q, "size", 1, "/workspace/media"),
+		has_prev = cur_page > 1,
+		has_next = cur_page < pages,
+		prev_href = app.media_href(q, sort, cur_page - 1, "/workspace/media"),
+		next_href = app.media_href(q, sort, cur_page + 1, "/workspace/media"),
+		page_label = fmt.tprintf("Page %d of %d", cur_page, pages),
+		count_text = fmt.tprintf("%d image%s", total, total == 1 ? "" : "s"),
+		storage_text = storage_text,
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.error = props.error
+	ctx.q = props.q
+	ctx.sort = props.sort
+	ctx.has_query = props.has_query
+	ctx.count_text = props.count_text
+	ctx.storage_text = props.storage_text
+	ctx.delete_class = app.button_classes_by_name("destructive", "sm", "")
+	ctx.newest_class = props.sort == "newest" ? "sort-link is-active" : "sort-link"
+	ctx.oldest_class = props.sort == "oldest" ? "sort-link is-active" : "sort-link"
+	ctx.name_class = props.sort == "name" ? "sort-link is-active" : "sort-link"
+	ctx.size_class = props.sort == "size" ? "sort-link is-active" : "sort-link"
+	ctx.newest_href = props.newest_href
+	ctx.oldest_href = props.oldest_href
+	ctx.name_href = props.name_href
+	ctx.size_href = props.size_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.page_label = props.page_label
+}
+
+@(form_action)
+media_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	name := hg.form_get(&fd, "name")
+	if hg.form_get(&fd, "intent") == "update_meta" {
+		err := app.set_media_meta(uid, name, hg.form_get(&fd, "alt"), hg.form_get(&fd, "caption"))
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		return server.Form_Result{redirect = "/workspace/media"}
+	}
+	err := app.delete_media(uid, name)
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = "/workspace/media"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Media — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-2">
+			<div>
+				<h1 class="admin-title">Media library</h1>
+				<p class="admin-sub">Images you have uploaded. Unused images can be deleted safely.</p>
+			</div>
+			<span class="media-count">{ctx.count_text}</span>
+		</div>
+		<p class="media-storage">{ctx.storage_text}</p>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		<div class="media-upload-row">
+			<label class="media-upload-btn" for="media-file">Upload image</label>
+			<input class="media-file-input sr-only" id="media-file" type="file" accept="image/*" data-media-input="1" />
+			<span class="media-upload-status" data-media-status="1"></span>
+		</div>
+		<div class="media-tools">
+			<form class="media-search" method="GET" action="/workspace/media">
+				<input type="hidden" name="sort" value={ctx.sort} />
+				<div class="media-search-field">
+					<SearchInput name="q" value={ctx.q} placeholder="Search name, alt, caption" aria_label="Search media" input_class="media-search-input" button_class="media-search-btn" extra_class="media-search-group" />
+				</div>
+				{#if ctx.has_query}
+					<a class="clear-filter" href={ctx.newest_href}>Clear</a>
+				{/if}
+			</form>
+			<div class="media-sort">
+				<a class={ctx.newest_class} href={ctx.newest_href}>Newest</a>
+				<a class={ctx.oldest_class} href={ctx.oldest_href}>Oldest</a>
+				<a class={ctx.name_class} href={ctx.name_href}>Name</a>
+				<a class={ctx.size_class} href={ctx.size_href}>Largest</a>
+			</div>
+		</div>
+		{#if ctx.empty}
+			<EmptyState title="No images match this view." description="Upload one here or from the editor." extra_class="admin-empty is-compact" />
+		{/if}
+		<div class="media-grid">
+			{#each ctx.items as item (item.name)}
+				<article class="media-card">
+					<div class="media-thumb">
+						<img src={item.thumb_url} srcset={item.srcset} sizes="(min-width: 1024px) 220px, (min-width: 640px) 30vw, 45vw" alt="Uploaded image" loading="lazy" decoding="async" />
+					</div>
+					<div class="media-info">
+						<span class="media-name" title={item.name}>{item.name_short}</span>
+						<span class="media-details">{item.details}</span>
+						<Badge label={item.status} variant={item.badge_variant} extra_class="media-status" />
+						{#if len(item.alt) > 0}
+							<span class="media-alt">{item.alt}</span>
+						{/if}
+						{#if len(item.caption) > 0}
+							<span class="media-caption">{item.caption}</span>
+						{/if}
+						{#if item.has_uses}
+							<details class="media-uses">
+								<summary>{item.uses_label}</summary>
+								<div class="media-use-list">
+									{#each item.uses as use (use.label)}
+										<a href={use.href}>{use.label}</a>
+									{/each}
+								</div>
+							</details>
+						{/if}
+						<Popover label="Edit details" extra_class="media-edit">
+							<form method="POST" action="/workspace/media" class="media-edit-form">
+								<input type="hidden" name="name" value={item.name} />
+								<input type="hidden" name="intent" value="update_meta" />
+								<input class="media-meta-input" name="alt" value={item.alt} placeholder="Alt text" />
+								<input class="media-meta-input" name="caption" value={item.caption} placeholder="Caption" />
+								<button class="media-meta-save" type="submit">Save details</button>
+							</form>
+						</Popover>
+						<Tooltip text="Replace with the same image format" extra_class="media-replace-tooltip">
+							<label class="media-replace-label">
+								<span>Replace image</span>
+								<input class="media-replace-input sr-only" type="file" accept="image/*" data-media-replace={item.name} />
+							</label>
+						</Tooltip>
+					</div>
+					{#if item.can_delete}
+						<form class="media-delete-form" method="POST" action="/workspace/media">
+							<input type="hidden" name="name" value={item.name} />
+							<button class={ctx.delete_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg><span>Delete</span></button>
+						</form>
+					{/if}
+				</article>
+			{/each}
+		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 1120px; margin: 0; padding: 0; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--text-muted); }
+.media-count { color: var(--text-muted); font-size: 13px; }
+.media-storage { margin: 0 0 10px; color: var(--text-muted); font-size: 12px; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 14px; }
+.media-upload-row { display: flex; align-items: center; gap: 12px; margin: 20px 0 16px; flex-wrap: wrap; }
+.media-upload-btn { display: inline-flex; height: 36px; align-items: center; justify-content: center; padding: 0 16px; border-radius: 6px; border: 1px solid transparent; background: var(--primary, #0f172a); color: var(--primary-foreground, #f8fafc); font: 500 14px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); transition: background .15s ease; }
+.media-upload-btn:hover { background: color-mix(in srgb, var(--primary, #0f172a) 90%, transparent); }
+.media-file-input { display: none; }
+.media-upload-status { font-size: 13px; color: var(--text-muted); }
+.media-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.media-search { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.media-search-field { width: 300px; max-width: 100%; }
+.media-sort { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.media-sort { background: var(--muted, var(--hover)); padding: 3px; border-radius: 8px; gap: 2px; }
+.media-sort .sort-link { font-size: 13px; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 0; }
+.media-sort .sort-link:hover { background: var(--hover); color: var(--ink); }
+.media-sort .sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.media-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); overflow: visible; box-shadow: 0 1px 2px rgba(0,0,0,.05); display: flex; flex-direction: column; }
+.media-thumb { aspect-ratio: 4 / 3; background: var(--hover); overflow: hidden; border-radius: 12px 12px 0 0; }
+.media-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.media-info { padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 4px; }
+.media-name { font-size: 12px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.media-details { font-size: 12px; color: var(--text-muted); }
+.media-alt { font-size: 12px; color: var(--ink-soft); }
+.media-caption { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.media-status { align-self: flex-start; text-transform: uppercase; letter-spacing: .04em; font-size: 10px; padding: 2px 8px; }
+.media-uses, .media-edit { font-size: 12px; color: var(--text-muted); }
+.media-uses summary { cursor: pointer; }
+.media-use-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.media-use-list a { color: var(--accent-dark); text-decoration: none; overflow-wrap: anywhere; }
+.media-edit-form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.media-meta-input { height: 32px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: transparent; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.media-meta-save { align-self: flex-start; height: 28px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; padding: 0 10px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.media-replace-tooltip { align-self: flex-start; }
+.media-replace-label { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border, var(--line-strong)); border-radius: 6px; background: var(--background, var(--paper)); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-top: 6px; }
+.media-replace-label:hover { background: var(--accent, var(--hover)); }
+.media-replace-input { display: none; }
+.media-delete-form { padding: 0 14px 14px; margin: 0; }
+</style>

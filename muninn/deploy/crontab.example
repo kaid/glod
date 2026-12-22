@@ -1,0 +1,2 @@
+# Alternative to deploy/muninn-backup.timer for cron(8):
+15 3 * * * muninn MUNINN_CONFIG=/var/lib/muninn/muninn.toml MUNINN_DB=/var/lib/muninn/muninn.db MUNINN_UPLOADS=/var/lib/muninn/uploads /usr/local/lib/muninn/backup.sh /var/backups/muninn >> /var/log/muninn-backup.log 2>&1

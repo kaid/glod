@@ -1,0 +1,139 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	users_text:     string,
+	stories_text:   string,
+	published_text: string,
+	comments_text:  string,
+	comments_note:  string,
+	site_label:     string,
+	theme_label:    string,
+	reg_label:      string,
+	comments_label: string,
+	prefetch_label: string,
+	is_admin:       bool,
+}
+
+Props :: struct {
+	users:     int,
+	stories:   int,
+	published: int,
+	comments:  int,
+	comments_note: string,
+	site_label:     string,
+	theme_label:    string,
+	reg_label:      string,
+	comments_label: string,
+	prefetch_label: string,
+	is_admin:  bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	users, stories, published, comments := app.admin_stats()
+	note := ""
+	if !app.comments_enabled() do note = "Comments are disabled site-wide. Existing comments can still be moderated."
+	theme_name := app.public_theme()
+	theme_label := theme_name == "swiss" ? "Swiss Grid · Bauhaus" : "Marathon Acid Brutalism"
+	reg_mode := app.registration_mode()
+	reg_label := reg_mode == "invite" ? "Invite only" : (reg_mode == "closed" ? "Closed" : "Open")
+	return Props{
+		users = users,
+		stories = stories,
+		published = published,
+		comments = comments,
+		comments_note = note,
+		site_label = app.site_name(),
+		theme_label = theme_label,
+		reg_label = reg_label,
+		comments_label = app.comments_enabled() ? "Enabled" : "Disabled",
+		prefetch_label = app.prefetch_enabled() ? "On" : "Off",
+		is_admin = app.is_admin_role(role),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.users_text = fmt.tprintf("%d", props.users)
+	ctx.stories_text = fmt.tprintf("%d", props.stories)
+	ctx.published_text = fmt.tprintf("%d", props.published)
+	ctx.comments_text = fmt.tprintf("%d", props.comments)
+	ctx.comments_note = props.comments_note
+	ctx.site_label = props.site_label
+	ctx.theme_label = props.theme_label
+	ctx.reg_label = props.reg_label
+	ctx.comments_label = props.comments_label
+	ctx.prefetch_label = props.prefetch_label
+	ctx.is_admin = props.is_admin
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap">
+		<div class="admin-head">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Workspace overview</span>
+			<h1 class="admin-title">Workspace</h1>
+			<p class="admin-sub">Manage stories, moderation, and publication settings for this Muninn site.</p>
+		</div>
+		<div class="stat-grid">
+			<div class="stat-card"><span class="stat-label">Users</span><strong class="stat-value">{ctx.users_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Stories</span><strong class="stat-value">{ctx.stories_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Published</span><strong class="stat-value">{ctx.published_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">Comments</span><strong class="stat-value">{ctx.comments_text}</strong></div>
+		</div>
+		{#if len(ctx.comments_note) > 0}
+			<p class="admin-comments-note">{ctx.comments_note}</p>
+		{/if}
+		<div class="admin-dash-grid">
+		<div class="admin-command-wrap">
+			<div class="admin-command-head"><span class="admin-panel-idx">01</span><h2 class="admin-command-label">Quick jump</h2></div>
+			<Command placeholder="Jump to workspace page…" empty_text="No matching workspace page.">
+				<div data-command-group="1" class="py-1">
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags manager <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
+					{#if ctx.is_admin}
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">Staff & roles <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/general">Site basics <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/general</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/advanced">Runtime & storage <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/advanced</span></a>
+					{/if}
+				</div>
+			</Command>
+		</div>
+		<aside class="admin-status-panel" aria-label="System status">
+			<div class="admin-status-head"><span class="admin-panel-idx">02</span><h2>System status</h2></div>
+			<div class="admin-status-body">
+				<div class="admin-status-row"><span>Site</span><strong>{ctx.site_label}</strong></div>
+				<div class="admin-status-row"><span>Public theme</span><strong>{ctx.theme_label}</strong></div>
+				<div class="admin-status-row"><span>Registration</span><strong>{ctx.reg_label}</strong></div>
+				<div class="admin-status-row"><span>Comments</span><strong>{ctx.comments_label}</strong></div>
+				<div class="admin-status-row"><span>Link prefetch</span><strong>{ctx.prefetch_label}</strong></div>
+			</div>
+		</aside>
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
+.admin-head { margin-bottom: 26px; }
+.admin-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--text-muted); }
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.stat-card { border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--card, var(--paper)); padding: 24px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); font-weight: 700; }
+.stat-value { font-family: var(--serif); font-size: 32px; line-height: 1; }
+.admin-comments-note { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
+.admin-command-wrap { margin-top: 30px; max-width: 560px; }
+.admin-command-label { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+@media (max-width: 640px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

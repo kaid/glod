@@ -1,0 +1,16 @@
+/gen/
+/build/
+/.ols.json
+/muninn.db
+/muninn.db-*
+/.DS_Store
+/huginc
+/uploads/
+/muninn_sessions.tsv
+/muninn_sessions.tsv.tmp
+/backups/
+/muninn.toml
+huginn.local.toml
+/.huginn/cache/
+/.huginn/bin/
+/.huginn/bootstrap/

@@ -1,0 +1,223 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Tag_Item :: struct {
+	id_raw:    string,
+	name:      string,
+	slug:      string,
+	description: string,
+	view_href: string,
+	count_text: string,
+	in_use:    bool,
+	row_class: string,
+}
+
+State :: struct {
+	items: []Tag_Item,
+	empty: bool,
+	q_value: string,
+	filtered: bool,
+	error: string,
+	flash_text: string,
+	count_text: string,
+	current_href: string,
+}
+
+Props :: struct {
+	items: []Tag_Item,
+	q_value: string,
+	filtered: bool,
+	error: string,
+	flash_text: string,
+	total: int,
+	current_href: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	q := app.trim(hg.load_query(req, "q"))
+	tags := app.list_admin_tags(q)
+	items := make([]Tag_Item, len(tags))
+	for t, i in tags {
+		items[i] = Tag_Item{
+			id_raw = app.i64_string(t.id),
+			name = t.name,
+			slug = t.slug,
+			description = t.description,
+			view_href = app.tag_href(t.slug),
+			count_text = fmt.tprintf("%d %s", t.count, t.count == 1 ? "story" : "stories"),
+			in_use = t.count > 0,
+			row_class = t.count > 0 ? "tag-row" : "tag-row is-unused",
+		}
+	}
+	flash := ""
+	if hg.load_query(req, "updated") == "1" do flash = "Tags updated."
+	return Props{items = items, q_value = q, filtered = len(q) > 0, error = hg.load_form_error(req), flash_text = flash, total = len(tags), current_href = app.admin_tags_href(q)}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.items = props.items
+	ctx.empty = len(props.items) == 0
+	ctx.q_value = props.q_value
+	ctx.filtered = props.filtered
+	ctx.error = props.error
+	ctx.flash_text = props.flash_text
+	ctx.count_text = fmt.tprintf("%d tag%s", props.total, props.total == 1 ? "" : "s")
+	ctx.current_href = props.current_href
+}
+
+@(form_action)
+tags_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
+	tag_id, tok := app.parse_i64(hg.form_get(&fd, "tag_id"))
+	if !tok || tag_id <= 0 do return server.Form_Result{status = 400, message = "Tag not found."}
+	err := ""
+	if intent == "rename" {
+		err = app.rename_tag(tag_id, uid, hg.form_get(&fd, "new_name"))
+	} else if intent == "merge" {
+		target_raw := app.trim(hg.form_get(&fd, "target_slug"))
+		target_id := i64(0)
+		for t in app.list_admin_tags("") {
+			if app.same_text(t.slug, target_raw) || app.same_text(t.name, target_raw) {
+				target_id = t.id
+				break
+			}
+		}
+		if target_id <= 0 {
+			err = "Target tag not found."
+		} else {
+			err = app.merge_tags(tag_id, target_id, uid)
+		}
+	} else if intent == "delete" {
+		err = app.delete_tag(tag_id, uid)
+	} else if intent == "describe" {
+		err = app.set_tag_description(tag_id, uid, hg.form_get(&fd, "description"))
+	} else {
+		err = "Unknown tag action."
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = app.admin_tags_updated_redirect(return_href)}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Tags — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-wrap tags-wrap">
+		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
+			<div>
+				<h1 class="admin-title">Tags</h1>
+				<p class="admin-sub">Rename, merge, or clean up topic tags across stories.</p>
+			</div>
+			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
+		</div>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if len(ctx.flash_text) > 0}
+			<div class="admin-flash" role="status">{ctx.flash_text}</div>
+		{/if}
+		<form class="tag-search-form" method="GET" action="/workspace/tags">
+			<div class="tag-search-field">
+				<SearchInput name="q" value={ctx.q_value} placeholder="Search tags…" aria_label="Search tags" input_class="tag-search-input" button_class="tag-search-btn" extra_class="tag-search-group" />
+			</div>
+			{#if ctx.filtered}
+				<a class="tag-search-clear" href="/workspace/tags">Clear</a>
+			{/if}
+		</form>
+		{#if ctx.empty}
+			<EmptyState title="No tags match this search." description="Try a different search or clear the filter." extra_class="admin-empty is-compact" />
+		{/if}
+		<div class="tag-list">
+			{#each ctx.items as item (item.id_raw)}
+				<article class={item.row_class}>
+					<div class="tag-main">
+						<h2 class="tag-name">#<span>{item.name}</span></h2>
+						<span class="tag-slug">{item.slug}</span>
+						<span class="tag-count">{item.count_text}</span>
+						<a class="tag-view-link" href={item.view_href}>View →</a>
+					</div>
+					<div class="tag-actions">
+						<form class="tag-inline tag-rename-form" method="POST" action="/workspace/tags">
+							<input type="hidden" name="tag_id" value={item.id_raw} />
+							<input type="hidden" name="return_href" value={ctx.current_href} />
+							<input type="hidden" name="intent" value="rename" />
+							<InputGroup name="new_name" value={item.name} aria_label="New tag name" required="true" button_label="Rename" input_class="tag-input" button_class="tag-btn" />
+						</form>
+						<form class="tag-inline tag-merge-form" method="POST" action="/workspace/tags">
+							<input type="hidden" name="tag_id" value={item.id_raw} />
+							<input type="hidden" name="return_href" value={ctx.current_href} />
+							<input type="hidden" name="intent" value="merge" />
+							<InputGroup name="target_slug" placeholder="Merge into slug…" aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="tag-btn" />
+						</form>
+						{#if !item.in_use}
+							<form class="tag-inline" method="POST" action="/workspace/tags">
+								<input type="hidden" name="tag_id" value={item.id_raw} />
+								<input type="hidden" name="return_href" value={ctx.current_href} />
+								<input type="hidden" name="intent" value="delete" />
+								<button class="tag-btn tag-btn-danger" type="submit">Delete</button>
+							</form>
+						{/if}
+					</div>
+					<form class="tag-desc-form" method="POST" action="/workspace/tags">
+						<input type="hidden" name="tag_id" value={item.id_raw} />
+						<input type="hidden" name="return_href" value={ctx.current_href} />
+						<input type="hidden" name="intent" value="describe" />
+						<InputGroup name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="tag-btn" />
+					</form>
+				</article>
+			{/each}
+		</div>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
+.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+.tag-search-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
+.tag-search-field { width: 260px; max-width: 100%; }
+.tag-search-clear { font-size: 13px; color: var(--text-muted); }
+.tag-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 16px 0; }
+.tag-row.is-unused { opacity: .78; }
+.tag-main { flex: 1; min-width: 180px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tag-name { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: -0.02em; }
+.tag-name span { color: var(--ink); }
+.tag-slug::before { content: "/"; }
+.tag-slug { font-size: 12px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.tag-count { font-size: 12px; color: var(--text-muted); }
+.tag-view-link { font-size: 12px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
+.tag-view-link:hover { text-decoration: underline; }
+.tag-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tag-desc-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; margin: 0; }
+.tag-rename-form { width: 218px; }
+.tag-merge-form { width: 238px; }
+.tag-desc-input { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
+.tag-inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.tag-input { height: 30px; width: 150px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
+.tag-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.tag-btn:hover { background: var(--hover); }
+.tag-btn-danger { color: var(--danger); border-color: #f0b4ae; }
+@media (max-width: 640px) {
+	.tag-row { align-items: flex-start; flex-direction: column; }
+	.tag-search-input { width: 100%; }
+	.tag-actions { width: 100%; }
+	.tag-desc-form { flex-direction: column; align-items: stretch; }
+	.tag-desc-input { width: 100%; }
+	.tag-inline { flex: 1; width: auto; min-width: 200px; }
+	.tag-desc-form { flex-direction: row; align-items: center; }
+	.tag-desc-input { width: auto; }
+}
+</style>

@@ -1,0 +1,246 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Collab_Item :: struct {
+	user_id_raw: string,
+	name:        string,
+	username:    string,
+	handle:      string,
+	href:        string,
+}
+
+State :: struct {
+	story_title: string,
+	story_id_raw: string,
+	form_action: string,
+	edit_href:   string,
+	owner_name:  string,
+	owner_href:  string,
+	collaborators: []Collab_Item,
+	assigned_name: string,
+	assigned_label: string,
+	has_assigned: bool,
+	can_manage:  bool,
+	can_assign:  bool,
+	can_remove:  bool,
+	error:       string,
+	submit_class: string,
+	ghost_class: string,
+	danger_class: string,
+}
+
+Props :: struct {
+	story_title: string,
+	story_id_raw: string,
+	form_action: string,
+	edit_href:   string,
+	owner_name:  string,
+	owner_href:  string,
+	collaborators: []Collab_Item,
+	assigned_name: string,
+	assigned_label: string,
+	has_assigned: bool,
+	can_manage:  bool,
+	can_assign:  bool,
+	can_remove:  bool,
+	error:       string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	id_raw := hg.load_param(req, "id")
+	sid, sok := app.parse_i64(id_raw)
+	if !sok do return {}, "Story not found."
+	st, found := app.get_story(sid)
+	if !found || !app.can_edit_story(uid, sid) do return {}, "Story not found."
+	role := hg.load_local(req, "role")
+	is_staff := app.is_staff_role(role)
+	can_manage := uid == st.author_id || is_staff
+	owner, _ := app.find_user_by_id(st.author_id)
+	collabs := app.list_story_collaborators(sid)
+	items := make([]Collab_Item, len(collabs))
+	for c, i in collabs {
+		items[i] = Collab_Item{
+			user_id_raw = app.i64_string(c.user_id),
+			name = c.display_name,
+			username = c.username,
+			handle = fmt.tprintf("@%s", c.username),
+			href = fmt.tprintf("/u/%s", c.username),
+		}
+	}
+	assigned_name := app.assigned_editor_name(sid)
+	assigned_label := "No editor assigned"
+	has_assigned := len(assigned_name) > 0
+	if has_assigned do assigned_label = fmt.tprintf("Assigned to %s", assigned_name)
+	title := st.title
+	if len(title) == 0 do title = "Untitled story"
+	return Props{
+		story_title = title,
+		story_id_raw = app.i64_string(sid),
+		form_action = app.team_path(sid),
+		edit_href = app.write_path(sid),
+		owner_name = owner.display_name,
+		owner_href = fmt.tprintf("/u/%s", owner.username),
+		collaborators = items,
+		assigned_name = assigned_name,
+		assigned_label = assigned_label,
+		has_assigned = has_assigned,
+		can_manage = can_manage,
+		can_assign = is_staff,
+		can_remove = can_manage,
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.story_title = props.story_title
+	ctx.story_id_raw = props.story_id_raw
+	ctx.form_action = props.form_action
+	ctx.edit_href = props.edit_href
+	ctx.owner_name = props.owner_name
+	ctx.owner_href = props.owner_href
+	ctx.collaborators = props.collaborators
+	ctx.assigned_name = props.assigned_name
+	ctx.assigned_label = props.assigned_label
+	ctx.has_assigned = props.has_assigned
+	ctx.can_manage = props.can_manage
+	ctx.can_assign = props.can_assign
+	ctx.can_remove = props.can_remove
+	ctx.error = props.error
+	ctx.submit_class = app.button_classes_by_name("default", "sm", "")
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.danger_class = app.button_classes_by_name("destructive", "sm", "")
+}
+
+@(form_action)
+team_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+	if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	intent := hg.form_get(&fd, "intent")
+	err := ""
+	switch intent {
+	case "add_collab":
+		err = app.add_story_collaborator(sid, uid, hg.form_get(&fd, "username"))
+	case "remove_collab":
+		target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
+		if !tok || target_id <= 0 {
+			err = "User not found."
+		} else {
+			err = app.remove_story_collaborator(sid, uid, target_id)
+		}
+	case "assign_editor":
+		uname := app.trim(hg.form_get(&fd, "username"))
+		target, tok := app.find_user_by_username(uname)
+		if !tok {
+			err = "User not found."
+		} else {
+			err = app.assign_story_editor(sid, uid, target.id)
+		}
+	case "unassign_editor":
+		err = app.assign_story_editor(sid, uid, 0)
+	}
+	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+	return server.Form_Result{redirect = app.team_path(sid)}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = fmt.tprintf("Team — %s — Muninn", ctx.story_title)}
+}
+</script>
+<template>
+	<div class="admin-wrap team-wrap">
+		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
+		<h1 class="admin-title">Story team</h1>
+		<p class="admin-sub">{ctx.story_title}</p>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		<section class="team-card">
+			<h2 class="team-section-title">Owner</h2>
+			<a class="team-member-name" href={ctx.owner_href}>{ctx.owner_name}</a>
+		</section>
+		<section class="team-card">
+			<h2 class="team-section-title">Co-authors</h2>
+			{#if len(ctx.collaborators) == 0}
+				<p class="team-empty">No co-authors yet.</p>
+			{/if}
+			<div class="team-collabs">
+				{#each ctx.collaborators as c (c.user_id_raw)}
+					<div class="team-collab-row">
+						<a class="team-member-name" href={c.href}>{c.name}</a>
+						<span class="team-username">{c.handle}</span>
+						{#if ctx.can_remove}
+							<form method="POST" action={ctx.form_action} class="m-0">
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="intent" value="remove_collab" />
+								<input type="hidden" name="user_id" value={c.user_id_raw} />
+								<button class={ctx.danger_class} type="submit">Remove</button>
+							</form>
+						{/if}
+					</div>
+				{/each}
+			</div>
+			{#if ctx.can_manage}
+				<form class="team-add-form" method="POST" action={ctx.form_action}>
+					<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+					<input type="hidden" name="intent" value="add_collab" />
+					<div class="team-field">
+						<InputGroup name="username" placeholder="Username" aria_label="Co-author username" required="true" button_label="Add co-author" input_class="team-input" />
+					</div>
+				</form>
+			{/if}
+		</section>
+		<section class="team-card">
+			<h2 class="team-section-title">Assigned editor</h2>
+			<p class="team-assigned">{ctx.assigned_label}</p>
+			{#if ctx.can_assign}
+				<div class="team-assign-row">
+					<form class="team-add-form" method="POST" action={ctx.form_action}>
+						<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+						<input type="hidden" name="intent" value="assign_editor" />
+						<div class="team-field">
+							<InputGroup name="username" placeholder="Editor username" aria_label="Editor username" required="true" button_label="Assign editor" input_class="team-input" />
+						</div>
+					</form>
+					{#if ctx.has_assigned}
+						<form method="POST" action={ctx.form_action} class="m-0">
+							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+							<input type="hidden" name="intent" value="unassign_editor" />
+							<button class={ctx.ghost_class} type="submit">Unassign</button>
+						</form>
+					{/if}
+				</div>
+			{/if}
+		</section>
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 820px; margin: 0; padding: 0; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.team-card { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 18px 20px; margin-bottom: 16px; }
+.team-section-title { font-family: var(--serif); font-size: 20px; margin: 0 0 10px; }
+.team-member-name { font-weight: 700; color: var(--ink); text-decoration: none; }
+.team-member-name:hover { color: var(--accent-dark); }
+.team-username { color: var(--text-muted); font-size: 13px; }
+.team-empty { margin: 0 0 10px; color: var(--text-muted); }
+.team-collabs { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.team-collab-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.team-collab-row form { margin-left: auto; }
+.team-add-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0 0; }
+.team-field { width: 420px; max-width: 100%; }
+
+.team-assigned { margin: 0 0 8px; color: var(--ink-soft); }
+.team-assign-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.team-assign-row .team-add-form { margin: 0; }
+</style>

@@ -1,0 +1,57 @@
+<script lang="odin">
+State :: struct {
+	overview_class:   string,
+	general_class:    string,
+	collab_class:     string,
+	advanced_class:   string,
+	themes_class:     string,
+}
+
+Props :: struct {
+	path: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{path = req.path}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.overview_class = "admin-settings-link"
+	ctx.general_class = "admin-settings-link"
+	ctx.collab_class = "admin-settings-link"
+	ctx.advanced_class = "admin-settings-link"
+	ctx.themes_class = "admin-settings-link"
+	p := props.path
+	if p == "/workspace/settings" || p == "/workspace/settings/" {
+		ctx.overview_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/general") {
+		ctx.general_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/collaboration") {
+		ctx.collab_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/advanced") {
+		ctx.advanced_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/themes") {
+		ctx.themes_class = "admin-settings-link is-active"
+	}
+}
+</script>
+<template>
+	<div class="admin-settings-shell">
+		<nav class="admin-settings-tabs" aria-label="Settings sections">
+			<a class={ctx.overview_class} href="/workspace/settings">Overview</a>
+			<a class={ctx.general_class} href="/workspace/settings/general">General</a>
+			<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
+			<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
+			<a class={ctx.themes_class} href="/workspace/settings/themes">Themes</a>
+		</nav>
+		<div class="admin-settings-content"><slot /></div>
+	</div>
+</template>
+<style>
+.admin-settings-shell { display: flex; flex-direction: column; gap: 22px; max-width: 1040px; }
+.admin-settings-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.admin-settings-link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 7px; color: var(--text-muted); text-decoration: none; font-size: 13px; font-weight: 600; }
+.admin-settings-link:hover { background: var(--hover); color: var(--ink); }
+.admin-settings-link.is-active { background: var(--hover); color: var(--ink); }
+.admin-settings-content { min-width: 0; }
+</style>

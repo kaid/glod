@@ -1,0 +1,241 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Diff_Section :: struct {
+	label: string,
+	lines: []app.Diff_Line,
+	changed: bool,
+	badge: string,
+	badge_class: string,
+}
+
+Diff_Option :: struct {
+	value:    string,
+	label:    string,
+	selected: bool,
+}
+
+State :: struct {
+	found:       bool,
+	error:       string,
+	story_title: string,
+	from_label:  string,
+	to_label:    string,
+	from_value:  string,
+	to_value:    string,
+	to_options:  []Diff_Option,
+	form_action: string,
+	sections:    []Diff_Section,
+	edit_href:   string,
+	back_href:   string,
+}
+
+Props :: struct {
+	found:       bool,
+	error:       string,
+	story_title: string,
+	from_label:  string,
+	to_label:    string,
+	from_value:  string,
+	to_value:    string,
+	to_options:  []Diff_Option,
+	form_action: string,
+	sections:    []Diff_Section,
+	edit_href:   string,
+	back_href:   string,
+}
+
+section_changed :: proc(lines: []app.Diff_Line) -> bool {
+	for l in lines {
+		if l.prefix != " " do return true
+	}
+	return false
+}
+
+make_section :: proc(label, old_text, new_text: string) -> Diff_Section {
+	lines := app.diff_text_lines(old_text, new_text)
+	changed := section_changed(lines)
+	badge := "unchanged"
+	badge_class := "diff-badge diff-unchanged"
+	if changed {
+		badge = "changed"
+		badge_class = "diff-badge diff-changed"
+	}
+	return Diff_Section{label = label, lines = lines, changed = changed, badge = badge, badge_class = badge_class}
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	uid_raw, ok := hg.load_local_ok(req, "uid")
+	if !ok || len(uid_raw) == 0 do return {}, "Sign in required."
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok do return {}, "Sign in required."
+	id_raw := hg.load_param(req, "id")
+	sid, sok := app.parse_i64(id_raw)
+	if !sok do return {}, "Story not found."
+	st, found := app.get_story(sid)
+	if !found || !app.can_edit_story(uid, st.id) do return {}, "Story not found."
+	from_text := hg.load_query(req, "from")
+	from_id, fok := app.parse_i64(from_text)
+	if !fok || from_id <= 0 do return Props{found = true, error = "Choose a revision to compare.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+	from_rev, rok := app.get_story_revision(sid, from_id)
+	if !rok do return Props{found = true, error = "Revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+
+	to_title_text := st.title
+	to_subtitle := st.subtitle
+	to_tags := app.tags_input_value(st.tags)
+	to_cover := st.cover_image
+	to_body := st.body
+	to_label := "Current draft"
+	to_value := ""
+	to_id_text := strings.trim_space(hg.load_query(req, "to"))
+	if len(to_id_text) > 0 {
+		to_id, tok := app.parse_i64(to_id_text)
+		if !tok || to_id <= 0 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		to_rev, tok2 := app.get_story_revision(sid, to_id)
+		if !tok2 do return Props{found = true, error = "Target revision not found.", story_title = st.title, back_href = fmt.tprintf("/workspace/story/%d/revisions", sid), edit_href = app.write_path(sid)}, ""
+		to_title_text = to_rev.title
+		to_subtitle = to_rev.subtitle
+		to_tags = to_rev.tags
+		to_cover = to_rev.cover_image
+		to_body = to_rev.body
+		to_value = app.i64_string(to_rev.id)
+		to_label = fmt.tprintf("Revision #%d (%s)", to_rev.id, app.format_date(to_rev.created_at))
+		if len(to_rev.note) > 0 do to_label = fmt.tprintf("%s · %s", to_label, to_rev.note)
+	}
+	all_revs := app.list_story_revisions(sid)
+	to_options := make([dynamic]Diff_Option, 0, len(all_revs) + 1)
+	append(&to_options, Diff_Option{value = "", label = "Current draft", selected = to_value == ""})
+	for r in all_revs {
+		if r.id == from_rev.id do continue
+		label := fmt.tprintf("Revision #%d · %s · %s", r.id, app.format_date(r.created_at), r.editor_name)
+		if len(r.note) > 0 do label = fmt.tprintf("%s · %s", label, r.note)
+		id_text := app.i64_string(r.id)
+		append(&to_options, Diff_Option{value = id_text, label = label, selected = to_value == id_text})
+	}
+
+	sections := make([dynamic]Diff_Section, 0, 6)
+	append(&sections, make_section("Title", from_rev.title, to_title_text))
+	append(&sections, make_section("Subtitle", from_rev.subtitle, to_subtitle))
+	append(&sections, make_section("Tags", from_rev.tags, to_tags))
+	append(&sections, make_section("Cover image", from_rev.cover_image, to_cover))
+	append(&sections, make_section("Body", app.html_to_diff_text(from_rev.body), app.html_to_diff_text(to_body)))
+
+	from_label := fmt.tprintf("Revision #%d (%s)", from_rev.id, app.format_date(from_rev.created_at))
+	if len(from_rev.note) > 0 do from_label = fmt.tprintf("%s · %s", from_label, from_rev.note)
+	story_title := st.title
+	if len(story_title) == 0 do story_title = "Untitled story"
+	return Props{
+		found = true,
+		story_title = story_title,
+		from_label = from_label,
+		to_label = to_label,
+		from_value = app.i64_string(from_rev.id),
+		to_value = to_value,
+		to_options = to_options[:],
+		form_action = fmt.tprintf("/workspace/story/%d/revisions/compare", sid),
+		sections = sections[:],
+		edit_href = app.write_path(sid),
+		back_href = fmt.tprintf("/workspace/story/%d/revisions", sid),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.found = props.found
+	ctx.error = props.error
+	ctx.story_title = props.story_title
+	ctx.from_label = props.from_label
+	ctx.to_label = props.to_label
+	ctx.from_value = props.from_value
+	ctx.to_value = props.to_value
+	ctx.to_options = props.to_options
+	ctx.form_action = props.form_action
+	ctx.sections = props.sections
+	ctx.edit_href = props.edit_href
+	ctx.back_href = props.back_href
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = fmt.tprintf("Compare — %s — Muninn", ctx.story_title)}
+}
+</script>
+<template>
+	<div class="admin-wrap diff-wrap">
+		<a class="admin-back" href={ctx.back_href}>← Revision history</a>
+		<h1 class="admin-title">Compare revisions</h1>
+		<p class="admin-sub">{ctx.story_title}</p>
+		{#if len(ctx.error) > 0}
+			<div class="admin-error" role="alert">{ctx.error}</div>
+		{/if}
+		{#if ctx.found && len(ctx.error) == 0}
+			<div class="diff-head">
+				<div class="diff-side diff-side-old">
+					<span class="diff-side-label">From</span>
+					<span class="diff-side-value">{ctx.from_label}</span>
+				</div>
+				<span class="diff-arrow">→</span>
+				<div class="diff-side diff-side-new">
+					<span class="diff-side-label">To</span>
+					<span class="diff-side-value">{ctx.to_label}</span>
+				</div>
+			</div>
+			<form class="diff-controls" method="GET" action={ctx.form_action}>
+				<input type="hidden" name="from" value={ctx.from_value} />
+				<label class="diff-controls-label" for="diff-to">Compare with</label>
+				<div class="diff-select-wrap">
+					<Select id="diff-to" name="to" value={ctx.to_value} label={ctx.to_label} placeholder="Current draft">
+						{#each ctx.to_options as opt (opt.value)}
+							<SelectItem value={opt.value} selected={opt.selected}>{opt.label}</SelectItem>
+						{/each}
+					</Select>
+				</div>
+				<button class="diff-apply" type="submit">Update diff</button>
+			</form>
+			{#each ctx.sections as section (section.label)}
+				<section class="diff-section">
+					<header class="diff-section-head">
+						<h2 class="diff-section-title">{section.label}</h2>
+						<span class={section.badge_class}>{section.badge}</span>
+					</header>
+					<div class="diff-lines">
+						{#each section.lines as line}
+							<div class={line.row_class}>
+								<span class={line.prefix_class}>{line.prefix}</span>
+								<span class="diff-text">{line.text}</span>
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		{/if}
+	</div>
+</template>
+<style>
+.admin-wrap { max-width: 920px; margin: 0; padding: 0; }
+.admin-back { color: var(--text-muted); text-decoration: none; font-size: 14px; }
+.admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
+.admin-sub { margin: 0 0 20px; color: var(--text-muted); font-family: var(--serif); font-size: 19px; }
+.admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+.diff-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.diff-side { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.diff-side-label { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.diff-side-value { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.diff-arrow { font-size: 20px; color: var(--text-muted); }
+.diff-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 22px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.diff-controls-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.diff-select-wrap { flex: 1; min-width: 220px; }
+.diff-apply { height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
+.diff-apply:hover { background: var(--hover); }
+.diff-section { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 16px; background: var(--paper); }
+.diff-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--hover); }
+.diff-section-title { margin: 0; font-family: var(--serif); font-size: 18px; }
+.diff-badge { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.diff-changed { background: #fff1d6; color: #7a4b00; }
+.diff-unchanged { background: var(--paper); color: var(--text-muted); border: 1px solid var(--line); }
+.diff-lines { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; overflow-x: auto; }
+.diff-row { display: flex; gap: 10px; padding: 2px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-prefix { width: 14px; flex-shrink: 0; user-select: none; font-weight: 700; }
+.diff-add { background: #eafbf0; color: #146c12; }
+.diff-del { background: #fff1ef; color: #b91c1c; }
+.diff-same { color: var(--ink-soft); }
+.diff-text { min-width: 0; }
+</style>

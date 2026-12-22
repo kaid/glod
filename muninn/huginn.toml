@@ -1,0 +1,23 @@
+# Muninn — a small Medium-style multi-user blog built with Huginn
+[project]
+name = "muninn"
+src = "src"
+gen = "gen"
+bin = "build/app"
+port = 8090
+
+[huginn]
+collection = "huginn"
+app_collection = "muninn"
+app_path = "."
+
+[runes]
+content = "lib"
+theme = "theme.css"
+
+[deps]
+# Monorepo sibling packages. Keep these paths relative to muninn/ so the same
+# manifest works in the monorepo and in a sibling-checkout workspace.
+huginn = { source = "path:../huginn" }
+runes = { source = "path:../runes" }
+andvari = { source = "path:../andvari" }
