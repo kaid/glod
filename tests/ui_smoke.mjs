@@ -1557,6 +1557,11 @@ try {
 	assert(await waitForScript('/presence.js'), 'soft nav should load presence.js');
 	await wait(`document.querySelector('[data-editor-content]')?.getAttribute('data-editor-ready') === '1'`, 5000);
 	await assertLazyScripts(['/admin-stories.js', '/presence-list.js', '/editor.js', '/presence.js'], 'soft nav editor');
+	// View site crosses from the workspace layout island to the public site layout island.
+	await ev(`document.querySelector('.admin-sidebar .admin-sidebar-links a[href="/"]').click()`);
+	await wait(`location.pathname === '/' && !!document.querySelector('.site-header') && !document.querySelector('.admin-shell')`, 6000);
+	assert(await ev(`getComputedStyle(document.querySelector('.site-header')).display !== 'none' && document.querySelector('.site header.site-header .logo')?.textContent.trim().length > 0`), 'View site should switch from the workspace layout to the public site layout');
+	assert(await ev(`document.body.innerText.includes('Latest stories') || document.body.innerText.includes('Nothing published yet.') || !!document.querySelector('.feed')`), 'View site should render the public home feed');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}

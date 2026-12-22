@@ -421,27 +421,33 @@
 
 .theme-swiss.site .andvari-input-group,
 .theme-swiss.site .home-search-group,
+.theme-swiss.site .andvari-search-input,
+.theme-swiss.site .andvari-search,
 .theme-swiss.site .comment-report-field .andvari-input-group {
 	border-radius: 0;
 	border: 2px solid var(--swiss-ink);
 	background: var(--swiss-paper);
 	box-shadow: 2px 2px 0 0 var(--swiss-ink);
 	height: 36px;
+	padding: 0 !important;
+	gap: 0 !important;
 	overflow: hidden;
 }
 .theme-swiss.site .andvari-input-group input,
-.theme-swiss.site .home-search-group input {
+.theme-swiss.site .home-search-group input,
+.theme-swiss.site .andvari-search-input input {
 	border: 0 !important;
 	background: transparent !important;
 	border-radius: 0 !important;
-	height: 32px;
+	height: 100% !important;
 	font-family: var(--font-sans);
 	font-size: 13px;
 	color: var(--swiss-ink);
 	box-shadow: none !important;
 }
 .theme-swiss.site .andvari-input-group button,
-.theme-swiss.site .home-search-group button {
+.theme-swiss.site .home-search-group button,
+.theme-swiss.site .andvari-search-input button {
 	border-radius: 0 !important;
 	border: 0 !important;
 	border-left: 2px solid var(--swiss-ink) !important;
@@ -451,7 +457,8 @@
 	font-size: 9px;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	height: 32px;
+	height: 100% !important;
+	margin: 0 !important;
 	box-shadow: none !important;
 }
 .theme-swiss.site .andvari-input-group button:hover { background: var(--swiss-red) !important; }
@@ -2843,49 +2850,53 @@ h1, h2, h3 { color: var(--ink); }
 	color: var(--bw-ink);
 }
 
-/* footer */
+/* footer — compact editorial strip (no giant landing-page wordmark) */
 .theme-blogware.site .site-footer {
 	display: flex;
 	flex-wrap: wrap;
-	justify-content: space-between;
 	align-items: center;
-	gap: 14px;
-	max-width: none;
-	margin: 0;
-	padding: 0 clamp(18px, 4.2vw, 60px) 22px;
+	justify-content: space-between;
+	gap: 14px 22px;
+	max-width: 1360px;
+	margin: 0 auto;
+	padding: 20px clamp(18px, 4.2vw, 60px) 26px;
 	border-top: var(--bw-border);
-	background: var(--bw-paper);
+	background: transparent;
 	font-family: var(--font-mono);
 	font-size: 10px;
 	letter-spacing: .1em;
 	text-transform: uppercase;
-	color: var(--bw-ink-40);
+	color: var(--bw-ink-60);
 }
-.theme-blogware.site .site-footer::before {
-	content: attr(data-brand);
-	display: block;
-	flex: 0 0 100%;
-	overflow: hidden;
-	padding-top: clamp(10px, 1.6vw, 18px);
-	padding-bottom: 6px;
-	border-bottom: var(--bw-hair);
-	font-family: var(--font-serif);
-	font-weight: 700;
-	font-size: clamp(52px, 18.6vw, 244px);
-	line-height: .76;
-	letter-spacing: -0.055em;
-	text-transform: uppercase;
-	white-space: nowrap;
-	color: var(--bw-ink);
+.theme-blogware.site .site-footer > span:first-child {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+}
+.theme-blogware.site .site-footer > span:first-child::before {
+	content: "";
+	width: 12px;
+	height: 12px;
+	background: var(--bw-ink);
+	box-shadow: 3px 3px 0 0 var(--bw-red);
+	flex: none;
+}
+.theme-blogware.site .site-footer > span:last-child {
+	display: inline-flex;
+	align-items: center;
+	gap: 16px;
+	margin-left: auto;
 }
 .theme-blogware.site .site-footer .nav-link {
 	font-family: var(--font-mono);
 	font-size: 10px;
+	font-weight: 500;
 	letter-spacing: .1em;
 	text-transform: uppercase;
+	color: var(--bw-ink);
 	border-bottom: 1px solid transparent;
 }
-.theme-blogware.site .site-footer .nav-link:hover { border-bottom-color: var(--bw-ink); }
+.theme-blogware.site .site-footer .nav-link:hover { color: var(--bw-red); border-bottom-color: var(--bw-red); }
 
 /* buttons & controls */
 .theme-blogware.site .bg-primary,
@@ -3781,5 +3792,7 @@ h1, h2, h3 { color: var(--ink); }
 	.theme-blogware.site .tag-story { padding-left: 64px; }
 	.theme-blogware.site .story-card::before,
 	.theme-blogware.site .tag-story::before { left: 16px; }
-	.theme-blogware.site .site-footer::before { font-size: clamp(44px, 17vw, 140px); }
 }
+
+/* Keep settings General cards/alerts aligned with the page header width. */
+.admin-shell .admin-content .admin-settings-form { max-width: none !important; width: 100%; }
