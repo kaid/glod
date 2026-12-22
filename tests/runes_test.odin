@@ -56,7 +56,7 @@ test_css_generation_shadcn_subset :: proc(t: ^testing.T) {
 		"bg-primary", "text-primary-foreground", "hover:bg-primary/90",
 		"h-10", "px-4", "py-2", "w-1/2", "border", "border-input", "rounded-full",
 		"dark:bg-background", "md:grid-cols-2", "data-[state=open]:bg-accent",
-		"bg-[#123456]", "-mt-2", "animate-pulse", "not-a-real-class",
+		"bg-[#123456]", "-mt-2", "animate-pulse", "invisible", "not-a-real-class",
 	}
 	res := rbuild.generate_css(cands, rbuild.Generate_Options{preflight = true})
 	css := res.css
@@ -71,6 +71,7 @@ test_css_generation_shadcn_subset :: proc(t: ^testing.T) {
 	testing.expect(t, has(css, "color-mix(in srgb, var(--primary) 90%, transparent)"))
 	testing.expect(t, has(css, ".focus-visible\\:ring-2:focus-visible {"))
 	testing.expect(t, has(css, "--rune-ring-w: 2px"))
+	testing.expect(t, has(css, ".invisible { visibility: hidden; }"))
 	testing.expect(t, has(css, ".dark .dark\\:bg-background {"))
 	testing.expect(t, has(css, "@media (min-width: 48rem)"))
 	testing.expect(t, has(css, "[data-state=\"open\"]"))

@@ -405,7 +405,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 		case "block", "inline-block", "inline", "flex", "inline-flex", "grid", "inline-grid", "hidden", "contents", "table", "table-row", "table-cell", "flow-root":
 			emit_decl(&bldr, "display", b == "hidden" ? "none" : b, important)
 		case "static", "fixed", "absolute", "relative", "sticky": emit_decl(&bldr, "position", b, important)
-		case "visible", "invisible", "collapse": emit_decl(&bldr, "visibility", b, important)
+		case "visible", "invisible", "collapse": emit_decl(&bldr, "visibility", b == "invisible" ? "hidden" : b, important)
 		case "italic": emit_decl(&bldr, "font-style", "italic", important)
 		case "not-italic": emit_decl(&bldr, "font-style", "normal", important)
 		case "underline", "overline", "line-through", "no-underline":
