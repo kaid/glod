@@ -75,14 +75,38 @@ scan_text_into :: proc(source: string, set: ^map[string]bool) {
 scan_literal_into :: proc(literal: string, set: ^map[string]bool) {
 	i := 0
 	for i < len(literal) {
-		for i < len(literal) && (literal[i] == ' ' || literal[i] == '\t' || literal[i] == '\n' || literal[i] == '\r') do i += 1
+		// Skip whitespace and HTML/attribute punctuation.
+		for i < len(literal) {
+			ch := literal[i]
+			if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '"' || ch == '\'' || ch == '<' || ch == '>' || ch == '=' || ch == '{' || ch == '}' || ch == ';' || ch == ',' {
+				i += 1
+				continue
+			}
+			break
+		}
+		if i >= len(literal) do break
 		start := i
-		for i < len(literal) && literal[i] != ' ' && literal[i] != '\t' && literal[i] != '\n' && literal[i] != '\r' do i += 1
-		if start >= i do continue
+		depth := 0
+		for i < len(literal) {
+			ch := literal[i]
+			if ch == '[' {
+				depth += 1
+				i += 1
+				continue
+			}
+			if ch == ']' {
+				if depth > 0 do depth -= 1
+				i += 1
+				continue
+			}
+			if depth == 0 {
+				if ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '"' || ch == '\'' || ch == '<' || ch == '>' || ch == '=' || ch == '{' || ch == '}' || ch == ';' || ch == ',' {
+					break
+				}
+			}
+			i += 1
+		}
 		token := literal[start:i]
-		// Drop surrounding punctuation common in HTML/attribute fragments.
-		for len(token) > 0 && (token[0] == ';' || token[0] == ',' || token[0] == '"' || token[0] == '\'') do token = token[1:]
-		for len(token) > 0 && (token[len(token) - 1] == ';' || token[len(token) - 1] == ',' || token[len(token) - 1] == '"' || token[len(token) - 1] == '\'') do token = token[:len(token) - 1]
 		if len(token) > 0 {
 			key := strings.clone(token, context.allocator)
 			if key in set^ {

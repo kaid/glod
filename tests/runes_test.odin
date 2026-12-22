@@ -44,6 +44,16 @@ cls := rune.cx("rounded-md", "bg-background", disabled ? "opacity-50" : "")
 	testing.expect(t, contains(found, "bg-background"))
 	testing.expect(t, contains(found, "opacity-50"))
 	testing.expect(t, !contains(found, "bg-red-500"))
+	html_src := `strings.write_string(&b, ` + "`" + `<div class="andvari-dialog-body mt-3 leading-[1.55]"><form action="/"><button class="tracking-tight">Search</button>` + "`" + `)`
+	found2 := rbuild.scan_text(html_src)
+	defer {
+		for c in found2 do delete(c)
+		delete(found2)
+	}
+	testing.expect(t, contains(found2, "leading-[1.55]"))
+	testing.expect(t, contains(found2, "tracking-tight"))
+	testing.expect(t, !contains(found2, "leading-[1.55]\"><form"))
+	testing.expect(t, !contains(found2, "tracking-tight\">Search"))
 }
 
 @(test)
