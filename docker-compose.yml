@@ -13,7 +13,6 @@ services:
       MUNINN_CONFIG: /data/muninn.toml
       MUNINN_DB: /data/muninn.db
       MUNINN_UPLOADS: /data/uploads
-      MUNINN_SESSION_FILE: /data/muninn_sessions.tsv
       # Optional overrides; empty values fall back to /data/muninn.toml.
       MUNINN_BASE_URL: ${MUNINN_BASE_URL:-}
       MUNINN_SITE_NAME: ${MUNINN_SITE_NAME:-}

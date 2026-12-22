@@ -56,7 +56,6 @@ ENV HUGINN_HOST=0.0.0.0 \
     MUNINN_CONFIG=/data/muninn.toml \
     MUNINN_DB=/data/muninn.db \
     MUNINN_UPLOADS=/data/uploads \
-    MUNINN_SESSION_FILE=/data/muninn_sessions.tsv
 EXPOSE 8085
 VOLUME ["/data", "/backups"]
 USER muninn

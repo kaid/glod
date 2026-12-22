@@ -155,7 +155,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 16);
+	assert.equal(healthJson.schema, 17);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -242,7 +242,8 @@ try {
 	assert.equal(setupRes.res.headers.get('location'), '/workspace/write');
 	assert(setupRes.cookie, 'setup should sign in the first admin');
 	let ada = setupRes.cookie;
-	assert(fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'default session file should be created');
+	assert(!fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'sessions should no longer use a TSV file');
+	assert(Number(queryDb('SELECT COUNT(*) FROM sessions')) > 0, 'login should create a row in the DB sessions table');
 	const writeHtml = await (await fetch(base + '/workspace/write', { headers: { Cookie: ada } })).text();
 	assertScripts(writeHtml, 'write');
 	const iconMatch = /\/icons\.svg\?v=[0-9a-f]+/.exec(writeHtml);
@@ -990,8 +991,10 @@ try {
 	const collabEmailSaved = await (await fetch(base + '/workspace/settings/collaboration?email_saved=1', { headers: { Cookie: ada } })).text();
 	assert(collabEmailSaved.includes('Email settings saved.'));
 	assert(collabEmailSaved.includes('smtp.test.local') && collabEmailSaved.includes('invites@example.com'));
+	assert.equal(queryDb("SELECT value FROM settings WHERE key = 'smtp_host'"), 'smtp.test.local', 'SMTP host should persist in DB settings');
+	assert.equal(queryDb("SELECT value FROM settings WHERE key = 'smtp_port'"), '2525', 'SMTP port should persist in DB settings');
 	const cfgText = fs.readFileSync(path.join(tmp, 'muninn.toml'), 'utf8');
-	assert(cfgText.includes('smtp_host = "smtp.test.local"') && cfgText.includes('smtp_port = "2525"'), 'SMTP settings should persist in muninn.toml');
+	assert(!cfgText.includes('smtp_host'), 'runtime settings should not be written to muninn.toml');
 	const advancedEmail = await (await fetch(base + '/workspace/settings/advanced', { headers: { Cookie: ada } })).text();
 	assert(advancedEmail.includes('smtp.test.local:2525'), 'advanced settings should show SMTP summary');
 	let clearEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: '', smtp_port: '587', smtp_user: '', smtp_password: '', smtp_from: '', smtp_tls: 'starttls' }, ada);

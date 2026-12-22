@@ -35,6 +35,8 @@ foreign sqlite {
 	sqlite3_finalize :: proc(stmt: ^SQLite3_Stmt) -> c.int ---
 	sqlite3_step :: proc(stmt: ^SQLite3_Stmt) -> c.int ---
 	sqlite3_bind_text :: proc(stmt: ^SQLite3_Stmt, idx: c.int, val: cstring, n: c.int, destructor: rawptr) -> c.int ---
+	sqlite3_bind_blob :: proc(stmt: ^SQLite3_Stmt, idx: c.int, val: rawptr, n: c.int, destructor: rawptr) -> c.int ---
+	sqlite3_column_blob :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> rawptr ---
 	sqlite3_bind_int64 :: proc(stmt: ^SQLite3_Stmt, idx: c.int, val: i64) -> c.int ---
 	sqlite3_column_text :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> cstring ---
 	sqlite3_column_bytes :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> c.int ---
@@ -50,15 +52,18 @@ g_db_ready: bool
 
 g_runtime_ready: bool
 
-// Lazy runtime init called from middleware before any session access. Defaults
-// the framework's file-backed session store so logins survive server restarts;
-// override with MUNINN_SESSION_FILE or HUGINN_SESSION_FILE.
+// Lazy runtime init called from middleware before any session access. Sessions
+// are stored in SQLite (sessions table) via Huginn's pluggable session backend.
 ensure_runtime :: proc() {
 	if g_runtime_ready do return
 	g_runtime_ready = true
-	if len(os.get_env("HUGINN_SESSION_FILE", context.allocator)) == 0 {
-		_ = os.set_env("HUGINN_SESSION_FILE", session_file_path())
-	}
+	server.session_store_set_backend(server.Session_Backend{
+		ctx = nil,
+		put = session_db_put,
+		get = session_db_get,
+		revoke = session_db_revoke,
+		prune = session_db_prune,
+	})
 	prune_orphan_uploads(86400)
 }
 
@@ -329,6 +334,42 @@ CREATE TABLE IF NOT EXISTS account_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_account_tokens_hash ON account_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, kind, id DESC);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE TABLE IF NOT EXISTS themes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT '0.0.0',
+  api INTEGER NOT NULL DEFAULT 1,
+  extends TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  manifest TEXT NOT NULL DEFAULT '',
+  template_source TEXT NOT NULL DEFAULT '',
+  template_hash TEXT NOT NULL DEFAULT '',
+  builtin INTEGER NOT NULL DEFAULT 0,
+  installed_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS theme_assets (
+  theme_id INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+  content BLOB NOT NULL,
+  sha256 TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (theme_id, path)
+);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -392,6 +433,7 @@ CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, ki
 	csql_email_idx, _ := strings.clone_to_cstring("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(email) WHERE email != ''", context.allocator)
 	_ = sqlite3_exec(g_db, csql_email_idx, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
+	settings_seed_legacy_raw()
 	if !g_fts_ready {
 		g_fts_ready = true
 		fc := 0
@@ -409,7 +451,7 @@ CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, ki
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 16
+CURRENT_SCHEMA_VERSION :: 17
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -3196,6 +3238,7 @@ reset_db_connection :: proc() {
 	g_db = nil
 	g_db_ready = false
 	g_fts_ready = false
+	settings_cache_clear()
 }
 
 setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, admin_password: string) -> (user_id: i64, err: string) {
@@ -3210,10 +3253,10 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	init_cfg.setup_complete = false
 	if len(init_cfg.db) == 0 do init_cfg.db = "muninn.db"
 	if len(init_cfg.uploads) == 0 do init_cfg.uploads = "uploads"
-	if len(init_cfg.session_file) == 0 do init_cfg.session_file = "muninn_sessions.tsv"
-	if !save_runtime_config(init_cfg) do return 0, "Could not write runtime configuration."
+	if !save_bootstrap_config(init_cfg) do return 0, "Could not write runtime configuration."
 	reset_db_connection()
 	if !db_ensure() do return 0, strings.concatenate([]string{"Cannot open database: ", db_last_error()}, context.allocator)
+	if !settings_write_from_config(init_cfg, false) do return 0, "Could not write site settings."
 	serr := storage_test_current()
 	if len(serr) > 0 do return 0, serr
 	existing := user_count()
@@ -3228,9 +3271,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	} else {
 		user_id = 0
 	}
-	final_cfg := init_cfg
-	final_cfg.setup_complete = true
-	if !save_runtime_config(final_cfg) do return 0, "Could not finalize runtime configuration."
+	if !setting_put("setup_complete", "true") do return 0, "Could not finalize runtime configuration."
 	return user_id, ""
 }
 
@@ -3252,21 +3293,22 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	if len(tagline) > 120 do return "Site tagline is too long (max 120 characters)."
 	desc := strings.trim_space(site_description)
 	if len(desc) > 400 do return "Site description is too long (max 400 characters)."
-	cfg := runtime_config()
-	cfg.site_name = name
-	cfg.base_url = bu
-	cfg.site_tagline = tagline
-	cfg.site_description = desc
-	cfg.comments_enabled = comments_enabled
-	cfg.prefetch_enabled = prefetch_enabled
 	mode := strings.to_lower(strings.trim_space(registration_mode), context.allocator)
 	if mode != "open" && mode != "invite" && mode != "closed" do return "Choose a valid registration mode."
-	cfg.registration_mode = mode
 	theme_raw := strings.to_lower(strings.trim_space(public_theme), context.allocator)
-	if len(theme_raw) == 0 do theme_raw = normalize_public_theme(cfg.public_theme)
-	if theme_raw != "blogware" && theme_raw != "marathon" && theme_raw != "swiss" do return "Choose a valid public theme."
-	cfg.public_theme = theme_raw
-	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
+	if len(theme_raw) == 0 do theme_raw = setting_app("public_theme", runtime_config().public_theme)
+	theme_raw = normalize_public_theme(theme_raw)
+	if !theme_exists(theme_raw) do return "Choose a valid public theme."
+	all_ok := true
+	all_ok = setting_put("site_name", name) && all_ok
+	all_ok = setting_put("base_url", bu) && all_ok
+	all_ok = setting_put("site_tagline", tagline) && all_ok
+	all_ok = setting_put("site_description", desc) && all_ok
+	all_ok = setting_put("comments_enabled", comments_enabled ? "true" : "false") && all_ok
+	all_ok = setting_put("prefetch_enabled", prefetch_enabled ? "true" : "false") && all_ok
+	all_ok = setting_put("registration_mode", mode) && all_ok
+	all_ok = setting_put("public_theme", theme_raw) && all_ok
+	if !all_ok do return "Could not write site settings."
 	record_audit(actor_id, "settings_update", "settings", 0, "site")
 	return ""
 }
@@ -3281,7 +3323,7 @@ runtime_summary :: proc() -> Runtime_Summary {
 		base_url = len(bu) > 0 ? bu : "Not set",
 		db = db_path(),
 		uploads = uploads_dir(),
-		session_file = session_file_path(),
+		session_file = "SQLite sessions table",
 		storage_backend = backend,
 		max_upload = format_bytes(i64(max_upload_bytes())),
 		email_delivery = smtp_summary(),

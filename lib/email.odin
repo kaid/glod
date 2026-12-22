@@ -784,21 +784,19 @@ enqueue_notification_email :: proc(recipient_id, actor_id: i64, kind: string, st
 }
 
 email_settings :: proc() -> Email_Settings {
-	cfg := runtime_config()
-	tls := normalize_smtp_tls(cfg.smtp_tls)
-	port := cfg.smtp_port
+	host, port, user, password, from_addr, tls := smtp_stored_config()
 	if len(port) == 0 do port = "587"
 	label := "STARTTLS"
 	if tls == "ssl" do label = "SMTPS (implicit TLS)"
 	else if tls == "none" do label = "None (plain SMTP)"
 	return Email_Settings{
-		host = cfg.smtp_host,
+		host = host,
 		port = port,
-		user = cfg.smtp_user,
-		from = cfg.smtp_from,
+		user = user,
+		from = from_addr,
 		tls_mode = tls,
 		tls_label = label,
-		has_password = len(cfg.smtp_password) > 0,
+		has_password = len(password) > 0,
 		configured = smtp_configured(),
 		summary = smtp_summary(),
 	}
@@ -818,14 +816,14 @@ update_email_settings :: proc(actor_id: i64, host, port, user, password, from_ad
 	if len(f) > 200 do return "From address is too long (max 200 characters)."
 	if len(f) > 0 && !valid_email(f) do return "From address must be a valid email address."
 	tls := normalize_smtp_tls(tls_mode)
-	cfg := runtime_config()
-	cfg.smtp_host = h
-	cfg.smtp_port = p
-	cfg.smtp_user = strings.trim_space(user)
-	if len(password) > 0 do cfg.smtp_password = password
-	cfg.smtp_from = f
-	cfg.smtp_tls = tls
-	if !save_runtime_config(cfg) do return "Could not write runtime configuration."
+	all_ok := true
+	all_ok = setting_put("smtp_host", h) && all_ok
+	all_ok = setting_put("smtp_port", p) && all_ok
+	all_ok = setting_put("smtp_user", strings.trim_space(user)) && all_ok
+	if len(password) > 0 do all_ok = setting_put("smtp_password", password) && all_ok
+	all_ok = setting_put("smtp_from", f) && all_ok
+	all_ok = setting_put("smtp_tls", tls) && all_ok
+	if !all_ok do return "Could not write runtime configuration."
 	record_audit(actor_id, "settings_update", "settings", 0, "email")
 	return ""
 }

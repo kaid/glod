@@ -18,7 +18,7 @@ const tiny = path.join(tmp, 'tiny.png');
 fs.writeFileSync(tiny, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 const server = spawn(serverBin, [String(serverPort)], {
-	env: { ...process.env, MUNINN_CONFIG: path.join(tmp, 'muninn.toml'), MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads'), MUNINN_SESSION_FILE: path.join(tmp, 'sessions.tsv') },
+	env: { ...process.env, MUNINN_CONFIG: path.join(tmp, 'muninn.toml'), MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads') },
 	stdio: 'ignore',
 });
 const browser = spawn(helium, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${cdpPort}`,

@@ -23,7 +23,6 @@ Runtime_Config :: struct {
 	base_url:       string,
 	db:             string,
 	uploads:        string,
-	session_file:   string,
 	storage_backend: string,
 	s3_endpoint:    string,
 	s3_bucket:      string,
@@ -86,7 +85,6 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		public_theme = "blogware",
 		db = "muninn.db",
 		uploads = "uploads",
-		session_file = "muninn_sessions.tsv",
 		storage_backend = "filesystem",
 		s3_prefix = "",
 		smtp_port = "587",
@@ -118,7 +116,6 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "base_url": if len(val) > 0 do cfg.base_url = strings.clone(val, heap)
 		case "db": if len(val) > 0 do cfg.db = strings.clone(val, heap)
 		case "uploads": if len(val) > 0 do cfg.uploads = strings.clone(val, heap)
-		case "session_file": if len(val) > 0 do cfg.session_file = strings.clone(val, heap)
 		case "storage_backend": if len(val) > 0 do cfg.storage_backend = strings.clone(val, heap)
 		case "s3_endpoint": cfg.s3_endpoint = strings.clone(val, heap)
 		case "s3_bucket": cfg.s3_bucket = strings.clone(val, heap)
@@ -163,29 +160,18 @@ cfg_escape :: proc(s: string) -> string {
 	return strings.to_string(b)
 }
 
-save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
+save_bootstrap_config :: proc(cfg: Runtime_Config) -> bool {
 	b := strings.builder_make()
-	strings.write_string(&b, "# Muninn runtime configuration (written by /setup)\n")
-	strings.write_string(&b, "setup_complete = ")
-	strings.write_string(&b, cfg.setup_complete ? "true" : "false")
-	strings.write_byte(&b, '\n')
+	strings.write_string(&b, "# Muninn bootstrap configuration (db, uploads, storage/secrets).\n")
+	strings.write_string(&b, "# Site settings, themes and sessions live in SQLite.\n")
 	write_kv :: proc(b: ^strings.Builder, key, value: string) {
 		strings.write_string(b, key)
 		strings.write_string(b, " = \"")
 		strings.write_string(b, cfg_escape(value))
 		strings.write_string(b, "\"\n")
 	}
-	write_kv(&b, "site_name", cfg.site_name)
-	write_kv(&b, "site_tagline", cfg.site_tagline)
-	write_kv(&b, "site_description", cfg.site_description)
-	write_kv(&b, "comments_enabled", cfg.comments_enabled ? "true" : "false")
-	write_kv(&b, "prefetch_enabled", cfg.prefetch_enabled ? "true" : "false")
-	write_kv(&b, "registration_mode", normalize_registration_mode(cfg.registration_mode))
-	write_kv(&b, "public_theme", normalize_public_theme(cfg.public_theme))
-	write_kv(&b, "base_url", cfg.base_url)
 	write_kv(&b, "db", cfg.db)
 	write_kv(&b, "uploads", cfg.uploads)
-	write_kv(&b, "session_file", cfg.session_file)
 	write_kv(&b, "storage_backend", cfg.storage_backend)
 	write_kv(&b, "s3_endpoint", cfg.s3_endpoint)
 	write_kv(&b, "s3_bucket", cfg.s3_bucket)
@@ -194,12 +180,6 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 	write_kv(&b, "s3_secret_key", cfg.s3_secret_key)
 	write_kv(&b, "s3_prefix", cfg.s3_prefix)
 	write_kv(&b, "s3_public_base", cfg.s3_public_base)
-	write_kv(&b, "smtp_host", cfg.smtp_host)
-	write_kv(&b, "smtp_port", cfg.smtp_port)
-	write_kv(&b, "smtp_user", cfg.smtp_user)
-	write_kv(&b, "smtp_password", cfg.smtp_password)
-	write_kv(&b, "smtp_from", cfg.smtp_from)
-	write_kv(&b, "smtp_tls", normalize_smtp_tls(cfg.smtp_tls))
 	path := config_file_path()
 	err := os.write_entire_file(path, strings.to_string(b))
 	if err != nil do return false
@@ -207,30 +187,37 @@ save_runtime_config :: proc(cfg: Runtime_Config) -> bool {
 	return true
 }
 
+app_setting :: proc(key: string, fallback: string) -> string {
+	if v, ok := setting_get(key); ok do return v
+	return fallback
+}
+
 setup_complete :: proc() -> bool {
 	skip := strings.to_lower(trimmed_env("MUNINN_SKIP_SETUP", "0"), context.allocator)
 	if skip == "1" || skip == "true" || skip == "yes" do return true
-	return runtime_config().setup_complete
+	cfg := runtime_config()
+	return setting_bool("setup_complete", cfg.setup_complete)
 }
 
 site_name :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_SITE_NAME", context.allocator))
 	if len(env) > 0 do return env
 	cfg := runtime_config()
-	if len(cfg.site_name) > 0 do return cfg.site_name
+	name := app_setting("site_name", cfg.site_name)
+	if len(name) > 0 do return name
 	return "Muninn"
 }
 
 site_tagline :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_SITE_TAGLINE", context.allocator))
 	if len(env) > 0 do return env
-	return runtime_config().site_tagline
+	return app_setting("site_tagline", runtime_config().site_tagline)
 }
 
 site_description :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_SITE_DESCRIPTION", context.allocator))
 	if len(env) > 0 do return env
-	return runtime_config().site_description
+	return app_setting("site_description", runtime_config().site_description)
 }
 
 comments_enabled :: proc() -> bool {
@@ -239,7 +226,8 @@ comments_enabled :: proc() -> bool {
 		if env == "0" || env == "false" || env == "no" || env == "off" do return false
 		return true
 	}
-	return runtime_config().comments_enabled
+	cfg := runtime_config()
+	return setting_bool("comments_enabled", cfg.comments_enabled)
 }
 
 prefetch_enabled :: proc() -> bool {
@@ -248,36 +236,40 @@ prefetch_enabled :: proc() -> bool {
 		if env == "0" || env == "false" || env == "no" || env == "off" do return false
 		return true
 	}
-	return runtime_config().prefetch_enabled
+	cfg := runtime_config()
+	return setting_bool("prefetch_enabled", cfg.prefetch_enabled)
 }
 
 registration_mode :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_REGISTRATION_MODE", context.allocator))
 	if len(env) > 0 do return normalize_registration_mode(env)
-	return normalize_registration_mode(runtime_config().registration_mode)
+	cfg := runtime_config()
+	return normalize_registration_mode(app_setting("registration_mode", cfg.registration_mode))
 }
 
 normalize_public_theme :: proc(raw: string) -> string {
 	v := strings.to_lower(strings.trim_space(raw), context.allocator)
 	switch v {
-	case "blogware", "blogware-admin", "blogware-front", "default": return "blogware"
+	case "", "default": return "blogware"
+	case "blogware", "blogware-admin", "blogware-front": return "blogware"
 	case "swiss", "swiss-grid", "bauhaus", "swiss-bauhaus": return "swiss"
 	case "marathon", "acid": return "marathon"
 	}
-	return "blogware"
+	return v
 }
 
 public_theme :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_PUBLIC_THEME", context.allocator))
 	if len(env) > 0 do return normalize_public_theme(env)
-	return normalize_public_theme(runtime_config().public_theme)
+	cfg := runtime_config()
+	return normalize_public_theme(app_setting("public_theme", cfg.public_theme))
 }
 
 base_url :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_BASE_URL", context.allocator))
 	if len(env) > 0 do return env
 	cfg := runtime_config()
-	return cfg.base_url
+	return app_setting("base_url", cfg.base_url)
 }
 
 db_path :: proc() -> string {
@@ -294,14 +286,6 @@ uploads_dir :: proc() -> string {
 	cfg := runtime_config()
 	if len(cfg.uploads) > 0 do return cfg.uploads
 	return "uploads"
-}
-
-session_file_path :: proc() -> string {
-	if v := strings.trim_space(os.get_env("HUGINN_SESSION_FILE", context.allocator)); len(v) > 0 do return v
-	if v := strings.trim_space(os.get_env("MUNINN_SESSION_FILE", context.allocator)); len(v) > 0 do return v
-	cfg := runtime_config()
-	if len(cfg.session_file) > 0 do return cfg.session_file
-	return "muninn_sessions.tsv"
 }
 
 storage_backend :: proc() -> string {
@@ -363,20 +347,32 @@ normalize_smtp_tls :: proc(raw: string) -> string {
 	return "starttls"
 }
 
-// Effective SMTP settings: environment variables override muninn.toml.
-smtp_config :: proc() -> (host, port, user, password, from_addr, tls_mode: string) {
+// Stored SMTP settings (DB settings with legacy muninn.toml fallback).
+smtp_stored_config :: proc() -> (host, port, user, password, from_addr, tls_mode: string) {
 	cfg := runtime_config()
+	host = app_setting("smtp_host", cfg.smtp_host)
+	port = app_setting("smtp_port", cfg.smtp_port)
+	user = app_setting("smtp_user", cfg.smtp_user)
+	password = app_setting("smtp_password", cfg.smtp_password)
+	from_addr = app_setting("smtp_from", cfg.smtp_from)
+	tls_mode = normalize_smtp_tls(app_setting("smtp_tls", cfg.smtp_tls))
+	return
+}
+
+// Effective SMTP settings: environment variables override DB/file settings.
+smtp_config :: proc() -> (host, port, user, password, from_addr, tls_mode: string) {
+	host, port, user, password, from_addr, tls_mode = smtp_stored_config()
 	env_env :: proc(name, fallback: string) -> string {
 		v := strings.trim_space(os.get_env(name, context.allocator))
 		if len(v) > 0 do return v
 		return fallback
 	}
-	host = env_env("MUNINN_SMTP_HOST", cfg.smtp_host)
-	port = env_env("MUNINN_SMTP_PORT", cfg.smtp_port)
-	user = env_env("MUNINN_SMTP_USER", cfg.smtp_user)
-	password = env_env("MUNINN_SMTP_PASSWORD", cfg.smtp_password)
-	from_addr = env_env("MUNINN_SMTP_FROM", cfg.smtp_from)
-	tls_mode = normalize_smtp_tls(env_env("MUNINN_SMTP_TLS", cfg.smtp_tls))
+	host = env_env("MUNINN_SMTP_HOST", host)
+	port = env_env("MUNINN_SMTP_PORT", port)
+	user = env_env("MUNINN_SMTP_USER", user)
+	password = env_env("MUNINN_SMTP_PASSWORD", password)
+	from_addr = env_env("MUNINN_SMTP_FROM", from_addr)
+	tls_mode = normalize_smtp_tls(env_env("MUNINN_SMTP_TLS", tls_mode))
 	if len(port) == 0 {
 		switch tls_mode {
 		case "ssl": port = "465"

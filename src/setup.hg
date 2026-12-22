@@ -89,7 +89,6 @@ setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		base_url = app.trim(hg.form_get(&fd, "base_url")),
 		db = app.trim(hg.form_get(&fd, "db_path")),
 		uploads = app.trim(hg.form_get(&fd, "uploads_dir")),
-		session_file = hg.form_get(&fd, "session_file"),
 		storage_backend = app.trim(hg.form_get(&fd, "storage_backend")),
 		s3_endpoint = app.trim(hg.form_get(&fd, "s3_endpoint")),
 		s3_bucket = app.trim(hg.form_get(&fd, "s3_bucket")),
