@@ -28,9 +28,11 @@ contact the maintainer directly if that is unavailable. Include:
 
 - Setup is one-shot: `POST /setup` returns 403 after completion and
   `setup_initialize` refuses to run again.
-- Passwords: minimum 8 characters, PBKDF2-HMAC-SHA256 with 600,000 iterations
-  (versioned `pbkdf2-sha256$iterations$salt$digest` records, legacy 60k records
-  accepted and transparently rehashed on login, constant-time digest compare).
+- Passwords: minimum 8 characters, Argon2id with OWASP parameters
+  (`m=19456 KiB, t=2, p=1`, 16-byte salt, 32-byte tag; versioned
+  `argon2id$memory$passes$parallelism$salt$digest` records). Legacy
+  `pbkdf2-sha256$...` / 60k records are accepted and transparently rehashed on login;
+  constant-time digest comparison.
   Password changes/resets revoke all sessions for the user.
 - Sessions: opaque 32-byte random IDs, HttpOnly + SameSite=Lax cookies, Secure
   when `base_url` is HTTPS, rotation on login/register/setup.

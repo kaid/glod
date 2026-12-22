@@ -256,6 +256,8 @@ try {
 	assert.equal(setupRes.res.headers.get('location'), '/workspace/write');
 	assert(setupRes.cookie, 'setup should sign in the first admin');
 	let ada = setupRes.cookie;
+	const adaHash = queryDb("SELECT password_hash FROM users WHERE username = 'ada'");
+	assert(adaHash.startsWith('argon2id$19456$2$1$'), 'passwords should be stored with Argon2id OWASP parameters: ' + adaHash.slice(0, 32));
 	assert(!fs.existsSync(path.join(tmp, 'muninn_sessions.tsv')), 'sessions should no longer use a TSV file');
 	assert(Number(queryDb('SELECT COUNT(*) FROM sessions')) > 0, 'login should create a row in the DB sessions table');
 	const writeHtml = await (await fetch(base + '/workspace/write', { headers: { Cookie: ada } })).text();

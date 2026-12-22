@@ -4,6 +4,7 @@ package app
 import "core:c"
 import "core:crypto"
 import "core:crypto/pbkdf2"
+import argon2id "core:crypto/argon2id"
 import "core:crypto/hash"
 import "core:fmt"
 import "core:os"
@@ -589,6 +590,11 @@ story_fields_error :: proc(title, subtitle, body, cover: string) -> string {
 
 PASSWORD_MIN_LENGTH :: 8
 PASSWORD_ITERATIONS :: 600_000
+ARGON2_MEMORY_KIB :: 19 * 1024
+ARGON2_PASSES :: 2
+ARGON2_PARALLELISM :: 1
+ARGON2_SALT_SIZE :: 16
+ARGON2_TAG_SIZE :: 32
 
 hash_password_iter :: proc(password: string, salt: []u8, iterations: int) -> string {
 	key: [32]u8
@@ -607,14 +613,48 @@ constant_time_equal :: proc(a, b: string) -> bool {
 	return diff == 0
 }
 
+argon2_derive :: proc(password: string, salt: []u8, memory_kib, passes, parallelism, tag_size: int) -> (digest: []u8, ok: bool) {
+	if memory_kib < 8 * parallelism || memory_kib > 1024 * 1024 || passes < 1 || passes > 64 || parallelism < 1 || parallelism > 16 || tag_size < 16 || tag_size > 128 do return nil, false
+	dst := make([]u8, tag_size)
+	params := argon2id.Parameters{memory_size = u32(memory_kib), passes = u32(passes), parallelism = u32(parallelism)}
+	err := argon2id.derive(&params, transmute([]u8)password, salt, dst)
+	if err != nil {
+		delete(dst)
+		return nil, false
+	}
+	return dst, true
+}
+
 make_password_record :: proc(password: string) -> string {
 	salt: [16]u8
 	crypto.rand_bytes(salt[:])
-	digest := hash_password_iter(password, salt[:], PASSWORD_ITERATIONS)
-	return strings.concatenate([]string{"pbkdf2-sha256$", fmt.tprintf("%d", PASSWORD_ITERATIONS), "$", hex_encode(salt[:]), "$", digest}, context.allocator)
+	digest, ok := argon2_derive(password, salt[:], ARGON2_MEMORY_KIB, ARGON2_PASSES, ARGON2_PARALLELISM, ARGON2_TAG_SIZE)
+	if !ok do return ""
+	defer delete(digest)
+	return strings.concatenate([]string{
+		"argon2id$", fmt.tprintf("%d", ARGON2_MEMORY_KIB), "$", fmt.tprintf("%d", ARGON2_PASSES), "$",
+		fmt.tprintf("%d", ARGON2_PARALLELISM), "$", hex_encode(salt[:]), "$", hex_encode(digest),
+	}, context.allocator)
 }
 
 verify_password :: proc(password, record: string) -> bool {
+	if strings.has_prefix(record, "argon2id$") {
+		parts := strings.split(record, "$", context.temp_allocator)
+		if len(parts) != 6 do return false
+		memory, mok := parse_i64(parts[1])
+		passes, pok := parse_i64(parts[2])
+		parallelism, parok := parse_i64(parts[3])
+		if !mok || !pok || !parok || memory <= 0 || passes <= 0 || parallelism <= 0 do return false
+		if memory > 1024 * 1024 || passes > 64 || parallelism > 16 do return false
+		salt, sok := hex_decode(parts[4])
+		if !sok do return false
+		expected, eok := hex_decode(parts[5])
+		if !eok || len(expected) < 16 || len(expected) > 128 do return false
+		actual, aok := argon2_derive(password, salt, int(memory), int(passes), int(parallelism), len(expected))
+		if !aok do return false
+		defer delete(actual)
+		return constant_time_equal(string(actual), string(expected))
+	}
 	if strings.has_prefix(record, "pbkdf2-sha256$") {
 		parts := strings.split(record, "$", context.temp_allocator)
 		if len(parts) != 4 do return false
@@ -636,11 +676,13 @@ verify_password :: proc(password, record: string) -> bool {
 }
 
 password_needs_rehash :: proc(record: string) -> bool {
-	if !strings.has_prefix(record, "pbkdf2-sha256$") do return true
+	if !strings.has_prefix(record, "argon2id$") do return true
 	parts := strings.split(record, "$", context.temp_allocator)
-	if len(parts) != 4 do return true
-	iters, iok := parse_i64(parts[1])
-	return !iok || int(iters) < PASSWORD_ITERATIONS
+	if len(parts) != 6 do return true
+	memory, mok := parse_i64(parts[1])
+	passes, pok := parse_i64(parts[2])
+	parallelism, parok := parse_i64(parts[3])
+	return !mok || !pok || !parok || int(memory) != ARGON2_MEMORY_KIB || int(passes) != ARGON2_PASSES || int(parallelism) != ARGON2_PARALLELISM
 }
 
 // ---------------------------------------------------------------------------
