@@ -21,7 +21,7 @@ const server = spawn(serverBin, [String(serverPort)], {
 	env: { ...process.env, MUNINN_CONFIG: path.join(tmp, 'muninn.toml'), MUNINN_DB: path.join(tmp, 'app.db'), MUNINN_UPLOADS: path.join(tmp, 'uploads') },
 	stdio: 'ignore',
 });
-const browser = spawn(helium, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${cdpPort}`,
+const browser = spawn(helium, ['--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${cdpPort}`,
 	`--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--window-size=1440,1000', 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws, seq = 0;
