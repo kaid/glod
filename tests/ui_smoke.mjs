@@ -242,6 +242,7 @@ try {
 	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
 	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false && document.querySelectorAll('[data-dtp-day]').length >= 28`, 3000);
 	assert(await ev(`!!document.querySelector('[data-dtp-month]')?.textContent.trim()`), 'calendar should render the current month');
+	assert(await ev(`(() => { const p = document.querySelector('[data-dtp-panel]'); const cs = getComputedStyle(p); const day = document.querySelector('[data-dtp-day]'); const nav = document.querySelector('[data-dtp-prev]'); const link = document.querySelector('[data-dtp-today]'); return cs.borderRadius === '0px' && parseFloat(cs.borderTopWidth) >= 2 && getComputedStyle(day).borderRadius === '0px' && getComputedStyle(nav).borderRadius === '0px' && getComputedStyle(link).borderRadius === '0px'; })()`), 'workspace date-time picker should use the square Blogware Admin style');
 	await ev(`(() => {
 		const day = Array.from(document.querySelectorAll('[data-dtp-day]')).find(b => b.getAttribute('data-dtp-day') === '15');
 		if (!day) return false;

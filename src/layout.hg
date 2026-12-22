@@ -202,7 +202,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		{#if !ctx.admin_shell}
 		<footer class="site-footer" data-brand={ctx.brand_name}>
 			<span>{ctx.footer_text}</span>
-			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a><span>Built with Huginn</span></span>
+			<span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a></span>
 		</footer>
 		{/if}
 		<script src={ctx.andvari_src}></script>

@@ -2364,6 +2364,11 @@ h1, h2, h3 { color: var(--ink); }
 }
 .admin-shell .admin-content .andvari-tag-input:focus-within { border-color: var(--admin-ink) !important; box-shadow: none !important; outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
 .admin-shell .admin-content .andvari-tag-chip {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center;
+	gap: 6px !important;
+	line-height: 1 !important;
 	border: 1px solid var(--admin-ink) !important;
 	border-radius: 0 !important;
 	background: var(--admin-ochre) !important;
@@ -2373,8 +2378,30 @@ h1, h2, h3 { color: var(--ink); }
 	font-weight: 500 !important;
 	letter-spacing: .04em;
 	text-transform: uppercase;
-	padding: 2px 5px !important;
+	padding: 2px 4px 2px 7px !important;
 }
+.admin-shell .admin-content .andvari-tag-chip > span {
+	display: inline-flex;
+	align-items: center;
+	line-height: 1 !important;
+}
+.admin-shell .admin-content .andvari-tag-remove {
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	background: transparent !important;
+	color: var(--admin-ink) !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 12px !important;
+	line-height: 1 !important;
+	opacity: .7 !important;
+}
+.admin-shell .admin-content .andvari-tag-remove:hover { opacity: 1 !important; }
 .admin-shell .admin-content .andvari-tag-field { font-family: var(--admin-sans) !important; font-size: 12px !important; }
 .admin-shell .admin-content .selection-toolbar,
 .admin-shell .admin-content .image-toolbar,
@@ -3995,3 +4022,171 @@ h1, h2, h3 { color: var(--ink); }
 	text-transform: uppercase;
 	color: var(--text-muted, rgba(13, 13, 11, .52));
 }
+
+/* ==========================================================================
+ * Workspace admin — date / time picker panels (Blogware Admin style)
+ * ========================================================================== */
+.admin-shell .admin-content .andvari-dtp-panel,
+.admin-shell .admin-content .andvari-dtr-panel {
+	border: 2px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	color: var(--admin-ink) !important;
+	box-shadow: 3px 3px 0 0 var(--admin-ink) !important;
+	font-family: var(--admin-sans) !important;
+	padding: 12px !important;
+}
+.admin-shell .admin-content .andvari-dtp-head,
+.admin-shell .admin-content .andvari-dtr-head {
+	margin-bottom: 10px;
+	padding-bottom: 9px;
+	border-bottom: 1.5px solid var(--admin-ink);
+}
+.admin-shell .admin-content .andvari-dtp-head strong,
+.admin-shell .admin-content .andvari-dtr-head strong {
+	font-family: var(--admin-sans) !important;
+	font-size: 14px !important;
+	font-weight: 650 !important;
+	letter-spacing: -0.01em;
+	color: var(--admin-ink);
+}
+.admin-shell .admin-content .andvari-dtp-nav,
+.admin-shell .admin-content .andvari-dtr-nav {
+	width: 28px !important;
+	height: 28px !important;
+	border: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	color: var(--admin-ink) !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 16px !important;
+	line-height: 1 !important;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 !important;
+}
+.admin-shell .admin-content .andvari-dtp-nav:hover,
+.admin-shell .admin-content .andvari-dtr-nav:hover { background: var(--admin-ochre) !important; }
+.admin-shell .admin-content .andvari-dtp-weekdays,
+.admin-shell .admin-content .andvari-dtr-weekdays {
+	margin-bottom: 6px !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 9px !important;
+	font-weight: 500 !important;
+	letter-spacing: .1em;
+	text-transform: uppercase;
+	color: var(--admin-ink-50) !important;
+}
+.admin-shell .admin-content .andvari-dtp-days,
+.admin-shell .admin-content .andvari-dtr-days { gap: 2px !important; }
+.admin-shell .admin-content .andvari-dtp-day,
+.admin-shell .admin-content .andvari-dtr-day {
+	width: 100% !important;
+	height: 30px !important;
+	border: 1.5px solid transparent !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	color: var(--admin-ink) !important;
+	font-family: var(--admin-sans) !important;
+	font-size: 12px !important;
+	font-weight: 500 !important;
+	padding: 0 !important;
+}
+.admin-shell .admin-content .andvari-dtp-day:hover,
+.admin-shell .admin-content .andvari-dtr-day:hover {
+	border-color: var(--admin-ink) !important;
+	background: var(--admin-ochre) !important;
+	color: var(--admin-ink) !important;
+}
+.admin-shell .admin-content .andvari-dtp-day.is-today,
+.admin-shell .admin-content .andvari-dtr-day.is-today {
+	box-shadow: inset 0 0 0 1px var(--admin-ink) !important;
+	font-weight: 650 !important;
+}
+.admin-shell .admin-content .andvari-dtp-day.is-selected,
+.admin-shell .admin-content .andvari-dtr-day.is-selected {
+	background: var(--admin-ink) !important;
+	border-color: var(--admin-ink) !important;
+	color: var(--admin-panel) !important;
+	font-weight: 650 !important;
+}
+.admin-shell .admin-content .andvari-dtr-day.is-in-range {
+	background: rgba(247, 196, 26, .32) !important;
+	border-radius: 0 !important;
+}
+.admin-shell .admin-content .andvari-dtp-day:focus-visible,
+.admin-shell .admin-content .andvari-dtr-day:focus-visible,
+.admin-shell .admin-content .andvari-dtp-nav:focus-visible,
+.admin-shell .admin-content .andvari-dtr-nav:focus-visible,
+.admin-shell .admin-content .andvari-dtp-link:focus-visible,
+.admin-shell .admin-content .andvari-dtr-link:focus-visible {
+	outline: none !important;
+	box-shadow: inset 0 0 0 1px var(--admin-ink) !important;
+}
+.admin-shell .admin-content .andvari-dtp-time,
+.admin-shell .admin-content .andvari-dtr-times {
+	border-top: 1.5px solid var(--admin-ink) !important;
+	margin-top: 10px !important;
+	padding-top: 10px !important;
+	gap: 8px !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 9px !important;
+	letter-spacing: .1em;
+	text-transform: uppercase;
+	color: var(--admin-ink-50) !important;
+}
+.admin-shell .admin-content .andvari-dtp-time span:first-child,
+.admin-shell .admin-content .andvari-dtr-time-field { color: var(--admin-ink-50) !important; font-family: var(--admin-mono) !important; font-size: 9px !important; letter-spacing: .1em; text-transform: uppercase; }
+.admin-shell .admin-content .andvari-dtp-time-input,
+.admin-shell .admin-content .andvari-dtr-time-input {
+	border: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	color: var(--admin-ink) !important;
+	height: 32px !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 11px !important;
+	padding: 0 8px !important;
+	box-shadow: none !important;
+}
+.admin-shell .admin-content .andvari-dtp-time-input:focus,
+.admin-shell .admin-content .andvari-dtr-time-input:focus { outline: none !important; box-shadow: inset 0 0 0 1px var(--admin-ink) !important; }
+.admin-shell .admin-content .andvari-dtr-summary {
+	margin: 8px 0 0 !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 9px !important;
+	letter-spacing: .04em;
+	color: var(--admin-ink-50) !important;
+}
+.admin-shell .admin-content .andvari-dtp-foot,
+.admin-shell .admin-content .andvari-dtr-foot {
+	margin-top: 12px !important;
+	padding-top: 10px;
+	border-top: 1px solid var(--admin-hair);
+	gap: 8px;
+	justify-content: flex-end !important;
+}
+.admin-shell .admin-content .andvari-dtp-link,
+.admin-shell .admin-content .andvari-dtr-link {
+	display: inline-flex;
+	align-items: center;
+	height: 28px;
+	padding: 0 10px !important;
+	border: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	color: var(--admin-ink) !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 9px !important;
+	font-weight: 500 !important;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	text-decoration: none !important;
+}
+.admin-shell .admin-content .andvari-dtp-link:hover,
+.admin-shell .admin-content .andvari-dtr-link:hover { background: var(--admin-ochre) !important; }
+.admin-shell .admin-content .andvari-dtp-link[data-dtp-today],
+.admin-shell .admin-content .andvari-dtr-link[data-dtr-today] { background: var(--admin-ochre) !important; }
+.admin-shell .admin-content .andvari-dtp-link[data-dtp-today]:hover,
+.admin-shell .admin-content .andvari-dtr-link[data-dtr-today]:hover { background: var(--admin-ink) !important; color: var(--admin-panel) !important; }
