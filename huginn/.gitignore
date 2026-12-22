@@ -1,0 +1,8 @@
+*.wasm
+*.o
+*.a
+*.so
+*.dylib
+.DS_Store
+
+*.gen.odin

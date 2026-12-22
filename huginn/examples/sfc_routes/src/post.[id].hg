@@ -1,0 +1,37 @@
+<script lang="odin">
+State :: struct {
+	id: string,
+}
+
+Props :: struct {
+	id: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	id := hg.load_param(req, "id")
+	if id == "0" do return {}, "post not found"
+	return Props{id = id}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.id = props.id
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{
+		title       = fmt.tprintf("Post %s - Huginn", ctx.id),
+		description = fmt.tprintf("Post %s page", ctx.id),
+		canonical   = fmt.tprintf("/post/%s", ctx.id),
+	}
+}
+</script>
+<template>
+	<div class="post">
+		<h1>Post</h1>
+		<p class="post_id">{ctx.id}</p>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.post { padding: 1rem; }
+</style>

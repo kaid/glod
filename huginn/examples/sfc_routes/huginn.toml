@@ -1,0 +1,11 @@
+# Huginn full example project configuration
+[project]
+name = "huginn_routes_example"
+src = "src"
+gen = "gen"
+bin = "build/app"
+port = 8085
+
+[huginn]
+collection = "huginn"
+sdk = "../.."

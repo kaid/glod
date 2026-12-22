@@ -1,0 +1,23 @@
+<script lang="odin">
+State :: struct {
+	base: ^hg.Signal(int),
+}
+
+Props :: struct {
+	start: i64,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.base = hg.create_signal(int(props.start))
+}
+</script>
+<template>
+	<div class="page">
+		<h1>Compose</h1>
+		<span class="base">{hg.get(ctx.base)}</span>
+		<Counter initial={i64(hg.get(ctx.base))} />
+	</div>
+</template>
+<style>
+.page { padding: 1rem; }
+</style>

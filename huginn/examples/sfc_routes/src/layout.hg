@@ -1,0 +1,40 @@
+<script lang="odin">
+State :: struct {
+	site:   string,
+	visits: ^hg.Signal(int),
+}
+
+Props :: struct {
+	site: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	site := hg.load_query(req, "site")
+	if len(site) == 0 do site = "Huginn Site"
+	return Props{site = site}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site = props.site
+	ctx.visits = hg.create_signal(0)
+}
+
+visit :: proc(ctx: ^State) {
+	hg.set(ctx.visits, hg.get(ctx.visits) + 1)
+}
+</script>
+<template>
+	<div class="layout">
+		<link rel="stylesheet" href="/site.css" />
+		<header>
+			<span class="brand">{ctx.site}</span>
+			<button class="layout_visit" @click={visit}>visit</button>
+			<span class="layout_visits">{hg.get(ctx.visits)}</span>
+		</header>
+		<main><slot /></main>
+		<footer>footer</footer>
+	</div>
+</template>
+<style>
+.layout { min-height: 100vh; }
+</style>

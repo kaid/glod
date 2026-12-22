@@ -1,0 +1,26 @@
+<script lang="odin">
+State :: struct {
+	count: ^hg.Signal(int),
+}
+
+Props :: struct {
+	initial: i64,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.count = hg.create_signal(int(props.initial))
+}
+
+inc :: proc(ctx: ^State) {
+	hg.set(ctx.count, hg.get(ctx.count) + 1)
+}
+</script>
+<template>
+	<div class="counter">
+		<span class="value">{hg.get(ctx.count)}</span>
+		<button class="inc" @click={inc}>+1</button>
+	</div>
+</template>
+<style>
+.counter { border: 1px solid #ccc; padding: 0.5rem; }
+</style>

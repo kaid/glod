@@ -1,0 +1,26 @@
+<script lang="odin">
+State :: struct {
+	status:  int,
+	message: string,
+}
+
+Props :: struct {
+	status:  int,
+	message: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.status = props.status
+	ctx.message = props.message
+}
+</script>
+<template>
+	<div class="error_page">
+		<h1 class="error_status">{ctx.status}</h1>
+		<p class="error_message">{ctx.message}</p>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.error_page { padding: 1rem; }
+</style>

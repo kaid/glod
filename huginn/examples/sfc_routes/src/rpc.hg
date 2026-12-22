@@ -1,0 +1,38 @@
+<script lang="odin">
+State :: struct {
+	result: ^hg.Signal(i64),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.result = hg.create_signal(i64(5))
+}
+
+@(server_action)
+double :: proc(x: i64) -> i64 {
+	return x * 2
+}
+
+action_done :: proc(user: rawptr, res: i64, err: string) {
+	ctx := cast(^State)user
+	if len(err) > 0 do return
+	hg.set(ctx.result, res)
+}
+
+run_double :: proc(ctx: ^State) {
+	double_rpc(hg.get(ctx.result), rawptr(ctx), action_done)
+}
+</script>
+<template>
+	<div class="rpc">
+		<h1>Server Action</h1>
+		<button class="double" @click={run_double}>double</button>
+		<span class="result">{hg.get(ctx.result)}</span>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.rpc { padding: 1rem; }
+</style>

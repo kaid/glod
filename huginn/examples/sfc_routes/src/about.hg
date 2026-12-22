@@ -1,0 +1,28 @@
+<script lang="odin">
+State :: struct {
+	name: ^hg.Signal(string),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.name = hg.create_signal("odin")
+}
+
+head_title :: proc(ctx: ^State) -> string {
+	_ = ctx
+	return "About - Huginn"
+}
+</script>
+<template>
+	<div class="about">
+		<h1>About</h1>
+		<input class="name" bind:value={ctx.name} />
+		<span class="out">{hg.get(ctx.name)}</span>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.about { padding: 1rem; }
+</style>

@@ -1,0 +1,17 @@
+<script lang="odin">
+State :: struct {}
+Props :: struct {}
+setup :: proc(ctx: ^State, props: Props) {
+	_ = ctx
+	_ = props
+}
+</script>
+<template>
+	<div class="promo">
+		<h1>Promo Page</h1>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.promo { padding: 1rem; }
+</style>

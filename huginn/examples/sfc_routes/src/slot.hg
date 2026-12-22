@@ -1,0 +1,39 @@
+<script lang="odin">
+State :: struct {
+	msg:   ^hg.Signal(string),
+	count: ^hg.Signal(i64),
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.msg = hg.create_signal("hello slot")
+	ctx.count = hg.create_signal(i64(0))
+}
+
+bump :: proc(ctx: ^State) {
+	hg.set(ctx.count, hg.get(ctx.count) + 1)
+}
+</script>
+<template>
+	<div class="slot_page">
+		<h1>Slots</h1>
+		<Card title="Dynamic Card">
+			<span slot="header" class="slot_head">{hg.get(ctx.msg)}</span>
+			<p class="slot_msg">{hg.get(ctx.msg)}</p>
+			<input class="slot_input" bind:value={ctx.msg} />
+			<button class="slot_btn" @click={bump}>bump</button>
+			<span class="slot_count">{hg.get(ctx.count)}</span>
+			<Counter initial={3} />
+			<span slot="footer" class="slot_foot">{hg.get(ctx.count)}</span>
+		</Card>
+		<Card title="Fallback Card">
+			<p class="fallback_body">body only</p>
+		</Card>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.slot_page { padding: 1rem; }
+</style>

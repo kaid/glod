@@ -1,0 +1,45 @@
+<script lang="odin">
+State :: struct {
+	msg: string,
+}
+
+Props :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = props
+	ctx.msg = "home"
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{
+		title       = "Home - Huginn",
+		description = "Huginn fullstack demo home",
+		canonical   = "/",
+		image       = "/og.svg",
+	}
+}
+</script>
+<template>
+	<div class="home">
+		<h1>Huginn Routes</h1>
+		<p>{ctx.msg}</p>
+		<Counter initial={7} />
+		<a href="/about">About</a>
+		<a href="/post/42">Post 42</a>
+		<a href="/blog">Blog</a>
+		<a href="/list">List</a>
+		<a href="/rpc">RPC</a>
+		<a href="/form">Form</a>
+		<a href="/slot">Slot</a>
+		<a href="/subscribe">Subscribe</a>
+		<a href="/await_demo">Await</a>
+		<a href="/docs/getting/started">Docs</a>
+		<a href="/promo">Promo</a>
+		<a href="/guide/intro">Guide</a>
+		<a href="/contact">Contact</a>
+	</div>
+</template>
+<style>
+.home { font-family: sans-serif; }
+</style>

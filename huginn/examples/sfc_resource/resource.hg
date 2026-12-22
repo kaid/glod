@@ -1,0 +1,51 @@
+<script lang="odin">
+State :: struct {
+	source: ^hg.Signal(int),
+	res:    ^hg.Resource(int),
+}
+
+Props :: struct {
+	initial: i64,
+	url:     string,
+}
+
+g_url: string
+
+build_opts :: proc(src: int) -> hg.Fetch_Options {
+	_ = src
+	return hg.Fetch_Options{url = g_url, method = hg.Http_Method.GET}
+}
+
+parse_body :: proc(body: []byte) -> (int, string) {
+	if len(body) == 0 do return 0, "empty body"
+	value := 0
+	for b in body {
+		if b < '0' || b > '9' do return 0, "bad body"
+		value = value * 10 + int(b - '0')
+	}
+	return value, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	g_url = props.url
+	ctx.source = hg.create_signal(int(props.initial))
+	ctx.res = hg.create_resource(ctx.source, build_opts, parse_body)
+}
+
+retry :: proc(ctx: ^State) {
+	hg.set(ctx.source, hg.get(ctx.source) + 1)
+}
+</script>
+<template>
+	<div class="res">
+		<button class="retry" @click={retry}>retry</button>
+		{#if hg.get(ctx.res.loading)}
+			<span class="status">loading</span>
+		{:else}
+			<span class="value">{hg.get(ctx.res.data)}</span>
+		{/if}
+	</div>
+</template>
+<style>
+.res { padding: 1rem; }
+</style>

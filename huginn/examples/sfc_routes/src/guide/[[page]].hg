@@ -1,0 +1,29 @@
+<script lang="odin">
+State :: struct {
+	page: string,
+}
+
+Props :: struct {
+	page: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	page := hg.load_param(req, "page")
+	if len(page) == 0 do page = "index"
+	return Props{page = page}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.page = props.page
+}
+</script>
+<template>
+	<div class="guide_page">
+		<h1>Guide</h1>
+		<p class="guide_name">{ctx.page}</p>
+		<a href="/">Home</a>
+	</div>
+</template>
+<style>
+.guide_page { padding: 1rem; }
+</style>

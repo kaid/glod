@@ -1,0 +1,126 @@
+<script lang="odin">
+State :: struct {
+	count: ^hg.Signal(int),
+	show:  ^hg.Signal(bool),
+	items: ^hg.Signal([]string),
+	name:  ^hg.Signal(string),
+	raw_html: ^hg.Signal(string),
+	cls:   string,
+}
+
+Props :: struct {
+	initial: i64,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.cls = "counter"
+	ctx.count = hg.create_signal(int(props.initial))
+	ctx.show = hg.create_signal(true)
+	items := make([]string, 2)
+	items[0] = "alpha"
+	items[1] = "beta"
+	ctx.items = hg.create_signal(items)
+	ctx.name = hg.create_signal("odin")
+	ctx.raw_html = hg.create_signal("<b>raw</b>")
+}
+
+increment :: proc(ctx: ^State) {
+	hg.set(ctx.count, hg.get(ctx.count) + 1)
+}
+
+toggle :: proc(ctx: ^State) {
+	hg.set(ctx.show, !hg.get(ctx.show))
+}
+
+remove_item :: proc(ctx: ^State, item: string) {
+	old := hg.get(ctx.items)
+	kept := 0
+	for it in old {
+		if it != item do kept += 1
+	}
+	next := make([]string, kept)
+	j := 0
+	for it in old {
+		if it != item {
+			next[j] = it
+			j += 1
+		}
+	}
+	hg.set(ctx.items, next)
+}
+
+add_item :: proc(ctx: ^State) {
+	old := hg.get(ctx.items)
+	next := make([]string, len(old) + 1)
+	copy(next, old)
+	next[len(old)] = "new"
+	hg.set(ctx.items, next)
+}
+
+swap_raw :: proc(ctx: ^State) {
+	hg.set(ctx.raw_html, "<i>next</i>")
+}
+
+reverse_items :: proc(ctx: ^State) {
+	old := hg.get(ctx.items)
+	next := make([]string, len(old))
+	for it, i in old do next[i] = old[len(old) - 1 - i]
+	hg.set(ctx.items, next)
+}
+
+@(server_action)
+double_action :: proc(x: i64, factor: i64) -> i64 {
+	return x * factor
+}
+
+rpc_on_done :: proc(user: rawptr, res: i64, err: string) {
+	ctx := cast(^State)user
+	if len(err) > 0 do return
+	hg.set(ctx.count, int(res))
+}
+
+request_double :: proc(ctx: ^State) {
+	double_action_rpc(i64(hg.get(ctx.count)), 2, rawptr(ctx), rpc_on_done)
+}
+</script>
+<template>
+	<div class={ctx.cls}>
+		<span class="value">{hg.get(ctx.count)}</span>
+		<button class="inc" @click={increment}>+1</button>
+		<button class="toggle" @click={toggle}>toggle</button>
+		{#if hg.get(ctx.show)}
+			<span class="then">shown</span>
+		{:else}
+			<span class="else">hidden</span>
+		{/if}
+		<button class="add" @click={add_item}>add</button>
+		<button class="double" @click={request_double}>x2</button>
+		<button class="reset" @click={hg.set(ctx.count, 0)}>reset</button>
+		<ul class="list">
+			{#each hg.get(ctx.items) as item}
+				<li class="item">
+					{#if item == "new"}
+						<span class="new">new item</span>
+					{:else}
+						<span class="old">{item}</span>
+					{/if}
+					<button class="rm" @click={remove_item}>x</button>
+				</li>
+			{/each}
+		</ul>
+		<input class="name" value={hg.get(ctx.name)} @input={hg.set(ctx.name, input_value)} />
+		<span class="name_out">{hg.get(ctx.name)}</span>
+		<input class="check" type="checkbox" checked={hg.get(ctx.show)} @change={hg.set(ctx.show, input_checked)} />
+		<button class="reverse" @click={reverse_items}>reverse</button>
+		<ul class="keyed">
+			{#each hg.get(ctx.items) as keyed_item (keyed_item)}
+				<li class="keyed_item">{keyed_item}</li>
+			{/each}
+		</ul>
+		<div class="raw_host">{@html hg.get(ctx.raw_html)}</div>
+		<button class="raw_btn" @click={swap_raw}>raw</button>
+	</div>
+</template>
+<style>
+.counter { padding: 1rem; }
+</style>
