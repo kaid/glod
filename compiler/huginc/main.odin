@@ -1753,6 +1753,7 @@ parse_port :: proc(s: string) -> int {
 }
 
 main :: proc() {
+	if len(os.args) > 1 && server.cli_run(os.args) do return
 	port := 8085
 	if env_port := strings.trim_space(os.get_env("HUGINN_PORT", context.allocator)); len(env_port) > 0 {
 		if p := parse_port(env_port); p > 0 do port = p
