@@ -71,12 +71,13 @@ theme_cache_invalidate :: proc() {
 }
 
 is_builtin_theme :: proc(slug: string) -> bool {
-	return slug == "blogware" || slug == "swiss" || slug == "marathon"
+	s := normalize_public_theme(slug)
+	return s == "neobrutalism" || s == "swiss" || s == "marathon"
 }
 
 theme_builtin_label :: proc(slug: string) -> string {
-	switch slug {
-	case "blogware": return "Blogware — Swiss grid, hard edges"
+	switch normalize_public_theme(slug) {
+	case "neobrutalism": return "Neobrutalism — bold grid, hard edges"
 	case "swiss": return "Swiss Grid · Bauhaus — grid with primary blocks"
 	case "marathon": return "Marathon Acid Brutalism — acid neo-brutalist"
 	}
@@ -84,8 +85,8 @@ theme_builtin_label :: proc(slug: string) -> string {
 }
 
 theme_builtin_description :: proc(slug: string) -> string {
-	switch slug {
-	case "blogware": return "Swiss grid, paper tones, hard ink edges."
+	switch normalize_public_theme(slug) {
+	case "neobrutalism": return "Bold grid, paper tones, hard ink edges."
 	case "swiss": return "Bauhaus grid with primary color blocks."
 	case "marathon": return "Acid neo-brutalist editorial treatment."
 	}
@@ -361,7 +362,7 @@ theme_exists :: proc(slug: string) -> bool {
 
 list_themes :: proc() -> []Theme_Option {
 	out := make([dynamic]Theme_Option)
-	append(&out, Theme_Option{slug = "blogware", label = theme_builtin_label("blogware"), description = theme_builtin_description("blogware")})
+	append(&out, Theme_Option{slug = "neobrutalism", label = theme_builtin_label("neobrutalism"), description = theme_builtin_description("neobrutalism")})
 	append(&out, Theme_Option{slug = "swiss", label = theme_builtin_label("swiss"), description = theme_builtin_description("swiss")})
 	append(&out, Theme_Option{slug = "marathon", label = theme_builtin_label("marathon"), description = theme_builtin_description("marathon")})
 	if db_ensure() {

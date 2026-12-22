@@ -840,7 +840,7 @@ try {
 	assert(generalGet.includes('data-andvari-select="1"'), 'registration mode should use the custom Select component');
 	assert(/data-select-item="1"[^>]*data-value="open"[^>]*aria-selected="true"/.test(generalGet), 'open registration should be the default mode');
 	assert(generalGet.includes('name="public_theme"'), 'general settings should expose public theme selection');
-	assert(/data-select-item="1"[^>]*data-value="blogware"[^>]*aria-selected="true"/.test(generalGet), 'blogware theme should be the default');
+	assert(/data-select-item="1"[^>]*data-value="neobrutalism"[^>]*aria-selected="true"/.test(generalGet), 'neobrutalism theme should be the default');
 	let badTheme = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open', public_theme: 'bogus' }, ada);
 	assert.equal(badTheme.status, 400);
 	assert.match(badTheme.text, /valid public theme/);
@@ -848,7 +848,7 @@ try {
 	assert.equal(saveSwiss.status, 303);
 	const swissHome = await (await fetch(base + '/')).text();
 	assert(swissHome.includes('site theme-swiss'), 'public pages should use the Swiss theme class');
-	assert(!swissHome.includes('site theme-blogware'), 'Swiss theme should replace the default blogware class');
+	assert(!swissHome.includes('site theme-neobrutalism'), 'Swiss theme should replace the default neobrutalism class');
 	const swissTag = await (await fetch(base + '/tag/writing')).text();
 	assert(swissTag.includes('site theme-swiss'), 'topic pages should use the selected public theme');
 	const swissLogin = await (await fetch(base + '/login')).text();
@@ -857,10 +857,10 @@ try {
 	assert(!swissWorkspace.includes('theme-swiss'), 'workspace pages should keep the neutral admin theme');
 	const generalSwiss = await (await fetch(base + '/workspace/settings/general', { headers: { Cookie: ada } })).text();
 	assert(/data-select-item="1"[^>]*data-value="swiss"[^>]*aria-selected="true"/.test(generalSwiss), 'saved Swiss theme should be selected');
-	let saveBlogware = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open', public_theme: 'blogware' }, ada);
-	assert.equal(saveBlogware.status, 303);
-	const blogwareHome = await (await fetch(base + '/')).text();
-	assert(blogwareHome.includes('site theme-blogware'), 'switching back should restore blogware theme');
+	let saveNeobrutalism = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open', public_theme: 'neobrutalism' }, ada);
+	assert.equal(saveNeobrutalism.status, 303);
+	const neobrutalismHome = await (await fetch(base + '/')).text();
+	assert(neobrutalismHome.includes('site theme-neobrutalism'), 'switching back should restore neobrutalism theme');
 	let saveMarathon = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', prefetch_enabled: '1', registration_mode: 'open', public_theme: 'marathon' }, ada);
 	assert.equal(saveMarathon.status, 303);
 	const marathonHome = await (await fetch(base + '/')).text();

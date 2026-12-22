@@ -370,7 +370,7 @@ cli_theme_install :: proc(args: []string) -> bool {
 cli_theme_list :: proc() -> bool {
 	active := public_theme()
 	fmt.println("Built-in themes:")
-	for slug in ([]string{"blogware", "swiss", "marathon"}) {
+	for slug in ([]string{"neobrutalism", "swiss", "marathon"}) {
 		mark := slug == active ? " *" : ""
 		fmt.printfln("  %s — %s%s", slug, theme_builtin_label(slug), mark)
 	}
@@ -393,11 +393,12 @@ cli_theme_activate :: proc(slug: string) -> bool {
 		fmt.eprintfln("theme activate: unknown theme %q", slug)
 		return false
 	}
-	if !setting_put("public_theme", slug) {
+	normalized := normalize_public_theme(slug)
+	if !setting_put("public_theme", normalized) {
 		fmt.eprintln("theme activate: could not save setting")
 		return false
 	}
-	fmt.printfln("active public theme: %s", slug)
+	fmt.printfln("active public theme: %s", normalized)
 	return true
 }
 

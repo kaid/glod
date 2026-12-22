@@ -57,7 +57,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if public_theme {
 		if theme_name == "swiss" do theme_class = "site theme-swiss"
 		else if theme_name == "marathon" do theme_class = "site theme-marathon"
-		else do theme_class = "site theme-blogware"
+		else do theme_class = "site theme-neobrutalism"
 	}
 	return Props{
 		logged_in    = logged,

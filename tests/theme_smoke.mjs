@@ -92,7 +92,7 @@ try {
 
 	cli('install', 'atlas-a.tar.gz', '--activate');
 	assert.match(cli('list'), /atlas — Atlas Notes v0\.1\.0 \*/);
-	assert.match(cli('list'), /blogware/);
+	assert.match(cli('list'), /neobrutalism/);
 
 	// Settings cache refreshes within a second after an external CLI change.
 	await sleep(1200);
@@ -152,11 +152,12 @@ try {
 	assert(settings.includes('value="atlas"'), 'settings should list the installed theme');
 	assert(settings.includes('Atlas Notes'), 'settings should show the installed theme label');
 
-	// Switch back to a built-in theme.
+	// Switch back to a built-in theme (legacy alias blogware normalizes).
 	cli('activate', 'blogware');
+	assert.match(cli('list'), /neobrutalism — Neobrutalism — bold grid, hard edges \*/);
 	await sleep(1200);
 	const back = await (await fetch(base + '/')).text();
-	assert(back.includes('theme-blogware'), 'built-in theme should render again');
+	assert(back.includes('theme-neobrutalism'), 'built-in theme should render again');
 	console.log('theme smoke: OK');
 } finally {
 	if (server) server.kill('SIGKILL');
