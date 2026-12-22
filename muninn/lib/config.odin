@@ -183,6 +183,7 @@ save_bootstrap_config :: proc(cfg: Runtime_Config) -> bool {
 	path := config_file_path()
 	err := os.write_entire_file(path, strings.to_string(b))
 	if err != nil do return false
+	_ = os.chmod(path, {.Read_User, .Write_User})
 	invalidate_runtime_config()
 	return true
 }

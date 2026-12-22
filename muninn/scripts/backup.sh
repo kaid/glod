@@ -8,6 +8,7 @@
 #   MUNINN_DB      muninn.db
 #   MUNINN_UPLOADS uploads
 set -eu
+umask 077
 
 CONFIG="${MUNINN_CONFIG:-muninn.toml}"
 toml_value() {

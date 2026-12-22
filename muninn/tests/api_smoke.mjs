@@ -9,8 +9,8 @@ import assert from 'node:assert';
 import zlib from 'node:zlib';
 
 const serverBin = path.resolve(process.argv[2] || './build/app');
-const port = 18260 + Math.floor(Math.random() * 40);
-const base = `http://127.0.0.1:${port}`;
+let port = 18260 + Math.floor(Math.random() * 40);
+let base = `http://127.0.0.1:${port}`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'muninn-api-smoke-'));
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 let server = null;
@@ -20,9 +20,16 @@ function startServer() {
 }
 async function stopServer() {
 	if (!server) return;
-	server.kill('SIGKILL');
-	await new Promise(r => setTimeout(r, 150));
+	const proc = server;
 	server = null;
+	if (proc.exitCode === null) {
+		await new Promise(r => {
+			proc.once('exit', r);
+			proc.kill('SIGKILL');
+			setTimeout(r, 1000);
+		});
+	}
+	await new Promise(r => setTimeout(r, 150));
 }
 async function waitServer() {
 	for (let i = 0; i < 80; i++) {
@@ -30,6 +37,13 @@ async function waitServer() {
 		await new Promise(r => setTimeout(r, 100));
 	}
 	throw new Error('server did not start');
+}
+async function restartServer() {
+	await stopServer();
+	port = 18300 + Math.floor(Math.random() * 200);
+	base = `http://127.0.0.1:${port}`;
+	startServer();
+	await waitServer();
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // SSR emits inactive {#if} branches inside <huginn-if style="display:none">;
@@ -257,11 +271,17 @@ try {
 	await iconHasherRes.text();
 	let setupAgain = await fetch(base + '/setup');
 	assert((await setupAgain.text()).includes('Setup complete'));
+	let setupHijack = await postForm('/setup', {
+		site_name: 'Hijacked', base_url: '', db_path: 'evil.db', uploads_dir: 'uploads',
+		storage_backend: 'filesystem', s3_endpoint: '', s3_bucket: '', s3_region: '', s3_access_key: '', s3_secret_key: '', s3_prefix: '',
+		admin_username: 'attacker', admin_display_name: 'Attacker', admin_password: 'secret12',
+	});
+	assert.equal(setupHijack.status, 403, 'setup POST must be rejected after setup completes');
+	const afterSetupHijack = await (await fetch(base + '/')).text();
+	assert(!afterSetupHijack.includes('Hijacked'), 'rejected setup POST must not change site settings');
 	let rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(rw.status, 200);
-	await stopServer();
-	startServer();
-	await waitServer();
+	await restartServer();
 	rw = await fetch(base + '/workspace/write', { headers: { Cookie: ada }, redirect: 'manual' });
 	assert.equal(rw.status, 200, 'session should survive server restart');
 
@@ -349,6 +369,7 @@ try {
 	const malicious = `<h2>Safe Title</h2><p>Hello <strong>world</strong></p>` +
 		`<script>alert(1)</script><img src="x" onerror="alert(1)">` +
 		`<a href="javascript:alert(1)">bad</a><a href="https://example.com">ok</a>` +
+		`<a href="//evil.example/x">proto</a><img src="//evil.example/x.png" alt="proto">` +
 		`<figure><img src="${upJson.url}" alt="safe"></figure><p><a href="/uploads/${path.basename(upJson.url)}">file</a></p>`;
 	let auto = await postForm('/api/autosave', { id: '', title: 'Safe Title', subtitle: 'A safe short dek', tags: 'Security, Web Dev, #writing, 写作', body: malicious, cover_image: upJson.url }, ada);
 	assert.equal(auto.status, 200);
@@ -362,6 +383,7 @@ try {
 	assert(!storyHtml.includes('<script>alert'), 'script must be stripped');
 	assert(!storyHtml.includes('onerror'), 'event attributes must be stripped');
 	assert(!storyHtml.includes('javascript:alert'), 'javascript URL must be stripped');
+	assert(!storyHtml.includes('//evil.example'), 'protocol-relative URLs must be stripped');
 	assert(storyHtml.includes('href="https://example.com"'), 'safe link kept');
 	assert(storyHtml.includes(upJson.url), 'safe uploaded image kept');
 	assert(storyHtml.includes('<strong>world</strong>'));
@@ -413,7 +435,7 @@ try {
 	assert.equal((await fetch(base + thumbUrl)).status, 404, 'deleting original should delete variants');
 
 	// ---- Empty publish validation ----
-	const bob = await register('bob');
+	let bob = await register('bob');
 	let empty = await postForm('/workspace/write', { id: '', intent: 'publish', title: 'Only title', body: '<p><br></p>', cover_image: '' }, bob);
 	assert.equal(empty.status, 400);
 	assert.match(empty.text, /Write something before publishing/);
@@ -1200,6 +1222,7 @@ try {
 	let newLogin = await postForm('/login', { username: 'bob', password: 'newpass12' });
 	assert.equal(newLogin.status, 303, 'new password should sign in');
 	assert(newLogin.cookie);
+	bob = newLogin.cookie;
 	let resetShort = await postForm('/workspace/settings/collaboration', { user_id: String(bobId), intent: 'reset_password', new_password: '123' }, ada);
 	assert.equal(resetShort.status, 400);
 	assert.match(resetShort.text, /at least 6 characters/);
@@ -1208,6 +1231,7 @@ try {
 	assert.equal(resetOk.res.headers.get('location'), '/workspace/settings/collaboration');
 	let resetLogin = await postForm('/login', { username: 'bob', password: 'reset123' });
 	assert.equal(resetLogin.status, 303, 'admin-reset password should sign in');
+	bob = resetLogin.cookie;
 	let limited = false;
 	for (let i = 0; i < 12; i++) {
 		let r = await postForm('/login', { username: 'rate_limit_probe', password: 'wrong' });
@@ -1341,6 +1365,7 @@ try {
 	assert.equal(oldAdaLogin.status, 400, 'old password should fail after email reset');
 	let newAdaLogin = await postForm('/login', { username: 'ada', password: 'newpass123' });
 	assert.equal(newAdaLogin.status, 303, 'new password should sign in after email reset');
+	ada = newAdaLogin.cookie;
 	let resetReuse = await postForm('/reset-password', { token: resetToken2, new_password: 'another123', confirm_password: 'another123' });
 	assert.equal(resetReuse.status, 400);
 	assert.match(resetReuse.text, /invalid or has expired/);
@@ -2141,11 +2166,9 @@ try {
 	fs.utimesSync(orphan, old, old);
 	const referenced = path.join(uploadsDir, path.basename(upJson.url));
 	assert(fs.existsSync(referenced));
-	await stopServer();
 	process.env.MUNINN_SITE_NAME = 'Muninn Test Site';
 	process.env.MUNINN_PREFETCH_ENABLED = '0';
-	startServer();
-	await waitServer();
+	await restartServer();
 	const customHome = await (await fetch(base + '/')).text();
 	assert(customHome.includes('Muninn Test Site'), 'MUNINN_SITE_NAME should override the site brand');
 	assert(customHome.includes('data-huginn-prefetch="off"'), 'MUNINN_PREFETCH_ENABLED=0 should disable prefetch');

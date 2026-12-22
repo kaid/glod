@@ -1683,6 +1683,15 @@ delete_story_view :: proc(user_id, view_id: i64) -> string {
 	return ""
 }
 
+revoke_user_sessions :: proc(user_id: i64) {
+	if user_id <= 0 || !db_ensure() do return
+	stmt := db_prepare("DELETE FROM sessions WHERE value = ?1")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, i64_string(user_id))
+	_ = sqlite3_step(stmt)
+}
+
 change_password :: proc(user_id: i64, current, new_password: string) -> string {
 	if user_id <= 0 do return "Not signed in."
 	if len(new_password) < 6 do return "New password must be at least 6 characters."
@@ -1702,6 +1711,7 @@ change_password :: proc(user_id: i64, current, new_password: string) -> string {
 	stmt_bind_text(up, 1, make_password_record(new_password))
 	_ = sqlite3_bind_int64(up, 2, user_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not update password."
+	revoke_user_sessions(user_id)
 	return ""
 }
 
@@ -1716,6 +1726,7 @@ admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> 
 	stmt_bind_text(up, 1, make_password_record(new_password))
 	_ = sqlite3_bind_int64(up, 2, target_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not reset password."
+	revoke_user_sessions(target_id)
 	record_audit(actor_id, "password_reset", "user", target_id)
 	return ""
 }
@@ -3244,6 +3255,7 @@ reset_db_connection :: proc() {
 }
 
 setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, admin_password: string) -> (user_id: i64, err: string) {
+	if setup_complete() do return 0, "Setup is already complete."
 	name := strings.trim_space(cfg.site_name)
 	if len(name) == 0 do return 0, "Site name is required."
 	if len(name) > 80 do return 0, "Site name is too long (max 80 characters)."
@@ -3846,8 +3858,17 @@ write_upload_variants :: proc(name, ext: string, data: []u8) -> (width, height: 
 	return
 }
 
+image_dimensions_safe :: proc(data: []u8) -> bool {
+	w, h, ch: c.int
+	ok := stbi.info_from_memory(raw_data(data), c.int(len(data)), &w, &h, &ch)
+	if ok == 0 do return true
+	if w <= 0 || h <= 0 || w > 12000 || h > 12000 do return false
+	return i64(w) * i64(h) <= 40_000_000
+}
+
 save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: string) {
 	if len(data) == 0 do return {}, "empty image"
+	if !image_dimensions_safe(data) do return {}, "image dimensions are too large"
 	if strings.equal_fold(storage_backend(), "filesystem") {
 		dir := uploads_dir()
 		if !os.exists(dir) {
@@ -3871,6 +3892,7 @@ replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Uploa
 	old_ext := upload_ext(name)
 	new_ext, _, ok := detect_image(data)
 	if !ok do return {}, "unsupported image format"
+	if !image_dimensions_safe(data) do return {}, "image dimensions are too large"
 	norm_old := old_ext == "jpeg" ? "jpg" : old_ext
 	norm_new := new_ext == "jpeg" ? "jpg" : new_ext
 	if norm_old != norm_new do return {}, "Replace with the same image format."

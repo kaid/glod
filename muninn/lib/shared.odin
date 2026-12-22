@@ -6,6 +6,10 @@ import "core:strings"
 import "core:time"
 
 SESSION_COOKIE :: "muninn_session"
+
+session_cookie_secure :: proc() -> bool {
+	return strings.has_prefix(base_url(), "https://")
+}
 SESSION_MAX_AGE :: 604800
 CLAP_MAX :: 50
 
@@ -1199,15 +1203,24 @@ html_find_attr :: proc(raw, attr_name: string) -> (string, bool) {
 	return raw[start:p], true
 }
 
+html_url_has_unsafe_chars :: proc(u: string) -> bool {
+	for i in 0..<len(u) {
+		if u[i] < 32 || u[i] == 127 || u[i] == '\\' do return true
+	}
+	return false
+}
+
 html_safe_image_url :: proc(url: string) -> bool {
 	u := strings.trim_space(url)
-	if len(u) == 0 do return false
+	if len(u) == 0 || html_url_has_unsafe_chars(u) do return false
+	if strings.has_prefix(u, "//") do return false
 	return strings.has_prefix(u, "http://") || strings.has_prefix(u, "https://") || strings.has_prefix(u, "/uploads/") || strings.has_prefix(u, "/")
 }
 
 html_safe_url :: proc(url: string) -> bool {
 	u := strings.trim_space(url)
-	if len(u) == 0 do return false
+	if len(u) == 0 || html_url_has_unsafe_chars(u) do return false
+	if strings.has_prefix(u, "//") do return false
 	return strings.has_prefix(u, "http://") || strings.has_prefix(u, "https://") || strings.has_prefix(u, "mailto:") || strings.has_prefix(u, "/") || strings.has_prefix(u, "#")
 }
 
@@ -1567,7 +1580,12 @@ Email_Settings :: struct {
 
 origin_from_host :: proc(host, proto: string) -> string {
 	h := strings.trim_space(host)
-	if len(h) == 0 do return ""
+	if len(h) == 0 || len(h) > 255 do return ""
+	for i in 0..<len(h) {
+		ch := h[i]
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == ':' || ch == '[' || ch == ']'
+		if !ok do return ""
+	}
 	p := strings.to_lower(strings.trim_space(proto), context.allocator)
 	if p != "https" do p = "http"
 	return fmt.aprintf("%s://%s", p, h)

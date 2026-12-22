@@ -9,6 +9,7 @@
 #
 # Stop Muninn before restoring, then start it again afterwards.
 set -eu
+umask 077
 
 if [ "$#" -lt 1 ]; then
   echo "usage: scripts/restore.sh <backup_dir> [--force]" >&2

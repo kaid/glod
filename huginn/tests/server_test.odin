@@ -788,3 +788,16 @@ test_server_asset_url_versioning :: proc(t: ^testing.T) {
 	testing.expect(t, !server.asset_version_matches("/test-asset.js", ""))
 	testing.expect(t, !server.asset_version_matches("/not-registered.js", "v=abc123"))
 }
+
+
+@(test)
+test_response_header_sanitizes_newlines :: proc(t: ^testing.T) {
+	res: server.Response
+	server.set_header(&res, "Location", "/ok\r\nSet-Cookie: evil=1")
+	server.add_header(&res, "X-Test\r\nInjected", "line1\nline2")
+	testing.expect_value(t, len(res.headers), 2)
+	testing.expect_value(t, res.headers[0].name, "Location")
+	testing.expect(t, !strings.contains(res.headers[0].value, "\r") && !strings.contains(res.headers[0].value, "\n"))
+	testing.expect(t, !strings.contains(res.headers[1].name, "\r") && !strings.contains(res.headers[1].name, "\n"))
+	testing.expect(t, !strings.contains(res.headers[1].value, "\r") && !strings.contains(res.headers[1].value, "\n"))
+}

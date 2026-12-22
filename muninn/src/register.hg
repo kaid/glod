@@ -150,6 +150,7 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(id), app.SESSION_MAX_AGE, server.Cookie_Options{
 		path      = "/",
 		http_only = true,
+		secure    = app.session_cookie_secure(),
 		same_site = "Lax",
 	})
 	return server.Form_Result{redirect = "/workspace/write"}

@@ -584,6 +584,7 @@ reset_password_with_token :: proc(token, new_password: string) -> string {
 	step := sqlite3_step(up)
 	_ = sqlite3_finalize(up)
 	if step != SQLITE_DONE do return "Could not update password."
+	revoke_user_sessions(user_id)
 	mark := db_prepare("UPDATE account_tokens SET used_at = ?1 WHERE user_id = ?2 AND kind = 'password_reset' AND used_at = 0")
 	if mark != nil {
 		_ = sqlite3_bind_int64(mark, 1, now)

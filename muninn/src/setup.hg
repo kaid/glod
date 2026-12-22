@@ -80,6 +80,7 @@ setup :: proc(ctx: ^State, props: Props) {
 
 @(form_action)
 setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	if app.setup_complete() do return server.Form_Result{status = 403, message = "Setup is already complete."}
 	fd := hg.parse_form(req.body)
 	cfg := app.Runtime_Config{
 		setup_complete = false,
@@ -106,7 +107,7 @@ setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 	if uid > 0 {
 		server.session_store_rotate_cookie(req, res, app.SESSION_COOKIE, app.i64_string(uid), app.SESSION_MAX_AGE, server.Cookie_Options{
-			path = "/", http_only = true, same_site = "Lax",
+			path = "/", http_only = true, secure = app.session_cookie_secure(), same_site = "Lax",
 		})
 		return server.Form_Result{redirect = "/workspace/write"}
 	}

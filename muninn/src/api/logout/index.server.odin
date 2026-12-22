@@ -13,6 +13,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	server.session_store_logout(req, res, app.SESSION_COOKIE, server.Cookie_Options{
 		path      = "/",
 		http_only = true,
+		secure    = app.session_cookie_secure(),
 		same_site = "Lax",
 	})
 	server.respond_redirect(res, "/")

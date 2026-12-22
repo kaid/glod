@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:archive"
 import archive_tar "core:archive/tar"
 import "core:c"
+import "core:crypto"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -506,9 +507,9 @@ theme_admin_activate :: proc(slug: string) -> string {
 theme_admin_install :: proc(data: []u8) -> (slug, err: string) {
 	if len(data) == 0 do return "", "Choose a theme package (.tar.gz)."
 	if len(data) > 8 * 1024 * 1024 do return "", "Theme package is too large (max 8 MB)."
-	@(static) upload_counter: int
-	upload_counter += 1
-	tmp := fmt.aprintf("/tmp/muninn-theme-upload-%d-%d.tar.gz", time.time_to_unix(time.now()), upload_counter)
+	rnd: [12]u8
+	crypto.rand_bytes(rnd[:])
+	tmp := fmt.aprintf("/tmp/muninn-theme-upload-%s.tar.gz", hex_encode(rnd[:]))
 	if werr := os.write_entire_file(tmp, data); werr != nil do return "", "Could not store the uploaded package."
 	slug, err = theme_install_path(tmp)
 	_ = os.remove(tmp)
@@ -840,16 +841,16 @@ theme_pack_dir :: proc(dir, out_path: string, level := 6) -> (err: string) {
 }
 
 theme_extract_archive :: proc(archive_path: string) -> (dir: string, err: string) {
-	@(static) tmp_counter: int
-	tmp_counter += 1
-	tmp := fmt.aprintf("/tmp/muninn-theme-%d-%d", time.time_to_unix(time.now()), tmp_counter)
+	rnd: [12]u8
+	crypto.rand_bytes(rnd[:])
+	tmp := fmt.aprintf("/tmp/muninn-theme-%s", hex_encode(rnd[:]))
 	if mk := os.make_directory_all(tmp); mk != nil do return "", "cannot create temporary directory"
 	a, oerr := archive.open(archive_path)
 	if oerr != nil {
 		_ = os.remove_all(tmp)
 		return "", fmt.aprintf("cannot open theme archive: %v", oerr)
 	}
-	extract_err := archive.extract_all(&a, tmp)
+	extract_err := archive.extract_all(&a, tmp, archive.Extract_Options{max_total_size = 16 * 1024 * 1024, max_ratio = 200})
 	archive.close(&a)
 	if extract_err != nil {
 		_ = os.remove_all(tmp)

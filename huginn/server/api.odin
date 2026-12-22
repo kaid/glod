@@ -6,27 +6,50 @@ package server
 import "core:fmt"
 import "core:strings"
 
+@(private = "file")
+_header_part_safe :: proc(s: string) -> string {
+	needs := false
+	for i in 0..<len(s) {
+		if s[i] == '\r' || s[i] == '\n' do needs = true
+	}
+	if !needs do return s
+	b := strings.builder_make()
+	for i in 0..<len(s) {
+		if s[i] == '\r' || s[i] == '\n' {
+			strings.write_byte(&b, ' ')
+		} else {
+			strings.write_byte(&b, s[i])
+		}
+	}
+	return strings.to_string(b)
+}
+
 // Set (or replace) a response header by case-insensitive name.
+// CR/LF are neutralized so user-derived values cannot inject headers.
 set_header :: proc(res: ^Response, name, value: string) {
+	name_safe := _header_part_safe(name)
+	value_safe := _header_part_safe(value)
 	// Work on a fresh copy: res.headers may alias a caller-owned/static array.
 	next := make([]Header, len(res.headers) + 1)
 	copy(next, res.headers)
 	for i in 0..<len(res.headers) {
-		if eq_ignore_case(next[i].name, name) {
-			next[i].value = value
+		if eq_ignore_case(next[i].name, name_safe) {
+			next[i].value = value_safe
 			res.headers = next[:len(res.headers)]
 			return
 		}
 	}
-	next[len(res.headers)] = Header{name = name, value = value}
+	next[len(res.headers)] = Header{name = name_safe, value = value_safe}
 	res.headers = next
 }
 
 // Append a response header, allowing repeated names (e.g. Set-Cookie).
 add_header :: proc(res: ^Response, name, value: string) {
+	name_safe := _header_part_safe(name)
+	value_safe := _header_part_safe(value)
 	next := make([]Header, len(res.headers) + 1)
 	copy(next, res.headers)
-	next[len(res.headers)] = Header{name = name, value = value}
+	next[len(res.headers)] = Header{name = name_safe, value = value_safe}
 	res.headers = next
 }
 
