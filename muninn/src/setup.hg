@@ -135,7 +135,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{#if len(ctx.error) > 0}
 					<Alert variant="destructive" description={ctx.error} extra_class="setup-error" />
 				{/if}
-				<form method="POST" action="/setup" class="setup-form">
+				<form method="POST" action="/setup" class="setup-form" data-ui-id="setup.create">
 					<h2 class="setup-section">Site</h2>
 					<Label text="Site name" for_id="setup-site" />
 					<Input id="setup-site" name="site_name" value={ctx.site_name} required="true" />

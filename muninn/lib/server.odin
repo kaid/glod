@@ -58,6 +58,8 @@ g_runtime_ready: bool
 // are stored in SQLite (sessions table) via Huginn's pluggable session backend.
 ensure_runtime :: proc() {
 	if g_runtime_ready do return
+	runtime_span := telemetry.begin_child_named("app.runtime")
+	defer telemetry.span_end(runtime_span)
 	g_runtime_ready = true
 	server.session_store_set_backend(server.Session_Backend{
 		ctx = nil,
@@ -689,10 +691,17 @@ password_needs_rehash :: proc(record: string) -> bool {
 // Domain types + queries
 // ---------------------------------------------------------------------------
 
+@(private="file")
+telemetry_annotate_id :: proc(key: string, id: i64) {
+	if id <= 0 || !telemetry.trace_active() do return
+	telemetry.append_trace_context(fmt.tprintf("%s=%d", key, id))
+}
+
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 	span := telemetry.begin_child_named("db.user")
 	defer telemetry.span_end(span)
 	if id <= 0 do return {}, false
+	telemetry_annotate_id("user", id)
 	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE id = ?1")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
@@ -996,6 +1005,7 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 	span := telemetry.begin_child_named("db.get_story")
 	defer telemetry.span_end(span)
 	if id <= 0 do return {}, false
+	telemetry_annotate_id("story", id)
 	stmt := db_prepare(strings.concatenate([]string{STORY_SELECT, "WHERE s.id = ?1"}, context.allocator))
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
@@ -2402,6 +2412,7 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 	span := telemetry.begin_child_named("db.create_comment")
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
+	telemetry_annotate_id("story", story_id)
 	st, found := get_story(story_id)
 	if !found || st.status != "published" do return 0, "Story not found."
 	parent := parent_id
@@ -2420,6 +2431,7 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 	_ = sqlite3_bind_int64(stmt, 5, now_unix())
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not post response."
 	comment_id := sqlite3_last_insert_rowid(g_db)
+	telemetry_annotate_id("comment", comment_id)
 	notified := make(map[i64]bool)
 	defer delete(notified)
 	st_author := st.author_id
@@ -2598,6 +2610,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	span := telemetry.begin_child_named("story.publish")
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
+	telemetry_annotate_id("story", id)
 	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
 	if id <= 0 {
@@ -2612,6 +2625,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 		_ = sqlite3_bind_int64(stmt, 4, now)
 		if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
 		new_id := sqlite3_last_insert_rowid(g_db)
+		telemetry_annotate_id("story", new_id)
 		sync_story_fts(new_id)
 		return new_id, ""
 	}

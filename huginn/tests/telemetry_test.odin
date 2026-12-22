@@ -20,6 +20,18 @@ test_telemetry_records_spans_and_edges :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(json, `"GET /test"`))
 	testing.expect(t, strings.contains(json, `"db.query"`))
 	testing.expect(t, strings.contains(json, `"edges":[{`))
+	// Interaction origin/context labels are bounded fixed-size fields on the root span.
+	telemetry.reset()
+	op_post := telemetry.register_op("POST /story/4")
+	root2 := telemetry.begin_trace(op_post)
+	telemetry.set_trace_origin("click:editor.publish", "story=4")
+	telemetry.append_trace_context("story=4")
+	telemetry.append_trace_context("comment=9")
+	telemetry.span_end(root2, 200, false)
+	json2 := telemetry.snapshot_json(8)
+	defer delete(json2)
+	testing.expect(t, strings.contains(json2, `"origin":"click:editor.publish"`))
+	testing.expect(t, strings.contains(json2, `"context":"story=4,comment=9"`))
 	telemetry.configure(false)
 	telemetry.reset()
 }

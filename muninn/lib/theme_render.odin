@@ -353,7 +353,7 @@ theme_story_slots :: proc(st: Story, uid: i64, can_comment, can_clap, can_bookma
 	}
 	if can_bookmark {
 		b := strings.builder_make()
-		strings.write_string(&b, `<form class="bookmark-form" method="POST" action="/story/`)
+		strings.write_string(&b, `<form class="bookmark-form" method="POST" data-ui-id="story.bookmark" action="/story/`)
 		strings.write_string(&b, fmt.tprintf("%d", st.id))
 		strings.write_string(&b, `">`)
 		strings.write_string(&b, `<input type="hidden" name="story_id" value="`)
@@ -409,7 +409,7 @@ theme_render_comment_thread :: proc(out: ^strings.Builder, comments: []Comment, 
 			strings.write_string(out, `" /><input type="hidden" name="intent" value="report" /><div class="comment-report-field"><div class="andvari-input-group flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background"><input class="andvari-input-group-field comment-report-reason" name="reason" maxlength="500" placeholder="What's wrong with this response?" aria-label="Report reason" /><button class="andvari-input-group-button comment-report-submit" type="submit">Submit report</button></div></div></form></details>`)
 		}
 		if can_comment {
-			strings.write_string(out, `<details class="comment-reply"><summary class="comment-reply-toggle">Reply</summary><form class="comment-form is-reply" method="POST" action="/story/`)
+			strings.write_string(out, `<details class="comment-reply"><summary class="comment-reply-toggle">Reply</summary><form class="comment-form is-reply" method="POST" data-ui-id="comment.reply" action="/story/`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `"><input type="hidden" name="story_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
@@ -495,7 +495,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		strings.write_string(&cb, fmt.tprintf("%d", len(comments_raw)))
 		strings.write_string(&cb, `)</h2>`)
 		if can_comment {
-			strings.write_string(&cb, `<form class="comment-form" method="POST" action="/story/`)
+			strings.write_string(&cb, `<form class="comment-form" method="POST" data-ui-id="comment.create" action="/story/`)
 			strings.write_string(&cb, fmt.tprintf("%d", id))
 			strings.write_string(&cb, `"><input type="hidden" name="story_id" value="`)
 			strings.write_string(&cb, fmt.tprintf("%d", id))
@@ -707,9 +707,9 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&hb, theme_tooltip_content_class(true))
 	strings.write_string(&hb, `" role="tooltip">Search stories (⌘K)</span></span></div><nav class="nav">`)
 	if logged_in {
-		strings.write_string(&hb, `<a class="nav-link" href="/workspace/write">Write</a><a class="nav-link" href="/workspace">Workspace</a><a class="nav-link" href="/workspace/notifications">`)
+		strings.write_string(&hb, `<a class="nav-link" href="/workspace/write" data-ui-id="nav.write">Write</a><a class="nav-link" href="/workspace" data-ui-id="nav.workspace">Workspace</a><a class="nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">`)
 		strings.write_string(&hb, html_escape_text(inbox_label))
-		strings.write_string(&hb, `</a><a class="nav-link" href="/workspace/bookmarks">Saved</a>`)
+		strings.write_string(&hb, `</a><a class="nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved</a>`)
 		strings.write_string(&hb, `<details class="`)
 		strings.write_string(&hb, andvari.dropdown_class("account-dropdown"))
 		strings.write_string(&hb, `" data-andvari-dropdown="1"><summary class="`)
@@ -722,7 +722,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 		strings.write_string(&hb, icons)
 		strings.write_string(&hb, `#settings"></use></svg><span>Settings</span></a><form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1"><button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">Sign out</button></form></div></details>`)
 	} else {
-		strings.write_string(&hb, `<a class="nav-link" href="/login">Sign in</a>`)
+		strings.write_string(&hb, `<a class="nav-link" href="/login" data-ui-id="nav.signin">Sign in</a>`)
 		if can_register {
 			strings.write_string(&hb, `<a class="`)
 			strings.write_string(&hb, signup_class)
@@ -744,7 +744,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&sb, andvari.dialog_panel_class(""))
 	strings.write_string(&sb, `"><div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6"><h2 class="andvari-dialog-title m-0 text-lg font-semibold leading-none tracking-tight">Search stories</h2></div><button class="andvari-dialog-close absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100" type="button" data-dialog-close="1" aria-label="Close search"><svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="`)
 	strings.write_string(&sb, icons)
-	strings.write_string(&sb, `#x"></use></svg></button><div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><form class="site-search-dialog-form" method="GET" action="/"><label class="sr-only" for="site-search-q">Search stories</label><div class="site-search-dialog-row"><input id="site-search-q" name="q" type="search" placeholder="Search stories, topics…" autocomplete="off" data-site-search-input="1" /><button type="submit">Search</button></div></form><p class="site-search-dialog-hint">Press Enter to search the archive · Esc to close</p></div><div class="andvari-dialog-footer mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"></div></div></dialog>`)
+	strings.write_string(&sb, `#x"></use></svg></button><div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><form class="site-search-dialog-form" method="GET" action="/" data-ui-id="search.submit"><label class="sr-only" for="site-search-q">Search stories</label><div class="site-search-dialog-row"><input id="site-search-q" name="q" type="search" placeholder="Search stories, topics…" autocomplete="off" data-site-search-input="1" /><button type="submit">Search</button></div></form><p class="site-search-dialog-hint">Press Enter to search the archive · Esc to close</p></div><div class="andvari-dialog-footer mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"></div></div></dialog>`)
 	slots["search-dialog"] = strings.to_string(sb)
 
 	// Mobile navigation sheet
@@ -755,11 +755,11 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&mb, icons)
 	strings.write_string(&mb, `#x"></use></svg></button></div><div class="text-sm text-muted-foreground"><nav class="mobile-nav-list" aria-label="Mobile navigation">`)
 	if logged_in {
-		strings.write_string(&mb, `<a class="mobile-nav-link" href="/workspace/write">Write</a><a class="mobile-nav-link" href="/workspace">Workspace</a><a class="mobile-nav-link" href="/workspace/notifications">`)
+		strings.write_string(&mb, `<a class="mobile-nav-link" href="/workspace/write" data-ui-id="nav.write">Write</a><a class="mobile-nav-link" href="/workspace" data-ui-id="nav.workspace">Workspace</a><a class="mobile-nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">`)
 		strings.write_string(&mb, html_escape_text(inbox_label))
-		strings.write_string(&mb, `</a><a class="mobile-nav-link" href="/workspace/bookmarks">Saved</a><a class="mobile-nav-link" href="/workspace/account">Account settings</a><form method="POST" action="/api/logout" class="mobile-nav-form" data-huginn-native="1"><button class="nav-btn mobile-nav-signout" type="submit">Sign out</button></form>`)
+		strings.write_string(&mb, `</a><a class="mobile-nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved</a><a class="mobile-nav-link" href="/workspace/account" data-ui-id="nav.account">Account settings</a><form method="POST" action="/api/logout" class="mobile-nav-form" data-huginn-native="1"><button class="nav-btn mobile-nav-signout" type="submit">Sign out</button></form>`)
 	} else {
-		strings.write_string(&mb, `<a class="mobile-nav-link" href="/login">Sign in</a>`)
+		strings.write_string(&mb, `<a class="mobile-nav-link" href="/login" data-ui-id="nav.signin">Sign in</a>`)
 		if can_register {
 			strings.write_string(&mb, `<a class="mobile-nav-link" href="/register">`)
 			strings.write_string(&mb, html_escape_text(signup_label))

@@ -100,25 +100,25 @@ setup :: proc(ctx: ^State, props: Props) {
 			<nav class="admin-nav">
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Create <span>/ CONTENT</span></h2>
-					<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write"><Icon name="edit" size="sm" /><span>Write</span></a>
-					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories"><Icon name="list" size="sm" /><span>Stories</span></a>
-					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media"><Icon name="image" size="sm" /><span>Media</span></a>
+					<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write" data-ui-id="nav.write"><Icon name="edit" size="sm" /><span>Write</span></a>
+					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories"><Icon name="list" size="sm" /><span>Stories</span></a>
+					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media" data-ui-id="nav.media"><Icon name="image" size="sm" /><span>Media</span></a>
 				</div>
 				{#if ctx.is_staff}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">Staff <span>/ MODERATE</span></h2>
-					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
-					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments"><Icon name="message" size="sm" /><span>Comments</span></a>
-					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
-					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags"><Icon name="list" size="sm" /><span>Tags</span></a>
+					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview" data-ui-id="nav.overview"><Icon name="edit" size="sm" /><span>Overview</span></a>
+					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments" data-ui-id="nav.comments"><Icon name="message" size="sm" /><span>Comments</span></a>
+					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports" data-ui-id="nav.reports"><Icon name="eye" size="sm" /><span>Reported comments</span></a>
+					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags" data-ui-id="nav.tags"><Icon name="list" size="sm" /><span>Tags</span></a>
 				</div>
 				{/if}
 				{#if ctx.is_admin}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">System <span>/ WORKSPACE</span></h2>
-					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
-					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
-					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
+					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings" data-ui-id="nav.settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
+					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
+					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
 				</div>
 				{/if}
 			</nav>
@@ -135,10 +135,10 @@ setup :: proc(ctx: ^State, props: Props) {
 					</form>
 				</div>
 				<div class="admin-sidebar-links">
-					<a class="admin-side-link" href="/"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
-					<a class={side_nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
-					<a class={side_nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
-					<a class="admin-side-link" href="/workspace/account"><Icon name="settings" size="sm" /><span>Account settings</span></a>
+					<a class="admin-side-link" href="/" data-ui-id="nav.view_site"><Icon name="arrow-left" size="sm" /><span>View site</span></a>
+					<a class={side_nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications" data-ui-id="nav.notifications"><Icon name="message" size="sm" /><span>Notifications</span></a>
+					<a class={side_nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks" data-ui-id="nav.bookmarks"><Icon name="list" size="sm" /><span>Saved stories</span></a>
+					<a class="admin-side-link" href="/workspace/account" data-ui-id="nav.account"><Icon name="settings" size="sm" /><span>Account settings</span></a>
 				</div>
 			</div>
 		</aside>
@@ -152,35 +152,35 @@ setup :: proc(ctx: ^State, props: Props) {
 					<span class="admin-topbar-path">workspace / admin</span>
 				</div>
 				<div class="admin-topbar-right">
-					<button class="admin-topbar-search" type="button" data-dialog-open="command-dialog" aria-label="Open command palette">
+					<button class="admin-topbar-search" type="button" data-dialog-open="command-dialog" data-ui-id="command.open" aria-label="Open command palette">
 						<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
 						<span>Jump to…</span>
 						<kbd>⌘K</kbd>
 					</button>
-					<a class="admin-topbar-write" href="/workspace/write">Write story <span aria-hidden="true">↗</span></a>
+					<a class="admin-topbar-write" href="/workspace/write" data-ui-id="nav.write.topbar">Write story <span aria-hidden="true">↗</span></a>
 				</div>
 			</header>
 			<div class="admin-content"><slot /></div>
 		</div>
 		<Sheet id="admin-sidebar" title="Workspace menu" close_label="Close workspace navigation">
 			<nav class="admin-mobile-nav" aria-label="Workspace navigation">
-				<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write">Write</a>
-				<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories">Stories</a>
-				<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media">Media</a>
+				<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write" data-ui-id="nav.write">Write</a>
+				<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories">Stories</a>
+				<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media" data-ui-id="nav.media">Media</a>
 				{#if ctx.is_staff}
-					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview">Overview</a>
-					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments">Comments</a>
-					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports">Reported comments</a>
-					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags">Tags</a>
+					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview" data-ui-id="nav.overview">Overview</a>
+					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments" data-ui-id="nav.comments">Comments</a>
+					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports" data-ui-id="nav.reports">Reported comments</a>
+					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags" data-ui-id="nav.tags">Tags</a>
 				{/if}
 				{#if ctx.is_admin}
-					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings">Settings</a>
-					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration">Collaboration</a>
-					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit">Audit log</a>
+					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings" data-ui-id="nav.settings">Settings</a>
+					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration">Collaboration</a>
+					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit">Audit log</a>
 				{/if}
-				<a class={nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications">Notifications</a>
-				<a class={nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks">Saved stories</a>
-				<a class="admin-nav-link" href="/workspace/account">Account settings</a>
+				<a class={nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications" data-ui-id="nav.notifications">Notifications</a>
+				<a class={nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved stories</a>
+				<a class="admin-nav-link" href="/workspace/account" data-ui-id="nav.account">Account settings</a>
 			</nav>
 		</Sheet>
 	</div>

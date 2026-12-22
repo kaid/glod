@@ -345,10 +345,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="editor-page">
-		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1">
+		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1" data-ui-id="editor.form">
 			<input type="hidden" name="id" id="story-id-field" value={ctx.story_id} />
 			<div class="editor-topbar">
-				<a class="editor-back icon-button" href="/workspace/stories"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
+				<a class="editor-back icon-button" href="/workspace/stories" data-ui-id="editor.back"><Icon name="arrow-left" size="sm" /><span>Stories</span></a>
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
 				<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>
@@ -356,15 +356,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a class={ctx.story_links_class} href={ctx.history_href} data-editor-story-link="1" data-editor-history="1">History</a>
 					<a class={ctx.story_links_class} href={ctx.notes_href} data-editor-story-link="1" data-editor-notes="1">Notes</a>
 					<a class={ctx.story_links_class} href={ctx.team_href} data-editor-story-link="1" data-editor-team="1">Team</a>
-					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1">Cover</button>
-					<button class={ctx.btn_ghost} type="submit" name="intent" value="save">Save draft</button>
+					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1" data-ui-id="editor.cover">Cover</button>
+					<button class={ctx.btn_ghost} type="submit" name="intent" value="save" data-ui-id="editor.save">Save draft</button>
 					{#if ctx.show_review}
-						<button class={ctx.btn_ghost} type="submit" name="intent" value="submit_review">Submit for review</button>
+						<button class={ctx.btn_ghost} type="submit" name="intent" value="submit_review" data-ui-id="editor.submit_review">Submit for review</button>
 					{/if}
 					{#if ctx.published}
-						<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish">Unpublish</button>
+						<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish" data-ui-id="editor.unpublish">Unpublish</button>
 					{:else}
-						<button class={ctx.btn_primary} type="submit" name="intent" value="publish">Publish</button>
+						<button class={ctx.btn_primary} type="submit" name="intent" value="publish" data-ui-id="editor.publish">Publish</button>
 					{/if}
 				</div>
 			</div>
@@ -381,9 +381,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">
 					<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
-					<button class={ctx.schedule_btn_class} type="submit" name="intent" value="schedule">Schedule</button>
+					<button class={ctx.schedule_btn_class} type="submit" name="intent" value="schedule" data-ui-id="editor.schedule">Schedule</button>
 					{#if ctx.is_scheduled}
-						<button class={ctx.schedule_btn_class} type="submit" name="intent" value="unschedule">Unschedule</button>
+						<button class={ctx.schedule_btn_class} type="submit" name="intent" value="unschedule" data-ui-id="editor.unschedule">Unschedule</button>
 					{/if}
 				</div>
 				{/if}

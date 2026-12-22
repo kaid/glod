@@ -64,8 +64,9 @@
 .telemetry-filter { height:28px; width:200px; max-width:100%; border:1.5px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel,#F8F6EF); color:inherit; font:11px var(--admin-mono,monospace); padding:0 8px; outline:none; }
 .telemetry-filter:focus { background:#fff; }
 .telemetry-trace-list { max-height:250px; overflow:auto; }
-.telemetry-trace-row { display:grid; grid-template-columns:82px minmax(0,1fr) 56px 90px 96px 74px; gap:8px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--admin-ink-15,rgba(13,13,11,.15)); cursor:pointer; background:transparent; color:inherit; font:inherit; text-align:left; width:100%; border-left:0; border-right:0; border-top:0; }
-@media (max-width:850px){ .telemetry-trace-row { grid-template-columns:74px minmax(0,1fr) 48px 74px; } .telemetry-trace-row .tm-col-spans,.telemetry-trace-row .tm-col-id { display:none; } }
+.telemetry-trace-row { display:grid; grid-template-columns:82px minmax(0,1fr) 150px 56px 90px 96px 74px; gap:8px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--admin-ink-15,rgba(13,13,11,.15)); cursor:pointer; background:transparent; color:inherit; font:inherit; text-align:left; width:100%; border-left:0; border-right:0; border-top:0; }
+.telemetry-trace-origin { display:flex; align-items:center; gap:4px; min-width:0; overflow:hidden; }
+@media (max-width:1000px){ .telemetry-trace-row { grid-template-columns:74px minmax(0,1fr) 56px 74px; } .telemetry-trace-row .tm-col-origin,.telemetry-trace-row .tm-col-spans,.telemetry-trace-row .tm-col-id { display:none; } }
 .telemetry-trace-row:hover { background:var(--admin-panel-2,#F1EDE0); }
 .telemetry-trace-row.is-selected { background:var(--admin-ochre,#F7C41A); }
 .telemetry-trace-time { font:10px var(--admin-mono,monospace); color:var(--admin-ink-50,#6b665c); white-space:nowrap; }
@@ -86,6 +87,9 @@
 .telemetry-trace-row.is-selected.is-error .tm-mini-bar > span { background:var(--admin-red,#E4402A); }
 .telemetry-trace-meta { font:10px var(--admin-mono,monospace); color:var(--admin-ink-50,#6b665c); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .telemetry-trace-row.is-selected .telemetry-trace-meta { color:var(--admin-ink,#0D0D0B); }
+.tm-origin-chip { display:inline-block; padding:1px 4px; border:1px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel-2,#F1EDE0); color:var(--admin-ink-70,#4b4740); font:700 8.5px var(--admin-mono,monospace); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.telemetry-trace-row.is-selected .tm-origin-chip { background:var(--admin-panel,#F8F6EF); color:var(--admin-ink,#0D0D0B); }
+.telemetry-context { font:10px var(--admin-mono,monospace); color:var(--admin-ink-50,#6b665c); max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .telemetry-detail-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; border-bottom:1.5px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel-2,#F1EDE0); }
 .telemetry-detail-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; font:700 12px var(--admin-mono,monospace); }
 .telemetry-detail-sub { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font:10px var(--admin-mono,monospace); color:var(--admin-ink-50,#6b665c); }
@@ -256,7 +260,7 @@
         '<section class="telemetry-panel">' +
           '<div class="telemetry-panel-head"><h3 class="telemetry-panel-title">Requests</h3>' +
             '<div class="telemetry-list-tools">' +
-              '<input class="telemetry-filter" data-tm="filter" type="search" placeholder="Filter route / trace…" aria-label="Filter traces">' +
+              '<input class="telemetry-filter" data-tm="filter" type="search" placeholder="Filter route / origin / context / trace…" aria-label="Filter traces">' +
               '<button class="telemetry-btn is-danger" data-tm="toggle-errors" type="button">Errors only</button>' +
               '<button class="telemetry-btn" data-tm="toggle-sort" type="button">Slowest</button>' +
             '</div>' +
@@ -320,18 +324,24 @@
       if (!id) return;
       var t = by[id];
       if (!t) {
-        t = by[id] = { id: id, spans: [], start: sp.start_ns, end: sp.start_ns + sp.dur_ns, error: false, rootOp: null, status: 0 };
+        t = by[id] = { id: id, spans: [], start: sp.start_ns, end: sp.start_ns + sp.dur_ns, error: false, rootOp: null, status: 0, origin: '', context: '', hasRoot: false };
       }
       t.spans.push(sp);
       if (sp.start_ns < t.start) t.start = sp.start_ns;
       var e = sp.start_ns + sp.dur_ns;
       if (e > t.end) t.end = e;
       if (sp.error) t.error = true;
-      if (!sp.parent) { t.rootOp = sp.op; t.status = sp.status || 0; }
+      if (!sp.parent) { t.hasRoot = true; t.rootOp = sp.op; t.status = sp.status || 0; t.origin = sp.origin || ''; t.context = sp.context || ''; }
     });
     var out = Object.keys(by).map(function (k) {
       var t = by[k];
       t.dur = Math.max(0, t.end - t.start);
+      t.orphan = !t.hasRoot;
+      if (t.orphan) {
+        for (var oi = 0; oi < t.spans.length; oi++) {
+          if (t.spans[oi].parent && t.spans[oi].parent_op) { t.rootOp = t.spans[oi].parent_op; break; }
+        }
+      }
       if (!t.rootOp) t.rootOp = t.spans[0] ? t.spans[0].op : 0;
       t.error = traceError(t);
       return t;
@@ -349,7 +359,8 @@
       if (state.errorsOnly && !traceError(t)) return false;
       if (!qv) return true;
       var op = opLabel(state.ops, t.rootOp).toLowerCase();
-      return op.indexOf(qv) >= 0 || t.id.toLowerCase().indexOf(qv) >= 0 || String(t.status).indexOf(qv) >= 0;
+      return op.indexOf(qv) >= 0 || t.id.toLowerCase().indexOf(qv) >= 0 || String(t.status).indexOf(qv) >= 0 ||
+        String(t.origin || '').toLowerCase().indexOf(qv) >= 0 || String(t.context || '').toLowerCase().indexOf(qv) >= 0;
     });
   }
 
@@ -401,7 +412,11 @@
       var w = Math.max(3, (t.dur / maxDur) * 100);
       return '<button class="' + cls + '" data-trace="' + esc(t.id) + '" type="button">' +
         '<span class="telemetry-trace-time" title="' + esc('process +' + fmtMs(t.start)) + '">' + esc(timeText) + '</span>' +
-        '<span class="telemetry-trace-op" title="' + esc(op) + '">' + (r.method ? '<span class="tm-method">' + esc(r.method) + '</span>' : '') + esc(r.path) + '</span>' +
+        '<span class="telemetry-trace-op" title="' + esc(op + (t.origin ? ' · ' + t.origin : '') + (t.context ? ' · ' + t.context : '')) + '">' + (r.method ? '<span class="tm-method">' + esc(r.method) + '</span>' : '') + esc(r.path) + '</span>' +
+        '<span class="telemetry-trace-origin tm-col-origin">' +
+          (t.origin ? '<span class="tm-origin-chip" title="' + esc('Triggered by ' + t.origin + (t.context ? ' · ' + t.context : '')) + '">' + esc(t.origin) + '</span>' : '') +
+          (t.orphan ? '<span class="telemetry-badge is-warn" title="Root span not recorded yet (in-flight or evicted)">incomplete</span>' : '') +
+        '</span>' +
         '<span><span class="telemetry-status-chip ' + statusClass(t.status) + '">' + esc(t.status || '—') + '</span></span>' +
         '<span class="telemetry-trace-dur"><span class="tm-mini-bar"><span style="width:' + w.toFixed(1) + '%"></span></span>' + esc(fmtMs(t.dur)) + '</span>' +
         '<span class="telemetry-trace-meta tm-col-spans">' + t.spans.length + ' spans' + (errCount ? ' · ' + errCount + ' err' : '') + '</span>' +
@@ -548,8 +563,12 @@
         '<span title="' + esc(op) + '">' + esc(r.path) + '</span>' +
         '<span class="telemetry-badge ' + (traceError(trace) ? 'is-error' : 'is-ok') + '">' + esc(fmtMs(trace.dur)) + '</span>' +
         (errCount ? '<span class="telemetry-badge is-error">' + errCount + ' error' + (errCount === 1 ? '' : 's') + '</span>' : '') +
+        (trace.origin ? '<span class="telemetry-badge telemetry-origin-badge" title="' + esc('Interaction source' + (trace.context ? ' · ' + trace.context : '')) + '">from ' + esc(trace.origin) + '</span>' : '') +
+        (trace.orphan ? '<span class="telemetry-badge is-warn" title="Root span not recorded yet (in-flight or evicted)">incomplete trace</span>' : '') +
       '</div>' +
       '<div class="telemetry-detail-sub"><span>' + esc(trace.spans.length) + ' spans</span>' +
+        (trace.orphan ? '<span>root span pending</span>' : '') +
+        (trace.context ? '<span class="telemetry-context" title="' + esc(trace.context) + '">context: ' + esc(trace.context) + '</span>' : '') +
         (rootCov ? '<span title="Time in the root span not covered by direct child spans (self work, I/O or event-loop wait)">unaccounted ' + esc(fmtMs(rootCov.self_ns)) + ' · ' + rootCov.self_pct.toFixed(1) + '%</span>' : '') +
         (wall ? '<span>' + esc(stampMs(wall)) + '</span>' : '') +
         '<span title="' + esc(trace.id) + '">trace ' + esc(trace.id) + '</span>' +
@@ -648,6 +667,8 @@
         html += '<dl class="telemetry-kv">' +
           '<dt>span</dt><dd>#' + esc(sp.span) + (sp.parent ? ' · parent #' + esc(sp.parent) : ' · root') + '</dd>' +
           '<dt>status</dt><dd><span class="telemetry-badge ' + statusClass(sp.status || (sp.error ? 500 : 200)) + '">' + esc(sp.status || (sp.error ? 'ERROR' : 'OK')) + '</span></dd>' +
+          (sp.origin ? '<dt>origin</dt><dd><span class="telemetry-badge">' + esc(sp.origin) + '</span></dd>' : '') +
+          (sp.context ? '<dt>context</dt><dd>' + esc(sp.context) + '</dd>' : '') +
           '<dt>duration</dt><dd>' + esc(fmtMs(sp.dur_ns)) + ' · ' + pct.toFixed(1) + '% of trace</dd>' +
           '<dt>self</dt><dd title="Span time not covered by direct child spans (own work, I/O or event-loop wait)">' + esc(fmtMs(cov.self_ns)) + ' · ' + cov.self_pct.toFixed(1) + '% of span</dd>' +
           '<dt>children</dt><dd>' + esc(cov.childCount) + ' direct · ' + esc(fmtMs(cov.covered_ns)) + ' · ' + cov.child_pct.toFixed(1) + '% covered</dd>' +

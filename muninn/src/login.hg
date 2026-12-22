@@ -94,7 +94,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if len(ctx.error) > 0}
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
-			<form method="POST" action="/login" class="auth-form">
+			<form method="POST" action="/login" class="auth-form" data-ui-id="auth.login">
 				<label class={ctx.label_class} for="login-username">Username</label>
 				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
 				<div class="auth-label-row">

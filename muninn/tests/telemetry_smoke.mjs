@@ -61,6 +61,12 @@ try {
 	const home = await fetch(base + '/');
 	assert.match(home.headers.get('x-huginn-trace-id') || '', /^[0-9a-f]{16}$/, 'responses should expose trace id when telemetry is enabled');
 	await (await fetch(base + '/story/' + sid, { headers: { Cookie: ada } })).text();
+	const attributed = await fetch(base + '/story/' + sid, {
+		headers: { Cookie: ada, 'X-Huginn-Interaction': 'click:story.open', 'X-Huginn-Interaction-Context': 'story=' + sid },
+	});
+	assert.equal(attributed.status, 200);
+	// Dev HMR endpoints must never be traced (long-lived SSE roots would leak orphan child spans).
+	await fetch(base + '/__huginn_hmr', { redirect: 'manual' }).then(r => r.text()).catch(() => {});
 
 	const dataRes = await fetch(base + '/workspace/settings/telemetry/data', { headers: { Cookie: ada } });
 	assert.equal(dataRes.status, 200);
@@ -69,6 +75,7 @@ try {
 	assert.equal(data.enabled, true);
 	assert(data.total_spans > 5, 'spans should be collected');
 	assert(data.ops && Object.values(data.ops).includes('GET /'), 'route op should be registered');
+	assert(!Object.values(data.ops).some(op => String(op).includes('/__huginn_')), 'dev HMR endpoints should be skipped');
 	assert(data.ops && Object.values(data.ops).includes('theme.render'), 'theme render span should be registered');
 	assert(data.ops && Object.values(data.ops).includes('db.feed_query'), 'feed query span should be registered');
 	assert(data.ops && Object.values(data.ops).includes('db.get_story'), 'story query span should be registered');
@@ -77,6 +84,11 @@ try {
 	assert(edge && edge.count > 0 && edge.p99_ns > 0, 'edge histograms should be populated');
 	assert(data.spans.some(s => s.parent && s.parent_op), 'child spans should carry parent ids');
 	assert(data.spans.some(s => s.op && data.ops[s.op] === 'GET /story/:id'), 'story route should normalize to :id');
+	const attributedSpan = data.spans.find(s => s.origin === 'click:story.open');
+	assert(attributedSpan, 'request interaction origin should be recorded on the root span');
+	assert.equal(attributedSpan.parent, 0, 'origin should be on the root span');
+	assert(String(attributedSpan.context || '').includes('story=' + sid), 'interaction context should be recorded');
+	assert(String(attributedSpan.context || '').includes('user=1'), 'downstream annotations should be appended to trace context');
 
 	// UI: headless browser loads the Huginn telemetry page and renders topology/trace/waterfall.
 	browser = spawn(helium, ['--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${cdpPort}`,
@@ -115,7 +127,10 @@ try {
 	await send('Network.setCookie', { name: 'muninn_session', value: cookieVal, url: base + '/', httpOnly: true, sameSite: 'Lax' });
 	await send('Page.navigate', { url: base + '/workspace/settings/telemetry' });
 	await wait(`!!document.querySelector('#telemetry-app[data-telemetry-ui="1"]') && document.querySelectorAll('.telemetry-trace-row').length > 0 && document.querySelectorAll('.telemetry-wf-row').length > 0`, 9000);
+	await wait(`document.readyState === 'complete'`, 3000);
+	await sleep(250);
 	assert(await ev(`Array.from(document.querySelectorAll('.telemetry-trace-row')).some(e => e.textContent.includes('/'))`), 'trace list should show route ops');
+	assert(await ev(`Array.from(document.querySelectorAll('.telemetry-trace-row')).some(e => e.textContent.includes('click:story.open'))`), 'trace list should show interaction origin chips');
 	assert(await ev(`!!document.querySelector('.telemetry-detail-head .telemetry-status-chip') && document.querySelectorAll('.telemetry-wf-row .telemetry-wf-bar').length > 0`), 'trace detail should render status and waterfall bars');
 	// Click a waterfall span -> inspector shows span timing details.
 	await ev(`document.querySelector('.telemetry-wf-row').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
@@ -139,6 +154,23 @@ try {
 	await ev(`document.querySelector('[data-tm="toggle-pause"]').click()`);
 	assert(await ev(`document.querySelector('[data-tm="status"]').textContent === 'paused'`), 'pause should stop refresh label');
 	await ev(`document.querySelector('[data-tm="toggle-pause"]').click()`);
+	// Browser click attribution: a click on a data-ui-id element labels the fetch it triggers.
+	await ev(`(() => {
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.setAttribute('data-ui-id', 'test.attrib');
+		btn.setAttribute('data-ui-context', 'story=42');
+		btn.style.display = 'none';
+		document.body.appendChild(btn);
+		btn.addEventListener('click', () => {
+			window.__attribFetch = fetch('/workspace/settings/telemetry', { headers: { 'X-Huginn-Fragment': '1' } }).then(() => true);
+		});
+		btn.click();
+	})()`);
+	await wait(`window.__attribFetch`, 4000);
+	await sleep(150);
+	const attribTrace = await ev(`fetch('/workspace/settings/telemetry/data').then(r => r.json()).then(j => j.spans.some(s => s.origin === 'click:test.attrib' && String(s.context || '').includes('story=42')))`);
+	assert(attribTrace, 'browser click should attach its data-ui-id origin and context to the request');
 	assert.deepEqual(errors, [], 'telemetry page should not throw runtime errors');
 	console.log('telemetry smoke: OK');
 } finally {

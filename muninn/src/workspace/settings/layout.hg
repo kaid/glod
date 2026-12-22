@@ -42,12 +42,12 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<div class="admin-settings-shell">
 		<nav class="admin-settings-tabs" aria-label="Settings sections">
-			<a class={ctx.overview_class} href="/workspace/settings">Overview</a>
-			<a class={ctx.general_class} href="/workspace/settings/general">General</a>
-			<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
-			<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
-			<a class={ctx.themes_class} href="/workspace/settings/themes">Themes</a>
-			<a class={ctx.telemetry_class} href="/workspace/settings/telemetry">Telemetry</a>
+			<a class={ctx.overview_class} href="/workspace/settings" data-ui-id="settings.tab">Overview</a>
+			<a class={ctx.general_class} href="/workspace/settings/general" data-ui-id="settings.general">General</a>
+			<a class={ctx.collab_class} href="/workspace/settings/collaboration" data-ui-id="settings.collaboration">Collaboration</a>
+			<a class={ctx.advanced_class} href="/workspace/settings/advanced" data-ui-id="settings.advanced">Advanced</a>
+			<a class={ctx.themes_class} href="/workspace/settings/themes" data-ui-id="settings.themes">Themes</a>
+			<a class={ctx.telemetry_class} href="/workspace/settings/telemetry" data-ui-id="settings.telemetry">Telemetry</a>
 		</nav>
 		<div class="admin-settings-content"><slot /></div>
 	</div>

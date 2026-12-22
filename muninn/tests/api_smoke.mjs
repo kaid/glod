@@ -219,7 +219,7 @@ try {
 	const jsEtag = jsRes.headers.get('etag');
 	assert(jsEtag, 'huginn.js should emit an ETag');
 	const jsBody = await jsRes.text();
-	assert(jsBody.length < 66000, 'huginn.js should be minified at build time: ' + jsBody.length);
+	assert(jsBody.length < 72000, 'huginn.js should be minified at build time: ' + jsBody.length);
 	const jsCached = await fetch(base + '/huginn.js', { headers: { 'If-None-Match': jsEtag } });
 	assert.equal(jsCached.status, 304, 'unchanged huginn.js should revalidate with 304');
 	assert.equal(jsCached.headers.get('etag'), jsEtag);

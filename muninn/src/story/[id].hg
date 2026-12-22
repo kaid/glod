@@ -362,7 +362,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</div>
 						{/if}
 						{#if ctx.can_bookmark}
-							<form class="bookmark-form" method="POST" action={ctx.comment_action}>
+							<form class="bookmark-form" method="POST" action={ctx.comment_action} data-ui-id="story.bookmark">
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="intent" value="bookmark" />
 								<button class="bookmark-btn" type="submit">{ctx.bookmark_label}</button>
@@ -377,7 +377,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<section class="comments" id="comments">
 						<h2 class="comments-heading">{ctx.comments_heading}</h2>
 						{#if ctx.can_comment}
-							<form class="comment-form" method="POST" action={ctx.comment_action}>
+							<form class="comment-form" method="POST" action={ctx.comment_action} data-ui-id="comment.create">
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="parent_id" value="0" />
 								<textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required" value={ctx.comment_draft}></textarea>
@@ -406,7 +406,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 										</form>
 									{/if}
 									{#if comment.can_reply && ctx.can_comment}
-										<a class="comment-reply-link" href={ctx.comment_action}>Reply</a>
+										<a class="comment-reply-link" href={ctx.comment_action} data-ui-id="comment.reply_link">Reply</a>
 									{/if}
 								</div>
 								<p class="comment-body">{comment.body}</p>
@@ -426,7 +426,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								{#if comment.can_reply && ctx.can_comment}
 									<details class="comment-reply">
 										<summary class="comment-reply-toggle"><span class="reply-prefix">Reply to</span><span>{comment.author_name}</span></summary>
-										<form class="comment-form is-reply" method="POST" action={ctx.comment_action}>
+										<form class="comment-form is-reply" method="POST" action={ctx.comment_action} data-ui-id="comment.reply">
 											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 											<input type="hidden" name="parent_id" value={comment.id_raw} />
 											<textarea class="comment-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea>

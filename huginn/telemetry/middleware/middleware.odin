@@ -10,6 +10,8 @@ import server "../../server"
 import telemetry ".."
 
 API_PATH :: "/workspace/settings/telemetry/data"
+INTERACTION_HEADER :: "X-Huginn-Interaction"
+INTERACTION_CONTEXT_HEADER :: "X-Huginn-Interaction-Context"
 
 configure :: proc(enabled: bool) {
 	telemetry.configure(enabled)
@@ -73,6 +75,7 @@ hex64 :: proc(v: u64) -> string {
 should_skip_path :: proc(path: string) -> bool {
 	if path == "" do return false
 	if path == API_PATH || path == "/healthz" do return true
+	if strings.has_prefix(path, "/__huginn_") do return true
 	if path == "/runes.css" || path == "/huginn.js" || path == "/andvari.js" || path == "/bootstrap.js" || path == "/app.wasm" || path == "/icons.svg" do return true
 	if strings.has_prefix(path, "/uploads/") do return true
 	// Skip static file-looking paths (lazy scripts/assets), keep routes/APIs.
@@ -103,6 +106,9 @@ request_begin :: proc(req: ^server.Request) {
 	}
 	op := telemetry.register_op(strings.concatenate([]string{method, " ", tmpl}, context.temp_allocator))
 	span := telemetry.begin_trace(op)
+	origin_hdr, _ := server.header_get(req.headers, INTERACTION_HEADER)
+	context_hdr, _ := server.header_get(req.headers, INTERACTION_CONTEXT_HEADER)
+	if len(origin_hdr) > 0 || len(context_hdr) > 0 do telemetry.set_trace_origin(origin_hdr, context_hdr)
 	server.set_local(req, "__telemetry_trace", hex64(span.trace_id))
 	server.set_local(req, "__telemetry_start", fmt.tprintf("%d", span.start_ns))
 }

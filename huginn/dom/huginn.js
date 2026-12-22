@@ -1193,6 +1193,195 @@
 				(documentRef && documentRef.baseURI) || "http://localhost/";
 		}
 
+		const INTERACTION_TTL_MS = 1500;
+		let lastInteraction = null;
+
+		function cleanInteraction(value, limit) {
+			if (!value) return "";
+			const raw = String(value);
+			let out = "";
+			for (let i = 0; i < raw.length && out.length < limit; i++) {
+				const ch = raw[i];
+				if (/[A-Za-z0-9_.:\/@\-,=+]/.test(ch)) out += ch;
+			}
+			return out;
+		}
+
+		function nodeAttr(el, name) {
+			if (!el || el.nodeType !== 1 || typeof el.getAttribute !== "function") return "";
+			const v = el.getAttribute(name);
+			return v == null ? "" : String(v);
+		}
+
+		function closestAttr(el, name) {
+			let node = el;
+			while (node && node.nodeType === 1) {
+				if (typeof node.hasAttribute === "function" && node.hasAttribute(name)) return node;
+				node = node.parentNode;
+			}
+			return null;
+		}
+
+		function interactionPath(raw) {
+			const src = String(raw || "").trim();
+			if (!src) return "";
+			try {
+				const u = new URL(src, pageBase());
+				const baseUrl = new URL(pageBase());
+				if (u.origin !== baseUrl.origin) return "";
+				return cleanInteraction(u.pathname, 80);
+			} catch (err) {
+				return cleanInteraction(src.split(/[?#]/)[0], 80);
+			}
+		}
+
+		function describeInteraction(el, kind, form, submitter) {
+			if (!el && !form) return null;
+			const tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+			const anchor = tag === "a" ? el : null;
+			const idEl = closestAttr(el || form, "data-ui-id");
+			const id = cleanInteraction(idEl ? nodeAttr(idEl, "data-ui-id") : "", 56);
+			const fallback = kind === "submit" ? "form" : kind === "change" ? "control" : (anchor || kind === "prefetch" ? "link" : "button");
+			const origin = cleanInteraction(kind + ":" + (id || fallback), 64);
+			if (!origin) return null;
+			const parts = [];
+			const ctxEl = closestAttr(el || form, "data-ui-context");
+			const ctx = cleanInteraction(ctxEl ? nodeAttr(ctxEl, "data-ui-context") : "", 96);
+			if (ctx) parts.push(ctx);
+			if (kind === "submit" && form) {
+				const action = nodeAttr(form, "action") || (windowRef && windowRef.location ? windowRef.location.pathname : "/");
+				const actionPath = interactionPath(action);
+				if (actionPath) parts.push("action=" + actionPath);
+				if (submitter) {
+					const n = cleanInteraction(nodeAttr(submitter, "name"), 20);
+					const v = cleanInteraction(nodeAttr(submitter, "value"), 24);
+					if (n && v && n.indexOf("=") < 0 && v.indexOf("=") < 0) parts.push("field=" + n + ":" + v);
+				}
+			} else if (kind === "change") {
+				const n = cleanInteraction(nodeAttr(el, "name"), 24);
+				if (n) parts.push("field=" + n);
+			} else {
+				if (anchor) {
+					const href = interactionPath(nodeAttr(anchor, "href"));
+					if (href) parts.push("href=" + href);
+				}
+				const formEl = el && typeof el.closest === "function" ? el.closest("form") : null;
+				const actionPath = formEl ? interactionPath(nodeAttr(formEl, "action")) : "";
+				if (actionPath) parts.push("action=" + actionPath);
+			}
+			return { origin: origin, context: cleanInteraction(parts.join(","), 128) };
+		}
+
+		function rememberInteraction(desc) {
+			if (!desc || !desc.origin) { lastInteraction = null; return; }
+			const loc = windowRef && windowRef.location ? windowRef.location : null;
+			lastInteraction = { origin: desc.origin, context: desc.context || "", at: Date.now(), path: loc ? loc.pathname + loc.search : "" };
+		}
+
+		function currentInteractionHeaders() {
+			if (!lastInteraction) return null;
+			if (Date.now() - lastInteraction.at > INTERACTION_TTL_MS) { lastInteraction = null; return null; }
+			const loc = windowRef && windowRef.location ? windowRef.location : null;
+			if (loc && lastInteraction.path && loc.pathname + loc.search !== lastInteraction.path) return null;
+			return { origin: lastInteraction.origin, context: lastInteraction.context };
+		}
+
+		function withInteractionHeaders(base) {
+			const out = Object.assign({}, base || {});
+			const ih = currentInteractionHeaders();
+			if (ih) {
+				out["X-Huginn-Interaction"] = ih.origin;
+				if (ih.context) out["X-Huginn-Interaction-Context"] = ih.context;
+			}
+			return out;
+		}
+
+		function installInteractionCapture() {
+			if (!documentRef || typeof documentRef.addEventListener !== "function") return;
+			if (documentRef.__huginnInteractionCapture) return;
+			documentRef.__huginnInteractionCapture = true;
+			documentRef.addEventListener("click", (ev) => {
+				if (!ev) return;
+				const target = ev.target;
+				let actionEl = closestAttr(target, "data-ui-id");
+				if (!actionEl) {
+					let node = target;
+					while (node && node.nodeType === 1) {
+						const tag = String(node.tagName || "").toLowerCase();
+						if (tag === "a" || tag === "button" || tag === "summary" || tag === "label" || nodeAttr(node, "role") === "button" || (typeof node.hasAttribute === "function" && (node.hasAttribute("data-dialog-open") || node.hasAttribute("data-command-item")))) {
+							actionEl = node;
+							break;
+						}
+						node = node.parentNode;
+					}
+				}
+				if (!actionEl) { lastInteraction = null; return; }
+				rememberInteraction(describeInteraction(actionEl, "click"));
+			}, true);
+			documentRef.addEventListener("submit", (ev) => {
+				if (!ev) return;
+				const form = ev.target;
+				if (!form || !form.tagName || String(form.tagName).toLowerCase() !== "form") return;
+				const submitter = ev.submitter || null;
+				rememberInteraction(describeInteraction(submitter || form, "submit", form, submitter));
+			}, true);
+			documentRef.addEventListener("change", (ev) => {
+				if (!ev) return;
+				const target = ev.target;
+				if (!target) return;
+				if (!closestAttr(target, "data-ui-id")) return;
+				rememberInteraction(describeInteraction(target, "change"));
+			}, true);
+		}
+
+		function installFetchAttribution() {
+			if (!windowRef || typeof windowRef.fetch !== "function" || windowRef.__huginnFetchAttributed) return;
+			const origFetch = windowRef.fetch;
+			windowRef.fetch = function(input, init) {
+				let nextInit = init;
+				try {
+					if (typeof input === "string") {
+						const url = new URL(input, pageBase());
+						const baseUrl = new URL(pageBase());
+						if (url.origin === baseUrl.origin && url.pathname !== "/workspace/settings/telemetry/data") {
+							const ih = currentInteractionHeaders();
+							if (ih) {
+								const src = init || {};
+								const h = src.headers;
+								const has = (name) => {
+									if (!h) return false;
+									if (typeof h.has === "function") return h.has(name);
+									if (Array.isArray(h)) return h.some((p) => String(p[0]).toLowerCase() === name.toLowerCase());
+									if (typeof h === "object") return Object.keys(h).some((k) => k.toLowerCase() === name.toLowerCase());
+									return false;
+								};
+								if (!has("X-Huginn-Interaction")) {
+									if (typeof Headers !== "undefined" && h instanceof Headers) {
+										const nh = new Headers(h);
+										nh.set("X-Huginn-Interaction", ih.origin);
+										if (ih.context) nh.set("X-Huginn-Interaction-Context", ih.context);
+										nextInit = Object.assign({}, src, { headers: nh });
+									} else if (Array.isArray(h)) {
+										const extra = [["X-Huginn-Interaction", ih.origin]];
+										if (ih.context) extra.push(["X-Huginn-Interaction-Context", ih.context]);
+										nextInit = Object.assign({}, src, { headers: h.concat(extra) });
+									} else {
+										const out = {};
+										if (h && typeof h === "object") for (const k of Object.keys(h)) out[k] = h[k];
+										out["X-Huginn-Interaction"] = ih.origin;
+										if (ih.context) out["X-Huginn-Interaction-Context"] = ih.context;
+										nextInit = Object.assign({}, src, { headers: out });
+									}
+								}
+							}
+						}
+					}
+				} catch (err) {}
+				return nextInit === init ? origFetch.apply(this, arguments) : origFetch.call(this, input, nextInit);
+			};
+			windowRef.__huginnFetchAttributed = true;
+		}
+
 		function fetchPage(key) {
 			const cached = pageCache.get(key);
 			if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) {
@@ -1203,7 +1392,7 @@
 			if (!fetchImpl) return Promise.reject(new Error("no fetch for navigation"));
 			const p = (async () => {
 				const resp = await fetchImpl(key, {
-					headers: { "X-Huginn-Navigation": "1", "X-Huginn-Fragment": "1" },
+					headers: withInteractionHeaders({ "X-Huginn-Navigation": "1", "X-Huginn-Fragment": "1" }),
 				});
 				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
 				const ctype = resp.headers && typeof resp.headers.get === "function"
@@ -1253,6 +1442,7 @@
 			const href = typeof el.getAttribute === "function" ? el.getAttribute("href") : null;
 			if (!href || href[0] !== "/" || href.startsWith("//")) return;
 			if (el.target && el.target !== "_self") return;
+			rememberInteraction(describeInteraction(el, "prefetch"));
 			prefetchHref(href);
 		}
 
@@ -1817,7 +2007,7 @@
 						const resp = await fetchImpl(url.pathname + url.search, {
 							method: "POST",
 							body,
-							headers: postHeaders,
+							headers: withInteractionHeaders(postHeaders),
 						});
 						if (seq !== navSeq) return;
 						const ctype = resp.headers && typeof resp.headers.get === "function"
@@ -1842,7 +2032,7 @@
 								// Redirected (or the fragment could not be applied in place): fetch the
 								// destination as a full document without the fragment header.
 								const fullResp = await fetchImpl(finalKey, {
-									headers: { "X-Huginn-Navigation": "1" },
+									headers: withInteractionHeaders({ "X-Huginn-Navigation": "1" }),
 								});
 								if (seq !== navSeq) return;
 								const fullType = fullResp.headers && typeof fullResp.headers.get === "function"
@@ -1915,7 +2105,7 @@
 					if (isFragment) {
 						if (!fetchImpl) throw new Error("no fetch for full navigation");
 						const fullResp = await fetchImpl(finalKey, {
-							headers: { "X-Huginn-Navigation": "1" },
+							headers: withInteractionHeaders({ "X-Huginn-Navigation": "1" }),
 						});
 						if (seq !== navSeq) return false;
 						if (!fullResp || fullResp.ok === false) throw new Error("full navigation fetch failed");
@@ -2008,6 +2198,8 @@
 				autoHydrate();
 			}
 		}
+		installInteractionCapture();
+		installFetchAttribution();
 		installRouter();
 		function applyFragment(input) {
 			const doc = typeof input === "string" ? parseHTMLDoc(input) : input;

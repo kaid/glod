@@ -16,19 +16,25 @@ MAX_EDGES    :: 256
 MAX_SPANS    :: 4096
 HIST_BUCKETS :: 32
 MAX_DEPTH    :: 64
+LABEL_ORIGIN_MAX  :: 64
+LABEL_CONTEXT_MAX :: 128
 
 Op :: u16
 
 Span_Handle :: struct {
-	valid:      bool,
-	trace_id:   u64,
-	span_id:    u32,
-	parent_id:  u32,
-	parent_op:  Op,
-	op:         Op,
-	start_tick: time.Tick,
-	start_ns:   i64,
-	root:       bool,
+	valid:       bool,
+	trace_id:    u64,
+	span_id:     u32,
+	parent_id:   u32,
+	parent_op:   Op,
+	op:          Op,
+	start_tick:  time.Tick,
+	start_ns:    i64,
+	root:        bool,
+	origin_buf:  [LABEL_ORIGIN_MAX]u8,
+	origin_len:  u8,
+	context_buf: [LABEL_CONTEXT_MAX]u8,
+	context_len: u8,
 }
 
 Span_Event :: struct {
@@ -40,9 +46,13 @@ Span_Event :: struct {
 	status:     u16,
 	flags:      u8, // bit0: error
 	pad:        u8,
-	start_ns:   i64,
-	dur_ns:     i64,
-	wait_ns:    i64,
+	start_ns:    i64,
+	dur_ns:      i64,
+	wait_ns:     i64,
+	origin_buf:  [LABEL_ORIGIN_MAX]u8,
+	origin_len:  u8,
+	context_buf: [LABEL_CONTEXT_MAX]u8,
+	context_len: u8,
 }
 
 Edge_Stat :: struct {
@@ -238,6 +248,79 @@ begin_detached_child_named :: proc(parent: Span_Handle, name: string) -> Span_Ha
 	}
 }
 
+@(private = "file")
+label_char_ok :: proc(c: u8) -> bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+		c == '_' || c == '.' || c == ':' || c == '/' || c == '@' || c == '-' || c == ',' || c == '=' || c == '+'
+}
+
+@(private = "file")
+label_copy :: proc(dst: []u8, src: string) -> int {
+	n := 0
+	for i in 0 ..< len(src) {
+		if n >= len(dst) do break
+		c := src[i]
+		if label_char_ok(c) {
+			dst[n] = c
+			n += 1
+		}
+	}
+	return n
+}
+
+@(private = "file")
+context_has_token :: proc(buf: []u8, token: []u8) -> bool {
+	if len(token) == 0 do return false
+	start := 0
+	for i in 0 ..= len(buf) {
+		if i == len(buf) || buf[i] == ',' {
+			if i - start == len(token) {
+				same := true
+				for j in 0 ..< len(token) {
+					if buf[start + j] != token[j] {
+						same = false
+						break
+					}
+				}
+				if same do return true
+			}
+			start = i + 1
+		}
+	}
+	return false
+}
+
+// Attach the interaction origin/context from a request header to the active
+// root span. Values are sanitized (printable safe tokens only) and truncated to
+// fixed-size buffers, so high-cardinality IDs stay bounded.
+set_trace_origin :: proc(origin, ctx: string) {
+	if tl_depth <= 0 do return
+	h := &tl_stack[0]
+	h.origin_len = u8(label_copy(h.origin_buf[:], origin))
+	h.context_len = u8(label_copy(h.context_buf[:], ctx))
+}
+
+// Append a downstream context token (e.g. story=4) to the active root span.
+append_trace_context :: proc(label: string) {
+	if tl_depth <= 0 do return
+	if len(label) == 0 do return
+	h := &tl_stack[0]
+	tmp: [LABEL_CONTEXT_MAX]u8
+	n := label_copy(tmp[:], label)
+	if n == 0 do return
+	existing := h.context_buf[:int(h.context_len)]
+	if context_has_token(existing, tmp[:n]) do return
+	if int(h.context_len) < len(h.context_buf) && h.context_len > 0 {
+		h.context_buf[int(h.context_len)] = ','
+		h.context_len += 1
+	}
+	room := len(h.context_buf) - int(h.context_len)
+	if room <= 0 do return
+	take := n < room ? n : room
+	for i in 0 ..< take do h.context_buf[int(h.context_len) + i] = tmp[i]
+	h.context_len += u8(take)
+}
+
 begin_trace_named :: proc(name: string) -> Span_Handle {
 	return begin_trace(register_op(name))
 }
@@ -254,16 +337,20 @@ bucket_for_ns :: proc(ns: i64) -> int {
 @(private = "file")
 record_event :: proc(h: Span_Handle, dur_ns: i64, wait_ns: i64, status: u16, failed: bool) {
 	ev := Span_Event{
-		trace_id  = h.trace_id,
-		span_id   = h.span_id,
-		parent_id = h.parent_id,
-		op        = h.op,
-		parent_op = h.parent_op,
-		status    = status,
-		flags     = failed ? u8(1) : u8(0),
-		start_ns  = h.start_ns,
-		dur_ns    = dur_ns,
-		wait_ns   = wait_ns,
+		trace_id    = h.trace_id,
+		span_id     = h.span_id,
+		parent_id   = h.parent_id,
+		op          = h.op,
+		parent_op   = h.parent_op,
+		status      = status,
+		flags       = failed ? u8(1) : u8(0),
+		start_ns    = h.start_ns,
+		dur_ns      = dur_ns,
+		wait_ns     = wait_ns,
+		origin_buf  = h.origin_buf,
+		origin_len  = h.origin_len,
+		context_buf = h.context_buf,
+		context_len = h.context_len,
 	}
 	sync.mutex_lock(&g_mutex)
 	if g_span_write >= MAX_SPANS && g_span_write % MAX_SPANS == 0 {
@@ -297,8 +384,15 @@ record_event :: proc(h: Span_Handle, dur_ns: i64, wait_ns: i64, status: u16, fai
 	sync.mutex_unlock(&g_mutex)
 }
 
-span_end :: proc(h: Span_Handle, status: u16 = 0, failed: bool = false) {
+span_end :: proc(h_in: Span_Handle, status: u16 = 0, failed: bool = false) {
+	h := h_in
 	if !h.valid do return
+	if h.root && tl_depth > 0 && tl_stack[0].span_id == h.span_id {
+		h.origin_len = tl_stack[0].origin_len
+		h.origin_buf = tl_stack[0].origin_buf
+		h.context_len = tl_stack[0].context_len
+		h.context_buf = tl_stack[0].context_buf
+	}
 	end_tick := time.tick_now()
 	dur_ns := i64(time.duration_nanoseconds(time.tick_diff(h.start_tick, end_tick)))
 	if dur_ns < 0 do dur_ns = 0
@@ -496,6 +590,16 @@ snapshot_json :: proc(max_spans := 1024) -> string {
 		fmt.sbprintf(&b, "%d", ev.op)
 		strings.write_string(&b, `,"parent_op":`)
 		fmt.sbprintf(&b, "%d", ev.parent_op)
+		if ev.origin_len > 0 {
+			strings.write_string(&b, `,"origin":"`)
+			json_escape_str(&b, string(ev.origin_buf[:int(ev.origin_len)]))
+			strings.write_byte(&b, '"')
+		}
+		if ev.context_len > 0 {
+			strings.write_string(&b, `,"context":"`)
+			json_escape_str(&b, string(ev.context_buf[:int(ev.context_len)]))
+			strings.write_byte(&b, '"')
+		}
 		strings.write_string(&b, `,"status":`)
 		fmt.sbprintf(&b, "%d", ev.status)
 		strings.write_string(&b, `,"error":`)

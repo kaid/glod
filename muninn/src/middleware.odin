@@ -11,9 +11,7 @@ import telemetry "huginn:telemetry"
 before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	telemetry_mw.configure(app.telemetry_enabled())
 	telemetry_mw.request_begin(req)
-	runtime_span := telemetry.begin_child_named("app.runtime")
 	app.ensure_runtime()
-	telemetry.span_end(runtime_span)
 	publish_span := telemetry.begin_child_named("jobs.publish_due")
 	app.publish_due_stories()
 	telemetry.span_end(publish_span)
