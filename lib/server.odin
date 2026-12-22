@@ -2726,7 +2726,10 @@ build_rss_feed :: proc() -> string {
 	strings.write_string(&b, "</title><link>")
 	strings.write_string(&b, xml_escape(site_url("/")))
 	strings.write_string(&b, "</link><description>")
-	strings.write_string(&b, xml_escape(strings.concatenate([]string{site_name(), " — stories worth reading."}, context.allocator)))
+	rss_desc := site_name()
+	if len(site_tagline()) > 0 do rss_desc = site_tagline()
+	else if len(site_description()) > 0 do rss_desc = site_description()
+	strings.write_string(&b, xml_escape(rss_desc))
 	strings.write_string(&b, "</description>")
 	stories := list_published(30)
 	for s in stories {
