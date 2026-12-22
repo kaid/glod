@@ -2023,6 +2023,81 @@ h1, h2, h3 { color: var(--ink); }
 	box-shadow: none !important;
 	padding: 16px !important;
 }
+.admin-shell .admin-content .admin-themes-list { gap: 14px !important; margin-bottom: 16px; }
+.admin-shell .admin-content .admin-theme-card {
+	border: var(--admin-b) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	box-shadow: none !important;
+	padding: 16px 18px !important;
+}
+.admin-shell .admin-content .admin-theme-name {
+	font-family: var(--admin-sans) !important;
+	font-size: 15px !important;
+	font-weight: 600 !important;
+	letter-spacing: -0.01em;
+	color: var(--admin-ink) !important;
+}
+.admin-shell .admin-content .admin-theme-slug,
+.admin-shell .admin-content .admin-theme-version {
+	font-family: var(--admin-mono) !important;
+	font-size: 10px !important;
+	color: var(--admin-ink-50) !important;
+}
+.admin-shell .admin-content .admin-theme-badge {
+	border: 1px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	color: var(--admin-ink-70) !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 8.5px !important;
+	font-weight: 500 !important;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	height: 20px;
+	padding: 0 5px !important;
+}
+.admin-shell .admin-content .admin-theme-badge.is-active { background: var(--admin-ink) !important; color: var(--admin-panel) !important; }
+.admin-shell .admin-content .admin-theme-badge.is-dev { background: var(--admin-ochre) !important; color: var(--admin-ink) !important; border-color: var(--admin-ink) !important; }
+.admin-shell .admin-content .admin-theme-desc {
+	font-family: var(--admin-sans) !important;
+	font-size: 12px !important;
+	line-height: 1.5 !important;
+	color: var(--admin-ink-50) !important;
+}
+.admin-shell .admin-content .admin-theme-file {
+	font-family: var(--admin-mono) !important;
+	font-size: 11px !important;
+	color: var(--admin-ink-70) !important;
+	border: 1.5px solid var(--admin-ink) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel) !important;
+	padding: 4px 6px !important;
+}
+.admin-shell .admin-content .admin-theme-file::file-selector-button {
+	appearance: none;
+	margin: 0 8px 0 0;
+	padding: 3px 8px;
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel-2);
+	color: var(--admin-ink);
+	font: 500 10px var(--admin-mono);
+	text-transform: uppercase;
+	letter-spacing: .06em;
+	cursor: pointer;
+}
+.admin-shell .admin-content .admin-theme-upload-form { gap: 10px !important; }
+.admin-shell .admin-content code {
+	border: 1px solid var(--admin-ink-15) !important;
+	border-radius: 0 !important;
+	background: var(--admin-panel-2) !important;
+	color: var(--admin-ink) !important;
+	font-family: var(--admin-mono) !important;
+	font-size: 10px !important;
+	padding: 1px 5px !important;
+}
+.admin-shell .admin-content pre code { border: 0 !important; background: transparent !important; padding: 0 !important; }
 .admin-shell .admin-content .settings-card { padding: 16px 18px !important; }
 .admin-shell .admin-content .admin-settings-card { gap: 14px !important; }
 .admin-shell .admin-content .admin-settings-form { max-width: 860px; }

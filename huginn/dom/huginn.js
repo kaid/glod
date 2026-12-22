@@ -1273,12 +1273,49 @@
 			}
 		}
 
+		function syncHeadStyles(newDoc) {
+			if (!documentRef || !documentRef.head || typeof documentRef.head.querySelectorAll !== "function") return;
+			if (!newDoc || !newDoc.head || typeof newDoc.head.querySelectorAll !== "function") return;
+			const oldStyle = documentRef.head.querySelector("style[data-huginn-styles]");
+			const newStyle = newDoc.head.querySelector("style[data-huginn-styles]");
+			if (newStyle) {
+				if (oldStyle) {
+					if (oldStyle.textContent !== newStyle.textContent) oldStyle.textContent = newStyle.textContent;
+				} else {
+					const node = typeof documentRef.importNode === "function" ? documentRef.importNode(newStyle, true) : newStyle.cloneNode(true);
+					documentRef.head.appendChild(node);
+				}
+			} else if (oldStyle && oldStyle.parentNode) {
+				oldStyle.parentNode.removeChild(oldStyle);
+			}
+			const collectLinks = (root) => Array.from(root.querySelectorAll("link[rel=stylesheet]"))
+				.filter((l) => !l.hasAttribute("data-huginn-head"));
+			const oldLinks = collectLinks(documentRef.head);
+			const newLinks = collectLinks(newDoc.head);
+			const nextHrefs = new Set(newLinks.map((l) => l.getAttribute("href") || ""));
+			for (const l of oldLinks) {
+				if (!nextHrefs.has(l.getAttribute("href") || "")) {
+					if (l.parentNode) l.parentNode.removeChild(l);
+				}
+			}
+			for (const nl of newLinks) {
+				const href = nl.getAttribute("href") || "";
+				const exists = Array.from(documentRef.head.querySelectorAll("link[rel=stylesheet]"))
+					.some((l) => (l.getAttribute("href") || "") === href);
+				if (!exists) {
+					const node = typeof documentRef.importNode === "function" ? documentRef.importNode(nl, true) : nl.cloneNode(true);
+					documentRef.head.appendChild(node);
+				}
+			}
+		}
+
 		function syncManagedHead(newDoc) {
 			if (!documentRef || !documentRef.head || typeof documentRef.head.querySelectorAll !== "function") return;
 			clearManagedHead();
-			if (!newDoc || !newDoc.head || typeof newDoc.head.querySelectorAll !== "function") return;
+			if (!newDoc || !newDoc.head || typeof documentRef.head.querySelectorAll !== "function") return;
 			const nextTags = newDoc.head.querySelectorAll("[data-huginn-head]");
 			appendManagedHeadTags(nextTags);
+			syncHeadStyles(newDoc);
 		}
 
 		function fragmentHeadInfo(newDoc) {

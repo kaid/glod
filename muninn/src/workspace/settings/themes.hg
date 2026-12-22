@@ -138,18 +138,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .admin-themes-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
-.admin-theme-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.admin-theme-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border: 1.5px solid var(--admin-ink, var(--line-strong)); border-radius: 0; background: var(--admin-panel, var(--paper)); box-shadow: none; }
 .admin-theme-info { min-width: 0; flex: 1 1 320px; }
 .admin-theme-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-.admin-theme-name { font-family: var(--serif); font-size: 19px; margin: 0; }
-.admin-theme-slug { font-size: 11px; color: var(--text-muted); }
-.admin-theme-version { font-size: 11px; color: var(--text-muted); }
-.admin-theme-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.admin-theme-badge.is-active { background: var(--ink); color: var(--paper); }
-.admin-theme-badge.is-dev { background: var(--accent-soft); color: var(--accent-dark); }
-.admin-theme-desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.admin-theme-name { font-family: var(--admin-sans, var(--sans)); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; margin: 0; color: var(--admin-ink, var(--ink)); }
+.admin-theme-slug { font-family: var(--admin-mono, var(--mono)); font-size: 10px; color: var(--admin-ink-50, var(--text-muted)); }
+.admin-theme-version { font-family: var(--admin-mono, var(--mono)); font-size: 10px; color: var(--admin-ink-50, var(--text-muted)); }
+.admin-theme-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 5px; border: 1px solid var(--admin-ink, var(--line-strong)); border-radius: 0; background: transparent; color: var(--admin-ink-70, var(--text-muted)); font-family: var(--admin-mono, var(--mono)); font-size: 8.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.admin-theme-badge.is-active { background: var(--admin-ink, var(--ink)); color: var(--admin-panel, var(--paper)); }
+.admin-theme-badge.is-dev { background: var(--admin-ochre, var(--accent-soft)); color: var(--admin-ink, var(--accent-dark)); }
+.admin-theme-desc { margin: 0; font-family: var(--admin-sans, var(--sans)); font-size: 12px; line-height: 1.5; color: var(--admin-ink-50, var(--text-muted)); }
 .admin-theme-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .admin-theme-actions form { margin: 0; }
 .admin-theme-upload-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.admin-theme-file { font-size: 13px; }
+.admin-theme-file { font-family: var(--admin-mono, var(--mono)); font-size: 11px; color: var(--admin-ink-70, var(--text-muted)); }
 </style>
