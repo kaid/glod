@@ -3421,7 +3421,9 @@ h1, h2, h3 { color: var(--ink); }
 	transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
 }
 .theme-blogware.site .clap-btn:hover { background: var(--bw-ochre); transform: translate(-1px, -1px); box-shadow: var(--bw-shadow-hover); }
-.theme-blogware.site .clap-btn.is-clapped { background: var(--bw-ink); color: var(--bw-paper); }
+.theme-blogware.site .clap-btn.is-clapped { background: var(--bw-ochre); color: var(--bw-ink); }
+.theme-blogware.site .clap-btn.is-clapped:hover { background: var(--bw-ochre); }
+.theme-blogware.site .clap-btn.is-maxed { opacity: .75; }
 .theme-blogware.site .clap-count { font-family: var(--font-serif); font-weight: 700; font-size: 24px; letter-spacing: -.03em; color: var(--bw-ink); }
 .theme-blogware.site .clap-hint { font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--bw-ink-40); }
 .theme-blogware.site .bookmark-btn,
@@ -3817,7 +3819,7 @@ h1, h2, h3 { color: var(--ink); }
 	padding: 0;
 	border-right: 0 !important;
 }
-.theme-blogware.site .story-article { max-width: 900px; margin: 0; }
+.theme-blogware.site .story-article { max-width: none !important; width: 100%; margin: 0; }
 .theme-blogware.site .story-header,
 .theme-blogware.site .tag-head {
 	border-top: 0 !important;
@@ -3896,7 +3898,9 @@ h1, h2, h3 { color: var(--ink); }
 	transform: translate(-1px, -1px);
 	box-shadow: 5px 5px 0 0 var(--bw-ink);
 }
-.theme-blogware.site .clap-btn.is-clapped { background: var(--bw-ink); color: var(--bw-paper); }
+.theme-blogware.site .clap-btn.is-clapped { background: var(--bw-ochre); color: var(--bw-ink); }
+.theme-blogware.site .clap-btn.is-clapped:hover { background: var(--bw-ochre); }
+.theme-blogware.site .clap-btn.is-maxed { opacity: .75; }
 .theme-blogware.site .bookmark-form { display: inline-flex; margin: 0 0 0 auto; }
 .theme-blogware.site .clap-count { font-family: var(--font-serif); font-size: 26px; font-weight: 700; line-height: 1; color: var(--bw-ink); }
 .theme-blogware.site .clap-hint { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--bw-ink-40); }

@@ -705,6 +705,7 @@ try {
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
 	assert.equal(r.firstTagHref, '/tag/writing');
+	assert(await ev(`(() => { const a = document.querySelector('.story-article')?.getBoundingClientRect().width || 0; const p = document.querySelector('.story-page')?.getBoundingClientRect().width || 0; return p > 1300 && a > p - 150; })()`), 'story page should use the same full-width single-column container as the home feed');
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#clap$/.test(document.querySelector('.clap-btn use')?.getAttribute('href') || '')`), 'clap icon should use a versioned sprite URL');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
@@ -717,6 +718,7 @@ try {
 	await sleep(650);
 	assert.equal(await ev(`document.querySelector('.clap-count').textContent`), '3');
 	assert.equal(await ev(`document.querySelector('[data-clap-button]').getAttribute('data-clap-mine')`), '3');
+	assert(await ev(`(() => { const b = document.querySelector('[data-clap-button]'); return b.classList.contains('is-clapped') && getComputedStyle(b).backgroundColor === 'rgb(247, 196, 26)' && getComputedStyle(b).color === 'rgb(13, 13, 11)'; })()`), 'clapped button should use ochre fill instead of turning all black');
 
 	// Comments: submit the same-page form action and morph in the new response.
 	await ev(`(() => {
