@@ -22,6 +22,49 @@ Session_Store :: struct {
 	prune_interval:    i64, // seconds; default 60
 }
 
+// Optional process-wide server-side backend (for example a SQLite table in an
+// application). When installed, session_store_set/get/revoke/prune route to it
+// instead of the in-memory/TSV store.
+Session_Backend :: struct {
+	ctx:    rawptr,
+	put:    proc(ctx: rawptr, id, value: string, expires_at: i64) -> bool,
+	get:    proc(ctx: rawptr, id: string, now: i64, allocator: runtime.Allocator) -> (string, bool),
+	revoke: proc(ctx: rawptr, id: string) -> bool,
+	prune:  proc(ctx: rawptr, now: i64),
+}
+
+@(private = "file")
+_custom_backend: Session_Backend
+@(private = "file")
+_custom_backend_active: bool
+@(private = "file")
+_custom_last_prune: i64
+
+session_store_set_backend :: proc(backend: Session_Backend) {
+	_custom_backend = backend
+	_custom_backend_active = backend.put != nil && backend.get != nil && backend.revoke != nil
+	_custom_last_prune = time.time_to_unix(time.now())
+}
+
+session_store_clear_backend :: proc() {
+	_custom_backend = {}
+	_custom_backend_active = false
+}
+
+session_store_backend_active :: proc() -> bool {
+	return _custom_backend_active
+}
+
+@(private = "file")
+_backend_maybe_prune :: proc() {
+	if !_custom_backend_active || _custom_backend.prune == nil do return
+	now := time.time_to_unix(time.now())
+	if now - _custom_last_prune >= 60 {
+		_custom_last_prune = now
+		_custom_backend.prune(_custom_backend.ctx, now)
+	}
+}
+
 session_store_init :: proc(store: ^Session_Store, allocator := context.allocator) {
 	if store == nil do return
 	store.entries = make(map[string]Session_Record, allocator)
@@ -128,6 +171,11 @@ session_store_destroy :: proc(store: ^Session_Store) {
 }
 
 session_store_prune :: proc(store: ^Session_Store) {
+	if _custom_backend_active {
+		if _custom_backend.prune != nil do _custom_backend.prune(_custom_backend.ctx, time.time_to_unix(time.now()))
+		_custom_last_prune = time.time_to_unix(time.now())
+		return
+	}
 	if store == nil do return
 	now := time.time_to_unix(time.now())
 	expired := make([dynamic]string, store.allocator)
@@ -147,14 +195,23 @@ session_store_prune :: proc(store: ^Session_Store) {
 
 // Create a session; returns the opaque ID owned by the store.
 session_store_create :: proc(store: ^Session_Store, value: string, max_age_seconds := 3600) -> string {
-	if store == nil do return ""
+	if store == nil && !_custom_backend_active do return ""
+	allocator := store != nil ? store.allocator : runtime.heap_allocator()
 	id_bytes: [32]u8
 	crypto.rand_bytes(id_bytes[:])
-	b := strings.builder_make(store.allocator)
+	b := strings.builder_make(allocator)
 	for i in 0..<len(id_bytes) do _write_hex_byte(&b, id_bytes[i])
 	id := strings.to_string(b)
-	val := strings.clone(value, store.allocator)
 	expiry := time.time_to_unix(time.now()) + i64(max_age_seconds)
+	if _custom_backend_active {
+		if !_custom_backend.put(_custom_backend.ctx, id, value, expiry) {
+			strings.builder_destroy(&b)
+			return ""
+		}
+		_backend_maybe_prune()
+		return id
+	}
+	val := strings.clone(value, store.allocator)
 	store.entries[id] = Session_Record{value = val, expires_at = expiry}
 	if len(store.entries) > 128 do session_store_prune(store)
 	session_store_maybe_prune(store)
@@ -174,7 +231,9 @@ session_store_maybe_prune :: proc(store: ^Session_Store) {
 }
 
 session_store_revoke :: proc(store: ^Session_Store, id: string) -> bool {
-	if store == nil || len(id) == 0 do return false
+	if len(id) == 0 do return false
+	if _custom_backend_active do return _custom_backend.revoke(_custom_backend.ctx, id)
+	if store == nil do return false
 	deleted_key, deleted_rec := delete_key(&store.entries, id)
 	if len(deleted_key) == 0 do return false
 	delete(deleted_key, store.allocator)
@@ -188,7 +247,12 @@ session_store_get_value :: proc(
 	id: string,
 	allocator := context.allocator,
 ) -> (value: string, ok: bool) {
-	if store == nil || len(id) == 0 do return "", false
+	if len(id) == 0 do return "", false
+	if _custom_backend_active {
+		_backend_maybe_prune()
+		return _custom_backend.get(_custom_backend.ctx, id, time.time_to_unix(time.now()), allocator)
+	}
+	if store == nil do return "", false
 	session_store_maybe_prune(store)
 	rec, found := store.entries[id]
 	if !found do return "", false
@@ -210,7 +274,7 @@ _default_ready: bool
 
 session_store_default :: proc() -> ^Session_Store {
 	if !_default_ready {
-		file_path := os.get_env("HUGINN_SESSION_FILE", runtime.heap_allocator())
+		file_path := _custom_backend_active ? "" : os.get_env("HUGINN_SESSION_FILE", runtime.heap_allocator())
 		if len(file_path) > 0 {
 			session_store_init_file(&_default_store, file_path, runtime.heap_allocator())
 		} else {
