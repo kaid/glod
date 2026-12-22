@@ -49,7 +49,7 @@
   function focusDialogInitial(dialog) {
     setTimeout(function () {
       if (!dialog.open) return;
-      var target = dialog.querySelector('[data-andvari-command-input]') || dialog.querySelector('[autofocus]');
+      var target = dialog.querySelector('[data-andvari-command-input], [data-site-search-input]') || dialog.querySelector('[autofocus]');
       if (!target) {
         var list = dialogFocusable(dialog);
         target = list.length > 0 ? list[0] : dialog;
@@ -1068,15 +1068,15 @@
 
   document.addEventListener('keydown', function (ev) {
     if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && (ev.key === 'k' || ev.key === 'K')) {
-      var cmdDialog = document.getElementById('command-dialog');
-      if (cmdDialog) {
+      var shortcutDialog = document.getElementById('search-dialog') || document.getElementById('command-dialog');
+      if (shortcutDialog) {
         ev.preventDefault();
-        if (cmdDialog.open) {
-          closeDialog(cmdDialog);
+        if (shortcutDialog.open) {
+          closeDialog(shortcutDialog);
         } else {
-          openDialog('command-dialog', document.activeElement || null);
-          var cmdInput = cmdDialog.querySelector('[data-andvari-command-input]');
-          if (cmdInput) setTimeout(function () { try { cmdInput.focus(); } catch (e) {} }, 0);
+          openDialog(shortcutDialog.id, document.activeElement || null);
+          var shortcutInput = shortcutDialog.querySelector('[data-andvari-command-input], [data-site-search-input]');
+          if (shortcutInput) setTimeout(function () { try { shortcutInput.focus(); } catch (e) {} }, 0);
         }
       }
       return;

@@ -349,32 +349,27 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 				<div class="story-body">{@html ctx.html_body}</div>
 				{#if !ctx.draft}
+					{#if ctx.can_clap || ctx.can_bookmark}
 					<div class="story-react">
+						{#if ctx.can_clap}
 						<div class="clap-controls" data-clap-controls="1">
-							{#if ctx.can_clap}
-								<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
-									<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-									<span class="clap-label">Clap</span>
-								</button>
-							{:else}
-								<a class="clap-btn" href="/login" aria-label="Sign in to clap">
-									<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-									<span class="clap-label">Clap</span>
-								</a>
-							{/if}
+							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
+								<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
+								<span class="clap-label">Clap</span>
+							</button>
 							<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
 							<span class="clap-hint">up to 50 claps</span>
 						</div>
+						{/if}
 						{#if ctx.can_bookmark}
 							<form class="bookmark-form" method="POST" action={ctx.comment_action}>
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="intent" value="bookmark" />
 								<button class="bookmark-btn" type="submit">{ctx.bookmark_label}</button>
 							</form>
-						{:else}
-							<a class="bookmark-link" href="/login">Bookmark</a>
 						{/if}
 					</div>
+					{/if}
 					{#if len(ctx.error) > 0}
 						<div class="comment-error" role="alert">{ctx.error}</div>
 					{/if}

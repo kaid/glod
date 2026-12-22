@@ -489,7 +489,9 @@ try {
 	assert(commented.includes('Bob says hello'));
 	assert(commented.includes('&lt;script&gt;alert(1)&lt;/script&gt; thoughtful response'));
 	assert(!commented.includes('<script>alert(1)</script> thoughtful response'));
-	assert(commented.includes('data-clap-total="1">53<'), 'story page renders clap total');
+	assert(!commented.includes('data-clap-total'), 'signed-out story page should hide clap controls');
+	const commentedAuthed = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
+	assert(commentedAuthed.includes('data-clap-total="1">53<'), 'story page renders clap total');
 
 	// ---- Profile settings: name, bio, avatar, validation ----
 	let settingsGet = await fetch(base + '/workspace/account', { headers: { Cookie: ada }, redirect: 'manual' });
@@ -1019,7 +1021,11 @@ try {
 	assert(closedLoginHtml.includes('Registration is currently closed.'), 'closed mode login should explain registration is closed');
 	const closedHomeHtml = visibleHtml(await (await fetch(base + '/')).text());
 	assert(!closedHomeHtml.includes('href="/register"'), 'closed mode should hide home signup links');
-	assert(closedHomeHtml.includes('Registration is currently closed.'), 'closed mode home welcome card should note registration is closed');
+	assert(!closedHomeHtml.includes('Welcome to Muninn'), 'closed mode home should not show the invite welcome sidebar');
+	const closedCollab = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
+	assert(!/<form[^>]*class="invite-create-form"/.test(closedCollab) && !closedCollab.includes('Send invite'), 'closed registration should hide invite creation controls');
+	assert(!closedCollab.includes('Invites &amp; registration'), 'closed registration should hide invite management panel');
+	assert(closedCollab.includes('Email delivery'), 'email delivery settings should remain available when registration is closed');
 	let regClosed = await postForm('/register', { username: 'closedprobe', display_name: 'Closed', password: 'secret12' });
 	assert.equal(regClosed.status, 400);
 	assert.match(regClosed.text, /Registration is currently closed/);
@@ -2089,12 +2095,14 @@ try {
 	assert(tagAudit.includes('updated tag description'));
 
 	// ---- Global comments toggle hides UI and rejects new responses ----
-	const enabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
+	const anonStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(!anonStoryHtml.includes('<div class="story-react"') && !anonStoryHtml.includes('<button class="clap-btn"') && !anonStoryHtml.includes('<button class="bookmark-btn"'), 'signed-out story page should hide clap and bookmark controls');
+	const enabledStoryHtml = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
 	assert(/<section[^>]*class="comments"/.test(enabledStoryHtml), 'comments section should be visible while enabled');
 	assert(!enabledStoryHtml.includes('<huginn-if'), 'SSR-only story page should not emit conditional wrappers');
 	let disableComments = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', prefetch_enabled: '1', registration_mode: 'open' }, ada);
 	assert.equal(disableComments.status, 303);
-	const disabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
+	const disabledStoryHtml = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
 	assert(!/<section[^>]*class="comments"/.test(disabledStoryHtml), 'disabled comments should omit the comments section');
 	assert(disabledStoryHtml.includes('clap-btn'), 'disabling comments should keep claps');
 	const disabledAdminHtml = await (await fetch(base + '/workspace/overview', { headers: { Cookie: ada } })).text();

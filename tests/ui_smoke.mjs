@@ -1157,8 +1157,14 @@ try {
 	await goto(base + '/');
 	await wait(`!!document.querySelector('.site-header')`);
 	assert(await ev(`(() => { const el = document.querySelector('.site-header a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the header signup link');
-	assert(await ev(`Array.from(document.querySelectorAll('.feed-side .text-muted-foreground')).some(e => e.getClientRects().length > 0 && e.textContent.includes('Registration is currently closed.'))`), 'closed mode home welcome card should note registration is closed');
+	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render the old public sidebar');
+	await goto(base + '/story/1');
+	await wait(`!!document.querySelector('.story-page')`, 5000);
+	assert(await ev(`!document.querySelector('.story-react') && !document.querySelector('.clap-btn') && !document.querySelector('.bookmark-btn')`), 'signed-out story page should hide clap and bookmark controls');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
+	await goto(base + '/workspace/settings/collaboration');
+	await wait(`!!document.querySelector('.email-card')`, 5000);
+	assert(await ev(`!document.querySelector('.invite-create-form') && !document.querySelector('.invite-list') && !document.body.innerText.includes('Invites & registration')`), 'closed registration should hide invite management controls');
 	await goto(base + '/workspace/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
 	await chooseSelect('#admin-registration-mode', 'open');
@@ -1442,7 +1448,7 @@ try {
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'home should render slots, raw HTML and blocks without wrapper elements');
 	await assertLazyScripts([], 'home feed');
-	assert(await ev(`!!document.querySelector('.tag-chip.is-active')`), 'active tag chip missing');
+	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render a public sidebar');
 	assert(await ev(`!!document.querySelector('.search-form .andvari-search-input') && document.querySelector('.search-btn')?.textContent.trim() === 'Search'`), 'home search should use the embedded input group');
 	assert(await ev(`!!document.querySelector('.read-link use')`), 'read link should carry an arrow icon');
 	const searchResult = await ev(`(() => {
@@ -1457,7 +1463,7 @@ try {
 	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
 	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
 	await shot('home');
-	assert(await ev(`!Array.from(document.querySelectorAll('.feed-side h3')).some(h => h.getClientRects().length > 0 && (h.textContent.includes('Welcome to Muninn') || h.textContent.includes('Writing tip')))`), 'logged-in home should not show signup or editor tip cards');
+	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render the old sidebar cards');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'account dropdown icon should use a versioned sprite URL');
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
@@ -1467,7 +1473,13 @@ try {
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
-	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="command-dialog"]')`), 'header command palette trigger should render');
+	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="search-dialog"]')`), 'header search trigger should open the story search dialog');
+	await ev(`document.querySelector('.nav-command-trigger').click()`);
+	await wait(`document.getElementById('search-dialog')?.open === true`, 3000);
+	await wait(`document.activeElement?.matches?.('#search-dialog [data-site-search-input]') === true`, 2000);
+	assert(await ev(`getComputedStyle(document.querySelector('#search-dialog .andvari-dialog-panel')).borderRadius === '0px' && !!document.querySelector('#search-dialog .andvari-dialog-close use')`), 'public search dialog should use square Blogware styling and sprite close icon');
+	await ev(`(() => { const i=document.querySelector('#site-search-q'); i.value='Images'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#search-dialog .site-search-dialog-form').submit(); })()`);
+	await wait(`location.search.includes('q=Images') && document.querySelector('.feed .story-title')?.textContent === 'Rich Story With Images'`, 6000);
 	assert(await ev(`!!document.querySelector('.header-left .andvari-tooltip .nav-command-trigger')`), 'header command trigger should be wrapped in Andvari Tooltip');
 	assert(await ev(`document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')?.classList.contains('is-bottom')`), 'header tooltip should use bottom placement');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.nav-command-trigger').closest('.andvari-tooltip').querySelector('[role="tooltip"]')).visibility`), 'hidden', 'tooltip should start hidden');

@@ -322,29 +322,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</nav>
 				{/if}
 			</section>
-			<aside class="feed-side">
-				{#if len(ctx.tags) > 0}
-					<Card extra_class="p-6">
-						<h3 class="mb-3 text-base font-semibold">Explore topics</h3>
-						<div class="tag-cloud">
-							{#each ctx.tags as tag (tag.slug)}
-								<a class={tag.class} href={tag.href}><span class="tag-name">{tag.name}</span><span class="tag-count">{tag.count_text}</span></a>
-							{/each}
-						</div>
-					</Card>
-				{/if}
-				{#if !ctx.logged_in}
-				<Card extra_class="p-6">
-					<h3 class="mb-2 text-base font-semibold">Welcome to Muninn</h3>
-					<p class="mb-3 text-sm leading-6 text-muted-foreground">A small, calm publishing home. Follow your curiosity, write drafts, publish when ready.</p>
-					{#if ctx.can_register}
-						<a class="text-sm font-semibold text-emerald-700 underline-offset-4 hover:underline icon-button" href="/register"><span>{ctx.signup_label}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
-					{:else}
-						<p class="text-sm leading-6 text-muted-foreground">Registration is currently closed.</p>
-					{/if}
-				</Card>
-				{/if}
-			</aside>
+
 		</div>
 	</div>
 </template>

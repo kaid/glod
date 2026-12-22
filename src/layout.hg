@@ -97,8 +97,8 @@ setup :: proc(ctx: ^State, props: Props) {
 			<div class="header-inner flex items-center gap-2">
 				<div class="header-left flex items-center gap-3">
 					<a class="logo select-none" href="/">{ctx.brand_name}</a>
-					<Tooltip text="Command palette (⌘K)" side="bottom">
-						<button class="nav-command-trigger" type="button" data-dialog-open="command-dialog" aria-label="Open command palette">
+					<Tooltip text="Search stories (⌘K)" side="bottom">
+						<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label="Search stories">
 							<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
 							<span class="nav-command-label">Search</span>
 							<kbd class="nav-command-kbd">⌘K</kbd>
@@ -132,6 +132,19 @@ setup :: proc(ctx: ^State, props: Props) {
 			</div>
 		</header>
 		{/if}
+		{#if !ctx.admin_shell}
+		<Dialog id="search-dialog" title="Search stories" close_label="Close search">
+			<form class="site-search-dialog-form" method="GET" action="/">
+				<label class="sr-only" for="site-search-q">Search stories</label>
+				<div class="site-search-dialog-row">
+					<input id="site-search-q" name="q" type="search" placeholder="Search stories, topics…" autocomplete="off" data-site-search-input="1" />
+					<button type="submit">Search</button>
+				</div>
+			</form>
+			<p class="site-search-dialog-hint">Press Enter to search the archive · Esc to close</p>
+		</Dialog>
+		{/if}
+		{#if ctx.admin_shell}
 		<Dialog id="command-dialog" title="Command palette" close_label="Close command palette">
 			<Command placeholder="Jump to a page or action…" empty_text="No matching page or action.">
 				<div data-command-group="1" class="py-1">
@@ -163,6 +176,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				</div>
 			</Command>
 		</Dialog>
+		{/if}
 		{#if !ctx.admin_shell}
 		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
 			<nav class="mobile-nav-list" aria-label="Mobile navigation">

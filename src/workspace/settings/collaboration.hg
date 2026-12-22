@@ -34,6 +34,7 @@ State :: struct {
 	error: string,
 	flash_text: string,
 	reg_mode_label: string,
+	registration_open: bool,
 	count_text: string,
 	email_host: string,
 	email_port: string,
@@ -54,6 +55,7 @@ Props :: struct {
 	error: string,
 	flash_text: string,
 	reg_mode_label: string,
+	registration_open: bool,
 	email_host: string,
 	email_port: string,
 	email_user: string,
@@ -138,7 +140,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "smtp_from"); has do ef = v
 	if v, has := hg.load_form_value(req, "smtp_tls"); has do et = app.normalize_smtp_tls(v)
 	return Props{
-		items = items, invites = invites, error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label,
+		items = items, invites = invites, error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label, registration_open = app.registration_mode() != "closed",
 		email_host = eh, email_port = ep, email_user = eu, email_from = ef, email_tls = et,
 		email_tls_label = et == "ssl" ? "SMTPS (implicit TLS)" : (et == "none" ? "None (plain SMTP)" : "STARTTLS"),
 		email_has_password = es.has_password, email_configured = es.configured, email_summary = es.summary,
@@ -152,6 +154,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.error = props.error
 	ctx.flash_text = props.flash_text
 	ctx.reg_mode_label = props.reg_mode_label
+	ctx.registration_open = props.registration_open
 	ctx.count_text = fmt.tprintf("%d team member%s", len(props.items), len(props.items) == 1 ? "" : "s")
 	ctx.email_host = props.email_host
 	ctx.email_port = props.email_port
@@ -327,6 +330,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/each}
 			</div>
 		</section>
+		{#if ctx.registration_open}
 		<section class="invite-card">
 			<div class="staff-card-head">
 				<h2 class="staff-card-title">Invites & registration</h2>
@@ -390,6 +394,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 			{/if}
 		</section>
+		{/if}
 		<section class="invite-card email-card">
 			<div class="staff-card-head">
 				<h2 class="staff-card-title">Email delivery</h2>
