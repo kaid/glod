@@ -1,0 +1,63 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	display:     string,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.date_time_picker_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.placeholder = len(props.placeholder) > 0 ? props.placeholder : "Pick a date and time"
+	ctx.display = ctx.placeholder
+	if len(props.value) >= 16 {
+		if props.value[4] == '-' && props.value[7] == '-' && (props.value[10] == 'T' || props.value[10] == ' ') && props.value[13] == ':' {
+			ctx.display = strings.concatenate([]string{props.value[0:4], "-", props.value[5:7], "-", props.value[8:10], " ", props.value[11:13], ":", props.value[14:16]}, context.allocator)
+		}
+	}
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-datetime-picker="1">
+		<input type="hidden" name={ctx.name} value={ctx.value} data-dtp-value="1" />
+		<button class="andvari-dtp-trigger inline-flex items-center gap-[7px] h-9 px-[11px] border border-input rounded-md bg-background text-foreground text-[13px] font-sans cursor-pointer hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" id={ctx.id} type="button" data-dtp-trigger="1" aria-haspopup="dialog" aria-expanded="false">
+			<svg class="icon icon-sm opacity-65" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+			<span data-dtp-label="1">{ctx.display}</span>
+		</button>
+		<div class="andvari-dtp-panel absolute z-80 top-full left-0 mt-1.5 w-[292px] p-3 border border-border rounded-xl bg-popover text-popover-foreground shadow-lg data-[up]:top-auto data-[up]:bottom-full data-[up]:mt-0 data-[up]:mb-1.5" data-dtp-panel="1" role="dialog" aria-label="Choose date and time" hidden="hidden">
+			<div class="andvari-dtp-head flex items-center justify-between gap-2 mb-2.5">
+				<button class="andvari-dtp-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtp-prev="1" aria-label="Previous month">‹</button>
+				<strong class="text-[13px] font-semibold" data-dtp-month="1"></strong>
+				<button class="andvari-dtp-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtp-next="1" aria-label="Next month">›</button>
+			</div>
+			<div class="andvari-dtp-weekdays grid grid-cols-7 gap-0.5 mb-1 text-muted-foreground text-[10px] font-bold uppercase text-center"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+			<div class="andvari-dtp-days grid grid-cols-7 gap-0.5" data-dtp-days="1" data-day-class="andvari-dtp-day w-9 h-8 border-0 rounded-[7px] bg-transparent text-foreground text-[13px] font-sans cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22 data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-border data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:font-semibold data-[empty]:invisible"></div>
+			<div class="andvari-dtp-time flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-border text-muted-foreground text-[12px]">
+				<span class="mr-auto font-semibold">Time</span>
+				<input class="andvari-dtp-time-input w-[118px] h-[30px] px-[7px] border border-border rounded-md bg-background text-foreground text-[12px] font-sans focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" type="time" data-dtp-time="1" step="60" aria-label="Time" />
+			</div>
+			<div class="andvari-dtp-foot flex justify-between mt-2.5">
+				<button class="andvari-dtp-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtp-clear="1">Clear</button>
+				<button class="andvari-dtp-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtp-today="1">Today</button>
+			</div>
+		</div>
+	</div>
+</template>
+<style>
+.andvari-dtp-panel[hidden] { display: none; }
+</style>

@@ -1,0 +1,8 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+State :: struct { class: string }
+Props :: struct { extra_class: string }
+setup :: proc(ctx: ^State, props: Props) { ctx.class = andvari.table_head_class(props.extra_class) }
+</script>
+<template><th class={ctx.class}><slot /></th></template>
+<style></style>

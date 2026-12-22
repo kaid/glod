@@ -1,0 +1,50 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:             string,
+	title:             string,
+	description:       string,
+	action_label:      string,
+	action_href:       string,
+	action_class:      string,
+	title_class:       string,
+	has_description:   bool,
+	has_action:        bool,
+}
+
+Props :: struct {
+	title:        string,
+	description:  string,
+	action_label: string,
+	action_href:  string,
+	extra_class:  string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	compact := strings.contains(props.extra_class, "is-compact")
+	ctx.class = andvari.empty_state_class(props.extra_class, compact)
+	ctx.title = props.title
+	ctx.title_class = compact ? "andvari-empty-title m-0 font-serif text-[19px] leading-[1.25] tracking-[-0.02em] text-foreground" : "andvari-empty-title m-0 font-serif text-[26px] leading-[1.25] tracking-[-0.02em] text-foreground"
+	ctx.description = props.description
+	ctx.action_label = props.action_label
+	ctx.action_href = props.action_href
+	ctx.action_class = andvari.button_classes_by_name("default", "sm", "")
+	ctx.has_description = len(props.description) > 0
+	ctx.has_action = len(props.action_label) > 0 && len(props.action_href) > 0
+}
+</script>
+<template>
+	<div class={ctx.class} data-slot="empty-state" role="status">
+		<h2 class={ctx.title_class}>{ctx.title}</h2>
+		{#if ctx.has_description}
+			<p class="andvari-empty-description mx-auto mt-2 max-w-[480px] text-muted-foreground text-sm leading-[1.55]">{ctx.description}</p>
+		{/if}
+		{#if ctx.has_action}
+			<div class="andvari-empty-actions flex justify-center gap-2 flex-wrap mt-[18px]">
+				<a class={ctx.action_class} href={ctx.action_href}>{ctx.action_label}</a>
+			</div>
+		{/if}
+	</div>
+</template>
+

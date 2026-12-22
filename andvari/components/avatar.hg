@@ -1,0 +1,50 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+initial_of :: proc(name: string) -> string {
+	t := strings.trim_space(name)
+	if len(t) == 0 do return "?"
+	n := 1
+	if t[0] >= 0xF0 do n = 4
+	else if t[0] >= 0xE0 do n = 3
+	else if t[0] >= 0xC0 do n = 2
+	if n > len(t) do n = len(t)
+	return t[:n]
+}
+
+State :: struct {
+	class:          string,
+	name:           string,
+	fallback_class: string,
+	src:            string,
+	initial:        string,
+	has_src:        bool,
+}
+
+Props :: struct {
+	name:        string,
+	src:         string,
+	size:        string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.avatar_class(props.size, props.extra_class)
+	ctx.name = props.name
+	ctx.fallback_class = andvari.avatar_fallback_class()
+	ctx.src = props.src
+	ctx.has_src = len(strings.trim_space(props.src)) > 0
+	ctx.initial = initial_of(props.name)
+}
+</script>
+<template>
+	<span class={ctx.class} data-slot="avatar">
+		{#if ctx.has_src}
+			<img class="aspect-square h-full w-full object-cover" src={ctx.src} alt={ctx.name} />
+		{:else}
+			<span class={ctx.fallback_class} aria-label={ctx.name}>{ctx.initial}</span>
+		{/if}
+	</span>
+</template>
+<style>
+</style>

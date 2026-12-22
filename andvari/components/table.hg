@@ -1,0 +1,22 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class: string,
+}
+
+Props :: struct {
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.table_class(props.extra_class)
+}
+</script>
+<template>
+	<div class="relative w-full overflow-auto" data-slot="table-container">
+		<table class={ctx.class} data-slot="table"><slot /></table>
+	</div>
+</template>
+<style>
+</style>

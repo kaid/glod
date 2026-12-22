@@ -1,0 +1,24 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class: string,
+	label: string,
+}
+
+Props :: struct {
+	label:       string,
+	variant:     string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.label = props.label
+	ctx.class = andvari.badge_classes_by_name(props.variant, props.extra_class)
+}
+</script>
+<template>
+	<span class={ctx.class} data-slot="badge">{ctx.label}</span>
+</template>
+<style>
+</style>

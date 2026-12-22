@@ -1,0 +1,23 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:      string,
+	aria_label: string,
+}
+
+Props :: struct {
+	aria_label:  string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.tabs_class(props.extra_class)
+	ctx.aria_label = props.aria_label
+}
+</script>
+<template>
+	<nav class={ctx.class} role="tablist" aria-label={ctx.aria_label} data-andvari-tabs="1"><slot /></nav>
+</template>
+<style>
+</style>

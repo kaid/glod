@@ -1,0 +1,106 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	id:          string,
+	name:        string,
+	end_name:    string,
+	start:       string,
+	end:         string,
+	display:     string,
+	placeholder: string,
+	mode:        string,
+	is_range:    bool,
+	aria_label:  string,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	end_name:    string,
+	value:       string,
+	end_value:   string,
+	placeholder: string,
+	mode:        string,
+	extra_class: string,
+}
+
+short_datetime :: proc(v: string) -> string {
+	if len(v) >= 16 {
+		if v[4] == '-' && v[7] == '-' && (v[10] == 'T' || v[10] == ' ') && v[13] == ':' {
+			return strings.concatenate([]string{v[0:4], "-", v[5:7], "-", v[8:10], " ", v[11:13], ":", v[14:16]}, context.allocator)
+		}
+	}
+	return v
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.date_time_range_picker_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.end_name = len(props.end_name) > 0 ? props.end_name : strings.concatenate([]string{props.name, "_end"}, context.allocator)
+	ctx.start = props.value
+	ctx.end = props.end_value
+	mode := props.mode
+	if mode != "single" do mode = "range"
+	ctx.mode = mode
+	ctx.is_range = mode == "range"
+	ctx.placeholder = len(props.placeholder) > 0 ? props.placeholder : "Select date range"
+	ctx.aria_label = ctx.is_range ? "Choose date and time range" : "Choose date and time"
+	if ctx.is_range {
+		if len(ctx.start) > 0 && len(ctx.end) > 0 {
+			ctx.display = strings.concatenate([]string{short_datetime(ctx.start), " – ", short_datetime(ctx.end)}, context.allocator)
+		} else if len(ctx.start) > 0 {
+			ctx.display = strings.concatenate([]string{short_datetime(ctx.start), " – …"}, context.allocator)
+		} else if len(ctx.end) > 0 {
+			ctx.display = strings.concatenate([]string{"… – ", short_datetime(ctx.end)}, context.allocator)
+		} else {
+			ctx.display = ctx.placeholder
+		}
+	} else {
+		ctx.display = len(ctx.start) > 0 ? short_datetime(ctx.start) : ctx.placeholder
+	}
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-datetime-range="1" data-mode={ctx.mode}>
+		<input type="hidden" name={ctx.name} value={ctx.start} data-dtr-start="1" />
+		{#if ctx.is_range}
+			<input type="hidden" name={ctx.end_name} value={ctx.end} data-dtr-end="1" />
+		{/if}
+		<button class="andvari-dtr-trigger inline-flex items-center gap-[7px] h-9 max-w-full px-[11px] border border-input rounded-md bg-background text-foreground text-[13px] font-sans cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" id={ctx.id} type="button" data-dtr-trigger="1" aria-haspopup="dialog" aria-expanded="false">
+			<svg class="icon icon-sm opacity-65 shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+			<span data-dtr-label="1">{ctx.display}</span>
+		</button>
+		<div class="andvari-dtr-panel absolute z-80 top-full left-0 mt-1.5 w-[316px] p-3 border border-border rounded-xl bg-popover text-popover-foreground shadow-lg data-[up]:top-auto data-[up]:bottom-full data-[up]:mt-0 data-[up]:mb-1.5" data-dtr-panel="1" role="dialog" aria-label={ctx.aria_label} hidden="hidden">
+			<div class="andvari-dtr-head flex items-center justify-between gap-2 mb-2.5">
+				<button class="andvari-dtr-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtr-prev="1" aria-label="Previous month">‹</button>
+				<strong class="text-[13px] font-semibold" data-dtr-month="1"></strong>
+				<button class="andvari-dtr-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtr-next="1" aria-label="Next month">›</button>
+			</div>
+			<div class="andvari-dtr-weekdays grid grid-cols-7 gap-0.5 mb-1 text-muted-foreground text-[10px] font-bold uppercase text-center"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+			<div class="andvari-dtr-days grid grid-cols-7 gap-0.5" data-dtr-days="1" data-day-class="andvari-dtr-day w-10 h-8 border-0 rounded-[7px] bg-transparent text-foreground text-[13px] font-sans cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22 data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-border data-[in-range]:bg-primary/11 data-[in-range]:rounded-[4px] data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:font-semibold data-[empty]:invisible"></div>
+			<p class="andvari-dtr-summary mt-2 min-h-4 text-muted-foreground text-[11px] leading-[1.4]" data-dtr-summary="1"></p>
+			<div class="andvari-dtr-times flex gap-2 mt-2 pt-2.5 border-t border-border">
+				<label class="andvari-dtr-time-field flex-1 flex flex-col gap-1 min-w-0 text-muted-foreground text-[11px] font-semibold">
+					<span>{#if ctx.is_range}Start time{:else}Time{/if}</span>
+					<input class="andvari-dtr-time-input w-full h-[30px] px-[7px] border border-border rounded-md bg-background text-foreground text-[12px] font-sans focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" type="time" data-dtr-start-time="1" step="60" aria-label="Start time" />
+				</label>
+				{#if ctx.is_range}
+					<label class="andvari-dtr-time-field flex-1 flex flex-col gap-1 min-w-0 text-muted-foreground text-[11px] font-semibold">
+						<span>End time</span>
+						<input class="andvari-dtr-time-input w-full h-[30px] px-[7px] border border-border rounded-md bg-background text-foreground text-[12px] font-sans focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" type="time" data-dtr-end-time="1" step="60" aria-label="End time" />
+					</label>
+				{/if}
+			</div>
+			<div class="andvari-dtr-foot flex justify-between mt-2.5">
+				<button class="andvari-dtr-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtr-clear="1">Clear</button>
+				<button class="andvari-dtr-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtr-today="1">Today</button>
+			</div>
+		</div>
+	</div>
+</template>
+<style>
+.andvari-dtr-panel[hidden] { display: none; }
+</style>

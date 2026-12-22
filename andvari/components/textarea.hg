@@ -1,0 +1,44 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	rows:        string,
+	required:    bool,
+	disabled:    bool,
+	readonly:    bool,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	rows:        string,
+	extra_class: string,
+	required:    string,
+	disabled:    string,
+	readonly:    string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.textarea_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.placeholder = props.placeholder
+	ctx.rows = len(props.rows) > 0 ? props.rows : "3"
+	ctx.required = props.required == "true" || props.required == "required" || props.required == "1"
+	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
+	ctx.readonly = props.readonly == "true" || props.readonly == "readonly" || props.readonly == "1"
+}
+</script>
+<template>
+	<textarea class={ctx.class} id={ctx.id} name={ctx.name} rows={ctx.rows} placeholder={ctx.placeholder} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} data-slot="textarea">{ctx.value}</textarea>
+</template>
+<style>
+</style>

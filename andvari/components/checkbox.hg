@@ -1,0 +1,47 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:       string,
+	box_class:   string,
+	id:          string,
+	name:        string,
+	value:       string,
+	label:       string,
+	has_label:   bool,
+	checked:     bool,
+	disabled:    bool,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	label:       string,
+	checked:     string,
+	disabled:    string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.checkbox_root_class(props.extra_class)
+	ctx.box_class = andvari.checkbox_box_class()
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.label = props.label
+	ctx.has_label = len(props.label) > 0
+	ctx.checked = props.checked == "true" || props.checked == "checked" || props.checked == "1"
+	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
+}
+</script>
+<template>
+	<label class={ctx.class} data-slot="checkbox">
+		<input class="peer sr-only" type="checkbox" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} />
+		<span class={ctx.box_class}><span class="andvari-checkbox-mark text-current transition-colors">✓</span></span>
+		{#if ctx.has_label}
+			<span class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{ctx.label}</span>
+		{/if}
+	</label>
+</template>
+

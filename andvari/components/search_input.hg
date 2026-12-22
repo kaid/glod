@@ -1,0 +1,46 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	class:        string,
+	id:           string,
+	name:         string,
+	value:        string,
+	placeholder:  string,
+	aria_label:   string,
+	button_label: string,
+	input_class:  string,
+	button_class: string,
+}
+
+Props :: struct {
+	id:           string,
+	name:         string,
+	value:        string,
+	placeholder:  string,
+	aria_label:   string,
+	button_label: string,
+	extra_class:  string,
+	input_class:  string,
+	button_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.search_input_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = len(props.name) > 0 ? props.name : "q"
+	ctx.value = props.value
+	ctx.placeholder = len(props.placeholder) > 0 ? props.placeholder : "Search…"
+	ctx.aria_label = len(props.aria_label) > 0 ? props.aria_label : ctx.placeholder
+	ctx.button_label = len(props.button_label) > 0 ? props.button_label : "Search"
+	ctx.input_class = andvari.search_input_field_class(props.input_class)
+	ctx.button_class = andvari.search_input_button_class(props.button_class)
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-search-input="1">
+		<input class={ctx.input_class} id={ctx.id} type="search" name={ctx.name} value={ctx.value} placeholder={ctx.placeholder} aria-label={ctx.aria_label} />
+		<button class={ctx.button_class} type="submit">{ctx.button_label}</button>
+	</div>
+</template>
+

@@ -1,0 +1,37 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	text:       string,
+	class:      string,
+	side_class: string,
+}
+
+Props :: struct {
+	text:        string,
+	side:        string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.text = props.text
+	ctx.class = andvari.tooltip_class(props.extra_class)
+	base := "andvari-tooltip-content pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 z-80 whitespace-nowrap rounded-md bg-primary text-primary-foreground px-2 py-1 text-[12px] leading-[1.2] font-medium opacity-0 invisible transition-opacity duration-100 group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible"
+	if props.side == "bottom" {
+		ctx.side_class = strings.concatenate([]string{base, " is-bottom bottom-auto top-full mt-1.5 mb-0"}, context.allocator)
+	} else if props.side == "left" {
+		ctx.side_class = strings.concatenate([]string{base, " is-left bottom-auto left-auto right-full mr-1.5 top-1/2 -translate-y-1/2 translate-x-0"}, context.allocator)
+	} else if props.side == "right" {
+		ctx.side_class = strings.concatenate([]string{base, " is-right bottom-auto left-full ml-1.5 right-auto top-1/2 -translate-y-1/2 translate-x-0"}, context.allocator)
+	} else {
+		ctx.side_class = base
+	}
+}
+</script>
+<template>
+	<span class={ctx.class}>
+		<slot />
+		<span class={ctx.side_class} role="tooltip">{ctx.text}</span>
+	</span>
+</template>
+

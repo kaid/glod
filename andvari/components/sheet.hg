@@ -1,0 +1,43 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	id:           string,
+	title:        string,
+	class:        string,
+	title_class:  string,
+	close_label:  string,
+	close_class:  string,
+}
+
+Props :: struct {
+	id:          string,
+	title:       string,
+	close_label: string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.id = props.id
+	ctx.title = props.title
+	ctx.close_label = len(props.close_label) > 0 ? props.close_label : "Close panel"
+	ctx.class = andvari.sheet_panel_class(props.extra_class)
+	ctx.title_class = "text-lg font-semibold leading-none tracking-tight"
+	ctx.close_class = "andvari-sheet-close inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100"
+}
+</script>
+<template>
+	<dialog id={ctx.id} class="andvari-sheet m-0 ml-auto h-screen max-h-screen max-w-none w-[min(420px,100vw)] border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1" data-andvari-sheet="1">
+		<div class={ctx.class}>
+			<div class="flex items-center justify-between gap-4">
+				<h2 class={ctx.title_class}>{ctx.title}</h2>
+				<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
+			</div>
+			<div class="text-sm text-muted-foreground"><slot /></div>
+			<div class="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
+		</div>
+	</dialog>
+</template>
+<style>
+dialog[data-andvari-sheet]::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
+</style>

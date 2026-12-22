@@ -1,0 +1,64 @@
+<script lang="odin">
+import "core:strconv"
+import andvari "andvari:andvari"
+
+Tag_Chip :: struct {
+	label: string,
+}
+
+State :: struct {
+	class:       string,
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	max:         string,
+	chips:       []Tag_Chip,
+}
+
+Props :: struct {
+	id:          string,
+	name:        string,
+	value:       string,
+	placeholder: string,
+	max:         string,
+	extra_class: string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.class = andvari.tag_input_class(props.extra_class)
+	ctx.id = props.id
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.placeholder = props.placeholder
+	ctx.max = len(props.max) > 0 ? props.max : "5"
+	max := 5
+	if v, ok := strconv.parse_int(ctx.max); ok && v > 0 do max = v
+	out := make([dynamic]Tag_Chip, 0, max)
+	for part in strings.split(props.value, ",", context.temp_allocator) {
+		label := strings.trim_space(part)
+		for len(label) > 0 && label[0] == '#' do label = strings.trim_space(label[1:])
+		if len(label) == 0 do continue
+		dup := false
+		for c in out {
+			if strings.equal_fold(c.label, label) do dup = true
+		}
+		if dup do continue
+		append(&out, Tag_Chip{label = label})
+		if len(out) >= max do break
+	}
+	ctx.chips = out[:]
+}
+</script>
+<template>
+	<div class={ctx.class} data-andvari-tag-input="1" data-tag-max={ctx.max} data-tag-placeholder={ctx.placeholder}>
+		<span class="andvari-tag-chips contents" data-tag-chips="1">
+			{#each ctx.chips as chip (chip.label)}
+				<span class="andvari-tag-chip inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-full bg-accent text-accent-foreground text-[12px] leading-[1.2] font-semibold" data-tag-chip="1"><span class="truncate">{chip.label}</span><button class="andvari-tag-remove border-0 bg-transparent text-inherit cursor-pointer text-[14px] leading-none px-0.5 opacity-65 hover:opacity-100" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
+			{/each}
+		</span>
+		<input class="andvari-tag-field flex-1 min-w-[110px] h-[26px] border-0 outline-none bg-transparent text-[13px] font-sans text-foreground placeholder:text-muted-foreground" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
+		<input type="hidden" name={ctx.name} value={ctx.value} data-tag-value="1" />
+	</div>
+</template>
+

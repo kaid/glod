@@ -1,0 +1,37 @@
+<script lang="odin">
+import andvari "andvari:andvari"
+
+State :: struct {
+	label:         string,
+	class:         string,
+	trigger_class: string,
+	menu_class:    string,
+}
+
+Props :: struct {
+	label:        string,
+	extra_class:  string,
+	trigger_class: string,
+	menu_class:   string,
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.label = props.label
+	ctx.class = andvari.dropdown_class(props.extra_class)
+	ctx.trigger_class = andvari.dropdown_trigger_class(props.trigger_class)
+	ctx.menu_class = andvari.dropdown_menu_class(props.menu_class)
+}
+</script>
+<template>
+	<details class={ctx.class} data-andvari-dropdown="1">
+		<summary class={ctx.trigger_class}>
+			<span>{ctx.label}</span>
+			<svg class="icon icon-sm opacity-60" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+		</summary>
+		<div class={ctx.menu_class}><slot /></div>
+	</details>
+</template>
+<style>
+details[data-andvari-dropdown] > summary::-webkit-details-marker { display: none; }
+.andvari-dropdown-menu > a, .andvari-dropdown-menu > button, .andvari-dropdown-menu > form > button { width: 100%; text-align: left; }
+</style>
