@@ -48,6 +48,7 @@ contact the maintainer directly if that is unavailable. Include:
 - Rate limits (login/register/invite/forgot/verify/upload) are stored in the
   SQLite `rate_limits` table so they survive restarts and work across instances
   sharing a database.
+- Telemetry: opt-in via `MUNINN_TELEMETRY=1`; stored only in process memory (span ring + topology counters); UI/API are admin-only (`/workspace/settings/telemetry/data`); static assets and telemetry API calls are excluded from tracing; no request bodies, headers, query strings or secrets are recorded.
 - Themes: template-only (no `<script>`), escaped expressions by default,
   validated/scoped CSS (no `@import`, remote `url()`, `javascript:`), installed
   packages stored in SQLite and admin-only.

@@ -64,6 +64,15 @@ MUNINN_REGISTRATION_MODE=open
 
 `muninn.toml` itself is gitignored and never committed.
 
+### In-process telemetry
+
+Set `MUNINN_TELEMETRY=1` to enable Huginn's fixed-size in-process telemetry
+(operation IDs, span ring, topology edge histograms and tail traces). Admin users
+can open `/workspace/settings/telemetry` for the Trace explorer UI (topology +
+trace waterfall + inspector); the read-only snapshot endpoint is
+`/workspace/settings/telemetry/data` and is admin-guarded. Telemetry stays in
+memory and never writes to the business SQLite database.
+
 ## Themes
 
 Built-in themes ship as embedded template packages under `themes/` (`neobrutalism`, `swiss`, `marathon`; Swiss and Marathon extend Neobrutalism). Custom themes are template-only packages:

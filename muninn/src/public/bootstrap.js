@@ -10,7 +10,8 @@
     { src: '/presence.js', selector: '[data-editor-presence]' },
     { src: '/presence-list.js', selector: '[data-presence-story]' },
     { src: '/admin-stories.js', selector: '[data-bulk-form]' },
-    { src: '/setup.js', selector: '.setup-form' }
+    { src: '/setup.js', selector: '.setup-form' },
+    { src: '/telemetry-ui.js', selector: '[data-telemetry-ui]' }
   ];
   var loaded = {};
   function markExisting() {

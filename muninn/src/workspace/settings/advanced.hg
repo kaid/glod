@@ -83,6 +83,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class="admin-ops-link" href="/workspace/media">Media library →</a>
 				<a class="admin-ops-link" href="/setup">Setup wizard →</a>
 				<a class="admin-ops-link" href="/workspace/audit">Audit log →</a>
+				<a class="admin-ops-link" href="/workspace/settings/telemetry">Trace explorer →</a>
 			</div>
 		</section>
 	</div>

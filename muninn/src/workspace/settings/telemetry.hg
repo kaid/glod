@@ -1,0 +1,45 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	enabled:   bool,
+	data_url:  string,
+}
+
+Props :: struct {
+	enabled:  bool,
+	data_url: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	return Props{
+		enabled = app.telemetry_enabled(),
+		data_url = "/workspace/settings/telemetry/data",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.enabled = props.enabled
+	ctx.data_url = props.data_url
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Telemetry — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page telemetry-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Settings · Telemetry</span>
+			<h1 class="admin-settings-title">Trace explorer</h1>
+			<p class="admin-settings-sub">In-process request telemetry: topology, latency percentiles, slow traces and span waterfalls. Set <code>MUNINN_TELEMETRY=1</code> to enable collection.</p>
+		</header>
+		<div id="telemetry-app" data-telemetry-ui="1" data-endpoint={ctx.data_url} data-enabled={ctx.enabled ? "1" : "0"}></div>
+	</div>
+</template>
+<style>
+.telemetry-settings-page { max-width: none; }
+</style>

@@ -58,6 +58,8 @@ echo "== Muninn S3 storage smoke"
 (cd "$MUNINN" && node tests/storage_s3_test.mjs ./build/app)
 echo "== Muninn backup/restore smoke"
 (cd "$MUNINN" && sh tests/backup_smoke.sh)
+echo "== Muninn telemetry smoke"
+(cd "$MUNINN" && node tests/telemetry_smoke.mjs ./build/app)
 echo "== Muninn UI smoke"
 (cd "$MUNINN" && node tests/ui_smoke.mjs ./build/app)
 

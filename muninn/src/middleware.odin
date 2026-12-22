@@ -5,9 +5,12 @@ import "core:strings"
 import "core:time"
 import app "muninn:lib"
 import server "huginn:server"
+import telemetry_mw "huginn:telemetry/middleware"
 
 before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	app.ensure_runtime()
+	telemetry_mw.configure(app.telemetry_enabled())
+	telemetry_mw.request_begin(req)
 	app.publish_due_stories()
 	if !server.guard_same_origin(req, res) do return true
 
@@ -80,10 +83,12 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
+	if telemetry_mw.handle_request(req, res) do return true
 	return false
 }
 
 after_response :: proc(req: ^server.Request, res: ^server.Response) {
+	telemetry_mw.request_end(req, res)
 	server.set_header(res, "X-Content-Type-Options", "nosniff")
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")

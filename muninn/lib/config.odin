@@ -320,6 +320,11 @@ max_upload_bytes :: proc() -> int {
 	return int(v)
 }
 
+telemetry_enabled :: proc() -> bool {
+	v := strings.to_lower(trimmed_env("MUNINN_TELEMETRY", "0"), context.allocator)
+	return v == "1" || v == "true" || v == "yes"
+}
+
 request_log_enabled :: proc() -> bool {
 	v := strings.to_lower(trimmed_env("MUNINN_LOG_REQUESTS", "0"), context.allocator)
 	return v == "1" || v == "true" || v == "yes"
