@@ -52,23 +52,13 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class={ctx.class} data-andvari-tag-input="1" data-tag-max={ctx.max} data-tag-placeholder={ctx.placeholder}>
-		<span class="andvari-tag-chips" data-tag-chips="1">
+		<span class="andvari-tag-chips contents" data-tag-chips="1">
 			{#each ctx.chips as chip (chip.label)}
-				<span class="andvari-tag-chip" data-tag-chip="1"><span>{chip.label}</span><button class="andvari-tag-remove" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
+				<span class="andvari-tag-chip inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-full bg-accent text-accent-foreground text-[12px] leading-[1.2] font-semibold" data-tag-chip="1"><span class="truncate">{chip.label}</span><button class="andvari-tag-remove border-0 bg-transparent text-inherit cursor-pointer text-[14px] leading-none px-0.5 opacity-65 hover:opacity-100" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
 			{/each}
 		</span>
-		<input class="andvari-tag-field" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
+		<input class="andvari-tag-field flex-1 min-w-[110px] h-[26px] border-0 outline-none bg-transparent text-[13px] font-sans text-foreground placeholder:text-muted-foreground" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
 		<input type="hidden" name={ctx.name} value={ctx.value} data-tag-value="1" />
 	</div>
 </template>
-<style>
-.andvari-tag-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid var(--input, var(--line-strong, #d6d2c8)); border-radius: 8px; background: var(--paper, #fff); cursor: text; }
-.andvari-tag-input:focus-within { border-color: var(--accent-dark, var(--ring, #64748b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 14%, transparent); }
-.andvari-tag-chips { display: contents; }
-.andvari-tag-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: 999px; background: var(--accent-soft, #e8f5e7); color: var(--accent-dark, #146c12); font: 600 12px/1.2 var(--sans, sans-serif); }
-.andvari-tag-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.andvari-tag-remove { border: 0; background: transparent; color: inherit; cursor: pointer; font: 14px/1 var(--sans, sans-serif); padding: 0 2px; opacity: .65; }
-.andvari-tag-remove:hover { opacity: 1; }
-.andvari-tag-field { flex: 1; min-width: 110px; height: 26px; border: 0; outline: 0; background: transparent; font: 13px var(--sans, sans-serif); color: var(--ink, #111827); }
-.andvari-tag-field::placeholder { color: var(--text-muted, #6b7280); }
-</style>
+

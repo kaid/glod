@@ -58,12 +58,4 @@ setup :: proc(ctx: ^State, props: Props) {
 		<button class={ctx.button_class} type={ctx.button_type}>{ctx.button_label}</button>
 	</div>
 </template>
-<style>
-.andvari-input-group { display: flex; align-items: center; gap: 6px; width: 100%; height: 36px; padding: 3px 3px 3px 10px; border: 1px solid var(--input, var(--line-strong, #d6d2c8)); border-radius: 8px; background: var(--background, var(--paper, #fff)); color: var(--ink, #111827); box-shadow: 0 1px 2px rgba(0,0,0,.04); transition: border-color .15s ease, box-shadow .15s ease; }
-.andvari-input-group:focus-within { border-color: var(--ring, var(--ink, #111827)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, var(--ink, #111827)) 12%, transparent); }
-.andvari-input-group-field { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: 13px var(--sans, sans-serif); box-shadow: none; }
-.andvari-input-group-field::placeholder { color: var(--text-muted, #6b7280); }
-.andvari-input-group-button { flex-shrink: 0; height: 28px; padding: 0 11px; border: 0; border-radius: 6px; background: var(--primary, var(--ink, #111827)); color: var(--primary-foreground, var(--paper, #fff)); font: 600 12px var(--sans, sans-serif); cursor: pointer; white-space: nowrap; }
-.andvari-input-group-button:hover { opacity: .88; }
-.andvari-input-group-button:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, var(--ink, #111827)) 25%, transparent); }
-</style>
+

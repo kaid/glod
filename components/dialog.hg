@@ -27,24 +27,23 @@ setup :: proc(ctx: ^State, props: Props) {
 	if len(ctx.close_label) == 0 do ctx.close_label = "Close dialog"
 	ctx.class = andvari.dialog_panel_class(props.extra_class)
 	ctx.panel_class = ctx.class
-	ctx.title_class = "andvari-dialog-title text-lg font-semibold leading-none tracking-tight"
-	ctx.close_class = "andvari-dialog-close absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-sm opacity-70 transition-opacity hover:opacity-100"
+	ctx.title_class = "andvari-dialog-title m-0 text-lg font-semibold leading-none tracking-tight"
+	ctx.close_class = "andvari-dialog-close absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100"
 }
 </script>
 <template>
-	<dialog id={ctx.id} data-andvari-dialog="1">
+	<dialog id={ctx.id} class="m-0 w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1">
 		<div class={ctx.panel_class}>
-			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left">
+			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6">
 				<h2 class={ctx.title_class}>{ctx.title}</h2>
 			</div>
 			<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
-			<div class="andvari-dialog-body"><slot /></div>
-			<div class="andvari-dialog-footer"><slot name="footer" /></div>
+			<div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><slot /></div>
+			<div class="andvari-dialog-footer mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
 		</div>
 	</dialog>
 </template>
 <style>
-dialog[data-andvari-dialog] { border: 0; padding: 0; background: transparent; width: min(460px, calc(100vw - 32px)); max-width: none; color: inherit; }
 dialog[data-andvari-dialog]::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
 @keyframes andvari-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes andvari-dialog-panel-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -53,13 +52,5 @@ dialog[data-andvari-dialog][open] > div { animation: andvari-dialog-panel-in .18
 @media (prefers-reduced-motion: reduce) {
 	dialog[data-andvari-dialog][open]::backdrop, dialog[data-andvari-dialog][open] > div { animation: none; }
 }
-.andvari-dialog-head { padding-right: 24px; }
-.andvari-dialog-title { margin: 0; }
-.andvari-dialog-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 20px; line-height: 1; }
-.andvari-dialog-body { margin-top: 12px; color: var(--muted-foreground, #64748b); font-size: 14px; line-height: 1.55; }
-.andvari-dialog-footer { margin-top: 24px; display: flex; flex-direction: column-reverse; gap: 8px; }
 .andvari-dialog-footer:empty { display: none; }
-@media (min-width: 640px) {
-	.andvari-dialog-footer { flex-direction: row; justify-content: flex-end; }
-}
 </style>

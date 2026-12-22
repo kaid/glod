@@ -142,49 +142,52 @@ card_class :: proc(extra := "") -> string {
 	return rune.cx("rounded-xl border border-border bg-card text-card-foreground shadow", extra)
 }
 
-empty_state_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-empty", extra)
+empty_state_class :: proc(extra := "", compact := false) -> string {
+	if compact {
+		return rune.cx("andvari-empty block border border-dashed border-border rounded-[14px] bg-card px-5 py-7 text-center my-3.5", extra)
+	}
+	return rune.cx("andvari-empty block border border-dashed border-border rounded-2xl bg-card px-7 py-11 text-center my-[18px]", extra)
 }
 
 tag_input_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-tag-input", extra)
+	return rune.cx("andvari-tag-input flex flex-wrap items-center gap-1.5 w-full min-h-9 px-2 py-1 border border-input rounded-md bg-background cursor-text focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/14", extra)
 }
 
 date_time_picker_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-datetime-picker", extra)
+	return rune.cx("andvari-datetime-picker relative inline-block", extra)
 }
 
 date_time_range_picker_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-datetime-range", extra)
+	return rune.cx("andvari-datetime-range relative inline-block", extra)
 }
 
 search_input_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-search-input", extra)
+	return rune.cx("andvari-search-input flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background text-foreground shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/12", extra)
 }
 
-SEARCH_INPUT_FIELD_CLASS :: "andvari-search-input-field"
+SEARCH_INPUT_FIELD_CLASS :: "andvari-search-input-field flex-1 min-w-0 h-full p-0 border-0 outline-none bg-transparent text-inherit text-[13px] font-sans shadow-none placeholder:text-muted-foreground"
 
 search_input_field_class :: proc(extra := "") -> string {
 	return rune.cx(SEARCH_INPUT_FIELD_CLASS, extra)
 }
 
-SEARCH_INPUT_BUTTON_CLASS :: "andvari-search-input-button"
+SEARCH_INPUT_BUTTON_CLASS :: "andvari-search-input-button shrink-0 h-7 px-3 border-0 rounded-md bg-primary text-primary-foreground text-[12px] font-semibold cursor-pointer whitespace-nowrap hover:opacity-88 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
 
 search_input_button_class :: proc(extra := "") -> string {
 	return rune.cx(SEARCH_INPUT_BUTTON_CLASS, extra)
 }
 
 input_group_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-input-group", extra)
+	return rune.cx("andvari-input-group flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background text-foreground shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/12", extra)
 }
 
-INPUT_GROUP_FIELD_CLASS :: "andvari-input-group-field"
+INPUT_GROUP_FIELD_CLASS :: "andvari-input-group-field flex-1 min-w-0 h-full p-0 border-0 outline-none bg-transparent text-inherit text-[13px] font-sans shadow-none placeholder:text-muted-foreground"
 
 input_group_field_class :: proc(extra := "") -> string {
 	return rune.cx(INPUT_GROUP_FIELD_CLASS, extra)
 }
 
-INPUT_GROUP_BUTTON_CLASS :: "andvari-input-group-button"
+INPUT_GROUP_BUTTON_CLASS :: "andvari-input-group-button shrink-0 h-7 px-2.5 border-0 rounded-md bg-primary text-primary-foreground text-[12px] font-semibold cursor-pointer whitespace-nowrap hover:opacity-88 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
 
 input_group_button_class :: proc(extra := "") -> string {
 	return rune.cx(INPUT_GROUP_BUTTON_CLASS, extra)
@@ -284,8 +287,10 @@ select_item_class :: proc(extra := "") -> string {
 	return rune.cx("relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground", extra)
 }
 
-select_check_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-select-check absolute left-2 h-4 w-4 items-center justify-center", extra)
+select_check_class :: proc(extra := "", selected := false) -> string {
+	base := "andvari-select-check absolute left-2 h-4 w-4 inline-flex items-center justify-center opacity-0 pointer-events-none"
+	if selected do return rune.cx(base, "opacity-100", extra)
+	return rune.cx(base, extra)
 }
 
 checkbox_root_class :: proc(extra := "") -> string {
@@ -293,7 +298,7 @@ checkbox_root_class :: proc(extra := "") -> string {
 }
 
 checkbox_box_class :: proc(extra := "") -> string {
-	return rune.cx("relative flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary shadow peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
+	return rune.cx("relative flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary shadow text-transparent peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-1 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
 }
 
 switch_root_class :: proc(extra := "") -> string {
@@ -368,5 +373,5 @@ combobox_content_class :: proc(extra := "") -> string {
 }
 
 tooltip_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-tooltip relative inline-flex", extra)
+	return rune.cx("andvari-tooltip group relative inline-flex", extra)
 }

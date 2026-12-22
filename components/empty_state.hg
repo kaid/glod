@@ -8,6 +8,7 @@ State :: struct {
 	action_label:      string,
 	action_href:       string,
 	action_class:      string,
+	title_class:       string,
 	has_description:   bool,
 	has_action:        bool,
 }
@@ -21,8 +22,10 @@ Props :: struct {
 }
 
 setup :: proc(ctx: ^State, props: Props) {
-	ctx.class = andvari.empty_state_class(props.extra_class)
+	compact := strings.contains(props.extra_class, "is-compact")
+	ctx.class = andvari.empty_state_class(props.extra_class, compact)
 	ctx.title = props.title
+	ctx.title_class = compact ? "andvari-empty-title m-0 font-serif text-[19px] leading-[1.25] tracking-[-0.02em] text-foreground" : "andvari-empty-title m-0 font-serif text-[26px] leading-[1.25] tracking-[-0.02em] text-foreground"
 	ctx.description = props.description
 	ctx.action_label = props.action_label
 	ctx.action_href = props.action_href
@@ -33,22 +36,15 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class={ctx.class} data-slot="empty-state" role="status">
-		<h2 class="andvari-empty-title">{ctx.title}</h2>
+		<h2 class={ctx.title_class}>{ctx.title}</h2>
 		{#if ctx.has_description}
-			<p class="andvari-empty-description">{ctx.description}</p>
+			<p class="andvari-empty-description mx-auto mt-2 max-w-[480px] text-muted-foreground text-sm leading-[1.55]">{ctx.description}</p>
 		{/if}
 		{#if ctx.has_action}
-			<div class="andvari-empty-actions">
+			<div class="andvari-empty-actions flex justify-center gap-2 flex-wrap mt-[18px]">
 				<a class={ctx.action_class} href={ctx.action_href}>{ctx.action_label}</a>
 			</div>
 		{/if}
 	</div>
 </template>
-<style>
-.andvari-empty { border: 1px dashed var(--border, var(--line-strong, #d6d2c8)); border-radius: 16px; background: var(--card, transparent); padding: 44px 28px; text-align: center; margin: 18px 0; }
-.andvari-empty.is-compact { padding: 28px 20px; border-radius: 14px; margin: 14px 0; }
-.andvari-empty-title { margin: 0; font-family: var(--serif, Georgia, serif); font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; color: var(--foreground, var(--ink, inherit)); }
-.andvari-empty.is-compact .andvari-empty-title { font-size: 19px; }
-.andvari-empty-description { margin: 8px auto 0; max-width: 480px; color: var(--muted-foreground, var(--text-muted, #6b7280)); font-size: 14px; line-height: 1.55; }
-.andvari-empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
-</style>
+

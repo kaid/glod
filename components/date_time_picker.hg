@@ -35,55 +35,29 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<div class={ctx.class} data-andvari-datetime-picker="1">
 		<input type="hidden" name={ctx.name} value={ctx.value} data-dtp-value="1" />
-		<button class="andvari-dtp-trigger" id={ctx.id} type="button" data-dtp-trigger="1" aria-haspopup="dialog" aria-expanded="false">
-			<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+		<button class="andvari-dtp-trigger inline-flex items-center gap-[7px] h-9 px-[11px] border border-input rounded-md bg-background text-foreground text-[13px] font-sans cursor-pointer hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" id={ctx.id} type="button" data-dtp-trigger="1" aria-haspopup="dialog" aria-expanded="false">
+			<svg class="icon icon-sm opacity-65" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
 			<span data-dtp-label="1">{ctx.display}</span>
 		</button>
-		<div class="andvari-dtp-panel" data-dtp-panel="1" role="dialog" aria-label="Choose date and time" hidden="hidden">
-			<div class="andvari-dtp-head">
-				<button class="andvari-dtp-nav" type="button" data-dtp-prev="1" aria-label="Previous month">‹</button>
-				<strong data-dtp-month="1"></strong>
-				<button class="andvari-dtp-nav" type="button" data-dtp-next="1" aria-label="Next month">›</button>
+		<div class="andvari-dtp-panel absolute z-80 top-full left-0 mt-1.5 w-[292px] p-3 border border-border rounded-xl bg-popover text-popover-foreground shadow-lg data-[up]:top-auto data-[up]:bottom-full data-[up]:mt-0 data-[up]:mb-1.5" data-dtp-panel="1" role="dialog" aria-label="Choose date and time" hidden="hidden">
+			<div class="andvari-dtp-head flex items-center justify-between gap-2 mb-2.5">
+				<button class="andvari-dtp-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtp-prev="1" aria-label="Previous month">‹</button>
+				<strong class="text-[13px] font-semibold" data-dtp-month="1"></strong>
+				<button class="andvari-dtp-nav inline-flex items-center justify-center w-7 h-7 border-0 rounded-md bg-transparent text-foreground text-[20px] leading-none cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22" type="button" data-dtp-next="1" aria-label="Next month">›</button>
 			</div>
-			<div class="andvari-dtp-weekdays"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
-			<div class="andvari-dtp-days" data-dtp-days="1"></div>
-			<div class="andvari-dtp-time">
-				<span>Time</span>
-				<input class="andvari-dtp-time-input" type="time" data-dtp-time="1" step="60" aria-label="Time" />
+			<div class="andvari-dtp-weekdays grid grid-cols-7 gap-0.5 mb-1 text-muted-foreground text-[10px] font-bold uppercase text-center"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+			<div class="andvari-dtp-days grid grid-cols-7 gap-0.5" data-dtp-days="1" data-day-class="andvari-dtp-day w-9 h-8 border-0 rounded-[7px] bg-transparent text-foreground text-[13px] font-sans cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/22 data-[today]:ring-1 data-[today]:ring-inset data-[today]:ring-border data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:font-semibold data-[empty]:invisible"></div>
+			<div class="andvari-dtp-time flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-border text-muted-foreground text-[12px]">
+				<span class="mr-auto font-semibold">Time</span>
+				<input class="andvari-dtp-time-input w-[118px] h-[30px] px-[7px] border border-border rounded-md bg-background text-foreground text-[12px] font-sans focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/14" type="time" data-dtp-time="1" step="60" aria-label="Time" />
 			</div>
-			<div class="andvari-dtp-foot">
-				<button class="andvari-dtp-link" type="button" data-dtp-clear="1">Clear</button>
-				<button class="andvari-dtp-link" type="button" data-dtp-today="1">Today</button>
+			<div class="andvari-dtp-foot flex justify-between mt-2.5">
+				<button class="andvari-dtp-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtp-clear="1">Clear</button>
+				<button class="andvari-dtp-link border-0 bg-transparent text-primary text-[12px] font-semibold font-sans cursor-pointer px-0 py-0.5 hover:underline" type="button" data-dtp-today="1">Today</button>
 			</div>
 		</div>
 	</div>
 </template>
 <style>
-.andvari-datetime-picker { position: relative; display: inline-block; }
-.andvari-dtp-trigger { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border: 1px solid var(--input, var(--line-strong, #d6d2c8)); border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #111827); font: 13px var(--sans, sans-serif); cursor: pointer; }
-.andvari-dtp-trigger:hover { background: var(--hover, #f4f1ea); }
-.andvari-dtp-trigger:focus-visible { outline: none; border-color: var(--accent-dark, var(--ring, #64748b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 14%, transparent); }
-.andvari-dtp-trigger .icon { opacity: .65; }
-.andvari-dtp-panel { position: absolute; z-index: 80; top: calc(100% + 6px); left: 0; width: 292px; padding: 12px; border: 1px solid var(--border, var(--line-strong, #d6d2c8)); border-radius: 12px; background: var(--popover, var(--paper, #fff)); color: var(--popover-foreground, var(--ink, #111827)); box-shadow: var(--shadow-lg, 0 12px 30px rgba(0,0,0,.16)); }
 .andvari-dtp-panel[hidden] { display: none; }
-.andvari-dtp-panel.is-up { top: auto; bottom: calc(100% + 6px); }
-.andvari-dtp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.andvari-dtp-head strong { font-size: 13px; font-weight: 600; }
-.andvari-dtp-nav { width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--ink, #111827); font-size: 20px; line-height: 1; cursor: pointer; }
-.andvari-dtp-nav:hover { background: var(--hover, #f4f1ea); }
-.andvari-dtp-weekdays, .andvari-dtp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.andvari-dtp-weekdays { margin-bottom: 4px; color: var(--text-muted, #6b7280); font-size: 10px; font-weight: 700; text-transform: uppercase; text-align: center; }
-.andvari-dtp-day { width: 36px; height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--ink, #111827); font: 13px var(--sans, sans-serif); cursor: pointer; }
-.andvari-dtp-day:hover { background: var(--hover, #f4f1ea); }
-.andvari-dtp-day:focus-visible, .andvari-dtp-nav:focus-visible, .andvari-dtp-link:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 22%, transparent); }
-.andvari-dtp-day.is-today { box-shadow: inset 0 0 0 1px var(--border, var(--line-strong, #d6d2c8)); }
-.andvari-dtp-day.is-selected { background: var(--primary, var(--ink, #111827)); color: var(--primary-foreground, var(--paper, #fff)); font-weight: 600; }
-.andvari-dtp-day.is-empty { visibility: hidden; }
-.andvari-dtp-time { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border, var(--line, #e7e4dc)); color: var(--text-muted, #6b7280); font-size: 12px; }
-.andvari-dtp-time span:first-child { margin-right: auto; font-weight: 600; }
-.andvari-dtp-time-input { width: 118px; height: 30px; padding: 0 7px; border: 1px solid var(--border, var(--line-strong, #d6d2c8)); border-radius: 6px; background: var(--paper, #fff); color: var(--ink, #111827); font: 12px var(--sans, sans-serif); }
-.andvari-dtp-time-input:focus-visible { outline: none; border-color: var(--accent-dark, var(--ring, #64748b)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-dark, var(--ring, #64748b)) 14%, transparent); }
-.andvari-dtp-foot { display: flex; justify-content: space-between; margin-top: 10px; }
-.andvari-dtp-link { border: 0; background: transparent; color: var(--accent-dark, #146c12); font: 600 12px var(--sans, sans-serif); cursor: pointer; padding: 2px 0; }
-.andvari-dtp-link:hover { text-decoration: underline; }
 </style>

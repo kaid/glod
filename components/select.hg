@@ -46,7 +46,6 @@ setup :: proc(ctx: ^State, props: Props) {
 	</details>
 </template>
 <style>
-details[data-andvari-select] > summary { list-style: none; }
 details[data-andvari-select] > summary::-webkit-details-marker { display: none; }
 details[data-andvari-select] [data-select-list] > huginn-island,
 details[data-andvari-select] [data-select-list] > [data-select-item] { display: block; width: 100%; }

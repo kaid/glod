@@ -38,12 +38,10 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<label class={ctx.class} data-slot="checkbox">
 		<input class="peer sr-only" type="checkbox" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} />
-		<span class={ctx.box_class}><span class="andvari-checkbox-mark opacity-0 text-current transition-opacity">✓</span></span>
+		<span class={ctx.box_class}><span class="andvari-checkbox-mark text-current transition-colors">✓</span></span>
 		{#if ctx.has_label}
 			<span class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{ctx.label}</span>
 		{/if}
 	</label>
 </template>
-<style>
-input:checked + span .andvari-checkbox-mark { opacity: 1; }
-</style>
+

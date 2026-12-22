@@ -744,6 +744,7 @@
       if (monthEl) monthEl.textContent = monthsLong[view.getMonth()] + ' ' + view.getFullYear();
       if (!daysEl) return;
       daysEl.innerHTML = '';
+      var dayClass = daysEl.getAttribute('data-day-class') || 'andvari-dtr-day';
       var first = new Date(view.getFullYear(), view.getMonth(), 1);
       var offset = (first.getDay() + 6) % 7;
       var daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
@@ -751,7 +752,8 @@
       for (var i = 0; i < offset; i++) {
         var empty = document.createElement('button');
         empty.type = 'button';
-        empty.className = 'andvari-dtr-day is-empty';
+        empty.className = dayClass + ' is-empty';
+        empty.setAttribute('data-empty', '1');
         empty.tabIndex = -1;
         inheritAndvariScope(root, empty);
         daysEl.appendChild(empty);
@@ -759,17 +761,17 @@
       for (var d = 1; d <= daysInMonth; d++) {
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'andvari-dtr-day';
+        btn.className = dayClass;
         btn.setAttribute('data-dtr-day', String(d));
         btn.textContent = String(d);
         inheritAndvariScope(root, btn);
         var cell = { y: view.getFullYear(), m: view.getMonth() + 1, d: d };
-        if (start && start.y === cell.y && start.m === cell.m && start.d === cell.d) btn.classList.add('is-selected');
-        if (mode === 'range' && end && end.y === cell.y && end.m === cell.m && end.d === cell.d) btn.classList.add('is-selected');
+        if (start && start.y === cell.y && start.m === cell.m && start.d === cell.d) { btn.classList.add('is-selected'); btn.setAttribute('data-selected', '1'); }
+        if (mode === 'range' && end && end.y === cell.y && end.m === cell.m && end.d === cell.d) { btn.classList.add('is-selected'); btn.setAttribute('data-selected', '1'); }
         if (mode === 'range' && start && end && dateKey(cell) >= dateKey(start) && dateKey(cell) <= dateKey(end)) {
-          if (!btn.classList.contains('is-selected')) btn.classList.add('is-in-range');
+          if (!btn.classList.contains('is-selected')) { btn.classList.add('is-in-range'); btn.setAttribute('data-in-range', '1'); }
         }
-        if (today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth() && today.getDate() === d) btn.classList.add('is-today');
+        if (today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth() && today.getDate() === d) { btn.classList.add('is-today'); btn.setAttribute('data-today', '1'); }
         btn.addEventListener('click', (function (day) {
           return function (ev) {
             ev.preventDefault();
@@ -805,9 +807,10 @@
         render();
         sync(false);
         panel.classList.remove('is-up');
+        panel.removeAttribute('data-up');
         var pr = panel.getBoundingClientRect();
         var tr = trigger.getBoundingClientRect();
-        if (pr.bottom > window.innerHeight - 8 && tr.top > pr.height + 12) panel.classList.add('is-up');
+        if (pr.bottom > window.innerHeight - 8 && tr.top > pr.height + 12) { panel.classList.add('is-up'); panel.setAttribute('data-up', '1'); }
       }
     }
     trigger.addEventListener('click', function (ev) {
@@ -918,6 +921,7 @@
       if (monthEl) monthEl.textContent = monthsLong[view.getMonth()] + ' ' + view.getFullYear();
       if (!daysEl) return;
       daysEl.innerHTML = '';
+      var dayClass = daysEl.getAttribute('data-day-class') || 'andvari-dtp-day';
       var first = new Date(view.getFullYear(), view.getMonth(), 1);
       var offset = (first.getDay() + 6) % 7;
       var daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
@@ -925,7 +929,8 @@
       for (var i = 0; i < offset; i++) {
         var empty = document.createElement('button');
         empty.type = 'button';
-        empty.className = 'andvari-dtp-day is-empty';
+        empty.className = dayClass + ' is-empty';
+        empty.setAttribute('data-empty', '1');
         empty.tabIndex = -1;
         inheritAndvariScope(root, empty);
         daysEl.appendChild(empty);
@@ -933,12 +938,12 @@
       for (var d = 1; d <= daysInMonth; d++) {
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'andvari-dtp-day';
+        btn.className = dayClass;
         btn.setAttribute('data-dtp-day', String(d));
         btn.textContent = String(d);
         inheritAndvariScope(root, btn);
-        if (selected && selected.y === view.getFullYear() && selected.m === view.getMonth() + 1 && selected.d === d) btn.classList.add('is-selected');
-        if (today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth() && today.getDate() === d) btn.classList.add('is-today');
+        if (selected && selected.y === view.getFullYear() && selected.m === view.getMonth() + 1 && selected.d === d) { btn.classList.add('is-selected'); btn.setAttribute('data-selected', '1'); }
+        if (today.getFullYear() === view.getFullYear() && today.getMonth() === view.getMonth() && today.getDate() === d) { btn.classList.add('is-today'); btn.setAttribute('data-today', '1'); }
         btn.addEventListener('click', (function (day) {
           return function (ev) {
             ev.preventDefault();
@@ -961,9 +966,10 @@
         else { var t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); }
         render();
         panel.classList.remove('is-up');
+        panel.removeAttribute('data-up');
         var pr = panel.getBoundingClientRect();
         var tr = trigger.getBoundingClientRect();
-        if (pr.bottom > window.innerHeight - 8 && tr.top > pr.height + 12) panel.classList.add('is-up');
+        if (pr.bottom > window.innerHeight - 8 && tr.top > pr.height + 12) { panel.classList.add('is-up'); panel.setAttribute('data-up', '1'); }
       }
     }
     trigger.addEventListener('click', function (ev) {

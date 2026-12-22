@@ -16,14 +16,15 @@ Props :: struct {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.text = props.text
 	ctx.class = andvari.tooltip_class(props.extra_class)
+	base := "andvari-tooltip-content pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 z-80 whitespace-nowrap rounded-md bg-primary text-primary-foreground px-2 py-1 text-[12px] leading-[1.2] font-medium opacity-0 invisible transition-opacity duration-100 group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible"
 	if props.side == "bottom" {
-		ctx.side_class = "andvari-tooltip-content is-bottom"
+		ctx.side_class = strings.concatenate([]string{base, " is-bottom bottom-auto top-full mt-1.5 mb-0"}, context.allocator)
 	} else if props.side == "left" {
-		ctx.side_class = "andvari-tooltip-content is-left"
+		ctx.side_class = strings.concatenate([]string{base, " is-left bottom-auto left-auto right-full mr-1.5 top-1/2 -translate-y-1/2 translate-x-0"}, context.allocator)
 	} else if props.side == "right" {
-		ctx.side_class = "andvari-tooltip-content is-right"
+		ctx.side_class = strings.concatenate([]string{base, " is-right bottom-auto left-full ml-1.5 right-auto top-1/2 -translate-y-1/2 translate-x-0"}, context.allocator)
 	} else {
-		ctx.side_class = "andvari-tooltip-content"
+		ctx.side_class = base
 	}
 }
 </script>
@@ -33,10 +34,4 @@ setup :: proc(ctx: ^State, props: Props) {
 		<span class={ctx.side_class} role="tooltip">{ctx.text}</span>
 	</span>
 </template>
-<style>
-.andvari-tooltip-content { pointer-events: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 80; white-space: nowrap; border-radius: 6px; background: var(--primary, #0f172a); color: var(--primary-foreground, #f8fafc); padding: 4px 8px; font: 500 12px/1.2 var(--font-sans, sans-serif); opacity: 0; visibility: hidden; transition: opacity .12s ease; }
-.andvari-tooltip-content.is-bottom { bottom: auto; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
-.andvari-tooltip-content.is-left { bottom: auto; left: auto; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
-.andvari-tooltip-content.is-right { bottom: auto; left: calc(100% + 6px); right: auto; top: 50%; transform: translateY(-50%); }
-.andvari-tooltip:hover .andvari-tooltip-content, .andvari-tooltip:focus-within .andvari-tooltip-content { opacity: 1; visibility: visible; }
-</style>
+

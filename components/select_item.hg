@@ -16,7 +16,7 @@ Props :: struct {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.class = andvari.select_item_class(props.extra_class)
-	ctx.check_class = andvari.select_check_class()
+	ctx.check_class = andvari.select_check_class("", props.selected)
 	ctx.value = props.value
 	ctx.selected_attr = props.selected ? "true" : "false"
 }
@@ -29,7 +29,4 @@ setup :: proc(ctx: ^State, props: Props) {
 		<span><slot /></span>
 	</div>
 </template>
-<style>
-.andvari-select-check { display: inline-flex; opacity: 0; pointer-events: none; }
-[data-select-item][aria-selected="true"] .andvari-select-check { opacity: 1; }
-</style>
+
