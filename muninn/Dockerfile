@@ -55,7 +55,7 @@ ENV HUGINN_HOST=0.0.0.0 \
     HUGINN_PORT=8085 \
     MUNINN_CONFIG=/data/muninn.toml \
     MUNINN_DB=/data/muninn.db \
-    MUNINN_UPLOADS=/data/uploads \
+    MUNINN_UPLOADS=/data/uploads
 EXPOSE 8085
 VOLUME ["/data", "/backups"]
 USER muninn
