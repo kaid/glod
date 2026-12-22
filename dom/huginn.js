@@ -1604,14 +1604,35 @@
 			return oldNode;
 		}
 
-		function applyRouteFragment(newDoc) {
+		function fragmentLayoutNames(newDoc) {
+			const tpl = newDoc && newDoc.querySelector ? newDoc.querySelector("template[data-huginn-head]") : null;
+			const content = tpl && tpl.content ? tpl.content : tpl;
+			const meta = content && content.querySelector ? content.querySelector('meta[name="huginn-fragment-layouts"]') : null;
+			if (!meta) return null;
+			const raw = (meta.getAttribute("content") || "").trim();
+			if (!raw) return [];
+			return raw.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+		}
+
+		function applyRouteFragment(newDoc, opts) {
 			if (!documentRef || !documentRef.body || !newDoc || !newDoc.body) return false;
 			const oldRoute = findRouteIsland(documentRef.body);
 			const newRoute = findRouteIsland(newDoc.body);
 			if (!oldRoute || !newRoute) return false;
 			const oldLayouts = collectLayoutIslands(documentRef.body);
 			const newLayouts = collectLayoutIslands(newDoc.body);
-			if (newLayouts.length > 0) {
+			if (newLayouts.length === 0) {
+				if (!(opts && opts.preserveLayout)) {
+					const expected = fragmentLayoutNames(newDoc);
+					if (expected !== null) {
+						const oldNames = oldLayouts.map((el) => el.getAttribute("name") || "");
+						if (expected.length !== oldNames.length) return false;
+						for (let i = 0; i < expected.length; i++) {
+							if (expected[i] !== oldNames[i]) return false;
+						}
+					}
+				}
+			} else {
 				if (oldLayouts.length === 0) return false;
 				let diff = 0;
 				while (diff < oldLayouts.length && diff < newLayouts.length
@@ -1772,7 +1793,7 @@
 							let newDoc = parseHTMLDoc(html);
 							if (!newDoc || !newDoc.body) throw new Error("no HTML parser for form response");
 							const finalKey = finalUrl.pathname + finalUrl.search;
-							if (fragmentRequested && finalKey === currentKey && applyRouteFragment(newDoc)) {
+							if (fragmentRequested && finalKey === currentKey && applyRouteFragment(newDoc, { preserveLayout: true })) {
 								clearFormError(form);
 								pageCache.clear();
 								return;
@@ -1846,9 +1867,11 @@
 				let isFragment = !!(page && typeof page === "object" && page.fragment);
 				let newDoc = parseHTMLDoc(text);
 				if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
+				let appliedFragment = false;
 				if (isFragment && finalKey === targetKey) {
-					if (!applyRouteFragment(newDoc)) throw new Error("route fragment could not be applied");
-				} else {
+					appliedFragment = applyRouteFragment(newDoc);
+				}
+				if (!appliedFragment) {
 					if (isFragment) {
 						if (!fetchImpl) throw new Error("no fetch for full navigation");
 						const fullResp = await fetchImpl(finalKey, {
@@ -1866,6 +1889,7 @@
 						if (seq !== navSeq) return false;
 						newDoc = parseHTMLDoc(text);
 						if (!newDoc || !newDoc.body) throw new Error("no HTML parser for navigation");
+						pageCache.set(finalKey, { html: text, ts: Date.now(), url: finalKey, fragment: false });
 					}
 					applyDocument(newDoc);
 				}
