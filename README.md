@@ -1,0 +1,135 @@
+# Muninn
+
+Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirely with [Huginn](../huginn), [Runes](../runes) and [Andvari](../andvari). It compiles to a single native binary with embedded client runtime, Wasm islands and static assets.
+
+## Features
+
+- Multi-user accounts, roles (admin / editor / author), invites, email verification, password reset and SMTP outbox
+- Story editor with rich WYSIWYG, autosave, revisions, editorial workflow, scheduling, co-authors, notes, cover uploads and media library (filesystem or S3-compatible)
+- Public front end: feed, stories, tags, profiles, search, claps, bookmarks, nested comments, reports, RSS and sitemap
+- Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
+- Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus installable template-only theme packages stored in SQLite
+- Theme CLI: `muninn theme init|check|pack|install|list|activate|preview`
+- SQLite-backed settings, sessions, themes and full-text search (FTS5)
+- Single native binary; production Dockerfile, systemd units, backup/restore scripts
+
+## Requirements
+
+- [Odin](https://odin-lang.org/) `dev-2026-12` or compatible
+- `clang`, `libsqlite3-dev`, `libcurl4-openssl-dev`, `zlib1g-dev`
+- Node.js (for smoke tests)
+- Optional: `sqlite3` CLI, Docker, Helium/Chromium for UI smoke tests
+
+## Quick start (monorepo)
+
+From the monorepo root (with `huginn/`, `runes/`, `andvari/`, `muninn/` as siblings):
+
+```sh
+cd muninn
+sh scripts/bootstrap.sh build .
+./build/app 8090
+```
+
+`scripts/bootstrap.sh` builds `huginc` from `../huginn` into `.huginn/bin` if needed, then runs `huginc build .`. The project manifest uses sibling path dependencies:
+
+```toml
+[deps]
+huginn = { source = "path:../huginn" }
+runes = { source = "path:../runes" }
+andvari = { source = "path:../andvari" }
+```
+
+Open `http://127.0.0.1:8090/` and complete `/setup` to create the admin account and initial settings.
+
+## Configuration
+
+`muninn.toml` is a **bootstrap** config file, written by `/setup`:
+
+- `db` — SQLite database path (default `muninn.db`)
+- `uploads` — upload directory (default `uploads`)
+- `storage_backend` — `filesystem` or `s3`
+- S3 credentials/endpoint/bucket/region/prefix/public base
+
+Site settings (site name, tagline, description, base URL, comments, prefetch, registration mode, public theme, SMTP credentials) live in the SQLite `settings` table and are managed from the workspace UI. Environment variables override both, for example:
+
+```sh
+MUNINN_CONFIG=muninn.toml
+MUNINN_DB=muninn.db
+MUNINN_UPLOADS=uploads
+MUNINN_BASE_URL=https://example.com
+MUNINN_SITE_NAME=Muninn
+MUNINN_PUBLIC_THEME=neobrutalism
+MUNINN_REGISTRATION_MODE=open
+```
+
+`muninn.toml` itself is gitignored and never committed.
+
+## Themes
+
+Built-in themes ship as embedded template packages under `themes/` (`neobrutalism`, `swiss`, `marathon`; Swiss and Marathon extend Neobrutalism). Custom themes are template-only packages:
+
+```text
+my-theme/
+  theme.toml      # [theme] api=1, slug, name, version, description, extends, template; [tokens]
+  theme.hg        # named <template> fragments: layout, home, story, profile, tag
+  assets/         # optional static assets
+```
+
+Themes contain no executable script; interactive areas use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). See `muninn theme --help`.
+
+```sh
+muninn theme init my-theme --name "My Theme"
+muninn theme check my-theme
+muninn theme pack my-theme -o my-theme-0.1.0.tar.gz
+muninn theme install my-theme-0.1.0.tar.gz --activate
+muninn theme preview my-theme --port 8095
+muninn theme list
+muninn theme activate neobrutalism
+```
+
+Installed themes are stored in SQLite (`themes`, `theme_assets`). Administrators can also install/activate/remove themes from `/workspace/settings/themes`. For local development, `MUNINN_THEME_DEV=<dir>` overrides theme loading from the filesystem and reloads template edits on the next request.
+
+## Deploy
+
+The production Dockerfile builds from the **monorepo root** so the sibling projects are available:
+
+```sh
+# from monorepo root
+docker build -f muninn/Dockerfile -t muninn:local .
+docker run -p 8080:8085 -v muninn-data:/data -v muninn-backups:/backups muninn:local
+```
+
+Or with Compose from `muninn/`:
+
+```sh
+docker compose up -d --build
+```
+
+`deploy/` contains systemd units, backup timer and an environment example. `scripts/backup.sh` and `scripts/restore.sh` perform consistent SQLite + uploads backups.
+
+## Tests
+
+```sh
+node tests/api_smoke.mjs ./build/app
+node tests/theme_smoke.mjs ./build/app
+node tests/storage_s3_test.mjs ./build/app
+sh tests/backup_smoke.sh
+node tests/ui_smoke.mjs ./build/app   # requires Helium or HELIUM_BIN=<chromium path>
+```
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `lib/` | Server-side app logic: SQLite schema, auth, stories, settings, themes, email, storage |
+| `src/` | `.hg` routes: public pages, auth, workspace, API endpoints, fragments |
+| `src/public/` | Client JS helpers (editor, interactions, media, presence, bootstrap) |
+| `themes/` | Built-in embedded template theme packages |
+| `theme.css` | Muninn's public/admin CSS theme layer compiled by Runes |
+| `deploy/`, `Dockerfile`, `docker-compose.yml` | Deployment artifacts |
+| `scripts/` | Bootstrap, backup and restore scripts |
+| `tests/` | API, theme, storage, backup and UI smoke tests |
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).

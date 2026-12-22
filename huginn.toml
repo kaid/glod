@@ -16,6 +16,8 @@ content = "lib"
 theme = "theme.css"
 
 [deps]
-huginn = { source = "git+https://github.com/kaidwong/huginn", tag = "v0.1.0" }
-runes = { source = "git+https://github.com/kaidwong/runes", tag = "v0.1.0" }
-andvari = { source = "git+https://github.com/kaidwong/andvari", tag = "v0.1.0" }
+# Monorepo sibling packages. Keep these paths relative to muninn/ so the same
+# manifest works in the monorepo and in a sibling-checkout workspace.
+huginn = { source = "path:../huginn" }
+runes = { source = "path:../runes" }
+andvari = { source = "path:../andvari" }

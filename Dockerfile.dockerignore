@@ -7,6 +7,12 @@
 !muninn
 **/.git
 **/.DS_Store
+**/.github
+**/.huginn
+**/.ols.json
+**/huginn.local.toml
+**/muninn.toml
+**/huginn.lock
 muninn/build
 **/gen
 **/bin

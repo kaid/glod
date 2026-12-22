@@ -1,41 +1,17 @@
 #!/bin/sh
-# Cold-start bootstrap for a standalone checkout of Muninn.
+# Cold-start bootstrap for Muninn in the Garden monorepo.
 #
-# If a compiled huginc is not already available, this clones the pinned Huginn
-# revision from huginn.lock into .huginn/cache and builds compiler/huginc.
-# With no arguments it runs `huginc build .`; pass any huginc command, e.g.:
+# Builds huginc from the sibling huginn/ checkout if no compiler is already
+# available, then runs `huginc build .` (or any huginc command):
 #   scripts/bootstrap.sh build .
 #   scripts/bootstrap.sh dev . --port 8090
 set -eu
 
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-cd "$APP_DIR"
+ROOT_DIR="$(CDPATH= cd -- "$APP_DIR/.." && pwd)"
+HUGINN_DIR="${HUGINN_HOME:-$ROOT_DIR/huginn}"
 
-lock_value() {
-  [ -f "$APP_DIR/huginn.lock" ] || return 1
-  awk -v dep="$1" -v key="$2" '
-    /^[[:space:]]*\[/ {
-      sec = $0
-      gsub(/^[[:space:]]*\[|\][[:space:]]*$/, "", sec)
-      next
-    }
-    sec == "dep." dep {
-      line = $0
-      eq = index(line, "=")
-      if (eq > 0) {
-        k = substr(line, 1, eq - 1)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
-        if (k == key) {
-          v = substr(line, eq + 1)
-          gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
-          gsub(/^"|"$/, "", v)
-          print v
-          exit
-        }
-      }
-    }
-  ' "$APP_DIR/huginn.lock"
-}
+cd "$APP_DIR"
 
 HUGINC="${HUGINC:-}"
 if [ -z "$HUGINC" ]; then
@@ -44,33 +20,16 @@ if [ -z "$HUGINC" ]; then
   elif command -v huginc >/dev/null 2>&1; then
     HUGINC="$(command -v huginc)"
   else
-    if ! command -v odin >/dev/null 2>&1; then
-      echo "bootstrap: odin is required to build huginc (or prebuild .huginn/bin/huginc / set HUGINC)" >&2
+    if [ ! -f "$HUGINN_DIR/compiler/huginc/main.odin" ]; then
+      echo "bootstrap: cannot find huginn/ next to muninn/ (expected $HUGINN_DIR/compiler/huginc); set HUGINN_HOME or HUGINC" >&2
       exit 1
     fi
-    SRC="$APP_DIR/.huginn/vendor/huginn"
-    if [ ! -d "$SRC/core" ]; then
-      if ! command -v git >/dev/null 2>&1; then
-        echo "bootstrap: git is required to fetch Huginn dependencies" >&2
-        exit 1
-      fi
-      URL="$(lock_value huginn source || true)"
-      REV="$(lock_value huginn rev || true)"
-      URL="${URL#git+}"
-      if [ -z "$URL" ] || [ -z "$REV" ]; then
-        echo "bootstrap: huginn.lock needs [dep.huginn] source and rev" >&2
-        exit 1
-      fi
-      SRC="$APP_DIR/.huginn/cache/huginn/$REV"
-      if [ ! -d "$SRC/.git" ]; then
-        rm -rf "$SRC"
-        mkdir -p "$(dirname "$SRC")"
-        git clone --quiet "$URL" "$SRC"
-      fi
-      git -C "$SRC" checkout --quiet "$REV"
+    if ! command -v odin >/dev/null 2>&1; then
+      echo "bootstrap: odin is required to build huginc (or set HUGINC to a prebuilt compiler)" >&2
+      exit 1
     fi
     mkdir -p "$APP_DIR/.huginn/bin"
-    (cd "$SRC" && odin build compiler/huginc -out:"$APP_DIR/.huginn/bin/huginc")
+    (cd "$HUGINN_DIR" && odin build compiler/huginc -out:"$APP_DIR/.huginn/bin/huginc")
     HUGINC="$APP_DIR/.huginn/bin/huginc"
   fi
 fi
