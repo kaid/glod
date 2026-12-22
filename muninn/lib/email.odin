@@ -559,7 +559,7 @@ peek_password_reset_token :: proc(token: string) -> (valid: bool, err: string) {
 }
 
 reset_password_with_token :: proc(token, new_password: string) -> string {
-	if len(new_password) < 6 do return "New password must be at least 6 characters."
+	if len(new_password) < PASSWORD_MIN_LENGTH do return "New password must be at least 8 characters."
 	t := strings.trim_space(token)
 	if len(t) == 0 do return "Reset link is required."
 	hash := hash_invite_token(t)

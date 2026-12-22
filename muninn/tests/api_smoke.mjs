@@ -169,7 +169,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 18);
+	assert.equal(healthJson.schema, 20);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -441,6 +441,18 @@ try {
 	assert.match(empty.text, /Write something before publishing/);
 
 	// ---- Multi-user ownership isolation ----
+	let bobMediaDel = await postForm('/workspace/media', { name: path.basename(upJson.url) }, bob);
+	assert.equal(bobMediaDel.status, 400);
+	assert.match(bobMediaDel.text, /only manage your own media/);
+	let bobMediaReplace = await fetch(base + '/api/media/replace?name=' + encodeURIComponent(path.basename(upJson.url)), { method: 'POST', headers: { Cookie: bob, 'Content-Type': 'image/png' }, body: png });
+	assert.equal(bobMediaReplace.status, 400);
+	assert.match(await bobMediaReplace.text(), /only manage your own media/);
+	let longTitle = await postForm('/api/autosave', { id: '', title: 'x'.repeat(201), subtitle: '', tags: '', body: '<p>ok</p>', cover_image: '' }, bob);
+	assert.equal(longTitle.status, 400);
+	assert.match(longTitle.text, /Title is too long/);
+	let longBody = await postForm('/api/autosave', { id: '', title: 'ok', subtitle: '', tags: '', body: '<p>' + 'x'.repeat(520 * 1024) + '</p>', cover_image: '' }, bob);
+	assert.equal(longBody.status, 400);
+	assert.match(longBody.text, /Story body is too large/);
 	let bobAuto = await postForm('/api/autosave', { id: String(storyId), title: 'Hacked', body: '<p>Hacked</p>', cover_image: '' }, bob);
 	assert.equal(bobAuto.status, 400);
 	assert.match(bobAuto.text, /only edit your own stories/);
@@ -1213,7 +1225,7 @@ try {
 	assert.match(wrongCurrent.text, /Current password is incorrect/);
 	let shortPassword = await postForm('/workspace/account', { intent: 'password', current_password: 'secret12', new_password: '123' }, bob);
 	assert.equal(shortPassword.status, 400);
-	assert.match(shortPassword.text, /at least 6 characters/);
+	assert.match(shortPassword.text, /at least 8 characters/);
 	let changed = await postForm('/workspace/account', { intent: 'password', current_password: 'secret12', new_password: 'newpass12' }, bob);
 	assert.equal(changed.status, 303);
 	assert.equal(changed.res.headers.get('location'), '/workspace/account?saved=1');
@@ -1225,7 +1237,7 @@ try {
 	bob = newLogin.cookie;
 	let resetShort = await postForm('/workspace/settings/collaboration', { user_id: String(bobId), intent: 'reset_password', new_password: '123' }, ada);
 	assert.equal(resetShort.status, 400);
-	assert.match(resetShort.text, /at least 6 characters/);
+	assert.match(resetShort.text, /at least 8 characters/);
 	let resetOk = await postForm('/workspace/settings/collaboration', { user_id: String(bobId), intent: 'reset_password', new_password: 'reset123' }, ada);
 	assert.equal(resetOk.status, 303);
 	assert.equal(resetOk.res.headers.get('location'), '/workspace/settings/collaboration');
@@ -1355,7 +1367,7 @@ try {
 	assert.match(resetMismatch.text, /Passwords do not match/);
 	let resetTooShort = await postForm('/reset-password', { token: resetToken2, new_password: '123', confirm_password: '123' });
 	assert.equal(resetTooShort.status, 400);
-	assert.match(resetTooShort.text, /at least 6 characters/);
+	assert.match(resetTooShort.text, /at least 8 characters/);
 	let resetViaEmail = await postForm('/reset-password', { token: resetToken2, new_password: 'newpass123', confirm_password: 'newpass123' });
 	assert.equal(resetViaEmail.status, 303);
 	assert.equal(resetViaEmail.res.headers.get('location'), '/login?reset=1');

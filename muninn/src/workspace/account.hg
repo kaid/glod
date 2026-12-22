@@ -330,13 +330,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="flex items-center justify-between gap-2">
 					<h2 class="settings-section">Password</h2>
 					<Popover label="Password tips">
-						<p class="settings-tip-text">Use at least 6 characters. Changing your password keeps your current session active.</p>
+						<p class="settings-tip-text">Use at least 8 characters. Changing your password signs out your other sessions.</p>
 					</Popover>
 				</div>
 				<label class={ctx.label_class} for="settings-current">Current password</label>
 				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
 				<label class={ctx.label_class} for="settings-new">New password</label>
-				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
 				<div class="settings-actions">
 					<button class={ctx.submit_class} type="submit">Update password</button>
 				</div>

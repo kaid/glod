@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cold-start bootstrap for Muninn in the Garden monorepo.
+# Cold-start bootstrap for Muninn in the Glod monorepo.
 #
 # Builds huginc from the sibling huginn/ checkout if no compiler is already
 # available, then runs `huginc build .` (or any huginc command):

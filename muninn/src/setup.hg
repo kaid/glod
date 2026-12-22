@@ -172,7 +172,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Label text="Display name" for_id="setup-display" />
 					<Input id="setup-display" name="admin_display_name" placeholder="Site Admin" />
 					<Label text="Password" for_id="setup-password" />
-					<Input id="setup-password" name="admin_password" type="password" placeholder="At least 6 characters" required="true" />
+					<Input id="setup-password" name="admin_password" type="password" placeholder="At least 8 characters" required="true" />
 					<div class="setup-actions">
 						<button class={ctx.submit_class} type="submit">Finish setup</button>
 					</div>

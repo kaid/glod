@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Muninn production image.
-# Build context is the Garden root so the sibling Huginn, Runes and Andvari
+# Build context is the Glod root so the sibling Huginn, Runes and Andvari
 # checkouts are available:
 #   docker build -f muninn/Dockerfile -t muninn:local ..
 # or from this directory:

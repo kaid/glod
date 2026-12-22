@@ -174,3 +174,5 @@ get_media_meta :: proc(name: string) -> (alt, caption: string) { _ = name; retur
 media_references :: proc(name: string) -> []Media_Use { _ = name; return nil }
 
 asset_url :: proc(path: string) -> string { return path }
+
+upload_rate_limited :: proc(user_id: i64) -> bool { _ = user_id; return false }

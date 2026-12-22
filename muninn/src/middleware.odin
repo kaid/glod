@@ -88,7 +88,7 @@ after_response :: proc(req: ^server.Request, res: ^server.Response) {
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")
 	server.set_header(res, "Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	server.set_header(res, "Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+	server.set_header(res, "Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; script-src-attr 'none'; connect-src 'self'; font-src 'self'; media-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'")
 	if strings.has_prefix(app.base_url(), "https://") {
 		server.set_header(res, "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}

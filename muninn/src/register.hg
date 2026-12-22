@@ -200,7 +200,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="auth-hint">For password recovery and email verification.</p>
 					{/if}
 					<label class={ctx.label_class} for="reg-password">Password</label>
-					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
 					<button class={ctx.submit_class} type="submit">Create account</button>
 				</form>
 				<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>

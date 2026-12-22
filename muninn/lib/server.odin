@@ -233,10 +233,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  reset_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS media_meta (
   name TEXT PRIMARY KEY,
   alt TEXT NOT NULL DEFAULT '',
   caption TEXT NOT NULL DEFAULT '',
+  uploader_id INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -413,7 +419,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([12]string{
+	for alter_sql in ([13]string{
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
@@ -426,6 +432,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 		"ALTER TABLE users ADD COLUMN notify_email_mentions INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE users ADD COLUMN notify_email_editorial INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE media_meta ADD COLUMN uploader_id INTEGER NOT NULL DEFAULT 0",
 	}) {
 		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
 		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)
@@ -453,7 +460,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 18
+CURRENT_SCHEMA_VERSION :: 20
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -566,27 +573,73 @@ hex_nibble :: proc(ch: u8) -> int {
 	return -1
 }
 
-hash_password :: proc(password: string, salt: []u8) -> string {
+STORY_TITLE_MAX :: 200
+STORY_SUBTITLE_MAX :: 300
+STORY_BODY_MAX :: 512 * 1024
+STORY_COVER_MAX :: 600
+
+story_fields_error :: proc(title, subtitle, body, cover: string) -> string {
+	if len(strings.trim_space(title)) > STORY_TITLE_MAX do return "Title is too long (max 200 characters)."
+	if len(strings.trim_space(subtitle)) > STORY_SUBTITLE_MAX do return "Subtitle is too long (max 300 characters)."
+	if len(body) > STORY_BODY_MAX do return "Story body is too large (max 512 KB)."
+	if len(strings.trim_space(cover)) > STORY_COVER_MAX do return "Cover image URL is too long (max 600 characters)."
+	return ""
+}
+
+PASSWORD_MIN_LENGTH :: 8
+PASSWORD_ITERATIONS :: 600_000
+
+hash_password_iter :: proc(password: string, salt: []u8, iterations: int) -> string {
 	key: [32]u8
-	pbkdf2.derive(.SHA256, transmute([]u8)password, salt, 60_000, key[:])
+	pbkdf2.derive(.SHA256, transmute([]u8)password, salt, u32(iterations), key[:])
 	return hex_encode(key[:])
+}
+
+hash_password :: proc(password: string, salt: []u8) -> string {
+	return hash_password_iter(password, salt, PASSWORD_ITERATIONS)
+}
+
+constant_time_equal :: proc(a, b: string) -> bool {
+	if len(a) != len(b) do return false
+	diff: u8
+	for i in 0..<len(a) do diff = diff | (a[i] ~ b[i])
+	return diff == 0
 }
 
 make_password_record :: proc(password: string) -> string {
 	salt: [16]u8
 	crypto.rand_bytes(salt[:])
-	digest := hash_password(password, salt[:])
-	return strings.concatenate([]string{hex_encode(salt[:]), ":", digest}, context.allocator)
+	digest := hash_password_iter(password, salt[:], PASSWORD_ITERATIONS)
+	return strings.concatenate([]string{"pbkdf2-sha256$", fmt.tprintf("%d", PASSWORD_ITERATIONS), "$", hex_encode(salt[:]), "$", digest}, context.allocator)
 }
 
 verify_password :: proc(password, record: string) -> bool {
+	if strings.has_prefix(record, "pbkdf2-sha256$") {
+		parts := strings.split(record, "$", context.temp_allocator)
+		if len(parts) != 4 do return false
+		iters, iok := parse_i64(parts[1])
+		if !iok || iters <= 0 || iters > 10_000_000 do return false
+		salt, sok := hex_decode(parts[2])
+		if !sok do return false
+		actual := hash_password_iter(password, salt, int(iters))
+		return constant_time_equal(actual, parts[3])
+	}
+	// Legacy salt:digest records (60k PBKDF2 iterations).
 	colon := strings.index_byte(record, ':')
 	if colon <= 0 do return false
 	salt, sok := hex_decode(record[:colon])
 	if !sok do return false
 	expected := record[colon + 1:]
-	actual := hash_password(password, salt)
-	return strings.equal_fold(actual, expected)
+	actual := hash_password_iter(password, salt, 60_000)
+	return constant_time_equal(actual, expected)
+}
+
+password_needs_rehash :: proc(record: string) -> bool {
+	if !strings.has_prefix(record, "pbkdf2-sha256$") do return true
+	parts := strings.split(record, "$", context.temp_allocator)
+	if len(parts) != 4 do return true
+	iters, iok := parse_i64(parts[1])
+	return !iok || int(iters) < PASSWORD_ITERATIONS
 }
 
 // ---------------------------------------------------------------------------
@@ -678,7 +731,7 @@ valid_username :: proc(name: string) -> bool {
 create_user :: proc(username, display_name, password: string) -> (id: i64, err: string) {
 	uname := strings.to_lower(strings.trim_space(username), context.allocator)
 	if !valid_username(uname) do return 0, "Username must be 3-24 letters, numbers, or underscores."
-	if len(password) < 6 do return 0, "Password must be at least 6 characters."
+	if len(password) < PASSWORD_MIN_LENGTH do return 0, "Password must be at least 8 characters."
 	if _, exists := find_user_by_username(uname); exists do return 0, "That username is already taken."
 	display := strings.trim_space(display_name)
 	if len(display) == 0 do display = uname
@@ -713,6 +766,14 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
 	record := stmt_col_text(stmt, 7)
 	if !verify_password(password, record) do return {}, false
+	if password_needs_rehash(record) {
+		if up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2"); up != nil {
+			stmt_bind_text(up, 1, make_password_record(password))
+			_ = sqlite3_bind_int64(up, 2, sqlite3_column_int64(stmt, 0))
+			_ = sqlite3_step(up)
+			_ = sqlite3_finalize(up)
+		}
+	}
 	return User{
 		id = sqlite3_column_int64(stmt, 0),
 		username = stmt_col_text(stmt, 1),
@@ -1694,7 +1755,7 @@ revoke_user_sessions :: proc(user_id: i64) {
 
 change_password :: proc(user_id: i64, current, new_password: string) -> string {
 	if user_id <= 0 do return "Not signed in."
-	if len(new_password) < 6 do return "New password must be at least 6 characters."
+	if len(new_password) < PASSWORD_MIN_LENGTH do return "New password must be at least 8 characters."
 	stmt := db_prepare("SELECT password_hash FROM users WHERE id = ?1")
 	if stmt == nil do return "Database error."
 	_ = sqlite3_bind_int64(stmt, 1, user_id)
@@ -1718,7 +1779,7 @@ change_password :: proc(user_id: i64, current, new_password: string) -> string {
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can reset passwords."
-	if len(new_password) < 6 do return "New password must be at least 6 characters."
+	if len(new_password) < PASSWORD_MIN_LENGTH do return "New password must be at least 8 characters."
 	if _, tok := find_user_by_id(target_id); !tok do return "User not found."
 	up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
 	if up == nil do return "Database error."
@@ -1736,23 +1797,51 @@ Rate_Entry :: struct {
 	reset_at: i64,
 }
 
-g_rate: map[string]Rate_Entry
-
 rate_limited :: proc(key: string, limit: int, window: i64) -> bool {
+	if !db_ensure() do return false
 	now := now_unix()
-	if g_rate == nil do g_rate = make(map[string]Rate_Entry, runtime.heap_allocator())
-	e, ok := g_rate[key]
-	if !ok || now >= e.reset_at {
-		g_rate[key] = Rate_Entry{count = 1, reset_at = now + window}
-		return false
+	count := 0
+	reset_at := now + window
+	stmt := db_prepare("SELECT count, reset_at FROM rate_limits WHERE key = ?1")
+	if stmt != nil {
+		stmt_bind_text(stmt, 1, key)
+		if sqlite3_step(stmt) == SQLITE_ROW {
+			count = int(sqlite3_column_int64(stmt, 0))
+			reset_at = sqlite3_column_int64(stmt, 1)
+		}
+		_ = sqlite3_finalize(stmt)
 	}
-	e.count += 1
-	g_rate[key] = e
-	return e.count > limit
+	if count == 0 || now >= reset_at {
+		count = 1
+		reset_at = now + window
+		up := db_prepare("INSERT INTO rate_limits (key, count, reset_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET count = excluded.count, reset_at = excluded.reset_at")
+		if up != nil {
+			stmt_bind_text(up, 1, key)
+			_ = sqlite3_bind_int64(up, 2, i64(count))
+			_ = sqlite3_bind_int64(up, 3, reset_at)
+			_ = sqlite3_step(up)
+			_ = sqlite3_finalize(up)
+		}
+	} else {
+		count += 1
+		up := db_prepare("UPDATE rate_limits SET count = ?1 WHERE key = ?2")
+		if up != nil {
+			_ = sqlite3_bind_int64(up, 1, i64(count))
+			stmt_bind_text(up, 2, key)
+			_ = sqlite3_step(up)
+			_ = sqlite3_finalize(up)
+		}
+	}
+	return count > limit
 }
 
 rate_clear :: proc(key: string) {
-	if g_rate != nil do delete_key(&g_rate, key)
+	if !db_ensure() do return
+	stmt := db_prepare("DELETE FROM rate_limits WHERE key = ?1")
+	if stmt == nil do return
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, key)
+	_ = sqlite3_step(stmt)
 }
 
 login_rate_limited :: proc(username: string) -> bool {
@@ -2156,6 +2245,7 @@ update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string {
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
 	sub := strings.trim_space(subtitle)
+	if len(sub) > STORY_SUBTITLE_MAX do return "Subtitle is too long (max 300 characters)."
 	if existing.subtitle == sub do return ""
 	stmt := db_prepare("UPDATE stories SET subtitle = ?1, updated_at = ?2 WHERE id = ?3")
 	if stmt == nil do return "Database error."
@@ -2350,6 +2440,7 @@ add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: 
 
 create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
+	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
 	stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'draft', ?4, ?4, 0)")
 	if stmt == nil do return 0, "Database error."
@@ -2366,6 +2457,7 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
 
 update_story_content :: proc(id, author_id: i64, title, body: string) -> string {
 	if author_id <= 0 do return "Not signed in."
+	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return ferr
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
@@ -2392,6 +2484,7 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 	subtitle := strings.trim_space(subtitle_raw)
 	body := editor_html(body_raw)
 	cover := strings.trim_space(cover_raw)
+	if ferr := story_fields_error(title, subtitle, body, cover); len(ferr) > 0 do return 0, ferr
 	cover_valid := len(cover) == 0 || strings.has_prefix(cover, "/uploads/") || strings.has_prefix(cover, "http://") || strings.has_prefix(cover, "https://")
 	refs := normalize_tag_refs(tags_raw)
 	if story_id > 0 {
@@ -2448,6 +2541,7 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
+	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
 	if id <= 0 {
 		if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
@@ -2511,6 +2605,7 @@ update_story_cover :: proc(id, author_id: i64, cover: string) -> string {
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
 	c := strings.trim_space(cover)
+	if len(c) > STORY_COVER_MAX do return "Cover image URL is too long (max 600 characters)."
 	if len(c) > 0 {
 		if !(strings.has_prefix(c, "/uploads/") || strings.has_prefix(c, "http://") || strings.has_prefix(c, "https://")) {
 			return "Invalid cover image URL."
@@ -3278,7 +3373,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 		uname := strings.trim_space(admin_username)
 		display := strings.trim_space(admin_display)
 		if len(uname) == 0 do return 0, "Admin username is required."
-		if len(admin_password) < 6 do return 0, "Admin password must be at least 6 characters."
+		if len(admin_password) < PASSWORD_MIN_LENGTH do return 0, "Admin password must be at least 8 characters."
 		id, cerr := create_user(uname, display, admin_password)
 		if len(cerr) > 0 do return 0, cerr
 		user_id = id
@@ -3866,7 +3961,8 @@ image_dimensions_safe :: proc(data: []u8) -> bool {
 	return i64(w) * i64(h) <= 40_000_000
 }
 
-save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: string) {
+save_upload :: proc(actor_id: i64, data: []u8, ext: string) -> (result: Upload_Result, err: string) {
+	if actor_id <= 0 do return {}, "Not signed in."
 	if len(data) == 0 do return {}, "empty image"
 	if !image_dimensions_safe(data) do return {}, "image dimensions are too large"
 	if strings.equal_fold(storage_backend(), "filesystem") {
@@ -3879,6 +3975,14 @@ save_upload :: proc(data: []u8, ext: string) -> (result: Upload_Result, err: str
 	crypto.rand_bytes(rnd[:])
 	name := strings.concatenate([]string{hex_encode(rnd[:]), ".", ext}, context.allocator)
 	if !storage_write(name, data) do return {}, "cannot save uploaded image"
+	now := now_unix()
+	if mstmt := db_prepare("INSERT OR REPLACE INTO media_meta (name, alt, caption, uploader_id, created_at, updated_at) VALUES (?1, '', '', ?2, ?3, ?3)"); mstmt != nil {
+		stmt_bind_text(mstmt, 1, name)
+		_ = sqlite3_bind_int64(mstmt, 2, actor_id)
+		_ = sqlite3_bind_int64(mstmt, 3, now)
+		_ = sqlite3_step(mstmt)
+		_ = sqlite3_finalize(mstmt)
+	}
 	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
 	result.width, result.height, result.variants = write_upload_variants(name, ext, data)
 	return result, ""
@@ -3889,6 +3993,7 @@ replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Uploa
 	if !valid_upload_name(name) do return {}, "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return {}, "Image not found."
 	if !storage_exists(name) do return {}, "Image not found."
+	if !can_manage_media(actor_id, name) do return {}, "You can only manage your own media."
 	old_ext := upload_ext(name)
 	new_ext, _, ok := detect_image(data)
 	if !ok do return {}, "unsupported image format"
@@ -3997,23 +4102,47 @@ get_media_meta :: proc(name: string) -> (alt, caption: string) {
 	return "", ""
 }
 
+get_media_owner :: proc(name: string) -> i64 {
+	stmt := db_prepare("SELECT uploader_id FROM media_meta WHERE name = ?1")
+	if stmt == nil do return 0
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, name)
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0)
+	return 0
+}
+
+can_manage_media :: proc(actor_id: i64, name: string) -> bool {
+	if actor_id <= 0 do return false
+	actor, ok := find_user_by_id(actor_id)
+	if !ok do return false
+	if is_staff_role(actor.role) do return true
+	return get_media_owner(name) == actor_id
+}
+
+upload_rate_limited :: proc(user_id: i64) -> bool {
+	key := strings.concatenate([]string{"upload:", i64_string(user_id)}, runtime.heap_allocator())
+	return rate_limited(key, 100, 3600)
+}
+
 set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string {
 	if actor_id <= 0 do return "Not signed in."
 	if !valid_upload_name(name) do return "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
 	if !storage_exists(name) do return "Image not found."
+	if !can_manage_media(actor_id, name) do return "You can only manage your own media."
 	a := strings.trim_space(alt)
 	c := strings.trim_space(caption)
 	if len(a) > 200 do a = a[:200]
 	if len(c) > 500 do c = c[:500]
 	now := now_unix()
-	stmt := db_prepare("INSERT INTO media_meta (name, alt, caption, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(name) DO UPDATE SET alt = ?2, caption = ?3, updated_at = ?4")
+	stmt := db_prepare("INSERT INTO media_meta (name, alt, caption, uploader_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(name) DO UPDATE SET alt = ?2, caption = ?3, updated_at = ?5")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, name)
 	stmt_bind_text(stmt, 2, a)
 	stmt_bind_text(stmt, 3, c)
-	_ = sqlite3_bind_int64(stmt, 4, now)
+	_ = sqlite3_bind_int64(stmt, 4, actor_id)
+	_ = sqlite3_bind_int64(stmt, 5, now)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update media details."
 	record_audit(actor_id, "media_meta", "upload", 0, name)
 	return ""
@@ -4154,6 +4283,7 @@ delete_media :: proc(actor_id: i64, name: string) -> string {
 	if !valid_upload_name(name) do return "Image not found."
 	if _, _, is_var := is_variant_file(name); is_var do return "Image not found."
 	if !storage_exists(name) do return "Image not found."
+	if !can_manage_media(actor_id, name) do return "You can only manage your own media."
 	if upload_in_use(name) do return "Image is still in use."
 	if !storage_delete(name) do return "Could not delete image."
 	for def in UPLOAD_VARIANT_DEFS {

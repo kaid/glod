@@ -22,6 +22,10 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 400, `{"ok":false,"error":"empty upload"}`)
 		return
 	}
+	if app.upload_rate_limited(uid) {
+		server.respond_json(res, 429, `{"ok":false,"error":"upload limit reached; try again later"}`)
+		return
+	}
 	max_bytes := app.max_upload_bytes()
 	if len(req.body) > max_bytes {
 		msg := fmt.tprintf("image must be under %dMB", max_bytes / (1024 * 1024))
@@ -33,7 +37,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 400, `{"ok":false,"error":"unsupported image format (use png, jpg, webp, or gif)"}`)
 		return
 	}
-	result, err := app.save_upload(req.body, ext)
+	result, err := app.save_upload(uid, req.body, ext)
 	if len(err) > 0 {
 		msg := app.json_escape(err)
 		server.respond_json(res, 500, strings.concatenate([]string{`{"ok":false,"error":"`, msg, `"}`}, context.allocator))

@@ -1,4 +1,4 @@
-# Build context is the Garden parent directory; send only the four repos and
+# Build context is the Glod parent directory; send only the four repos and
 # skip local build output, test scratch data and VCS metadata.
 *
 !huginn

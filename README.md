@@ -1,6 +1,6 @@
-# Garden
+# Glod
 
-Garden is the monorepo for a pure-Odin web stack:
+Glod is the monorepo for a pure-Odin web stack:
 
 | Project | Description |
 | --- | --- |
@@ -49,7 +49,7 @@ To build the compiler and tools directly:
 ## Project layout
 
 ```text
-garden/
+glod/
   huginn/     framework + compiler + server + DOM runtime
   runes/      CSS engine + CLI
   andvari/    component library + sprite + client helper

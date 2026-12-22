@@ -321,7 +321,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form class="reset-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
-								<input class="reset-input" type="password" name="new_password" placeholder="New password (min 6)" autocomplete="new-password" required="true" />
+								<input class="reset-input" type="password" name="new_password" placeholder="New password (min 8)" autocomplete="new-password" required="true" />
 								<button class="role-btn" type="submit">Reset password</button>
 							</form>
 						</section>
