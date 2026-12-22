@@ -1284,14 +1284,16 @@
 		function fragmentHeadInfo(newDoc) {
 			if (!newDoc) return null;
 			const tpl = newDoc.querySelector ? newDoc.querySelector("template[data-huginn-head]") : null;
-			if (!tpl) return newDoc.title ? { title: newDoc.title, tags: newDoc.head && newDoc.head.querySelectorAll ? newDoc.head.querySelectorAll("[data-huginn-head]") : [] } : null;
+			if (!tpl) return newDoc.title ? { title: newDoc.title, tags: newDoc.head && newDoc.head.querySelectorAll ? newDoc.head.querySelectorAll("[data-huginn-head]") : [], fragments: null } : null;
 			const holder = tpl.content || tpl, tags = [];
 			let title = "";
+			let fragments = null;
 			for (const n of Array.from(holder.children || [])) {
 				if (String(n.tagName || "").toLowerCase() === "title") title = n.textContent || "";
+				else if (String(n.tagName || "").toLowerCase() === "meta" && n.getAttribute("name") === "huginn-theme-fragments") fragments = n.getAttribute("content") || "";
 				else if (n.hasAttribute && n.hasAttribute("data-huginn-head")) tags.push(n);
 			}
-			return { title, tags };
+			return { title, tags, fragments };
 		}
 		function applyFragmentHead(newDoc) {
 			const info = fragmentHeadInfo(newDoc);
@@ -1299,6 +1301,7 @@
 			if (info.title && documentRef) documentRef.title = info.title;
 			clearManagedHead();
 			appendManagedHeadTags(info.tags);
+			if (info.fragments !== null && documentRef && documentRef.body) documentRef.body.setAttribute("data-theme-fragments", info.fragments);
 		}
 
 		function scrollToSaved(key) {
