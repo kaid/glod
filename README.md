@@ -41,7 +41,7 @@ Open `http://127.0.0.1:8090/` and complete `/setup`.
 To build the compiler and tools directly:
 
 ```sh
-(cd runes && odin build cli -out:bin/rune)
+(cd runes && mkdir -p bin && odin build cli -out:bin/rune)
 (cd huginn && odin build compiler/huginc -out:./huginc)
 (cd muninn && ../huginn/huginc build .)
 ```

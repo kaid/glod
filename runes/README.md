@@ -18,6 +18,7 @@ Runes is a small atomic CSS engine written in Odin for the Huginn ecosystem. It 
 ## Build and test
 
 ```sh
+mkdir -p bin
 odin build cli -out:bin/rune
 odin test tests -vet
 ```
