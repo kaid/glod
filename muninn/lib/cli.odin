@@ -434,8 +434,54 @@ cli_theme_activate :: proc(slug: string) -> bool {
 	return true
 }
 
+cli_user_reset_password :: proc(args: []string) -> bool {
+	if len(args) < 5 {
+		fmt.eprintln("usage: muninn user reset-password <username> <new-password>")
+		return false
+	}
+	username := strings.trim_space(args[3])
+	new_password := args[4]
+	user, ok := find_user_by_username(username)
+	if !ok {
+		fmt.eprintfln("muninn user reset-password: user %q not found", username)
+		return false
+	}
+	if len(new_password) < PASSWORD_MIN_LENGTH {
+		fmt.eprintfln("muninn user reset-password: password must be at least %d characters", PASSWORD_MIN_LENGTH)
+		return false
+	}
+	stmt := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+	if stmt == nil {
+		fmt.eprintln("muninn user reset-password: database error")
+		return false
+	}
+	stmt_bind_text(stmt, 1, make_password_record(new_password))
+	_ = sqlite3_bind_int64(stmt, 2, user.id)
+	step := sqlite3_step(stmt)
+	_ = sqlite3_finalize(stmt)
+	if step != SQLITE_DONE {
+		fmt.eprintln("muninn user reset-password: could not update password")
+		return false
+	}
+	revoke_user_sessions(user.id)
+	fmt.printfln("password reset for %s", user.username)
+	return true
+}
+
 cli_main :: proc(args: []string) -> bool {
 	if len(args) < 2 do return false
+	if args[1] == "user" {
+		if len(args) < 3 {
+			fmt.eprintln("usage: muninn user reset-password <username> <new-password>")
+			return true
+		}
+		if args[2] != "reset-password" {
+			fmt.eprintfln("muninn user: unknown command %q", args[2])
+			return true
+		}
+		if !cli_user_reset_password(args) do os.exit(1)
+		return true
+	}
 	if args[1] != "theme" {
 		return false
 	}

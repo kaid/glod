@@ -4391,3 +4391,28 @@ details[data-andvari-select] [data-select-list] > [data-select-item] { display: 
 
 /* andvari switch.hg */
 input:checked + .andvari-switch-track .andvari-switch-thumb { transform: translateX(1rem); }
+
+/* Auth page base layout (unlayered app CSS; also robust in browsers without CSS cascade layers). */
+.auth-wrap { display: flex; justify-content: center; align-items: flex-start; padding: 64px 20px 96px; }
+.auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line, #0D0D0B); border-radius: 18px; padding: 34px; background: var(--paper, #F8F6EF); box-shadow: var(--shadow-sm, 0 10px 30px rgba(31, 35, 40, .06)); }
+.auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
+.auth-sub { color: var(--text-muted); margin: 0 0 22px; line-height: 1.5; }
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.auth-form > label { display: block; margin-bottom: 0; }
+.auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.auth-label-row > label { margin: 0; }
+.auth-forgot { color: var(--accent-dark, #E4402A); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.auth-forgot:hover { text-decoration: underline; }
+.auth-form > button[type="submit"] { margin-top: 8px; width: 100%; height: 44px; }
+.auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.auth-foot-note { font-weight: 500; }
+.auth-foot a { color: var(--accent-dark, #E4402A); text-decoration: none; font-weight: 600; margin-left: 5px; }
+.auth-foot a:hover { text-decoration: underline; }
+.auth-notice { border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; line-height: 1.5; }
+.auth-invite { margin: -10px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink-soft); font-size: 13px; line-height: 1.45; }
+.auth-hint { margin: -4px 0 4px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+@media (max-width: 640px) {
+	.auth-wrap { padding: 32px 14px 64px; }
+	.auth-card { padding: 24px; }
+	.auth-title { font-size: 28px; }
+}

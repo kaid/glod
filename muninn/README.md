@@ -64,6 +64,14 @@ MUNINN_REGISTRATION_MODE=open
 
 `muninn.toml` itself is gitignored and never committed.
 
+If you forget the local admin password, reset it from the CLI:
+
+```sh
+./build/app user reset-password <username> <new-password>
+```
+
+The command updates the PBKDF2 password hash and revokes that user's sessions.
+
 ### In-process telemetry
 
 Set `MUNINN_TELEMETRY=1` to enable Huginn's fixed-size in-process telemetry
