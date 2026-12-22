@@ -1,0 +1,8 @@
+[theme]
+api = 1
+slug = "swiss"
+name = "Swiss Grid · Bauhaus"
+version = "1.0.0"
+description = "Bauhaus grid with primary color blocks."
+extends = "neobrutalism"
+template = "theme.hg"

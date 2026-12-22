@@ -211,14 +211,57 @@ theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {
 	return strings.to_string(b)
 }
 
-theme_compile_css :: proc(slug, manifest_text, template_source: string) -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
+theme_resolve_effective :: proc(slug, manifest_text, template_source: string, depth := 0) -> (manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
+	if depth > 8 do return manifest, tpl, "theme extends chain is too deep"
 	manifest, err = parse_theme_manifest(manifest_text)
-	if len(err) > 0 do return "", manifest, tpl, err
-	tpl = compile_template_file(template_source)
-	if !tpl.ok do return "", manifest, tpl, tpl.err
-	for style in tpl.styles {
-		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return "", manifest, tpl, derr
+	if len(err) > 0 do return manifest, tpl, err
+	own := compile_template_file(template_source)
+	if !own.ok do return manifest, own, own.err
+	parent_slug := strings.trim_space(manifest.extends)
+	if len(parent_slug) > 0 && parent_slug != slug {
+		pman_text, ptpl_source, pok := theme_source_raw(parent_slug)
+		if !pok do return manifest, own, fmt.aprintf("extends unknown theme %q", parent_slug)
+		pman, ptpl, perr := theme_resolve_effective(parent_slug, pman_text, ptpl_source, depth + 1)
+		if len(perr) > 0 do return manifest, own, perr
+		merged_tokens := make(map[string]string)
+		for k, v in pman.tokens do merged_tokens[k] = v
+		for k, v in manifest.tokens do merged_tokens[k] = v
+		manifest.tokens = merged_tokens
+		if len(manifest.name) == 0 do manifest.name = pman.name
+		if len(manifest.version) == 0 do manifest.version = pman.version
+		if len(manifest.description) == 0 do manifest.description = pman.description
+		frags := make(map[string]string)
+		for k, v in ptpl.fragments do frags[k] = v
+		for k, v in own.fragments do frags[k] = v
+		own.fragments = frags
+		styles := make([dynamic]Template_Style)
+		for st in ptpl.styles do append(&styles, st)
+		for st in own.styles do append(&styles, st)
+		own.styles = styles[:]
 	}
+	return manifest, own, ""
+}
+
+theme_validate_styles :: proc(tpl: Compiled_Template) -> string {
+	for style in tpl.styles {
+		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return derr
+		if len(style.name) > 0 {
+			okname := true
+			for i in 0..<len(style.name) {
+				ch := style.name[i]
+				if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == ':' || ch == '_') do okname = false
+			}
+			if !okname do return fmt.aprintf("invalid style name %q", style.name)
+		}
+	}
+	return ""
+}
+
+theme_compile_css :: proc(slug, manifest_text, template_source: string) -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
+	manifest, tpl, err = theme_resolve_effective(slug, manifest_text, template_source)
+	if len(err) > 0 do return "", manifest, tpl, err
+	if rerr := theme_required_fragments_ok(tpl); len(rerr) > 0 do return "", manifest, tpl, rerr
+	if serr := theme_validate_styles(tpl); len(serr) > 0 do return "", manifest, tpl, serr
 	b := strings.builder_make()
 	strings.write_string(&b, theme_tokens_css(slug, manifest.tokens))
 	for style in tpl.styles {
@@ -270,20 +313,10 @@ theme_load_dir :: proc(dir: string) -> (data: Theme_Install_Data, err: string) {
 	if terr != nil do return data, fmt.aprintf("cannot read template file %s", m.template)
 	if len(tpl_bytes) > 512 * 1024 do return data, "template file is too large (max 512 KB)"
 	data.template_source = string(tpl_bytes)
-	tpl := compile_template_file(data.template_source)
-	if !tpl.ok do return data, tpl.err
-	if rerr := theme_required_fragments_ok(tpl); len(rerr) > 0 do return data, rerr
-	for style in tpl.styles {
-		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return data, derr
-		if len(style.name) > 0 {
-			okname := true
-			for i in 0..<len(style.name) {
-				ch := style.name[i]
-				if !((ch >= 'a' && ch <= 'z') || ch >= '0' && ch <= '9' || ch == '-' || ch == ':' || ch == '_') do okname = false
-			}
-			if !okname do return data, fmt.aprintf("invalid style name %q", style.name)
-		}
-	}
+	_, eff_tpl, rerr := theme_resolve_effective(m.slug, data.manifest_text, data.template_source)
+	if len(rerr) > 0 do return data, rerr
+	if rerr2 := theme_required_fragments_ok(eff_tpl); len(rerr2) > 0 do return data, rerr2
+	if serr := theme_validate_styles(eff_tpl); len(serr) > 0 do return data, serr
 	assets_dir := theme_path_join(dir, "assets")
 	if abs_assets, abs_err := os.get_absolute_path(assets_dir, context.allocator); abs_err == nil do assets_dir = abs_assets
 	if os.is_directory(assets_dir) {
@@ -352,10 +385,36 @@ theme_db_get :: proc(slug: string) -> (rec: Theme_Record, ok: bool) {
 	return rec, true
 }
 
+theme_source_raw :: proc(slug: string) -> (manifest_text, template_source: string, ok: bool) {
+	if is_builtin_theme(slug) {
+		if m, t, bok := theme_builtin_source(normalize_public_theme(slug)); bok do return m, t, true
+	}
+	rec, found := theme_db_get(slug)
+	if found do return rec.manifest, rec.template_source, true
+	return "", "", false
+}
+
+theme_dev_dir :: proc() -> string {
+	d := strings.trim_space(os.get_env("MUNINN_THEME_DEV", context.allocator))
+	if len(d) == 0 do return ""
+	if abs, err := os.get_absolute_path(d, context.allocator); err == nil do return abs
+	return d
+}
+
+theme_dev_data :: proc(slug: string) -> (data: Theme_Install_Data, ok: bool) {
+	dir := theme_dev_dir()
+	if len(dir) == 0 do return data, false
+	loaded, err := theme_load_dir(dir)
+	if len(err) > 0 do return data, false
+	if loaded.manifest.slug != slug do return data, false
+	return loaded, true
+}
+
 theme_exists :: proc(slug: string) -> bool {
 	s := strings.trim_space(slug)
 	if is_builtin_theme(s) do return true
 	if !theme_slug_valid(s) do return false
+	if _, dok := theme_dev_data(s); dok do return true
 	_, ok := theme_db_get(s)
 	return ok
 }
@@ -365,6 +424,13 @@ list_themes :: proc() -> []Theme_Option {
 	append(&out, Theme_Option{slug = "neobrutalism", label = theme_builtin_label("neobrutalism"), description = theme_builtin_description("neobrutalism")})
 	append(&out, Theme_Option{slug = "swiss", label = theme_builtin_label("swiss"), description = theme_builtin_description("swiss")})
 	append(&out, Theme_Option{slug = "marathon", label = theme_builtin_label("marathon"), description = theme_builtin_description("marathon")})
+	dev_slug := ""
+	if dev_dir := theme_dev_dir(); len(dev_dir) > 0 {
+		if data, derr := theme_load_dir(dev_dir); len(derr) == 0 {
+			dev_slug = data.manifest.slug
+			append(&out, Theme_Option{slug = dev_slug, label = fmt.aprintf("%s · v%s (dev)", data.manifest.name, data.manifest.version), description = data.manifest.description})
+		}
+	}
 	if db_ensure() {
 		stmt := db_prepare("SELECT slug, name, version, description FROM themes WHERE builtin = 0 ORDER BY name COLLATE NOCASE")
 		if stmt != nil {
@@ -374,6 +440,7 @@ list_themes :: proc() -> []Theme_Option {
 				name := stmt_col_text_dup(stmt, 1, context.allocator)
 				version := stmt_col_text_dup(stmt, 2, context.allocator)
 				desc := stmt_col_text_dup(stmt, 3, context.allocator)
+				if len(dev_slug) > 0 && slug == dev_slug do continue
 				label := name
 				if len(version) > 0 do label = fmt.aprintf("%s · v%s", name, version)
 				append(&out, Theme_Option{slug = slug, label = label, description = desc})
@@ -383,6 +450,106 @@ list_themes :: proc() -> []Theme_Option {
 	res := make([]Theme_Option, len(out))
 	copy(res, out[:])
 	return res
+}
+
+
+Theme_Admin_Row :: struct {
+	slug:        string,
+	name:        string,
+	version:     string,
+	description: string,
+	active:      bool,
+	builtin:     bool,
+	dev:         bool,
+}
+
+theme_admin_rows :: proc() -> []Theme_Admin_Row {
+	out := make([dynamic]Theme_Admin_Row)
+	active := public_theme()
+	dev_slug := ""
+	if dev_dir := theme_dev_dir(); len(dev_dir) > 0 {
+		if data, derr := theme_load_dir(dev_dir); len(derr) == 0 {
+			dev_slug = data.manifest.slug
+			append(&out, Theme_Admin_Row{slug = dev_slug, name = data.manifest.name, version = data.manifest.version, description = data.manifest.description, active = dev_slug == active, dev = true})
+		}
+	}
+	for slug in ([]string{"neobrutalism", "swiss", "marathon"}) {
+		append(&out, Theme_Admin_Row{slug = slug, name = theme_builtin_label(slug), version = "1.0.0", description = theme_builtin_description(slug), active = slug == active, builtin = true})
+	}
+	if db_ensure() {
+		stmt := db_prepare("SELECT slug, name, version, description FROM themes WHERE builtin = 0 ORDER BY name COLLATE NOCASE")
+		if stmt != nil {
+			defer _ = sqlite3_finalize(stmt)
+			for sqlite3_step(stmt) == SQLITE_ROW {
+				slug := stmt_col_text_dup(stmt, 0, context.allocator)
+				if len(dev_slug) > 0 && slug == dev_slug do continue
+				name := stmt_col_text_dup(stmt, 1, context.allocator)
+				version := stmt_col_text_dup(stmt, 2, context.allocator)
+				desc := stmt_col_text_dup(stmt, 3, context.allocator)
+				append(&out, Theme_Admin_Row{slug = slug, name = name, version = version, description = desc, active = slug == active})
+			}
+		}
+	}
+	res := make([]Theme_Admin_Row, len(out))
+	copy(res, out[:])
+	return res
+}
+
+theme_admin_activate :: proc(slug: string) -> string {
+	s := strings.trim_space(slug)
+	if !theme_exists(s) do return "Choose a valid theme."
+	if !setting_put("public_theme", normalize_public_theme(s)) do return "Could not save theme setting."
+	theme_cache_invalidate()
+	return ""
+}
+
+theme_admin_install :: proc(data: []u8) -> (slug, err: string) {
+	if len(data) == 0 do return "", "Choose a theme package (.tar.gz)."
+	if len(data) > 8 * 1024 * 1024 do return "", "Theme package is too large (max 8 MB)."
+	@(static) upload_counter: int
+	upload_counter += 1
+	tmp := fmt.aprintf("/tmp/muninn-theme-upload-%d-%d.tar.gz", time.time_to_unix(time.now()), upload_counter)
+	if werr := os.write_entire_file(tmp, data); werr != nil do return "", "Could not store the uploaded package."
+	slug, err = theme_install_path(tmp)
+	_ = os.remove(tmp)
+	return
+}
+
+theme_db_delete :: proc(slug: string) -> string {
+	s := strings.trim_space(slug)
+	if is_builtin_theme(s) do return "Built-in themes cannot be removed."
+	if !db_ensure() do return "Database unavailable."
+	rec, ok := theme_db_get(s)
+	if !ok do return "Theme is not installed."
+	if !db_begin() do return "Could not begin transaction."
+	ok_del := true
+	del_assets := db_prepare("DELETE FROM theme_assets WHERE theme_id = ?1")
+	if del_assets == nil {
+		ok_del = false
+	} else {
+		_ = sqlite3_bind_int64(del_assets, 1, rec.id)
+		ok_del = sqlite3_step(del_assets) == SQLITE_DONE
+		_ = sqlite3_finalize(del_assets)
+	}
+	if ok_del {
+		del_theme := db_prepare("DELETE FROM themes WHERE id = ?1")
+		if del_theme == nil {
+			ok_del = false
+		} else {
+			_ = sqlite3_bind_int64(del_theme, 1, rec.id)
+			ok_del = sqlite3_step(del_theme) == SQLITE_DONE
+			_ = sqlite3_finalize(del_theme)
+		}
+	}
+	if ok_del {
+		ok_del = db_commit()
+	} else {
+		db_rollback()
+	}
+	if !ok_del do return "Could not remove theme."
+	if public_theme() == s do _ = setting_put("public_theme", "neobrutalism")
+	theme_cache_invalidate()
+	return ""
 }
 
 theme_db_install :: proc(data: Theme_Install_Data) -> (slug: string, err: string) {
@@ -527,20 +694,50 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 	prev_alloc := context.allocator
 	context.allocator = runtime.heap_allocator()
 	defer context.allocator = prev_alloc
-	if g_theme_cache.valid && g_theme_cache.slug == slug {
-		rec, ok := theme_db_get(slug)
-		if ok && rec.template_hash == g_theme_cache.hash do return &g_theme_cache
+	manifest_text := ""
+	template_source := ""
+	hash := ""
+	rec := Theme_Record{slug = slug}
+	ok := false
+	if dev, dok := theme_dev_data(slug); dok {
+		manifest_text = dev.manifest_text
+		template_source = dev.template_source
+		hash = dev.template_hash
+		rec = Theme_Record{slug = slug, name = dev.manifest.name, version = dev.manifest.version, description = dev.manifest.description, extends = dev.manifest.extends, manifest = dev.manifest_text, template_source = dev.template_source, template_hash = dev.template_hash}
+		ok = true
+	} else if is_builtin_theme(slug) {
+		if m, t, bok := theme_builtin_source(normalize_public_theme(slug)); bok {
+			manifest_text = m
+			template_source = t
+			hb := strings.concatenate([]string{m, "\n", t}, context.allocator)
+			hash = sha256_hex(transmute([]u8)hb)
+			rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", manifest = m, template_source = t, template_hash = hash, builtin = true}
+			ok = true
+		}
+	} else {
+		if drec, dok := theme_db_get(slug); dok {
+			rec = drec
+			manifest_text = drec.manifest
+			template_source = drec.template_source
+			hash = drec.template_hash
+			ok = true
+		}
 	}
-	cache := Theme_Cache{slug = slug}
-	rec, ok := theme_db_get(slug)
 	if !ok {
-		cache.err = "theme not installed"
-		cache.valid = true
+		cache := Theme_Cache{valid = true, slug = slug, err = "theme not installed"}
 		g_theme_cache = cache
 		return &g_theme_cache
 	}
-	css, manifest, tpl, err := theme_compile_css(slug, rec.manifest, rec.template_source)
-	cache = Theme_Cache{valid = true, slug = slug, hash = rec.template_hash, record = rec, manifest = manifest, template = tpl, css = css, err = err}
+	if g_theme_cache.valid && g_theme_cache.slug == slug && g_theme_cache.hash == hash do return &g_theme_cache
+	css, manifest, tpl, err := theme_compile_css(slug, manifest_text, template_source)
+	if len(err) == 0 {
+		if len(rec.name) == 0 || rec.name == slug do rec.name = manifest.name
+		if len(manifest.version) > 0 do rec.version = manifest.version
+		if len(manifest.description) > 0 do rec.description = manifest.description
+		if len(manifest.extends) > 0 do rec.extends = manifest.extends
+	}
+	rec.template_hash = hash
+	cache := Theme_Cache{valid = true, slug = slug, hash = hash, record = rec, manifest = manifest, template = tpl, css = css, err = err}
 	g_theme_cache = cache
 	return &g_theme_cache
 }
@@ -552,14 +749,18 @@ theme_stylesheet_url :: proc(slug: string) -> string {
 }
 
 theme_theme_css_response :: proc(slug, hash: string) -> (css: string, ok: bool) {
-	rec, found := theme_db_get(slug)
-	if !found || rec.template_hash != hash do return "", false
 	cache := theme_runtime_get(slug)
-	if len(cache.err) > 0 do return "", false
+	if len(cache.err) > 0 || cache.hash != hash do return "", false
 	return cache.css, true
 }
 
 theme_asset_get :: proc(slug, path: string) -> (content: []u8, content_type: string, found: bool) {
+	if dev, dok := theme_dev_data(slug); dok {
+		for a in dev.assets {
+			if a.path == path do return a.content, theme_asset_content_type(a.path), true
+		}
+		return nil, "", false
+	}
 	if !db_ensure() do return nil, "", false
 	stmt := db_prepare("SELECT a.content, a.mime FROM theme_assets a JOIN themes t ON t.id = a.theme_id WHERE t.slug = ?1 AND a.path = ?2")
 	if stmt == nil do return nil, "", false

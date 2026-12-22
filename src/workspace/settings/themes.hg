@@ -1,0 +1,155 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	themes:       []app.Theme_Admin_Row,
+	installed:    string,
+	activated:    bool,
+	error:        string,
+	button_class: string,
+	delete_class: string,
+}
+
+Props :: struct {
+	themes:    []app.Theme_Admin_Row,
+	installed: string,
+	activated: bool,
+	error:     string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	return Props{
+		themes = app.theme_admin_rows(),
+		installed = hg.load_query(req, "installed"),
+		activated = hg.load_query(req, "activated") == "1",
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.themes = props.themes
+	ctx.installed = props.installed
+	ctx.activated = props.activated
+	ctx.error = props.error
+	ctx.button_class = app.button_classes_by_name("default", "sm", "")
+	ctx.delete_class = app.button_classes_by_name("outline", "sm", "")
+}
+
+@(form_action)
+themes_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_admin_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := server.parse_form(req)
+	intent := hg.form_get(&fd, "intent")
+	if intent == "activate" {
+		slug := hg.form_get(&fd, "slug")
+		err := app.theme_admin_activate(slug)
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		return server.Form_Result{redirect = "/workspace/settings/themes?activated=1"}
+	}
+	if intent == "install" {
+		file, ok := hg.form_file(&fd, "package")
+		if !ok || len(file.data) == 0 do return server.Form_Result{status = 400, message = "Choose a theme package (.tar.gz)."}
+		slug, err := app.theme_admin_install(file.data)
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		return server.Form_Result{redirect = "/workspace/settings/themes?installed=1"}
+	}
+	if intent == "delete" {
+		slug := hg.form_get(&fd, "slug")
+		err := app.theme_db_delete(slug)
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		return server.Form_Result{redirect = "/workspace/settings/themes"}
+	}
+	return server.Form_Result{redirect = "/workspace/settings/themes"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Themes — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">Settings · Themes</span>
+			<h1 class="admin-settings-title">Public themes</h1>
+			<p class="admin-settings-sub">Install template packages, activate the public appearance, or preview a local theme with <code>MUNINN_THEME_DEV</code>.</p>
+		</header>
+		{#if ctx.activated}
+			<Alert title="Theme activated" description="The public site now uses the selected theme." extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.installed) > 0}
+			<Alert title="Theme installed" description="The theme package was stored in the database and is ready to activate." extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" title="Could not update themes" description={ctx.error} extra_class="admin-settings-error" />
+		{/if}
+		<div class="admin-themes-list">
+			{#each ctx.themes as t (t.slug)}
+				<article class="admin-theme-card">
+					<div class="admin-theme-info">
+						<div class="admin-theme-head">
+							<h2 class="admin-theme-name">{t.name}</h2>
+							<code class="admin-theme-slug">{t.slug}</code>
+							<span class="admin-theme-version">{t.version}</span>
+							{#if t.active}<span class="admin-theme-badge is-active">Active</span>{/if}
+							{#if t.builtin}<span class="admin-theme-badge">Built-in</span>{/if}
+							{#if t.dev}<span class="admin-theme-badge is-dev">Dev</span>{/if}
+						</div>
+						<p class="admin-theme-desc">{t.description}</p>
+					</div>
+					<div class="admin-theme-actions">
+						{#if !t.active}
+							<form method="POST" action="/workspace/settings/themes">
+								<input type="hidden" name="intent" value="activate" />
+								<input type="hidden" name="slug" value={t.slug} />
+								<button class={ctx.button_class} type="submit">Activate</button>
+							</form>
+						{/if}
+						{#if !t.builtin && !t.dev}
+							<form method="POST" action="/workspace/settings/themes">
+								<input type="hidden" name="intent" value="delete" />
+								<input type="hidden" name="slug" value={t.slug} />
+								<button class={ctx.delete_class} type="submit">Remove</button>
+							</form>
+						{/if}
+					</div>
+				</article>
+			{/each}
+		</div>
+		<section class="admin-settings-card">
+			<div class="admin-settings-card-head">
+				<h2 class="admin-settings-section-title">Install a theme package</h2>
+				<p class="admin-settings-card-sub">Upload a deterministic <code>.tar.gz</code> built with <code>muninn theme pack</code>. For live development, point <code>MUNINN_THEME_DEV</code> at a theme directory or run <code>muninn theme preview &lt;dir&gt;</code>.</p>
+			</div>
+			<form class="admin-theme-upload-form" method="POST" action="/workspace/settings/themes" enctype="multipart/form-data">
+				<input type="hidden" name="intent" value="install" />
+				<input class="admin-theme-file" type="file" name="package" accept=".gz,.tgz,.tar.gz" required="required" />
+				<button class={ctx.button_class} type="submit">Install package</button>
+			</form>
+		</section>
+	</div>
+</template>
+<style>
+.admin-themes-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.admin-theme-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.admin-theme-info { min-width: 0; flex: 1 1 320px; }
+.admin-theme-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.admin-theme-name { font-family: var(--serif); font-size: 19px; margin: 0; }
+.admin-theme-slug { font-size: 11px; color: var(--text-muted); }
+.admin-theme-version { font-size: 11px; color: var(--text-muted); }
+.admin-theme-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.admin-theme-badge.is-active { background: var(--ink); color: var(--paper); }
+.admin-theme-badge.is-dev { background: var(--accent-soft); color: var(--accent-dark); }
+.admin-theme-desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.admin-theme-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-theme-actions form { margin: 0; }
+.admin-theme-upload-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.admin-theme-file { font-size: 13px; }
+</style>

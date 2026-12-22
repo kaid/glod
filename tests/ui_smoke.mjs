@@ -1057,7 +1057,7 @@ try {
 	// Ghost-inspired settings workspace: hub, editable General, read-only Advanced.
 	await goto(base + '/workspace/settings');
 	await wait(`!!document.querySelector('.admin-settings-page') && !!document.querySelector('.admin-settings-shell')`);
-	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 3`), 'settings hub should show three group cards');
+	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 4`), 'settings hub should show four group cards');
 	assert(await ev(`!!document.querySelector('.admin-settings-tabs a[href="/workspace/settings/general"]')`), 'settings sidebar should link General');
 	await shot('admin_settings');
 	await goto(base + '/workspace/settings/general');

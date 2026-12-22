@@ -432,6 +432,8 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	}
 	csql_email_idx, _ := strings.clone_to_cstring("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(email) WHERE email != ''", context.allocator)
 	_ = sqlite3_exec(g_db, csql_email_idx, nil, nil, nil)
+	csql_theme_rename, _ := strings.clone_to_cstring("UPDATE settings SET value = 'neobrutalism' WHERE key = 'public_theme' AND value IN ('blogware', 'blogware-admin', 'blogware-front', 'neo', 'neo-brutalism', 'neobrutal', '')", context.allocator)
+	_ = sqlite3_exec(g_db, csql_theme_rename, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
 	settings_seed_legacy_raw()
 	if !g_fts_ready {
@@ -451,7 +453,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 17
+CURRENT_SCHEMA_VERSION :: 18
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {

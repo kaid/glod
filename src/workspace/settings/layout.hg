@@ -4,6 +4,7 @@ State :: struct {
 	general_class:    string,
 	collab_class:     string,
 	advanced_class:   string,
+	themes_class:     string,
 }
 
 Props :: struct {
@@ -19,6 +20,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.general_class = "admin-settings-link"
 	ctx.collab_class = "admin-settings-link"
 	ctx.advanced_class = "admin-settings-link"
+	ctx.themes_class = "admin-settings-link"
 	p := props.path
 	if p == "/workspace/settings" || p == "/workspace/settings/" {
 		ctx.overview_class = "admin-settings-link is-active"
@@ -28,6 +30,8 @@ setup :: proc(ctx: ^State, props: Props) {
 		ctx.collab_class = "admin-settings-link is-active"
 	} else if strings.has_prefix(p, "/workspace/settings/advanced") {
 		ctx.advanced_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/themes") {
+		ctx.themes_class = "admin-settings-link is-active"
 	}
 }
 </script>
@@ -38,6 +42,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<a class={ctx.general_class} href="/workspace/settings/general">General</a>
 			<a class={ctx.collab_class} href="/workspace/settings/collaboration">Collaboration</a>
 			<a class={ctx.advanced_class} href="/workspace/settings/advanced">Advanced</a>
+			<a class={ctx.themes_class} href="/workspace/settings/themes">Themes</a>
 		</nav>
 		<div class="admin-settings-content"><slot /></div>
 	</div>

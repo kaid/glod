@@ -7,6 +7,8 @@ State :: struct {
 	staff_count: int,
 	story_count: int,
 	settings_sub: string,
+	active_theme: string,
+	theme_count:   int,
 }
 
 Props :: struct {
@@ -14,6 +16,8 @@ Props :: struct {
 	base_url:  string,
 	staff_count: int,
 	story_count: int,
+	active_theme: string,
+	theme_count:   int,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -27,6 +31,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		base_url = bu,
 		staff_count = users,
 		story_count = stories,
+		active_theme = app.public_theme(),
+		theme_count = len(app.theme_admin_rows()),
 	}, ""
 }
 
@@ -35,6 +41,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.base_url = props.base_url
 	ctx.staff_count = props.staff_count
 	ctx.story_count = props.story_count
+	ctx.active_theme = props.active_theme
+	ctx.theme_count = props.theme_count
 	ctx.settings_sub = fmt.tprintf("Manage how %s is configured, who can work here, and where media lives.", props.site_name)
 }
 
@@ -80,6 +88,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div><dt>Health</dt><dd>/healthz</dd></div>
 				</dl>
 				<span class="admin-settings-card-link">View runtime →</span>
+			</a>
+			<a class="admin-settings-card" href="/workspace/settings/themes">
+				<span class="admin-settings-card-kicker">Themes</span>
+				<h2 class="admin-settings-card-title">Public appearance</h2>
+				<p class="admin-settings-card-desc">Install template packages, activate a theme and preview local themes.</p>
+				<dl class="admin-settings-facts">
+					<div><dt>Active theme</dt><dd>{ctx.active_theme}</dd></div>
+					<div><dt>Installed</dt><dd>{ctx.theme_count}</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">Manage themes →</span>
 			</a>
 		</div>
 	</div>

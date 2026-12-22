@@ -1,0 +1,297 @@
+<!-- Built-in public template. Visual styling lives in Muninn theme.css
+     (.theme-neobrutalism / .theme-swiss / .theme-marathon); swiss and marathon
+     extend this template and only change the theme class and CSS. -->
+
+<template name="layout">
+<div class="{ctx.theme.class}" data-huginn-prefetch="{ctx.site.prefetch}">
+	<slot name="header" />
+	<slot name="search-dialog" />
+	<slot name="mobile-nav" />
+	<main class="site-main"><slot /></main>
+	<slot name="footer" />
+	<slot name="toast" />
+	<slot name="scripts" />
+</div>
+</template>
+
+<template name="home">
+<div class="feed-wrap">
+	<div class="feed-layout">
+		<section class="feed">
+			<div class="section-head">
+				<div>
+					<span class="section-label">{ctx.home.heading}</span>
+				</div>
+				<form class="search-form" method="GET" action="/">
+					{#if ctx.home.tag != ""}
+						<input type="hidden" name="tag" value="{ctx.home.tag}" />
+					{/if}
+					<div class="search-field">
+						<div class="{ctx.andvari.search_input_home}" data-andvari-search-input="1">
+							<input class="{ctx.andvari.search_field_home}" type="search" name="q" value="{ctx.home.query}" placeholder="Search stories" aria-label="Search stories" />
+							<button class="{ctx.andvari.search_button_home}" type="submit">Search</button>
+						</div>
+					</div>
+					{#if ctx.home.has_filter}
+						<a class="clear-filter" href="/">Clear</a>
+					{/if}
+				</form>
+			</div>
+			<div class="feed-tools">
+				{#if ctx.home.has_author}
+					<span class="feed-filter-label">{ctx.home.author_label}</span>
+				{/if}
+				<a class="{ctx.home.latest_class}" href="{ctx.home.latest_href}">Latest</a>
+				<a class="{ctx.home.popular_class}" href="{ctx.home.popular_href}">Popular</a>
+			</div>
+			{#if ctx.home.empty}
+				<div class="{ctx.andvari.empty}" data-slot="empty-state" role="status">
+					<h2 class="{ctx.andvari.empty_title}">{ctx.home.empty_title}</h2>
+					<p class="{ctx.andvari.empty_desc}">{ctx.home.empty_text}</p>
+					<div class="{ctx.andvari.empty_actions}">
+						{#if ctx.home.has_filter}
+							<a class="{ctx.andvari.button_sm}" href="/">Clear filters</a>
+						{:else}
+							<a class="{ctx.andvari.button_sm}" href="/workspace/write">Write the first story</a>
+						{/if}
+					</div>
+				</div>
+			{/if}
+			{#each ctx.home.stories as story}
+				<article class="story-card">
+					<div class="story-meta">
+						<a class="author-chip" href="{story.author_href}">
+							<span class="avatar">{story.author_name}</span>
+						</a>
+						<span class="meta-text">{story.author_name}</span>
+						<span class="meta-dot">·</span>
+						<span class="meta-text">{story.date}</span>
+					</div>
+					<a class="story-link" href="{story.href}">
+						{#if ctx.home.searching}
+							<h2 class="story-title">{@html story.title_html}</h2>
+							<p class="story-excerpt">{@html story.excerpt_html}</p>
+						{:else}
+							<h2 class="story-title">{story.title}</h2>
+							<p class="story-excerpt">{story.excerpt}</p>
+						{/if}
+					</a>
+					{#if len(story.tags_text) > 0}
+						<div class="card-tags-text">{story.tags_text}</div>
+					{/if}
+					<div class="story-foot">
+						<span class="read-time">{story.read_time}</span>
+						<a class="read-link icon-button" href="{story.href}"><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
+					</div>
+				</article>
+			{/each}
+			{#if ctx.home.has_prev || ctx.home.has_next}
+				<nav class="pagination" aria-label="Pagination">
+					{#if ctx.home.has_prev}
+						<a class="page-link icon-button" href="{ctx.home.prev_href}"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></a>
+					{:else}
+						<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></span>
+					{/if}
+					<span class="page-info">{ctx.home.page_label}</span>
+					{#if ctx.home.has_next}
+						<a class="page-link icon-button" href="{ctx.home.next_href}"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
+					{:else}
+						<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></span>
+					{/if}
+				</nav>
+			{/if}
+		</section>
+	</div>
+</div>
+</template>
+
+<template name="story">
+<div class="story-page">
+	{#if !ctx.story.found}
+		<div class="not-found">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
+			<h1>Story not found</h1>
+			<p>This story may be a private draft or no longer available.</p>
+			<a class="{ctx.andvari.button_sm}" href="/">Back to home</a>
+		</div>
+	{/if}
+	{#if ctx.story.found}
+		{#if ctx.story.draft}
+			<div class="draft-banner">
+				<span>{ctx.story.draft_banner}</span>
+				{#if ctx.story.is_author}
+					<a href="{ctx.story.edit_href}">Edit draft →</a>
+				{/if}
+			</div>
+		{/if}
+		<article class="story-article">
+			<header class="story-header">
+				<h1 class="story-h1">{ctx.story.title}</h1>
+				{#if ctx.story.subtitle != ""}
+					<p class="story-dek">{ctx.story.subtitle}</p>
+				{/if}
+				<div class="story-byline">
+					<a class="byline-author" href="{ctx.story.author_href}">{ctx.story.author_name}</a>
+					{#if ctx.story.coauthor_text != ""}
+						<span class="byline-coauthors">{ctx.story.coauthor_text}</span>
+					{/if}
+					<span class="meta-dot">·</span>
+					<span class="meta-text">{ctx.story.date}</span>
+					<span class="meta-dot">·</span>
+					<span class="meta-text">{ctx.story.read_time}</span>
+					{#if ctx.story.is_author}
+						<a class="byline-edit" href="{ctx.story.edit_href}">Edit</a>
+					{/if}
+				</div>
+				{#if len(ctx.story.tags) > 0}
+					<div class="story-tags">
+						{#each ctx.story.tags as tag}
+							<a class="story-tag" href="{tag.href}"><span>{tag.name}</span></a>
+						{/each}
+					</div>
+				{/if}
+			</header>
+			{#if len(ctx.story.cover_image) > 0}
+				<div class="story-cover"><img src="{ctx.story.cover_image}" srcset="{ctx.story.cover_srcset}" sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
+			{/if}
+			<div class="story-body">{@html ctx.story.body_html}</div>
+			{#if !ctx.story.draft}
+				{#if ctx.story.can_clap || ctx.story.can_bookmark}
+					<div class="story-react">
+						{@html ctx.story.slots.clap}
+						{@html ctx.story.slots.bookmark}
+					</div>
+				{/if}
+				{#if ctx.story.error != ""}
+					<div class="comment-error" role="alert">{ctx.story.error}</div>
+				{/if}
+				{@html ctx.story.slots.comments}
+			{/if}
+			<footer class="story-end">
+				<div class="end-line"></div>
+				<a class="{ctx.andvari.button_ghost}" href="/">More stories on Muninn</a>
+			</footer>
+		</article>
+	{/if}
+</div>
+</template>
+
+<template name="profile">
+<div class="profile-wrap">
+	{#if !ctx.profile.found}
+		<div class="not-found">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
+			<h1>Writer not found</h1>
+			<p>{ctx.profile.not_found_msg}</p>
+			<a class="{ctx.andvari.button_sm}" href="/">Back to home</a>
+		</div>
+	{:else}
+		<header class="profile-head">
+			<span class="{ctx.andvari.avatar_xl}" data-slot="avatar">
+				{#if ctx.profile.has_avatar}
+					<img class="aspect-square h-full w-full object-cover" src="{ctx.profile.avatar}" alt="{ctx.profile.display_name}" />
+				{:else}
+					<span class="{ctx.andvari.avatar_fallback}" aria-label="{ctx.profile.display_name}">{ctx.profile.initial}</span>
+				{/if}
+			</span>
+			<div>
+				<h1 class="profile-name">{ctx.profile.display_name}</h1>
+				<p class="profile-handle">{ctx.profile.handle_text}</p>
+				{#if ctx.profile.bio != ""}
+					<p class="profile-bio">{ctx.profile.bio}</p>
+				{:else}
+					<p class="profile-bio text-muted-foreground">Writer on Muninn.</p>
+				{/if}
+				<p class="profile-joined">{ctx.profile.joined_text}</p>
+			</div>
+		</header>
+		<section class="profile-stories">
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Published stories</span>
+			{#if ctx.profile.empty}
+				<p class="text-muted-foreground profile-empty">No published stories yet.</p>
+			{/if}
+			{#each ctx.profile.stories as story}
+				<article class="profile-story">
+					<a class="profile-story-link" href="{story.href}">
+						<h2>{story.title}</h2>
+						<p>{story.excerpt}</p>
+					</a>
+					<span class="meta-text">{story.meta}</span>
+				</article>
+			{/each}
+		</section>
+	{/if}
+</div>
+</template>
+
+<template name="tag">
+<div class="tag-page">
+	<header class="tag-head">
+		<span class="tag-kicker">Topic</span>
+		<h1 class="tag-title">#<span>{ctx.tag.name}</span></h1>
+		<p class="tag-desc">{ctx.tag.description}</p>
+		{#if ctx.tag.found}
+			<div class="tag-meta">
+				<span class="tag-count">{ctx.tag.count_text}</span>
+				<a class="tag-browse" href="/">Browse all stories →</a>
+			</div>
+		{/if}
+	</header>
+	{#if ctx.tag.found}
+		<div class="tag-tools">
+			<a class="{ctx.tag.latest_class}" href="{ctx.tag.latest_href}">Latest</a>
+			<a class="{ctx.tag.popular_class}" href="{ctx.tag.popular_href}">Popular</a>
+		</div>
+		{#if ctx.tag.empty}
+			<div class="tag-empty">
+				<h2>No published stories yet.</h2>
+				<p>Stories tagged #{ctx.tag.name} will appear here once they are published.</p>
+				<a class="{ctx.andvari.button_sm}" href="/">Browse all stories</a>
+			</div>
+		{/if}
+		<section class="tag-stories">
+			{#each ctx.tag.stories as story}
+				<article class="tag-story">
+					<div class="tag-story-meta">
+						<a class="tag-author" href="{story.author_href}">{story.author_name}</a>
+						<span class="tag-dot">·</span>
+						<span class="tag-date">{story.date}</span>
+					</div>
+					<a class="tag-story-link" href="{story.href}">
+						<h2 class="tag-story-title">{story.title}</h2>
+						<p class="tag-story-excerpt">{story.excerpt}</p>
+					</a>
+					{#if len(story.tags_text) > 0}
+						<div class="tag-story-tags">{story.tags_text}</div>
+					{/if}
+					<div class="tag-story-foot">
+						<span class="tag-read-time">{story.read_time}</span>
+						<a class="tag-read-link" href="{story.href}">Read →</a>
+					</div>
+				</article>
+			{/each}
+		</section>
+		{#if ctx.tag.has_prev || ctx.tag.has_next}
+			<nav class="tag-pagination" aria-label="Pagination">
+				{#if ctx.tag.has_prev}
+					<a class="tag-page-link" href="{ctx.tag.prev_href}">← Newer</a>
+				{:else}
+					<span class="tag-page-link is-disabled">← Newer</span>
+				{/if}
+				<span class="tag-page-info">{ctx.tag.page_label}</span>
+				{#if ctx.tag.has_next}
+					<a class="tag-page-link" href="{ctx.tag.next_href}">Older →</a>
+				{:else}
+					<span class="tag-page-link is-disabled">Older →</span>
+				{/if}
+			</nav>
+		{/if}
+	{:else}
+		<div class="tag-empty">
+			<h2>Topic not found</h2>
+			<p>{ctx.tag.description}</p>
+			<a class="{ctx.andvari.button_sm}" href="/">Browse all stories</a>
+		</div>
+	{/if}
+</div>
+</template>

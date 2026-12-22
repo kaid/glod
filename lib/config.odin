@@ -250,10 +250,9 @@ registration_mode :: proc() -> string {
 normalize_public_theme :: proc(raw: string) -> string {
 	v := strings.to_lower(strings.trim_space(raw), context.allocator)
 	switch v {
-	case "", "default": return "neobrutalism"
-	case "neobrutalism", "neo-brutalism", "neo", "neobrutal", "blogware", "blogware-admin", "blogware-front": return "neobrutalism"
-	case "swiss", "swiss-grid", "bauhaus", "swiss-bauhaus": return "swiss"
-	case "marathon", "acid": return "marathon"
+	case "", "default", "neobrutalism": return "neobrutalism"
+	case "swiss": return "swiss"
+	case "marathon": return "marathon"
 	}
 	return v
 }

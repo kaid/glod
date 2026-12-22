@@ -455,7 +455,6 @@ parse_template_file :: proc(source: string) -> Template_File {
 		}
 		i = pos + 1
 	}
-	if len(res.fragments) == 0 { res.ok = false; res.err = "template file contains no <template name=\"...\"> fragments"; return res }
 	return res
 }
 

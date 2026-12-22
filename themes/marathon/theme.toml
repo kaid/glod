@@ -1,0 +1,8 @@
+[theme]
+api = 1
+slug = "marathon"
+name = "Marathon Acid Brutalism"
+version = "1.0.0"
+description = "Acid neo-brutalist editorial treatment."
+extends = "neobrutalism"
+template = "theme.hg"

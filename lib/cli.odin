@@ -43,11 +43,11 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
     <a class="t-brand" href="/">{ctx.site.name}</a>
     <nav class="t-nav">
       {#each ctx.user.nav as item}
-        <a class="t-nav-link {item.key == ctx.nav.active ? "is-active" : ""}" href={item.href}>{item.label}</a>
+        <a class="t-nav-link {item.key == ctx.nav.active ? 'is-active' : ''}" href="{item.href}">{item.label}</a>
       {/each}
     </nav>
     <form class="t-search" method="GET" action="/">
-      <input name="q" value={ctx.nav.search_query} placeholder="Search stories" aria-label="Search stories" />
+      <input name="q" value="{ctx.nav.search_query}" placeholder="Search stories" aria-label="Search stories" />
       <button type="submit">Search</button>
     </form>
   </header>
@@ -76,9 +76,9 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
   <section class="t-grid">
     {#each ctx.home.stories as story}
       <article class="t-card">
-        {#if story.cover_image != ""}<a class="t-cover" href={story.href}><img src={story.cover_image} alt="" /></a>{/if}
-        <p class="t-meta"><a href={story.author_href}>{story.author_name}</a> · {story.date} · {story.read_time}</p>
-        <h2><a href={story.href}>{story.title}</a></h2>
+        {#if story.cover_image != ""}<a class="t-cover" href="{story.href}"><img src="{story.cover_image}" alt="" /></a>{/if}
+        <p class="t-meta"><a href="{story.author_href}">{story.author_name}</a> · {story.date} · {story.read_time}</p>
+        <h2><a href="{story.href}">{story.title}</a></h2>
         <p class="t-excerpt">{story.excerpt}</p>
         <p class="t-tags">{story.tags_text}</p>
       </article>
@@ -87,9 +87,9 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
 {/if}
 {#if ctx.home.has_prev || ctx.home.has_next}
   <nav class="t-pager">
-    {#if ctx.home.has_prev}<a href={ctx.home.prev_href}>Newer stories</a>{/if}
+    {#if ctx.home.has_prev}<a href="{ctx.home.prev_href}">Newer stories</a>{/if}
     <span>{ctx.home.page_label}</span>
-    {#if ctx.home.has_next}<a href={ctx.home.next_href}>Older stories</a>{/if}
+    {#if ctx.home.has_next}<a href="{ctx.home.next_href}">Older stories</a>{/if}
   </nav>
 {/if}
 </template>
@@ -101,9 +101,9 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
     <p class="t-kicker">{ctx.story.date} · {ctx.story.read_time}</p>
     <h1>{ctx.story.title}</h1>
     {#if ctx.story.subtitle != ""}<p class="t-dek">{ctx.story.subtitle}</p>{/if}
-    <p class="t-byline"><a href={ctx.story.author_href}>{ctx.story.author_name}</a>{#if ctx.story.can_comment}<a class="t-edit" href={ctx.story.edit_href}>Edit</a>{/if}</p>
-    {#if ctx.story.cover_image != ""}<img class="t-story-cover" src={ctx.story.cover_image} alt="Cover image" />{/if}
-    <p class="t-tags">{#each ctx.story.tags as tag}<a href={tag.href}>#{tag.name}</a> {/each}</p>
+    <p class="t-byline"><a href="{ctx.story.author_href}">{ctx.story.author_name}</a>{#if ctx.story.can_comment}<a class="t-edit" href="{ctx.story.edit_href}">Edit</a>{/if}</p>
+    {#if ctx.story.cover_image != ""}<img class="t-story-cover" src="{ctx.story.cover_image}" alt="Cover image" />{/if}
+    <p class="t-tags">{#each ctx.story.tags as tag}<a href="{tag.href}">#{tag.name}</a> {/each}</p>
   </header>
   <div class="t-story-body">{@html ctx.story.body_html}</div>
   {#if ctx.story.can_react}
@@ -133,7 +133,7 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
     {#each ctx.profile.stories as story}
       <article class="t-card">
         <p class="t-meta">{story.date} · {story.read_time}</p>
-        <h2><a href={story.href}>{story.title}</a></h2>
+        <h2><a href="{story.href}">{story.title}</a></h2>
         <p class="t-excerpt">{story.excerpt}</p>
       </article>
     {/each}
@@ -154,7 +154,7 @@ CLI_THEME_SAMPLE :: `# Scoped only to the layout fragment.
     {#each ctx.tag.stories as story}
       <article class="t-card">
         <p class="t-meta">{story.date} · {story.read_time}</p>
-        <h2><a href={story.href}>{story.title}</a></h2>
+        <h2><a href="{story.href}">{story.title}</a></h2>
         <p class="t-excerpt">{story.excerpt}</p>
       </article>
     {/each}
@@ -388,6 +388,38 @@ cli_theme_list :: proc() -> bool {
 	return true
 }
 
+cli_theme_preview :: proc(args: []string) -> bool {
+	if len(args) < 4 {
+		fmt.eprintln("muninn theme preview: missing directory")
+		os.exit(1)
+	}
+	dir := args[3]
+	port := "8095"
+	for i := 4; i < len(args); i += 1 {
+		if (args[i] == "--port" || args[i] == "-p") && i + 1 < len(args) {
+			port = args[i + 1]
+			i += 1
+		}
+	}
+	abs_dir := dir
+	if a, err := os.get_absolute_path(dir, context.allocator); err == nil do abs_dir = a
+	data, lerr := theme_load_dir(abs_dir)
+	if len(lerr) > 0 {
+		fmt.eprintfln("theme preview failed: %s", lerr)
+		os.exit(1)
+	}
+	_ = os.set_env("MUNINN_THEME_DEV", abs_dir)
+	_ = os.set_env("MUNINN_PUBLIC_THEME", data.manifest.slug)
+	_ = os.set_env("HUGINN_PORT", port)
+	// Let the generated main parse the preview port from argv.
+	preview_args := make([]string, 2, context.allocator)
+	preview_args[0] = os.args[0]
+	preview_args[1] = port
+	os.args = preview_args
+	fmt.printfln("Previewing theme %s (%s) from %s on http://127.0.0.1:%s/", data.manifest.slug, data.manifest.name, abs_dir, port)
+	return false
+}
+
 cli_theme_activate :: proc(slug: string) -> bool {
 	if !theme_exists(slug) {
 		fmt.eprintfln("theme activate: unknown theme %q", slug)
@@ -408,7 +440,7 @@ cli_main :: proc(args: []string) -> bool {
 		return false
 	}
 	if len(args) < 3 {
-		fmt.println("muninn theme <init|check|pack|install|list|activate> ...")
+		fmt.println("muninn theme <init|check|pack|install|list|activate|preview> ...")
 		return true
 	}
 	switch args[2] {
@@ -438,8 +470,11 @@ cli_main :: proc(args: []string) -> bool {
 		}
 		if !cli_theme_activate(args[3]) do os.exit(1)
 		return true
+	case "preview":
+		_ = cli_theme_preview(args)
+		return false
 	case "--help", "-h", "help":
-		fmt.println("muninn theme <init|check|pack|install|list|activate> ...")
+		fmt.println("muninn theme <init|check|pack|install|list|activate|preview> ...")
 		return true
 	}
 	fmt.eprintfln("muninn: unknown theme command %q", args[2])

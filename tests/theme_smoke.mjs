@@ -152,12 +152,67 @@ try {
 	assert(settings.includes('value="atlas"'), 'settings should list the installed theme');
 	assert(settings.includes('Atlas Notes'), 'settings should show the installed theme label');
 
-	// Switch back to a built-in theme (legacy alias blogware normalizes).
-	cli('activate', 'blogware');
+	// Legacy blogware aliases are no longer accepted after the migration.
+	assert(cliFails('activate', 'blogware'), 'legacy blogware alias should be rejected');
+	cli('activate', 'neobrutalism');
 	assert.match(cli('list'), /neobrutalism — Neobrutalism — bold grid, hard edges \*/);
 	await sleep(1200);
 	const back = await (await fetch(base + '/')).text();
 	assert(back.includes('theme-neobrutalism'), 'built-in theme should render again');
+
+	// ---- Admin themes page: list, upload install, activate, remove ----
+	cli('init', 'studio', '--name', 'Studio Notes');
+	cli('pack', 'studio', '-o', 'studio.tar.gz');
+	const themesPage = await (await fetch(base + '/workspace/settings/themes', { headers: { Cookie: ada } })).text();
+	assert(themesPage.includes('Public themes'), 'admin themes page should render');
+	assert(themesPage.includes('Neobrutalism'), 'admin themes page should list built-in themes');
+	assert(themesPage.includes('admin-theme-upload-form'), 'admin themes page should expose upload form');
+	const uploadForm = new FormData();
+	uploadForm.append('intent', 'install');
+	uploadForm.append('package', new Blob([fs.readFileSync(path.join(tmp, 'studio.tar.gz'))], { type: 'application/gzip' }), 'studio.tar.gz');
+	const uploadRes = await fetch(base + '/workspace/settings/themes', { method: 'POST', headers: { Cookie: ada }, body: uploadForm, redirect: 'manual' });
+	assert.equal(uploadRes.status, 303, 'theme upload should redirect');
+	assert.equal(uploadRes.headers.get('location'), '/workspace/settings/themes?installed=1');
+	assert.equal(execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "SELECT COUNT(*) FROM themes WHERE slug='studio'"], { encoding: 'utf8' }).trim(), '1', 'uploaded theme should be stored in SQLite');
+	const afterUpload = await (await fetch(base + '/workspace/settings/themes?installed=1', { headers: { Cookie: ada } })).text();
+	assert(afterUpload.includes('Studio Notes') && afterUpload.includes('Theme installed'), 'uploaded theme should be listed with a flash');
+	const activateRes = await postForm('/workspace/settings/themes', { intent: 'activate', slug: 'studio' }, ada);
+	assert.equal(activateRes.status, 303);
+	assert.equal(activateRes.res.headers.get('location'), '/workspace/settings/themes?activated=1');
+	const studioHome = await (await fetch(base + '/')).text();
+	assert(studioHome.includes('class="site theme-studio"'), 'admin activation should switch the public theme immediately');
+	const deleteRes = await postForm('/workspace/settings/themes', { intent: 'delete', slug: 'studio' }, ada);
+	assert.equal(deleteRes.status, 303);
+	assert.equal(execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "SELECT COUNT(*) FROM themes WHERE slug='studio'"], { encoding: 'utf8' }).trim(), '0', 'removing a theme should delete it');
+	await postForm('/workspace/settings/themes', { intent: 'activate', slug: 'neobrutalism' }, ada);
+	assert((await (await fetch(base + '/')).text()).includes('theme-neobrutalism'), 'admin activation should restore neobrutalism');
+
+	// ---- MUNINN_THEME_DEV preview command with live reload ----
+	const previewPort = port + 1;
+	const preview = spawn(serverBin, ['theme', 'preview', 'atlas', '--port', String(previewPort)], { cwd: tmp, env, stdio: 'ignore' });
+	try {
+		const previewBase = `http://127.0.0.1:${previewPort}`;
+		for (let i = 0; i < 80; i++) {
+			try { if ((await fetch(previewBase + '/')).ok) break; } catch {}
+			await sleep(100);
+		}
+		const devHome = await (await fetch(previewBase + '/')).text();
+		assert(devHome.includes('class="site theme-atlas"'), 'preview should render the local dev theme');
+		assert(devHome.includes('t-page'), 'preview should use the dev theme template');
+		const devCss = /\/themes\/atlas\/[0-9a-f]+\/theme\.css/.exec(devHome);
+		assert(devCss, 'dev theme should link its compiled CSS');
+		const devCssRes = await fetch(previewBase + devCss[0]);
+		assert.equal(devCssRes.status, 200);
+		assert((await devCssRes.text()).includes('.theme-atlas'), 'dev theme CSS should be scoped');
+		// Live edit: template hash changes and the next request reflects the change.
+		const tplPath = path.join(tmp, 'atlas', 'theme.hg');
+		fs.writeFileSync(tplPath, fs.readFileSync(tplPath, 'utf8').replace('<h1>{ctx.home.heading}</h1>', '<h1>DEV {ctx.home.heading}</h1>'));
+		const editedHome = await (await fetch(previewBase + '/')).text();
+		assert(editedHome.includes('DEV Latest stories'), 'preview should pick up local template edits without restarting');
+		assert(editedHome.includes('/themes/atlas/'), 'edited dev theme should still link fingerprinted CSS');
+	} finally {
+		preview.kill('SIGKILL');
+	}
 	console.log('theme smoke: OK');
 } finally {
 	if (server) server.kill('SIGKILL');
