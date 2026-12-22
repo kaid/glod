@@ -4,6 +4,7 @@
 package telemetry_middleware
 
 import "core:fmt"
+import "core:mem"
 import "core:strings"
 import server "../../server"
 import telemetry ".."
@@ -106,6 +107,55 @@ request_begin :: proc(req: ^server.Request) {
 	server.set_local(req, "__telemetry_start", fmt.tprintf("%d", span.start_ns))
 }
 
+@(private = "file")
+Stream_Trace_State :: struct {
+	handle:      telemetry.Span_Handle,
+	wait_handle: telemetry.Span_Handle,
+	wait_active: bool,
+	status:      u16,
+	failed:      bool,
+	allocator:   mem.Allocator,
+}
+
+@(private = "file")
+stream_start_wait :: proc(st: ^Stream_Trace_State) {
+	if st == nil || st.wait_active do return
+	st.wait_handle = telemetry.begin_detached_child_named(st.handle, "response.stream_wait")
+	st.wait_active = st.wait_handle.valid
+}
+
+@(private = "file")
+stream_end_wait :: proc(st: ^Stream_Trace_State) {
+	if st == nil || !st.wait_active do return
+	telemetry.finish_detached(st.wait_handle)
+	st.wait_active = false
+}
+
+@(private = "file")
+stream_trace_begin :: proc(user: rawptr) {
+	st := cast(^Stream_Trace_State)user
+	if st == nil do return
+	stream_end_wait(st)
+	telemetry.resume_root(st.handle)
+}
+
+@(private = "file")
+stream_trace_end :: proc(user: rawptr) {
+	st := cast(^Stream_Trace_State)user
+	if st == nil do return
+	telemetry.suspend_root()
+	stream_start_wait(st)
+}
+
+@(private = "file")
+stream_trace_finish :: proc(user: rawptr) {
+	st := cast(^Stream_Trace_State)user
+	if st == nil do return
+	stream_end_wait(st)
+	telemetry.finish_detached(st.handle, st.status, st.failed)
+	free(st, st.allocator)
+}
+
 request_end :: proc(req: ^server.Request, res: ^server.Response) {
 	if req == nil || res == nil || !telemetry.enabled() do return
 	hex := server.get_local(req, "__telemetry_trace")
@@ -114,8 +164,29 @@ request_end :: proc(req: ^server.Request, res: ^server.Response) {
 	server.set_local(req, "__telemetry_done", "1")
 	status := res.status == 0 ? 200 : res.status
 	failed := status >= 500
-	telemetry.end_root(u16(status), failed)
 	server.set_header(res, "X-Huginn-Trace-Id", hex)
+	if res.stream && telemetry.trace_active() {
+		// Deferred stream producers run after this handler returns. Keep the root
+		// open explicitly and resume it around each stream pump so deferred SSR
+		// spans stay attached and the root duration includes stream rendering.
+		handle := telemetry.detach_root()
+		if handle.valid {
+			allocator := res.allocator
+			if allocator.procedure == nil do allocator = context.allocator
+			st := new(Stream_Trace_State, allocator)
+			st.handle = handle
+			st.status = u16(status)
+			st.failed = failed
+			st.allocator = allocator
+			res.stream_scope_begin = stream_trace_begin
+			res.stream_scope_end = stream_trace_end
+			res.stream_finish = stream_trace_finish
+			res.stream_finish_user = rawptr(st)
+			stream_start_wait(st)
+			return
+		}
+	}
+	telemetry.end_root(u16(status), failed)
 }
 
 handle_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {

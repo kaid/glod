@@ -796,7 +796,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 }
 
 theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, page_frag: string, root: Value, title, desc, canonical: string, extra_slots: map[string]string, extra_fragments: string) -> bool {
-	span := telemetry.begin_named("theme.render")
+	span := telemetry.begin_child_named("theme.render")
 	defer telemetry.span_end(span)
 	cache := theme_runtime_get(slug)
 	if len(cache.err) > 0 || !cache.template.ok do return false

@@ -6,12 +6,17 @@ import "core:time"
 import app "muninn:lib"
 import server "huginn:server"
 import telemetry_mw "huginn:telemetry/middleware"
+import telemetry "huginn:telemetry"
 
 before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
-	app.ensure_runtime()
 	telemetry_mw.configure(app.telemetry_enabled())
 	telemetry_mw.request_begin(req)
+	runtime_span := telemetry.begin_child_named("app.runtime")
+	app.ensure_runtime()
+	telemetry.span_end(runtime_span)
+	publish_span := telemetry.begin_child_named("jobs.publish_due")
 	app.publish_due_stories()
+	telemetry.span_end(publish_span)
 	if !server.guard_same_origin(req, res) do return true
 
 	if !app.setup_complete() {
@@ -29,8 +34,10 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		}
 	}
 	if app.setup_complete() {
+		email_span := telemetry.begin_child_named("email.drain")
 		app.start_email_worker()
 		app.drain_email_outbox()
+		telemetry.span_end(email_span)
 	}
 	if strings.has_prefix(req.path, "/fragments/") {
 		if frag, fok := server.header_get(req.headers, "X-Huginn-Fragment"); !fok || frag != "1" {
@@ -39,6 +46,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		}
 	}
 
+	session_span := telemetry.begin_child_named("auth.session")
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
 		if uid, iok := app.parse_i64(uid_raw); iok {
 			if user, uok := app.find_user_by_id(uid); uok {
@@ -49,6 +57,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			}
 		}
 	}
+	telemetry.span_end(session_span)
 
 	logged_in := len(server.get_local(req, "uid")) > 0
 	if len(server.get_local(req, "uid")) > 0 {
@@ -57,7 +66,10 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
-	if app.setup_complete() && app.theme_handle_request(req, res) do return true
+	theme_span := telemetry.begin_child_named("theme.dispatch")
+	theme_handled := app.setup_complete() && app.theme_handle_request(req, res)
+	telemetry.span_end(theme_span)
+	if theme_handled do return true
 	role := server.get_local(req, "role")
 	workspace_path := strings.has_prefix(req.path, "/workspace")
 	needs_auth := workspace_path

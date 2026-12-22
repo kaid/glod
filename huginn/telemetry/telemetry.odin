@@ -203,6 +203,41 @@ begin_named :: proc(name: string) -> Span_Handle {
 	return begin(register_op(name))
 }
 
+// Begin a child span only when a trace is already active on this thread.
+// Avoids creating orphan root traces from optional instrumentation hooks.
+trace_active :: proc() -> bool {
+	return g_enabled && tl_depth > 0
+}
+
+begin_child_named :: proc(name: string) -> Span_Handle {
+	if !trace_active() do return {}
+	return begin(register_op(name))
+}
+
+// Begin a child span attached to an explicit parent handle without touching
+// the thread-local stack. Used for deferred lifecycle spans (e.g. stream waits)
+// when the parent trace is temporarily detached.
+begin_detached_child_named :: proc(parent: Span_Handle, name: string) -> Span_Handle {
+	if !g_enabled || !parent.valid do return {}
+	op := register_op(name)
+	if op == 0 do return {}
+	ticks := time.tick_now()
+	base := g_start_tick._nsec != 0 ? g_start_tick._nsec : ticks._nsec
+	start_ns := i64(ticks._nsec) - base
+	if start_ns < 0 do start_ns = 0
+	return Span_Handle{
+		valid      = true,
+		trace_id   = parent.trace_id,
+		span_id    = next_span_id(),
+		parent_id  = parent.span_id,
+		parent_op  = parent.op,
+		op         = op,
+		start_tick = ticks,
+		start_ns   = start_ns,
+		root       = false,
+	}
+}
+
 begin_trace_named :: proc(name: string) -> Span_Handle {
 	return begin_trace(register_op(name))
 }
@@ -298,6 +333,42 @@ end_root :: proc(status: u16 = 0, failed: bool = false) {
 		}
 		span_end(h, status, failed)
 	}
+}
+
+// Detach the active root span without ending it yet (used when a response
+// streams asynchronously and the trace must resume during each stream pump).
+detach_root :: proc() -> Span_Handle {
+	if tl_depth <= 0 do return {}
+	h := tl_stack[0]
+	tl_depth = 0
+	tl_trace_id = 0
+	return h
+}
+
+// Reattach a detached root span to this thread's span stack so nested spans
+// during a deferred stream pump attach to the same trace.
+resume_root :: proc(h: Span_Handle) -> bool {
+	if !h.valid do return false
+	tl_stack[0] = h
+	tl_depth = 1
+	tl_trace_id = h.trace_id
+	return true
+}
+
+// Clear the active trace stack without recording a span (counterpart to
+// resume_root after a stream pump finishes).
+suspend_root :: proc() {
+	tl_depth = 0
+	tl_trace_id = 0
+}
+
+// Finish a previously detached root span without touching the thread stack.
+finish_detached :: proc(h: Span_Handle, status: u16 = 0, failed: bool = false) {
+	if !h.valid do return
+	end_tick := time.tick_now()
+	dur_ns := i64(time.duration_nanoseconds(time.tick_diff(h.start_tick, end_tick)))
+	if dur_ns < 0 do dur_ns = 0
+	record_event(h, dur_ns, 0, status, failed)
 }
 
 current_trace_id :: proc() -> u64 {

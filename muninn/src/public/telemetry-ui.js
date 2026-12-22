@@ -22,6 +22,9 @@
     selectedSpan: '',
     selectedEdge: '',
     collapsed: {},
+    detailTraceId: '',
+    inspectorSpan: '',
+    inspectorTraceId: '',
     error: '',
     loading: false,
   };
@@ -106,9 +109,11 @@
 .telemetry-wf-toggle.is-empty { visibility:hidden; }
 .telemetry-op-dot { width:7px; height:7px; flex:0 0 7px; display:inline-block; background:var(--admin-blue,#1E3AE0); }
 .telemetry-wf-track { position:relative; height:14px; background:linear-gradient(to right, transparent calc(25% - .5px), var(--admin-ink-15,rgba(13,13,11,.15)) 25%, transparent calc(25% + .5px), transparent calc(50% - .5px), var(--admin-ink-15,rgba(13,13,11,.15)) 50%, transparent calc(50% + .5px), transparent calc(75% - .5px), var(--admin-ink-15,rgba(13,13,11,.15)) 75%, transparent calc(75% + .5px)); }
-.telemetry-wf-bar { position:absolute; top:2px; bottom:2px; min-width:2px; background:var(--admin-blue,#1E3AE0); }
-.telemetry-wf-row.is-error .telemetry-wf-bar { background:var(--admin-red,#E4402A); }
-.telemetry-wf-row.is-selected .telemetry-wf-bar { background:var(--admin-ink,#0D0D0B); }
+.telemetry-wf-bar { position:absolute; top:2px; bottom:2px; min-width:2px; background:var(--bar-color,var(--admin-blue,#1E3AE0)); overflow:hidden; }
+.telemetry-wf-row.is-error .telemetry-wf-bar { --bar-color:var(--admin-red,#E4402A); }
+.telemetry-wf-row.is-selected .telemetry-wf-bar { --bar-color:var(--admin-ink,#0D0D0B); }
+.telemetry-wf-bar.has-children { background:repeating-linear-gradient(135deg,var(--admin-ink-25,rgba(13,13,11,.28)) 0 2px,transparent 2px 5px); box-shadow:inset 0 0 0 1px var(--admin-ink-15,rgba(13,13,11,.18)); }
+.telemetry-wf-bar .telemetry-wf-child { position:absolute; top:0; bottom:0; min-width:1.5px; background:var(--bar-color,var(--admin-blue,#1E3AE0)); }
 .telemetry-wf-dur { font:10px var(--admin-mono,monospace); text-align:right; white-space:nowrap; }
 .telemetry-inspector { border-left:1.5px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel,#F8F6EF); min-width:0; display:flex; flex-direction:column; }
 .telemetry-inspector-head { padding:8px 12px; border-bottom:1px solid var(--admin-ink-15,rgba(13,13,11,.15)); background:var(--admin-panel-2,#F1EDE0); display:flex; align-items:center; justify-content:space-between; gap:6px; }
@@ -384,6 +389,7 @@
     traces.forEach(function (t) { if (t.dur > maxDur) maxDur = t.dur; });
     var ops = state.ops || {};
     var s = state.snapshot || {};
+    var scrollPos = readScroll(host);
     host.innerHTML = traces.slice(0, 80).map(function (t) {
       var op = opLabel(ops, t.rootOp);
       var r = parseRoute(op);
@@ -406,9 +412,11 @@
       el.addEventListener('click', function () {
         state.selectedTrace = el.getAttribute('data-trace');
         state.selectedSpan = '';
+        state.detailTraceId = '';
         render();
       });
     });
+    restoreScroll(host, scrollPos);
   }
 
   function traceTree(trace) {
@@ -440,6 +448,49 @@
     }
     roots.forEach(visit);
     return rows;
+  }
+
+  function coverageFor(trace, sp) {
+    var kids = [];
+    trace.spans.forEach(function (s) {
+      if (s.parent === sp.span && s.span !== sp.span) kids.push(s);
+    });
+    var start = sp.start_ns;
+    var end = sp.start_ns + Math.max(0, Number(sp.dur_ns || 0));
+    var covered = 0;
+    var intervals = [];
+    kids.forEach(function (k) {
+      var a = Math.max(start, k.start_ns);
+      var b = Math.min(end, k.start_ns + Math.max(0, Number(k.dur_ns || 0)));
+      if (b > a) intervals.push([a, b]);
+    });
+    intervals.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var cur = null;
+    intervals.forEach(function (iv) {
+      if (!cur) { cur = [iv[0], iv[1]]; return; }
+      if (iv[0] <= cur[1]) { if (iv[1] > cur[1]) cur[1] = iv[1]; }
+      else { covered += cur[1] - cur[0]; cur = [iv[0], iv[1]]; }
+    });
+    if (cur) covered += cur[1] - cur[0];
+    var dur = Math.max(0, Number(sp.dur_ns || 0));
+    var self = Math.max(0, dur - covered);
+    return {
+      children: kids,
+      childCount: kids.length,
+      covered_ns: covered,
+      self_ns: self,
+      self_pct: dur > 0 ? (self / dur) * 100 : 100,
+      child_pct: dur > 0 ? (covered / dur) * 100 : 0,
+    };
+  }
+
+  function readScroll(el) {
+    return el ? { top: el.scrollTop || 0, left: el.scrollLeft || 0 } : null;
+  }
+  function restoreScroll(el, pos) {
+    if (!el || !pos) return;
+    el.scrollTop = pos.top || 0;
+    el.scrollLeft = pos.left || 0;
   }
 
   function renderAxis() {
@@ -481,7 +532,16 @@
     var r = parseRoute(op);
     var wall = wallMsFor(state.snapshot || {}, trace);
     var errCount = 0;
-    trace.spans.forEach(function (sp) { if (sp.error || (sp.status && sp.status >= 500)) errCount++; });
+    var rootSpan = null;
+    trace.spans.forEach(function (sp) {
+      if (sp.error || (sp.status && sp.status >= 500)) errCount++;
+      if (!sp.parent) rootSpan = sp;
+    });
+    var rootCov = rootSpan ? coverageFor(trace, rootSpan) : null;
+    var detailScrollEl = wfWrap.querySelector('.telemetry-waterfall');
+    var detailScroll = state.detailTraceId === trace.id ? readScroll(detailScrollEl) : null;
+    var detailTraceChanged = state.detailTraceId !== trace.id;
+    state.detailTraceId = trace.id;
     head.innerHTML = '<div class="telemetry-detail-title">' +
         '<span class="telemetry-status-chip ' + statusClass(trace.status) + '">' + esc(trace.status || '—') + '</span>' +
         (r.method ? '<span class="tm-method telemetry-badge">' + esc(r.method) + '</span>' : '') +
@@ -490,6 +550,7 @@
         (errCount ? '<span class="telemetry-badge is-error">' + errCount + ' error' + (errCount === 1 ? '' : 's') + '</span>' : '') +
       '</div>' +
       '<div class="telemetry-detail-sub"><span>' + esc(trace.spans.length) + ' spans</span>' +
+        (rootCov ? '<span title="Time in the root span not covered by direct child spans (self work, I/O or event-loop wait)">unaccounted ' + esc(fmtMs(rootCov.self_ns)) + ' · ' + rootCov.self_pct.toFixed(1) + '%</span>' : '') +
         (wall ? '<span>' + esc(stampMs(wall)) + '</span>' : '') +
         '<span title="' + esc(trace.id) + '">trace ' + esc(trace.id) + '</span>' +
       '</div>';
@@ -506,18 +567,32 @@
       var isErr = !!sp.error || (sp.status && sp.status >= 500);
       var cls = 'telemetry-wf-row' + (isErr ? ' is-error' : '') + (String(state.selectedSpan) === String(sp.span) ? ' is-selected' : '');
       var key = trace.id + ':' + sp.span;
+      var cov = coverageFor(trace, sp);
+      var color = isErr ? 'var(--admin-red,#E4402A)' : depthColor(row.depth);
+      var inner = '';
+      if (cov.childCount > 0 && cov.covered_ns > 0 && sp.dur_ns > 0) {
+        cov.children.forEach(function (kid) {
+          var a = Math.max(sp.start_ns, kid.start_ns);
+          var b = Math.min(sp.start_ns + sp.dur_ns, kid.start_ns + Math.max(0, kid.dur_ns));
+          if (b <= a) return;
+          var kl = ((a - sp.start_ns) / sp.dur_ns) * 100;
+          var kw = ((b - a) / sp.dur_ns) * 100;
+          inner += '<span class="telemetry-wf-child" style="left:' + kl.toFixed(2) + '%;width:' + Math.max(0.6, kw).toFixed(2) + '%"></span>';
+        });
+      }
       html += '<div class="' + cls + '" data-span="' + sp.span + '" data-depth="' + row.depth + '">' +
         '<div class="telemetry-wf-label" style="padding-left:' + (row.depth * 12) + 'px">' +
           '<button class="telemetry-wf-toggle' + (row.hasChildren ? '' : ' is-empty') + '" type="button" data-toggle="' + esc(key) + '" aria-label="' + (row.collapsed ? 'Expand' : 'Collapse') + '">' + (row.collapsed ? '▸' : '▾') + '</button>' +
           '<span class="telemetry-op-dot" style="background:' + depthColor(row.depth) + '"></span>' +
-          '<span class="tm-name" title="' + esc(name) + '">' + esc(name) + '</span>' +
+          '<span class="tm-name" title="' + esc(name) + ' · self ' + esc(fmtMs(cov.self_ns)) + ' (' + cov.self_pct.toFixed(1) + '%)">' + esc(name) + '</span>' +
         '</div>' +
-        '<div class="telemetry-wf-track"><span class="telemetry-wf-bar" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;background:' + (isErr ? 'var(--admin-red,#E4402A)' : depthColor(row.depth)) + '"></span></div>' +
-        '<span class="telemetry-wf-dur">' + esc(fmtMs(sp.dur_ns)) + '</span>' +
+        '<div class="telemetry-wf-track"><span class="telemetry-wf-bar' + (inner ? ' has-children' : '') + '" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;--bar-color:' + color + '">' + inner + '</span></div>' +
+        '<span class="telemetry-wf-dur" title="self ' + esc(fmtMs(cov.self_ns)) + '">' + esc(fmtMs(sp.dur_ns)) + '</span>' +
         '</div>';
     });
     html += '</div>';
     wfWrap.innerHTML = html;
+    restoreScroll(wfWrap.querySelector('.telemetry-waterfall'), detailTraceChanged ? { top: 0, left: 0 } : detailScroll);
     wfWrap.querySelectorAll('[data-toggle]').forEach(function (el) {
       el.addEventListener('click', function (ev) {
         ev.stopPropagation();
@@ -557,6 +632,10 @@
     var host = q('inspector');
     if (!host) return;
     var ops = state.ops || {};
+    var inspKey = trace ? (trace.id + ':' + String(state.selectedSpan || '')) : '';
+    var inspScroll = (state.inspectorTraceId === inspKey) ? readScroll(host) : null;
+    var inspChanged = state.inspectorTraceId !== inspKey;
+    state.inspectorTraceId = inspKey;
     if (trace && state.selectedSpan) {
       var sp = null;
       trace.spans.forEach(function (s) { if (String(s.span) === String(state.selectedSpan)) sp = s; });
@@ -564,11 +643,14 @@
         var edge = edgeForSpan(sp);
         var total = Math.max(1, trace.dur);
         var pct = (Math.max(0, sp.dur_ns) / total) * 100;
+        var cov = coverageFor(trace, sp);
         var html = '<div class="telemetry-inspector-name">' + esc(opLabel(ops, sp.op)) + '</div>';
         html += '<dl class="telemetry-kv">' +
           '<dt>span</dt><dd>#' + esc(sp.span) + (sp.parent ? ' · parent #' + esc(sp.parent) : ' · root') + '</dd>' +
           '<dt>status</dt><dd><span class="telemetry-badge ' + statusClass(sp.status || (sp.error ? 500 : 200)) + '">' + esc(sp.status || (sp.error ? 'ERROR' : 'OK')) + '</span></dd>' +
           '<dt>duration</dt><dd>' + esc(fmtMs(sp.dur_ns)) + ' · ' + pct.toFixed(1) + '% of trace</dd>' +
+          '<dt>self</dt><dd title="Span time not covered by direct child spans (own work, I/O or event-loop wait)">' + esc(fmtMs(cov.self_ns)) + ' · ' + cov.self_pct.toFixed(1) + '% of span</dd>' +
+          '<dt>children</dt><dd>' + esc(cov.childCount) + ' direct · ' + esc(fmtMs(cov.covered_ns)) + ' · ' + cov.child_pct.toFixed(1) + '% covered</dd>' +
           '<dt>start</dt><dd>+' + esc(fmtMs(sp.start_ns - trace.start)) + '</dd>' +
           (sp.wait_ns ? '<dt>wait</dt><dd>' + esc(fmtMs(sp.wait_ns)) + '</dd>' : '') +
           '<dt>trace</dt><dd>' + esc(trace.id) + '</dd>' +
@@ -586,6 +668,7 @@
             '</dl><div class="telemetry-hist">' + renderHist(edge) + '</div>';
         }
         host.innerHTML = html;
+        restoreScroll(host, inspChanged ? { top: 0, left: 0 } : inspScroll);
         return;
       }
     }
@@ -605,6 +688,8 @@
       inspect.innerHTML = '<div class="telemetry-empty">No topology data yet.</div>';
       return;
     }
+    var topoScroll = readScroll(host);
+    var edgeScroll = readScroll(listHost);
     var ids = {}, counts = {}, depths = {}, edgeMap = {};
     function add(id) { ids[id] = true; counts[id] = (counts[id] || 0) + 1; }
     edges.forEach(function (e) {
@@ -676,6 +761,7 @@
     });
     svg += '</svg>';
     host.innerHTML = svg;
+    restoreScroll(host, topoScroll);
     host.querySelectorAll('[data-edge]').forEach(function (el) {
       el.addEventListener('click', function () {
         state.selectedEdge = el.getAttribute('data-edge');
@@ -707,6 +793,7 @@
         renderTopology();
       });
     });
+    restoreScroll(listHost, edgeScroll);
     // Edge inspector
     var edge = state.selectedEdge ? edgeMap[state.selectedEdge] : null;
     if (!edge && sorted.length) edge = sorted[0];

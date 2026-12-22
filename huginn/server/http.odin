@@ -69,6 +69,14 @@ Response :: struct {
 	stream_release: proc(user: rawptr, allocator: mem.Allocator),
 	// Keep the request-scoped arena/hook alive until the stream finishes.
 	keep_request_scope: bool,
+	// Optional lifecycle callbacks for deferred stream producers. `scope_begin`
+	// runs before each stream_next call and `scope_end` right after (for request
+	// tracing); `stream_finish` runs once when the stream ends or the connection
+	// closes, even if the producer never ran.
+	stream_scope_begin: proc(user: rawptr),
+	stream_scope_end:   proc(user: rawptr),
+	stream_finish:      proc(user: rawptr),
+	stream_finish_user: rawptr,
 	// Persistent allocator owned by the connection (valid after the handler returns).
 	allocator: mem.Allocator,
 }
@@ -101,6 +109,11 @@ Connection :: struct {
 	stream_release: proc(user: rawptr, allocator: mem.Allocator),
 	stream_released: bool,
 	stream_done:  bool,
+	stream_scope_begin: proc(user: rawptr),
+	stream_scope_end:   proc(user: rawptr),
+	stream_finish:      proc(user: rawptr),
+	stream_finish_user: rawptr,
+	stream_finish_called: bool,
 	pending_leave: bool,
 	pending_leave_req: Request,
 	compress:     bool,
@@ -109,6 +122,14 @@ Connection :: struct {
 	hooks:        Request_Hooks,
 	max_head:     int,
 	max_body:     int,
+}
+
+@(private = "file")
+conn_call_stream_finish :: proc(conn: ^Connection) {
+	if conn.stream_finish != nil && !conn.stream_finish_called {
+		conn.stream_finish_called = true
+		conn.stream_finish(conn.stream_finish_user)
+	}
 }
 
 conn_init :: proc(
@@ -144,6 +165,7 @@ conn_destroy :: proc(conn: ^Connection) {
 		conn.stream_release(conn.stream_user, conn.allocator)
 		conn.stream_released = true
 	}
+	conn_call_stream_finish(conn)
 	conn_leave_deferred(conn)
 	delete(conn.in_buf)
 	delete(conn.out_buf)
@@ -168,6 +190,7 @@ conn_eof :: proc(conn: ^Connection) {
 		conn.stream_release(conn.stream_user, conn.allocator)
 		conn.stream_released = true
 	}
+	conn_call_stream_finish(conn)
 	conn_leave_deferred(conn)
 	if conn.state == .Open {
 		conn.state = .Closed
@@ -210,7 +233,9 @@ conn_is_streaming :: proc(conn: ^Connection) -> bool {
 // adapter should flush; false when there is no producer work to do.
 conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> bool {
 	if conn == nil || !conn.streaming || conn.stream_done || conn.stream_next == nil do return false
+	if conn.stream_scope_begin != nil do conn.stream_scope_begin(conn.stream_finish_user)
 	chunk, done, failed := conn.stream_next(conn.stream_user, allocator)
+	if conn.stream_scope_end != nil do conn.stream_scope_end(conn.stream_finish_user)
 	if failed {
 		// Terminate the chunked framing cleanly even when the producer fails.
 		append_str(&conn.out_buf, "0\r\n\r\n")
@@ -221,6 +246,7 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 			conn.stream_release(conn.stream_user, allocator)
 			conn.stream_released = true
 		}
+		conn_call_stream_finish(conn)
 		conn_leave_deferred(conn)
 		return true
 	}
@@ -241,6 +267,7 @@ conn_stream_pump :: proc(conn: ^Connection, allocator := context.allocator) -> b
 			conn.stream_release(conn.stream_user, allocator)
 			conn.stream_released = true
 		}
+		conn_call_stream_finish(conn)
 		conn_leave_deferred(conn)
 	}
 	return true
@@ -880,6 +907,11 @@ serialize_response :: proc(conn: ^Connection, res: ^Response, keep_alive: bool, 
 		conn.stream_release = res.stream_release
 		conn.stream_released = false
 		conn.stream_done = false
+		conn.stream_scope_begin = res.stream_scope_begin
+		conn.stream_scope_end = res.stream_scope_end
+		conn.stream_finish = res.stream_finish
+		conn.stream_finish_user = res.stream_finish_user
+		conn.stream_finish_called = false
 		return
 	}
 

@@ -746,6 +746,8 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	write_odin_string(&ssr, prefix_import(server_native_base))
 	strings.write_string(&ssr, "\nimport driver_native ")
 	write_odin_string(&ssr, prefix_import(driver_native_base))
+	strings.write_string(&ssr, "\nimport telemetry ")
+	write_odin_string(&ssr, prefix_import(sibling_package_from(core_import, "telemetry")))
 	strings.write_string(&ssr, "\n")
 	for c in comps {
 		strings.write_string(&ssr, "import c_")
@@ -1019,13 +1021,13 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc(user: rawptr, allocator: mem.Allocator) -> (chunk: []u8, done: bool, failed: bool) {\n\t_ = allocator\n\tst := cast(^_Stream_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ")user\n\tif st == nil do return nil, true, false\n\tif st.step == 0 && hg.has_pending_fetches() {\n\t\tst.waits += 1\n\t\tif st.waits < 600 do return nil, false, false\n\t}\n\tif st.step == 0 {\n\t\tinner := strings.builder_make()\n\t\tc_")
+		strings.write_string(&ssr, ")user\n\tif st == nil do return nil, true, false\n\tif st.step == 0 && hg.has_pending_fetches() {\n\t\tst.waits += 1\n\t\tif st.waits < 600 do return nil, false, false\n\t}\n\tif st.step == 0 {\n\t\t_page_span := telemetry.begin_child_named(\"page.render\")\n\t\tinner := strings.builder_make()\n\t\tc_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&inner, st.ctx)\n\t\tisland := strings.builder_make()\n\t\tserver.render_route_island(&island, ")
 		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", st.props, strings.to_string(inner))\n\t\tif st.patch_mode {\n\t\t\t_script := server.island_patch_chunked_script(")
+		strings.write_string(&ssr, ", st.props, strings.to_string(inner))\n\t\ttelemetry.span_end(_page_span)\n\t\tif st.patch_mode {\n\t\t\t_script := server.island_patch_chunked_script(")
 		write_odin_string(&ssr, c.name)
 		strings.write_string(&ssr, ", strings.to_string(island))\n\t\t\tst.chunk = transmute([]u8)_script\n\t\t} else {\n\t\t\tst.chunk = transmute([]u8)strings.to_string(island)\n\t\t}\n\t\tst.pos = 0\n\t\tst.step = 1\n\t}\n\tif st.step == 1 {\n\t\tif st.pos < len(st.chunk) {\n\t\t\tend := st.pos + 16384\n\t\t\tif end > len(st.chunk) do end = len(st.chunk)\n\t\t\tchunk = st.chunk[st.pos:end]\n\t\t\tst.pos = end\n\t\t\treturn chunk, false, false\n\t\t}\n\t\tst.step = 2\n\t}\n\tif st.step == 2 {\n\t\tst.step = 3\n\t\treturn transmute([]u8)st.suffix, true, false\n\t}\n\treturn nil, true, false\n}\n\n")
 		strings.write_string(&ssr, "_stream_release_")
@@ -1042,7 +1044,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		}
 		strings.write_string(&ssr, "\t_response_status := res.status\n")
 		if c.has_load {
-			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n\tprops, lerr := c_")
+			strings.write_string(&ssr, "\tpage_load_span := telemetry.begin_child_named(\"page.load\")\n\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 {\n")
 			if route_has_error {
@@ -1052,13 +1054,13 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			} else {
 				strings.write_string(&ssr, "\t\tres.status = 500\n\t\tres.body = transmute([]u8)lerr\n")
 			}
-			strings.write_string(&ssr, "\t\treturn\n\t}\n")
+			strings.write_string(&ssr, "\t\ttelemetry.span_end(page_load_span)\n\t\treturn\n\t}\n\ttelemetry.span_end(page_load_span)\n")
 		} else {
 			strings.write_string(&ssr, "\t_ = req\n\t_ = params\n\tprops := c_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".Props{}\n")
 		}
-		strings.write_string(&ssr, "\tctx := new(c_")
+		strings.write_string(&ssr, "\tpage_setup_span := telemetry.begin_child_named(\"page.setup\")\n\tctx := new(c_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
 		strings.write_string(&ssr, c.stem)
@@ -1075,7 +1077,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		} else {
 			strings.write_string(&ssr, "\ttitle := \"Huginn\"\n")
 		}
-		strings.write_string(&ssr, "\t_frag_requested := false\n\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" { _frag_requested = true }\n")
+		strings.write_string(&ssr, "\ttelemetry.span_end(page_setup_span)\n\t_frag_requested := false\n\tif _frag, _fok := server.header_get(req.headers, \"X-Huginn-Fragment\"); _fok && _frag == \"1\" { _frag_requested = true }\n")
 		route_layouts := make([dynamic]Project_Comp, context.allocator)
 		for l in comps {
 			if l.is_layout && dir_is_ancestor(l.rel_dir, c.rel_dir) do append(&route_layouts, l)
@@ -1094,13 +1096,13 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		}
 		layout_names := strings.to_string(layout_names_b)
 		if !refresh_layouts {
-			strings.write_string(&ssr, "\tif _frag_requested {\n\t\tinner := strings.builder_make()\n\t\tc_")
+			strings.write_string(&ssr, "\tif _frag_requested {\n\t\t_frag_page_span := telemetry.begin_child_named(\"page.render\")\n\t\tinner := strings.builder_make()\n\t\tc_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".ssr_")
 			strings.write_string(&ssr, c.name)
 			strings.write_string(&ssr, "(&inner, ctx)\n\t\tisland_0 := strings.builder_make()\n\t\tserver.render_route_island(&island_0, ")
 			write_odin_string(&ssr, c.name)
-			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\ttelemetry.span_end(_frag_page_span)\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
 			if c.has_page_head {
 				write_meta_ssr(&ssr)
 			}
@@ -1117,7 +1119,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			wn := fmt.tprintf("layout_w_%d", li)
 			inner_n := fmt.tprintf("layout_inner_%d", li)
 			island := fmt.tprintf("island_%d", idx)
+			layout_load_span := fmt.tprintf("layout_load_span_%d", li)
+			layout_render_span := fmt.tprintf("layout_render_span_%d", li)
 			strings.write_string(&ssr, "\t")
+			strings.write_string(&ssr, layout_load_span)
+			strings.write_string(&ssr, " := telemetry.begin_child_named(\"layout.load\")\n\t")
 			strings.write_string(&ssr, pn)
 			if l.has_load {
 				strings.write_string(&ssr, ", layout_err_")
@@ -1139,7 +1145,9 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 					strings.write_string(&ssr, fmt.tprintf("%d", li))
 					strings.write_string(&ssr, ")\n")
 				}
-				strings.write_string(&ssr, "\t\treturn\n\t}\n\t")
+				strings.write_string(&ssr, "\t\ttelemetry.span_end(")
+				strings.write_string(&ssr, layout_load_span)
+				strings.write_string(&ssr, ")\n\t\treturn\n\t}\n\t")
 			} else {
 				strings.write_string(&ssr, " := c_")
 				strings.write_string(&ssr, l.stem)
@@ -1160,7 +1168,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, wn)
 			strings.write_string(&ssr, ", &")
 			strings.write_string(&ssr, pn)
+			strings.write_string(&ssr, ")\n\ttelemetry.span_end(")
+			strings.write_string(&ssr, layout_load_span)
 			strings.write_string(&ssr, ")\n\t")
+			strings.write_string(&ssr, layout_render_span)
+			strings.write_string(&ssr, " := telemetry.begin_child_named(\"layout.render\")\n\t")
 			strings.write_string(&ssr, inner_n)
 			strings.write_string(&ssr, " := strings.builder_make()\n\tc_")
 			strings.write_string(&ssr, l.stem)
@@ -1188,19 +1200,21 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, wn)
 			strings.write_string(&ssr, "), strings.to_string(")
 			strings.write_string(&ssr, inner_n)
-			strings.write_string(&ssr, "))\n")
+			strings.write_string(&ssr, "))\n\ttelemetry.span_end(")
+			strings.write_string(&ssr, layout_render_span)
+			strings.write_string(&ssr, ")\n")
 		}
 		outer_idx := len(route_layouts)
 		has_layouts := outer_idx > 0
 		delete(route_layouts)
 		if refresh_layouts {
-			strings.write_string(&ssr, "\tif _frag_requested {\n\t\tinner := strings.builder_make()\n\t\tc_")
+			strings.write_string(&ssr, "\tif _frag_requested {\n\t\t_frag_page_span := telemetry.begin_child_named(\"page.render\")\n\t\tinner := strings.builder_make()\n\t\tc_")
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".ssr_")
 			strings.write_string(&ssr, c.name)
 			strings.write_string(&ssr, "(&inner, ctx)\n\t\troute_island := strings.builder_make()\n\t\tserver.render_route_island(&route_island, ")
 			write_odin_string(&ssr, c.name)
-			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\t\ttelemetry.span_end(_frag_page_span)\n\t\t{\n\t\t\thtml := strings.builder_make()\n\t\t\tstrings.write_string(&html, \"<template data-huginn-head><title>\")\n\t\t\t_write_html_escaped(&html, title)\n\t\t\tstrings.write_string(&html, \"</title>\")\n")
 			if c.has_page_head {
 				write_meta_ssr(&ssr)
 			}
@@ -1211,7 +1225,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 			strings.write_string(&ssr, ")\n\t\t\t_frag_slot := strings.index(_frag_outer, \"__HUGINN_ROUTE_SLOT__\")\n\t\t\tif _frag_slot >= 0 {\n\t\t\t\tstrings.write_string(&html, _frag_outer[:_frag_slot])\n\t\t\t\tstrings.write_string(&html, strings.to_string(route_island))\n\t\t\t\tstrings.write_string(&html, _frag_outer[_frag_slot + len(\"__HUGINN_ROUTE_SLOT__\"):])\n\t\t\t} else {\n\t\t\t\tstrings.write_string(&html, _frag_outer)\n\t\t\t}\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
 		}
-		strings.write_string(&ssr, "\thtml := strings.builder_make()\n")
+		strings.write_string(&ssr, "\tresponse_prepare_span := telemetry.begin_child_named(\"response.prepare\")\n\thtml := strings.builder_make()\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<!doctype html><html><head><meta charset=\\\"utf-8\\\"><title>\")\n")
 		strings.write_string(&ssr, "\t_write_html_escaped(&html, title)\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</title>\")\n")
@@ -1245,20 +1259,20 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"});</script>\")\n")
 		strings.write_string(&ssr, "\tif HUGINN_DEV {\n\t\tstrings.write_string(&html, \"<script>(function(){function saveHmrState(){try{var d=document,fs=[],eds=[];var ns=d.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<ns.length;i++){var e=ns[i];var f=e.form?e.form.getAttribute('action')||'':'';fs.push({f:f,n:e.name,t:e.type||'',v:e.value||'',c:(e.type==='checkbox'||e.type==='radio')?!!e.checked:null});}var cs=d.querySelectorAll('[contenteditable=true]');for(var j=0;j<cs.length;j++)eds.push(cs[j].innerHTML);sessionStorage.setItem('__huginn_hmr_state',JSON.stringify({u:location.pathname+location.search,fs:fs,eds:eds}));}catch(e){}}function restoreHmrState(){try{var raw=sessionStorage.getItem('__huginn_hmr_state');if(!raw)return;sessionStorage.removeItem('__huginn_hmr_state');var st=JSON.parse(raw);if(!st||st.u!==location.pathname+location.search)return;var ns=document.querySelectorAll('input[name],textarea[name],select[name]');for(var i=0;i<st.fs.length&&i<ns.length;i++){var s=st.fs[i],e=ns[i];if(!s||!e||e.name!==s.n)continue;if(s.c!==null){e.checked=s.c;}else{e.value=s.v;}try{e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}catch(x){}}var cs=document.querySelectorAll('[contenteditable=true]');for(var j=0;j<st.eds.length&&j<cs.length;j++){cs[j].innerHTML=st.eds[j];try{cs[j].dispatchEvent(new Event('input',{bubbles:true}));}catch(x){}}}catch(e){}}restoreHmrState();var v=null;function refreshCss(token){var links=document.querySelectorAll('link[rel=stylesheet][href]');for(var i=0;i<links.length;i++){var l=links[i];try{var u=new URL(l.getAttribute('href'),location.href);if(u.origin!==location.origin)continue;u.searchParams.set('__huginn_hmr',token);l.setAttribute('href',u.pathname+u.search)}catch(e){}}fetch('/__huginn_styles',{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(css){var el=document.querySelector('style[data-huginn-styles]');if(!el){el=document.createElement('style');el.setAttribute('data-huginn-styles','');if(document.head)document.head.appendChild(el)}if(el)el.textContent=css}).catch(function(){})}function apply(t){var p=(t||'').split('|');var token=p[0];var mode=p[1]||'full';if(!token)return;if(v===null){v=token;return}if(token===v)return;if(mode==='assets'){v=token;refreshCss(token)}else{saveHmrState();location.reload()}}if(window.EventSource){var es=new EventSource('/__huginn_hmr');es.onmessage=function(e){apply(e.data)}}else{setInterval(function(){fetch('/__huginn_reload',{cache:'no-store'}).then(function(r){return r.text()}).then(apply).catch(function(){})},1000)}})();</script>\")\n\t}\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</body></html>\")\n")
-		strings.write_string(&ssr, "\t_pending := hg.has_pending_fetches()\n\tif _pending {\n\t\t_fb_inner := strings.builder_make()\n\t\tc_")
+		strings.write_string(&ssr, "\t_pending := hg.has_pending_fetches()\n\tif _pending {\n\t\t_fb_page_span := telemetry.begin_child_named(\"page.render\")\n\t\t_fb_inner := strings.builder_make()\n\t\tc_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "(&_fb_inner, ctx)\n\t\t_fb_island := strings.builder_make()\n\t\tserver.render_route_island(&_fb_island, ")
 		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(_fb_inner))\n\t\tstrings.write_string(&prefix_b, strings.to_string(_fb_island))\n\t}\n")
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(_fb_inner))\n\t\tstrings.write_string(&prefix_b, strings.to_string(_fb_island))\n\t\ttelemetry.span_end(_fb_page_span)\n\t}\n")
 		strings.write_string(&ssr, "\tst := new(_Stream_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ", res.allocator)\n\tst.ctx = ctx\n\tst.props = hg.writer_bytes(&w)\n\tst.suffix = strings.to_string(html)\n\tst.step = 0\n\tst.patch_mode = _pending\n\tserver.respond_html_stream_deferred(req, res, strings.to_string(prefix_b), _response_status, html_headers[:], rawptr(st), _stream_next_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ", _stream_release_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ")\n}\n\n")
+		strings.write_string(&ssr, ")\n\ttelemetry.span_end(response_prepare_span)\n}\n\n")
 	}
 
 	for ec in comps {
@@ -1737,7 +1751,9 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		_mw_after(req, res)
 		return
 	}
+	_route_span := telemetry.begin_child_named("route.dispatch")
 	_app_route(user, req, res)
+	telemetry.span_end(_route_span)
 	_mw_after(req, res)
 }
 

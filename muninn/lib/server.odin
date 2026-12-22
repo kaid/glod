@@ -690,7 +690,7 @@ password_needs_rehash :: proc(record: string) -> bool {
 // ---------------------------------------------------------------------------
 
 find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
-	span := telemetry.begin_named("db.user")
+	span := telemetry.begin_child_named("db.user")
 	defer telemetry.span_end(span)
 	if id <= 0 do return {}, false
 	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE id = ?1")
@@ -802,7 +802,7 @@ create_user :: proc(username, display_name, password: string) -> (id: i64, err: 
 }
 
 authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
-	span := telemetry.begin_named("auth.authenticate")
+	span := telemetry.begin_child_named("auth.authenticate")
 	defer telemetry.span_end(span)
 	uname := strings.trim_space(username)
 	if len(uname) == 0 || len(password) == 0 do return {}, false
@@ -993,7 +993,7 @@ assigned_editor_name :: proc(story_id: i64) -> string {
 }
 
 get_story :: proc(id: i64) -> (story: Story, ok: bool) {
-	span := telemetry.begin_named("db.get_story")
+	span := telemetry.begin_child_named("db.get_story")
 	defer telemetry.span_end(span)
 	if id <= 0 do return {}, false
 	stmt := db_prepare(strings.concatenate([]string{STORY_SELECT, "WHERE s.id = ?1"}, context.allocator))
@@ -1093,7 +1093,7 @@ fts_match_query :: proc(raw: string) -> string {
 
 // Feed query with optional tag filter, full-text LIKE search and pagination.
 feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "") -> (out: []Story, total: int, effective_page: int) {
-	span := telemetry.begin_named("db.feed_query")
+	span := telemetry.begin_child_named("db.feed_query")
 	defer telemetry.span_end(span)
 	psize := page_size
 	if psize <= 0 do psize = 8
@@ -2320,7 +2320,7 @@ comment_count :: proc(story_id: i64) -> int {
 }
 
 list_comments :: proc(story_id: i64) -> []Comment {
-	span := telemetry.begin_named("db.list_comments")
+	span := telemetry.begin_child_named("db.list_comments")
 	defer telemetry.span_end(span)
 	out := make([dynamic]Comment, 0, 4)
 	stmt := db_prepare(`SELECT c.id, c.story_id, c.author_id, c.body, c.created_at, u.username, u.display_name, c.parent_id, c.hidden
@@ -2399,7 +2399,7 @@ parse_comment_mentions :: proc(text: string) -> []string {
 }
 
 create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i64, string) {
-	span := telemetry.begin_named("db.create_comment")
+	span := telemetry.begin_child_named("db.create_comment")
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
 	st, found := get_story(story_id)
@@ -2595,7 +2595,7 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 }
 
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) {
-	span := telemetry.begin_named("story.publish")
+	span := telemetry.begin_child_named("story.publish")
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
 	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
@@ -4019,7 +4019,7 @@ image_dimensions_safe :: proc(data: []u8) -> bool {
 }
 
 save_upload :: proc(actor_id: i64, data: []u8, ext: string) -> (result: Upload_Result, err: string) {
-	span := telemetry.begin_named("media.upload")
+	span := telemetry.begin_child_named("media.upload")
 	defer telemetry.span_end(span)
 	if actor_id <= 0 do return {}, "Not signed in."
 	if len(data) == 0 do return {}, "empty image"
@@ -4048,7 +4048,7 @@ save_upload :: proc(actor_id: i64, data: []u8, ext: string) -> (result: Upload_R
 }
 
 replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Upload_Result, err: string) {
-	span := telemetry.begin_named("media.replace")
+	span := telemetry.begin_child_named("media.replace")
 	defer telemetry.span_end(span)
 	if actor_id <= 0 do return {}, "Not signed in."
 	if !valid_upload_name(name) do return {}, "Image not found."
