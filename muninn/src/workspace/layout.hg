@@ -17,6 +17,7 @@ Active_Nav :: enum u8 {
 	Audit,
 	Inbox,
 	Saved,
+	Pages,
 }
 
 nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
@@ -45,6 +46,7 @@ active_nav_for :: proc(path: string) -> Active_Nav {
 	case strings.has_prefix(p, "/workspace/audit"): return .Audit
 	case strings.has_prefix(p, "/workspace/notifications"): return .Inbox
 	case strings.has_prefix(p, "/workspace/bookmarks"): return .Saved
+	case strings.has_prefix(p, "/workspace/pages"): return .Pages
 	}
 	return .None
 }
@@ -103,6 +105,9 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write" data-ui-id="nav.write"><Icon name="edit" size="sm" /><span>Write</span></a>
 					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories"><Icon name="list" size="sm" /><span>Stories</span></a>
 					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media" data-ui-id="nav.media"><Icon name="image" size="sm" /><span>Media</span></a>
+					{#if ctx.is_staff}
+					<a class={nav_class(ctx.active_nav, .Pages)} href="/workspace/pages" data-ui-id="nav.pages"><Icon name="list" size="sm" /><span>Pages</span></a>
+					{/if}
 				</div>
 				{#if ctx.is_staff}
 				<div class="admin-nav-group">
@@ -168,6 +173,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories">Stories</a>
 				<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media" data-ui-id="nav.media">Media</a>
 				{#if ctx.is_staff}
+					<a class={nav_class(ctx.active_nav, .Pages)} href="/workspace/pages" data-ui-id="nav.pages">Pages</a>
 					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview" data-ui-id="nav.overview">Overview</a>
 					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments" data-ui-id="nav.comments">Comments</a>
 					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports" data-ui-id="nav.reports">Reported comments</a>

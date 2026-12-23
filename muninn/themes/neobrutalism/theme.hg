@@ -106,6 +106,16 @@
 		</section>
 	</div>
 </div>
+{#if ctx.home.has_manifest}
+<section class="manifesto-strip" aria-labelledby="manifesto-title">
+	<div class="manifesto-strip-inner">
+		<p class="manifesto-kicker">MANIFESTO / 关于</p>
+		<h2 class="manifesto-title" id="manifesto-title">{ctx.home.manifest.title}</h2>
+		<div class="manifesto-body">{@html ctx.home.manifest.body_html}</div>
+		<a class="manifesto-link" href="{ctx.home.manifest.href}">Read the full page →</a>
+	</div>
+</section>
+{/if}
 </template>
 
 <template name="story">
@@ -296,5 +306,24 @@
 			<a class="{ctx.andvari.button_sm}" href="/">Browse all stories</a>
 		</div>
 	{/if}
+</div>
+</template>
+
+<template name="page">
+<div class="page-wrap">
+	<article class="page-article">
+		<header class="page-header">
+			<p class="page-kicker">PAGE</p>
+			<h1 class="page-title">{ctx.page_data.title}</h1>
+			{#if ctx.page_data.excerpt != ""}
+				<p class="page-excerpt">{ctx.page_data.excerpt}</p>
+			{/if}
+		</header>
+		<div class="page-body">{@html ctx.page_data.body_html}</div>
+		<footer class="page-footer">
+			<a href="/">← Back to home</a>
+			{#if ctx.page_data.updated != ""}<span>{ctx.page_data.updated}</span>{/if}
+		</footer>
+	</article>
 </div>
 </template>

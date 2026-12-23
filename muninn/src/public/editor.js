@@ -1124,7 +1124,12 @@
   var saveTimers = new WeakMap();
   var saving = new WeakMap();
 
+  function autosaveEnabled(form) {
+    return !(form && form.getAttribute('data-editor-autosave') === 'off');
+  }
+
   function scheduleAutosave(form) {
+    if (!autosaveEnabled(form)) return;
     var prev = saveTimers.get(form);
     if (prev) clearTimeout(prev);
     var timer = setTimeout(function () { autosave(form); }, 1400);
@@ -1132,6 +1137,7 @@
   }
 
   async function autosave(form) {
+    if (!autosaveEnabled(form)) return;
     if (saving.get(form)) return;
     var idField = form.querySelector('input[name="id"]');
     var titleField = form.querySelector('input[name="title"]');
@@ -1579,7 +1585,15 @@
       setStatus(form, 'Unsaved changes');
       scheduleHistory(form);
       scheduleAutosave(form);
-    } else if (target.matches('input[name="title"], input[name="subtitle"], input[name="tags"]')) {
+    } else if (target.matches('input[name="slug"]')) {
+      var slugPreview = form.querySelector('[data-slug-preview]');
+      if (slugPreview) {
+        var preview = String(target.value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+        slugPreview.textContent = preview || 'slug';
+      }
+      syncSource(form);
+      setStatus(form, 'Unsaved changes');
+    } else if (target.matches('input[name="title"], input[name="subtitle"], input[name="tags"], input[name="excerpt"]')) {
       syncSource(form);
       setStatus(form, 'Unsaved changes');
       scheduleAutosave(form);
@@ -1782,6 +1796,11 @@
     if (ev.target && ev.target.closest && ev.target.closest('[data-drag-handle]')) return;
     // Drag state is only started from the handle; other clicks leave it alone.
   });
+
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target && ev.target.closest ? ev.target.closest('form[data-editor-form]') : null;
+    if (form) syncSource(form);
+  }, true);
 
   ensureEditors();
   setInterval(function () {

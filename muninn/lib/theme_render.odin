@@ -300,12 +300,29 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	if len(desc) == 0 do desc = "A quiet place for thoughtful stories, written by people like you."
 	head_title := len(q) > 0 ? fmt.tprintf("Search: %s — %s", q, site_name()) : site_name()
 	base_path := "/"
+	has_manifest := false
+	manifest_val := v_obj()
+	if mp, mok := get_page_by_slug("manifest", true); mok {
+		has_manifest = true
+		m_title := len(mp.title) > 0 ? mp.title : "Manifesto"
+		m_desc := strings.trim_space(mp.excerpt)
+		if len(m_desc) == 0 do m_desc = excerpt(mp.body, 170)
+		manifest_val = v_obj(
+			Pair{"title", v_str(m_title)},
+			Pair{"excerpt", v_str(m_desc)},
+			Pair{"body_html", v_str(enhance_img_srcset(story_html(mp.body), "(min-width: 760px) 720px, 100vw"))},
+			Pair{"href", v_str(page_public_href("manifest"))},
+			Pair{"updated", v_str(format_date(mp.published_at > 0 ? mp.published_at : mp.updated_at))},
+		)
+	}
 	obj_put(&root, "home", v_obj(
 		Pair{"heading", v_str(heading)},
 		Pair{"stories", v_list(cards)},
 		Pair{"pinned_stories", v_list(pinned_cards)},
 		Pair{"has_pinned", v_bool(len(pinned_cards) > 0)},
 		Pair{"pinned_count", v_int(i64(len(pinned_cards)))},
+		Pair{"manifest", manifest_val},
+		Pair{"has_manifest", v_bool(has_manifest)},
 		Pair{"count", v_int(i64(total))},
 		Pair{"tags", v_list(tag_vals)},
 		Pair{"has_tags", v_bool(len(tag_vals) > 0)},
@@ -332,6 +349,25 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"page_label", v_str(fmt.tprintf("Page %d of %d", cur_page, pages))},
 	))
 	theme_attach_header(&root, "home", q, head_title, desc, "/")
+	return root
+}
+
+theme_page_root :: proc(uid: i64, p: Page) -> Value {
+	root := theme_base_root(uid)
+	title := len(p.title) > 0 ? p.title : "Page"
+	desc := strings.trim_space(p.excerpt)
+	if len(desc) == 0 do desc = excerpt(p.body, 170)
+	body_html := enhance_img_srcset(story_html(p.body), "(min-width: 760px) 720px, 100vw")
+	obj_put(&root, "page_data", v_obj(
+		Pair{"title", v_str(title)},
+		Pair{"slug", v_str(p.slug)},
+		Pair{"excerpt", v_str(desc)},
+		Pair{"body_html", v_str(body_html)},
+		Pair{"href", v_str(page_public_href(p.slug))},
+		Pair{"author_name", v_str(p.author_name)},
+		Pair{"updated", v_str(format_date(p.published_at > 0 ? p.published_at : p.updated_at))},
+	))
+	theme_attach_header(&root, "page", "", fmt.tprintf("%s — %s", title, site_name()), desc, page_public_href(p.slug))
 	return root
 }
 
@@ -1049,6 +1085,18 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		page := get_value_path(root, "page")
 		canonical := value_to_string(obj_field(page, "canonical"))
 		return theme_render_html(req, res, theme_slug, "tag", root, title, desc, canonical, nil, "")
+	}
+	if strings.has_prefix(path, "/p/") && strings.count(path, "/") == 2 {
+		slug := theme_url_decode(path[3:])
+		doc, ok := get_page_by_slug(slug, true)
+		if !ok do return false
+		root := theme_page_root(uid, doc)
+		title_text := len(doc.title) > 0 ? doc.title : "Page"
+		desc := strings.trim_space(doc.excerpt)
+		if len(desc) == 0 do desc = excerpt(doc.body, 170)
+		title := fmt.tprintf("%s — %s", title_text, site_name())
+		canonical := page_public_href(doc.slug)
+		return theme_render_html(req, res, theme_slug, "page", root, title, desc, canonical, nil, "")
 	}
 	return false
 }

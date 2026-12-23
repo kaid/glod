@@ -357,6 +357,19 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE TABLE IF NOT EXISTS pages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  author_id INTEGER NOT NULL DEFAULT 0,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL DEFAULT '',
+  excerpt TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  published_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 CREATE TABLE IF NOT EXISTS themes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug TEXT NOT NULL UNIQUE,
@@ -466,7 +479,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 21
+CURRENT_SCHEMA_VERSION :: 22
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -1059,6 +1072,140 @@ set_story_pinned :: proc(story_id, actor_id: i64, pinned: bool) -> string {
 	_ = sqlite3_bind_int64(up, 2, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not update pin."
 	record_audit(actor_id, pinned ? "story_pin" : "story_unpin", "story", story_id, pinned ? "pinned to home" : "unpinned from home")
+	return ""
+}
+
+PAGE_SELECT :: `SELECT p.id, p.author_id, p.slug, p.title, p.excerpt, p.body, p.status, p.created_at, p.updated_at, p.published_at, COALESCE(u.display_name, '') FROM pages p LEFT JOIN users u ON u.id = p.author_id `
+
+page_from_row :: proc(stmt: ^SQLite3_Stmt) -> Page {
+	return Page{
+		id = sqlite3_column_int64(stmt, 0),
+		author_id = sqlite3_column_int64(stmt, 1),
+		slug = stmt_col_text(stmt, 2),
+		title = stmt_col_text(stmt, 3),
+		excerpt = stmt_col_text(stmt, 4),
+		body = stmt_col_text(stmt, 5),
+		status = stmt_col_text(stmt, 6),
+		created_at = sqlite3_column_int64(stmt, 7),
+		updated_at = sqlite3_column_int64(stmt, 8),
+		published_at = sqlite3_column_int64(stmt, 9),
+		author_name = stmt_col_text(stmt, 10),
+	}
+}
+
+list_pages :: proc() -> []Page {
+	out := make([dynamic]Page, 0, 16)
+	sql := strings.concatenate([]string{PAGE_SELECT, "ORDER BY p.updated_at DESC, p.id DESC"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	for sqlite3_step(stmt) == SQLITE_ROW do append(&out, page_from_row(stmt))
+	return out[:]
+}
+
+get_page_by_id :: proc(id: i64) -> (Page, bool) {
+	if id <= 0 do return {}, false
+	sql := strings.concatenate([]string{PAGE_SELECT, "WHERE p.id = ?1"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return page_from_row(stmt), true
+}
+
+get_page_by_slug :: proc(slug: string, published_only := false) -> (Page, bool) {
+	clean := normalize_page_slug(slug)
+	if len(clean) == 0 do return {}, false
+	where_sql := published_only ? "WHERE p.slug = ?1 AND p.status = 'published'" : "WHERE p.slug = ?1"
+	sql := strings.concatenate([]string{PAGE_SELECT, where_sql}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return {}, false
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, clean)
+	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	return page_from_row(stmt), true
+}
+
+page_slug_taken :: proc(slug: string, exclude_id: i64) -> bool {
+	stmt := db_prepare("SELECT COUNT(*) FROM pages WHERE slug = ?1 AND id != ?2")
+	if stmt == nil do return true
+	defer _ = sqlite3_finalize(stmt)
+	stmt_bind_text(stmt, 1, slug)
+	_ = sqlite3_bind_int64(stmt, 2, exclude_id)
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0) > 0
+	return true
+}
+
+save_page :: proc(actor_id, page_id: i64, slug_raw, title_raw, excerpt_raw, body_raw: string, publish: bool) -> (i64, string) {
+	if actor_id <= 0 do return 0, "Not signed in."
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return 0, "Forbidden."
+	slug := normalize_page_slug(slug_raw)
+	if len(slug) == 0 do return 0, "Slug is required (lowercase letters, numbers, hyphens)."
+	title := strings.trim_space(title_raw)
+	if len(title) > PAGE_TITLE_MAX do return 0, fmt.tprintf("Title is too long (max %d characters).", PAGE_TITLE_MAX)
+	excerpt := strings.trim_space(excerpt_raw)
+	if len(excerpt) > PAGE_EXCERPT_MAX do return 0, fmt.tprintf("Excerpt is too long (max %d characters).", PAGE_EXCERPT_MAX)
+	if len(body_raw) > PAGE_BODY_MAX do return 0, "Page body is too long (max 256 KB)."
+	body := story_html(body_raw)
+	if len(body) > PAGE_BODY_MAX do return 0, "Page body is too long (max 256 KB)."
+	if publish {
+		if len(title) == 0 do return 0, "Add a title before publishing."
+		if !body_has_content(body) do return 0, "Write something before publishing."
+	}
+	if page_slug_taken(slug, page_id) do return 0, fmt.tprintf("Slug /p/%s is already used by another page.", slug)
+	now := now_unix()
+	status := publish ? "published" : "draft"
+	if page_id > 0 {
+		existing, ok := get_page_by_id(page_id)
+		if !ok do return 0, "Page not found."
+		published_at := i64(0)
+		if publish do published_at = existing.published_at > 0 ? existing.published_at : now
+		up := db_prepare("UPDATE pages SET slug = ?1, title = ?2, excerpt = ?3, body = ?4, status = ?5, updated_at = ?6, published_at = ?7 WHERE id = ?8")
+		if up == nil do return 0, "Database error."
+		defer _ = sqlite3_finalize(up)
+		stmt_bind_text(up, 1, slug)
+		stmt_bind_text(up, 2, title)
+		stmt_bind_text(up, 3, excerpt)
+		stmt_bind_text(up, 4, body)
+		stmt_bind_text(up, 5, status)
+		_ = sqlite3_bind_int64(up, 6, now)
+		_ = sqlite3_bind_int64(up, 7, published_at)
+		_ = sqlite3_bind_int64(up, 8, page_id)
+		if sqlite3_step(up) != SQLITE_DONE do return 0, "Could not save page."
+		record_audit(actor_id, publish ? "page_publish" : "page_save", "page", page_id, slug)
+		return page_id, ""
+	}
+	ins := db_prepare("INSERT INTO pages (author_id, slug, title, excerpt, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)")
+	if ins == nil do return 0, "Database error."
+	defer _ = sqlite3_finalize(ins)
+	_ = sqlite3_bind_int64(ins, 1, actor_id)
+	stmt_bind_text(ins, 2, slug)
+	stmt_bind_text(ins, 3, title)
+	stmt_bind_text(ins, 4, excerpt)
+	stmt_bind_text(ins, 5, body)
+	stmt_bind_text(ins, 6, status)
+	_ = sqlite3_bind_int64(ins, 7, now)
+	_ = sqlite3_bind_int64(ins, 8, publish ? now : 0)
+	if sqlite3_step(ins) != SQLITE_DONE do return 0, "Could not save page."
+	new_id := sqlite3_last_insert_rowid(g_db)
+	record_audit(actor_id, publish ? "page_publish" : "page_save", "page", new_id, slug)
+	return new_id, ""
+}
+
+delete_page :: proc(actor_id, page_id: i64) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Forbidden."
+	page, ok := get_page_by_id(page_id)
+	if !ok do return "Page not found."
+	stmt := db_prepare("DELETE FROM pages WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, page_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not delete page."
+	record_audit(actor_id, "page_delete", "page", page_id, page.slug)
 	return ""
 }
 

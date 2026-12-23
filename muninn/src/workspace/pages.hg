@@ -1,0 +1,348 @@
+<script lang="odin">
+import app "muninn:lib"
+
+Page_Row :: struct {
+	id_raw:       string,
+	title:        string,
+	slug:         string,
+	excerpt:      string,
+	status:       string,
+	status_class: string,
+	updated:      string,
+	public_href:  string,
+	edit_href:    string,
+	is_manifest:  bool,
+	is_published: bool,
+}
+
+State :: struct {
+	editing:         bool,
+	is_new:          bool,
+	id_raw:          string,
+	slug:            string,
+	slug_preview:    string,
+	title:           string,
+	excerpt:         string,
+	body:            string,
+	is_published:    bool,
+	public_href:     string,
+	updated:         string,
+	status_note:     string,
+	publish_label:   string,
+	primary_class:   string,
+	secondary_class: string,
+	ghost_class:     string,
+	danger_class:    string,
+	pages:           []Page_Row,
+	flash:           string,
+	error:           string,
+}
+
+Props :: struct {
+	editing:      bool,
+	is_new:       bool,
+	id_raw:       string,
+	slug:         string,
+	slug_preview: string,
+	title:        string,
+	excerpt:      string,
+	body:         string,
+	is_published: bool,
+	public_href:  string,
+	updated:      string,
+	status_note:  string,
+	pages:        []Page_Row,
+	flash:        string,
+	error:        string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	error_text := hg.load_form_error(req)
+	flash := ""
+	if hg.load_query(req, "saved") == "1" do flash = "Page saved."
+	else if hg.load_query(req, "deleted") == "1" do flash = "Page deleted."
+	id_param := app.trim(hg.load_query(req, "id"))
+	if len(id_param) > 0 {
+		is_new := id_param == "new"
+		page: app.Page
+		if !is_new {
+			pid, pok := app.parse_i64(id_param)
+			if !pok || pid <= 0 do return {}, "Page not found."
+			found: bool
+			page, found = app.get_page_by_id(pid)
+			if !found do return {}, "Page not found."
+		}
+		slug := page.slug
+		title := page.title
+		excerpt := page.excerpt
+		body := page.body
+		if v, has := hg.load_form_value(req, "slug"); has do slug = v
+		if v, has := hg.load_form_value(req, "title"); has do title = v
+		if v, has := hg.load_form_value(req, "excerpt"); has do excerpt = v
+		if v, has := hg.load_form_value(req, "body"); has do body = v
+		preview := app.normalize_page_slug(slug)
+		if len(preview) == 0 do preview = "slug"
+		published := page.status == "published"
+		note := "Draft"
+		if published do note = "Published"
+		return Props{
+			editing = true,
+			is_new = is_new,
+			id_raw = is_new ? "" : app.i64_string(page.id),
+			slug = slug,
+			slug_preview = preview,
+			title = title,
+			excerpt = excerpt,
+			body = body,
+			is_published = published,
+			public_href = app.page_public_href(app.normalize_page_slug(slug)),
+			updated = app.format_date(page.updated_at),
+			status_note = note,
+			flash = flash,
+			error = error_text,
+		}, ""
+	}
+	all := app.list_pages()
+	rows := make([]Page_Row, len(all))
+	for p, i in all {
+		title := p.title
+		if len(title) == 0 do title = "Untitled page"
+		published := p.status == "published"
+		rows[i] = Page_Row{
+			id_raw = app.i64_string(p.id),
+			title = title,
+			slug = p.slug,
+			excerpt = p.excerpt,
+			status = published ? "Published" : "Draft",
+			status_class = published ? "status-badge status-published" : "status-badge status-draft",
+			updated = app.format_date(p.updated_at),
+			public_href = app.page_public_href(p.slug),
+			edit_href = app.page_edit_href(p.id),
+			is_manifest = p.slug == "manifest",
+			is_published = published,
+		}
+	}
+	return Props{pages = rows, flash = flash, error = error_text}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.editing = props.editing
+	ctx.is_new = props.is_new
+	ctx.id_raw = props.id_raw
+	ctx.slug = props.slug
+	ctx.slug_preview = props.slug_preview
+	ctx.title = props.title
+	ctx.excerpt = props.excerpt
+	ctx.body = props.body
+	ctx.is_published = props.is_published
+	ctx.public_href = props.public_href
+	ctx.updated = props.updated
+	ctx.status_note = props.status_note
+	ctx.pages = props.pages
+	ctx.flash = props.flash
+	ctx.error = props.error
+	ctx.primary_class = app.button_classes_by_name("default", "default", "")
+	ctx.secondary_class = app.button_classes_by_name("outline", "default", "")
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.danger_class = app.button_classes_by_name("destructive", "sm", "")
+	ctx.publish_label = props.is_published ? "Update page" : "Publish page"
+}
+
+@(form_action)
+pages_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	if !app.is_staff_role(role) do return server.Form_Result{status = 403, message = "Forbidden."}
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	id_raw := app.trim(hg.form_get(&fd, "id"))
+	page_id := app.parse_i64_or_zero(id_raw)
+	if intent == "delete" {
+		err := app.delete_page(uid, page_id)
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		return server.Form_Result{redirect = "/workspace/pages?deleted=1"}
+	}
+	if intent == "save_draft" || intent == "publish" {
+		slug := hg.form_get(&fd, "slug")
+		title := hg.form_get(&fd, "title")
+		excerpt := hg.form_get(&fd, "excerpt")
+		body := hg.form_get(&fd, "body")
+		saved_id, err := app.save_page(uid, page_id, slug, title, excerpt, body, intent == "publish")
+		if len(err) > 0 {
+			values := make([]server.Form_Value, 5)
+			values[0] = server.Form_Value{name = "id", value = len(id_raw) > 0 ? id_raw : "new"}
+			values[1] = server.Form_Value{name = "slug", value = slug}
+			values[2] = server.Form_Value{name = "title", value = title}
+			values[3] = server.Form_Value{name = "excerpt", value = excerpt}
+			values[4] = server.Form_Value{name = "body", value = body}
+			return server.Form_Result{status = 400, message = err, values = values}
+		}
+		return server.Form_Result{redirect = app.page_edit_href(saved_id, true)}
+	}
+	return server.Form_Result{redirect = "/workspace/pages"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	title := ctx.editing ? app.page_head_title(ctx.title) : "Pages — Workspace — Muninn"
+	return hg.Head{title = title}
+}
+</script>
+<template>
+	<div class="pages-page">
+		{#if !ctx.editing}
+			<header class="stories-head">
+				<div>
+					<span class="stories-kicker">Content</span>
+					<h1 class="stories-title">Pages</h1>
+					<p class="stories-sub">Standalone pages such as <code>manifest</code>, About, and Contact. The page with slug <code>manifest</code> supplies the Manifesto section on the home page.</p>
+				</div>
+				<div class="stories-head-actions">
+					<Button label="New page" href="/workspace/pages?id=new" />
+				</div>
+			</header>
+			{#if len(ctx.error) > 0}
+				<div class="admin-error" role="alert">{ctx.error}</div>
+			{/if}
+			{#if len(ctx.flash) > 0}
+				<div class="admin-flash" role="status">{ctx.flash}</div>
+			{/if}
+			{#if len(ctx.pages) == 0}
+				<EmptyState title="No pages yet" description="Create a page with slug manifest to populate the home page Manifesto section." action_label="New page" action_href="/workspace/pages?id=new" />
+			{:else}
+				<div class="stories-list story-list">
+					{#each ctx.pages as p (p.id_raw)}
+						<article class="stories-row story-row">
+							<div class="stories-main story-main">
+								<div class="stories-meta story-meta">
+									<span class={p.status_class}>{p.status}</span>
+									{#if p.is_manifest}<span class="status-badge status-pinned">Manifesto</span>{/if}
+									<span class="story-date pages-slug">{p.slug}</span>
+									<span class="story-date">{p.updated}</span>
+								</div>
+								<a class="story-title-link" href={p.edit_href}>
+									<h2 class="story-title">{p.title}</h2>
+								</a>
+								{#if len(p.excerpt) > 0}
+									<p class="stories-excerpt story-excerpt">{p.excerpt}</p>
+								{/if}
+							</div>
+							<div class="story-actions">
+								<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
+									<a class="story-menu-item" href={p.edit_href}>Edit</a>
+									{#if p.is_published}
+										<a class="story-menu-item" href={p.public_href} target="_blank" rel="noopener">View ↗</a>
+									{/if}
+									<button class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw}>Delete page</button>
+								</Dropdown>
+							</div>
+						</article>
+					{/each}
+				</div>
+			{/if}
+			<Dialog id="page-delete-dialog" title="Delete page?" close_label="Close delete dialog">
+				<p class="confirm-copy">This permanently removes the page and its public route. This cannot be undone.</p>
+				<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
+					<input type="hidden" name="id" value="" data-confirm-id="1" />
+					<input type="hidden" name="intent" value="delete" />
+					<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
+					<button class={ctx.danger_class} type="submit">Delete page</button>
+				</form>
+			</Dialog>
+		{:else}
+			<div class="editor-page pages-editor-page">
+				{#if len(ctx.error) > 0}
+					<div class="admin-error" role="alert">{ctx.error}</div>
+				{/if}
+				{#if len(ctx.flash) > 0}
+					<div class="admin-flash" role="status">{ctx.flash}</div>
+				{/if}
+				<form method="POST" action="/workspace/pages" class="editor-form" data-editor-form="1" data-editor-autosave="off" data-ui-id="page.editor.form">
+					<input type="hidden" name="id" value={ctx.id_raw} />
+					<div class="editor-topbar">
+						<a class="editor-back icon-button" href="/workspace/pages" data-ui-id="page.editor.back"><Icon name="arrow-left" size="sm" /><span>Pages</span></a>
+						<span class="editor-status" data-save-status="1">{ctx.status_note}</span>
+						<span class="editor-words" data-word-count="1"></span>
+						<div class="editor-actions">
+							{#if ctx.is_published}
+								<a class={ctx.secondary_class} href={ctx.public_href} target="_blank" rel="noopener">View page ↗</a>
+							{/if}
+							<button class={ctx.secondary_class} type="submit" name="intent" value="save_draft" data-ui-id="page.editor.save">Save draft</button>
+							<button class={ctx.primary_class} type="submit" name="intent" value="publish" data-ui-id="page.editor.publish">{ctx.publish_label}</button>
+							{#if !ctx.is_new}
+								<button class="editor-icon-btn page-delete-trigger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={ctx.id_raw} title="Delete page" aria-label="Delete page"><Icon name="trash" size="sm" /></button>
+							{/if}
+						</div>
+					</div>
+					<input class="editor-title" name="title" placeholder="Title" autocomplete="off" value={ctx.title} />
+					<input class="editor-subtitle" name="excerpt" placeholder="Short summary or dek" autocomplete="off" value={ctx.excerpt} />
+					<div class="editor-meta-row">
+						<label class="editor-tags-label" for="page-slug">Slug</label>
+						<div class="editor-page-slug-wrap">
+							<input class="editor-page-slug" id="page-slug" name="slug" value={ctx.slug} placeholder="manifest" required="required" autocomplete="off" />
+							<span class="editor-page-url"><span>/p/</span><span data-slug-preview="1">{ctx.slug_preview}</span></span>
+						</div>
+						<div class="editor-history-actions">
+							<button class="editor-icon-btn" type="button" data-editor-undo="1" disabled="disabled" aria-label="Undo" title="Undo (⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#undo"></use></svg></button>
+							<button class="editor-icon-btn" type="button" data-editor-redo="1" disabled="disabled" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#redo"></use></svg></button>
+						</div>
+					</div>
+					<input type="file" accept="image/*" data-image-input="1" style="display:none" />
+					<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
+					<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Write the page..."></div>
+					<div class="slash-menu is-hidden" data-slash-menu="1">
+						<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>
+						<button class="slash-item" type="button" data-slash="h3"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading3"></use></svg><span>Subheading</span></button>
+						<button class="slash-item" type="button" data-slash="quote"><svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"></use></svg><span>Quote</span></button>
+						<button class="slash-item" type="button" data-slash="code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code-block"></use></svg><span>Code block</span></button>
+						<button class="slash-item" type="button" data-slash="ul"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg><span>Bullet list</span></button>
+						<button class="slash-item" type="button" data-slash="ol"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-ordered"></use></svg><span>Numbered list</span></button>
+						<button class="slash-item" type="button" data-slash="hr"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"></use></svg><span>Divider</span></button>
+						<button class="slash-item" type="button" data-slash="image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image"></use></svg><span>Image</span></button>
+					</div>
+					<div class="selection-toolbar is-hidden" data-selection-toolbar="1">
+						<button type="button" data-sel="bold" title="Bold" aria-label="Bold"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bold"></use></svg></button>
+						<button type="button" data-sel="italic" title="Italic" aria-label="Italic"><svg class="icon" aria-hidden="true"><use href="/icons.svg#italic"></use></svg></button>
+						<button type="button" data-sel="code" title="Inline code" aria-label="Inline code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code"></use></svg></button>
+						<button type="button" data-sel="link" title="Link" aria-label="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
+					</div>
+					<div class="link-popover is-hidden" data-link-popover="1">
+						<input class="link-input" data-link-url="1" placeholder="https://…" />
+						<button type="button" data-link-apply="1">Apply</button>
+						<button type="button" data-link-remove="1">Remove</button>
+					</div>
+					<div class="image-toolbar is-hidden" data-image-toolbar="1">
+						<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>Alt</span></button>
+						<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>Replace</span></button>
+						<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>Remove</span></button>
+					</div>
+					<div class="editor-footer">
+						<span class="editor-hint">Saved when you publish or save draft. Formatting and images use the same editor as stories.</span>
+					</div>
+				</form>
+				<Dialog id="page-delete-dialog" title="Delete page?" close_label="Close delete dialog">
+					<p class="confirm-copy">This permanently removes the page and its public route. This cannot be undone.</p>
+					<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
+						<input type="hidden" name="id" value={ctx.id_raw} data-confirm-id="1" />
+						<input type="hidden" name="intent" value="delete" />
+						<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
+						<button class={ctx.danger_class} type="submit">Delete page</button>
+					</form>
+				</Dialog>
+			</div>
+		{/if}
+	</div>
+</template>
+<style>
+.pages-slug::before { content: "/p/"; }
+.editor-page-slug-wrap { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 220px; flex-wrap: wrap; }
+.editor-page-slug { flex: 1 1 160px; min-width: 120px; height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font: 500 13px var(--sans); border-radius: 6px; }
+.editor-page-slug:focus { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+.editor-page-url { display: inline-flex; align-items: center; color: var(--text-muted); font: 500 12px var(--mono); white-space: nowrap; }
+.page-delete-trigger { color: var(--danger) !important; }
+.pages-editor-page .admin-error, .pages-editor-page .admin-flash { margin-bottom: 14px; }
+</style>

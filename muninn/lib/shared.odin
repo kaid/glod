@@ -476,6 +476,65 @@ Story :: struct {
 	excerpt_html:     string,
 }
 
+PAGE_TITLE_MAX   :: 200
+PAGE_EXCERPT_MAX :: 400
+PAGE_BODY_MAX    :: 256 * 1024
+PAGE_SLUG_MAX    :: 80
+
+Page :: struct {
+	id:           i64,
+	author_id:    i64,
+	slug:         string,
+	title:        string,
+	excerpt:      string,
+	body:         string,
+	status:       string,
+	created_at:   i64,
+	updated_at:   i64,
+	published_at: i64,
+	author_name:  string,
+}
+
+normalize_page_slug :: proc(raw: string) -> string {
+	src := strings.trim_space(strings.to_lower(raw, context.temp_allocator))
+	b := strings.builder_make()
+	prev_dash := false
+	for i in 0 ..< len(src) {
+		if strings.builder_len(b) >= PAGE_SLUG_MAX do break
+		c := src[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+		if ok {
+			strings.write_byte(&b, c)
+			prev_dash = false
+		} else if c == '-' || c == '_' || c == ' ' || c == '\t' || c == '/' {
+			if strings.builder_len(b) > 0 && !prev_dash {
+				strings.write_byte(&b, '-')
+				prev_dash = true
+			}
+		}
+	}
+	for strings.builder_len(b) > 0 {
+		s := strings.to_string(b)
+		if s[len(s) - 1] != '-' do break
+		strings.pop_rune(&b)
+	}
+	return strings.to_string(b)
+}
+
+page_public_href :: proc(slug: string) -> string {
+	return strings.concatenate([]string{"/p/", slug}, context.allocator)
+}
+
+page_edit_href :: proc(id: i64, saved := false) -> string {
+	if saved do return fmt.tprintf("/workspace/pages?id=%d&saved=1", id)
+	return fmt.tprintf("/workspace/pages?id=%d", id)
+}
+
+page_head_title :: proc(title: string) -> string {
+	if len(title) == 0 do return "New page — Pages — Muninn"
+	return fmt.tprintf("%s — Pages — Muninn", title)
+}
+
 Story_Collaborator :: struct {
 	user_id:      i64,
 	username:     string,

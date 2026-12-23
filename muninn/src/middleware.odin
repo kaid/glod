@@ -83,7 +83,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 		admin_only := strings.has_prefix(req.path, "/workspace/settings") || strings.has_prefix(req.path, "/workspace/audit")
-		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags")
+		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags") || strings.has_prefix(req.path, "/workspace/pages")
 		if admin_only && !app.is_admin_role(role) {
 			server.respond_redirect(res, "/workspace/stories")
 			return true

@@ -24,6 +24,13 @@ admin_story_counts :: proc() -> (all, drafts, review, scheduled, published: int)
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0, 0 }
 list_pinned_stories :: proc(limit := 5) -> []Story { _ = limit; return nil }
 set_story_pinned :: proc(story_id, actor_id: i64, pinned: bool) -> string { _ = story_id; _ = actor_id; _ = pinned; return "unavailable in wasm" }
+page_from_row :: proc(stmt: ^rawptr) -> Page { _ = stmt; return {} }
+list_pages :: proc() -> []Page { return nil }
+get_page_by_id :: proc(id: i64) -> (Page, bool) { _ = id; return {}, false }
+get_page_by_slug :: proc(slug: string, published_only := false) -> (Page, bool) { _ = slug; _ = published_only; return {}, false }
+page_slug_taken :: proc(slug: string, exclude_id: i64) -> bool { _ = slug; _ = exclude_id; return false }
+save_page :: proc(actor_id, page_id: i64, slug_raw, title_raw, excerpt_raw, body_raw: string, publish: bool) -> (i64, string) { _ = actor_id; _ = page_id; _ = slug_raw; _ = title_raw; _ = excerpt_raw; _ = body_raw; _ = publish; return 0, "unavailable in wasm" }
+delete_page :: proc(actor_id, page_id: i64) -> string { _ = actor_id; _ = page_id; return "unavailable in wasm" }
 trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 purge_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
