@@ -169,7 +169,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 20);
+	assert.equal(healthJson.schema, 21);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -2056,6 +2056,24 @@ try {
 	// ---- Tag management: search, rename, merge, delete guard ----
 	let tagStory = await postForm('/workspace/write', { id: '', intent: 'publish', title: 'Tag Admin Probe', subtitle: 'Tags', tags: 'tagprobe', body: '<p>Tag body</p>', cover_image: '' }, ada);
 	assert.equal(tagStory.status, 303);
+	// Pinning: staff-only, pinned stories lead the public home with a marker.
+	const pinStoryId = Number(/\/story\/(\d+)/.exec(tagStory.res.headers.get('location') || '')[1]);
+	let pinDenied = await postForm('/workspace/stories', { story_id: String(pinStoryId), intent: 'pin', return_href: '/workspace/stories' }, carol);
+	assert.equal(pinDenied.status, 403, 'non-staff should not pin stories');
+	let pinRes = await postForm('/workspace/stories', { story_id: String(pinStoryId), intent: 'pin', return_href: '/workspace/stories?scope=mine' }, ada);
+	assert.equal(pinRes.status, 303);
+	assert.equal(pinRes.res.headers.get('location'), '/workspace/stories?scope=mine&pinned=1');
+	assert(Number(queryDb(`SELECT pinned_at FROM stories WHERE id = ${pinStoryId}`)) > 0, 'pin should set pinned_at');
+	const pinnedHome = await (await fetch(base + '/')).text();
+	const pinIndex = pinnedHome.indexOf('Tag Admin Probe');
+	const homePinnedBefore = pinnedHome.indexOf('story-pin');
+	assert(pinIndex > 0 && homePinnedBefore > 0 && homePinnedBefore < pinIndex, 'pinned story should lead home with a pinned marker');
+	const pinnedAdmin = await (await fetch(base + '/workspace/stories', { headers: { Cookie: ada } })).text();
+	assert(pinnedAdmin.includes('Unpin from home') && pinnedAdmin.includes('status-pinned'), 'workspace should expose pin state and toggle');
+	let unpinRes = await postForm('/workspace/stories', { story_id: String(pinStoryId), intent: 'unpin', return_href: '/workspace/stories' }, ada);
+	assert.equal(unpinRes.status, 303);
+	assert.equal(unpinRes.res.headers.get('location'), '/workspace/stories?unpinned=1');
+	assert.equal(Number(queryDb(`SELECT pinned_at FROM stories WHERE id = ${pinStoryId}`)), 0, 'unpin should clear pinned_at');
 	let tagListHtml = await (await fetch(base + '/workspace/tags', { headers: { Cookie: ada } })).text();
 	assert(tagListHtml.includes('tagprobe'));
 	assert(tagListHtml.includes('Rename'));

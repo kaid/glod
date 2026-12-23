@@ -95,6 +95,7 @@ theme_card_values :: proc(s: Story) -> Value {
 		Pair{"tags_text", v_str(strings.to_string(tb))},
 		Pair{"tags", v_list(tag_vals)},
 		Pair{"cover_image", v_str(s.cover_image)},
+		Pair{"pinned", v_bool(s.pinned_at > 0)},
 	)
 }
 
@@ -268,6 +269,9 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	stories, total, cur_page := feed_query(page, PAGE_SIZE, tag, q, author, sort)
 	cards := make([]Value, len(stories))
 	for s, i in stories do cards[i] = theme_card_values(s)
+	pinned := list_pinned_stories(5)
+	pinned_cards := make([]Value, len(pinned))
+	for s, i in pinned do pinned_cards[i] = theme_card_values(s)
 	tags := list_tags_with_counts()
 	tag_vals := make([]Value, len(tags))
 	tag_label := tag
@@ -299,6 +303,9 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	obj_put(&root, "home", v_obj(
 		Pair{"heading", v_str(heading)},
 		Pair{"stories", v_list(cards)},
+		Pair{"pinned_stories", v_list(pinned_cards)},
+		Pair{"has_pinned", v_bool(len(pinned_cards) > 0)},
+		Pair{"pinned_count", v_int(i64(len(pinned_cards)))},
 		Pair{"count", v_int(i64(total))},
 		Pair{"tags", v_list(tag_vals)},
 		Pair{"has_tags", v_bool(len(tag_vals) > 0)},

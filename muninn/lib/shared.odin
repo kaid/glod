@@ -465,6 +465,7 @@ Story :: struct {
 	created_at:       i64,
 	updated_at:       i64,
 	published_at:     i64,
+	pinned_at:        i64,
 	cover_image:      string,
 	tags:             []Tag_Ref,
 	preview_token:    string,

@@ -22,6 +22,8 @@ list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = 
 list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Story, int) { _ = author_id; _ = filter; return nil, 0 }
 admin_story_counts :: proc() -> (all, drafts, review, scheduled, published: int) { return 0, 0, 0, 0, 0 }
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0, 0 }
+list_pinned_stories :: proc(limit := 5) -> []Story { _ = limit; return nil }
+set_story_pinned :: proc(story_id, actor_id: i64, pinned: bool) -> string { _ = story_id; _ = actor_id; _ = pinned; return "unavailable in wasm" }
 trash_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 restore_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
 purge_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }

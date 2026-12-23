@@ -1744,6 +1744,11 @@ h1, h2, h3 { color: var(--ink); }
 	border-color: var(--admin-red) !important;
 	color: var(--admin-red) !important;
 }
+.admin-shell .admin-content .status-pinned {
+	background: var(--admin-blue) !important;
+	color: #fff !important;
+	border-color: var(--admin-ink) !important;
+}
 
 /* story lists & bookmarks */
 .admin-shell .admin-content .stories-list,
@@ -4490,4 +4495,23 @@ input:checked + .andvari-switch-track .andvari-switch-thumb { transform: transla
 	.auth-wrap { padding: 32px 14px 64px; }
 	.auth-card { padding: 24px; }
 	.auth-title { font-size: 28px; }
+}
+
+/* pinned story marker (public cards) */
+.story-pin {
+	display: inline-flex;
+	align-items: center;
+	min-height: 20px;
+	padding: 0 6px;
+	border: 1.5px solid currentColor;
+	background: #F7C41A;
+	color: #0D0D0B;
+	border-color: #0D0D0B;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 9px;
+	font-weight: 500;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	line-height: 1;
+	white-space: nowrap;
 }

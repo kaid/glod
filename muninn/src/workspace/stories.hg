@@ -20,6 +20,8 @@ Story_Item :: struct {
 	can_edit:      bool,
 	is_draft:      bool,
 	is_review:     bool,
+	is_pinned:     bool,
+	can_pin:       bool,
 	can_preview:   bool,
 	is_coauthored: bool,
 	owner_text:    string,
@@ -356,6 +358,8 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 			can_edit     = !is_trash,
 			is_draft     = !is_trash && s.status == "draft",
 			is_review    = !is_trash && s.status == "review",
+			is_pinned    = s.pinned_at > 0,
+			can_pin      = is_staff && !is_trash && s.status == "published",
 			can_preview  = !is_trash && s.status != "published",
 			is_coauthored = s.author_id != uid,
 			owner_text   = s.author_id != uid ? fmt.tprintf("by %s", s.author_name) : "",
@@ -429,6 +433,10 @@ load_my_stories :: proc(req: ^hg.Load_Request, is_staff: bool) -> (Props, string
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
 	} else if hg.load_query(req, "updated") == "1" {
 		flash = "Story updated."
+	} else if hg.load_query(req, "pinned") == "1" {
+		flash = "Story pinned to home."
+	} else if hg.load_query(req, "unpinned") == "1" {
+		flash = "Story unpinned from home."
 	} else if hg.load_query(req, "view_deleted") == "1" {
 		flash = "Saved view removed."
 	} else if hg.load_query(req, "view_saved") == "1" {
@@ -539,6 +547,8 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			edit_href = app.write_path(s.id),
 			view_href = app.story_path(s.id),
 			is_review = s.status == "review",
+			is_pinned = s.pinned_at > 0,
+			can_pin = s.status == "published",
 			assigned_label = assigned_label,
 			assigned_me = s.assigned_editor_id == uid && uid > 0,
 			unassigned = s.assigned_editor_id == 0,
@@ -585,6 +595,10 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
 	} else if hg.load_query(req, "updated") == "1" {
 		flash = "Story updated."
+	} else if hg.load_query(req, "pinned") == "1" {
+		flash = "Story pinned to home."
+	} else if hg.load_query(req, "unpinned") == "1" {
+		flash = "Story unpinned from home."
 	} else if hg.load_query(req, "view_deleted") == "1" {
 		flash = "Saved view removed."
 	} else if hg.load_query(req, "view_saved") == "1" {
@@ -753,6 +767,20 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		}
 		fallback := bulk_staff ? "/workspace/stories" : "/workspace/stories?scope=mine"
 		return server.Form_Result{redirect = app.stories_bulk_redirect(return_href, fallback, count)}
+	}
+	if intent == "pin" || intent == "unpin" {
+		if !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
+		sid_raw := app.trim(hg.form_get(&fd, "story_id"))
+		if len(sid_raw) == 0 do sid_raw = app.trim(hg.form_get(&fd, "id"))
+		sid, sok := app.parse_i64(sid_raw)
+		if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+		err := app.set_story_pinned(sid, uid, intent == "pin")
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		query := intent == "pin" ? "pinned=1" : "unpinned=1"
+		if len(app.trim(return_href)) > 0 {
+			return server.Form_Result{redirect = app.stories_return_redirect(return_href, "/workspace/stories", query)}
+		}
+		return server.Form_Result{redirect = app.admin_append_query("/workspace/stories", query)}
 	}
 	if intent == "approve" || intent == "request_changes" || intent == "assign_me" {
 		if !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
@@ -929,6 +957,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="stories-main my-main">
 						<div class="stories-meta my-meta">
 							<span class={item.badge_class}>{item.status}</span>
+							{#if item.is_pinned}<span class="status-badge status-pinned">Pinned</span>{/if}
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
 							<span class="story-assigned">{item.assigned_label}</span>
@@ -968,6 +997,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="preview_link" />
 										<button class="my-menu-item" type="submit">Preview link</button>
+									</form>
+								{/if}
+								{#if item.can_pin}
+									<form class="my-menu-form" method="POST" action="/workspace/stories">
+										<input type="hidden" name="story_id" value={item.id_raw} />
+										<input type="hidden" name="return_href" value={ctx.current_href} />
+										<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
+										<button class="my-menu-item" type="submit">{item.is_pinned ? "Unpin from home" : "Pin to home"}</button>
 									</form>
 								{/if}
 								<a class="my-menu-item" href={item.edit_href}>Edit</a>
@@ -1096,6 +1133,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="stories-main story-main">
 						<div class="stories-meta story-meta">
 							<span class={item.status_class}>{item.status}</span>
+							{#if item.is_pinned}<span class="status-badge status-pinned">Pinned</span>{/if}
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
 							<span class="story-assigned">{item.assigned_label}</span>
@@ -1126,6 +1164,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="intent" value="assign_me" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<button class="story-menu-item" type="submit">Assign to me</button>
+								</form>
+							{/if}
+							{#if item.can_pin}
+								<form class="story-menu-form" method="POST" action="/workspace/stories">
+									<input type="hidden" name="story_id" value={item.id_raw} />
+									<input type="hidden" name="return_href" value={ctx.current_href} />
+									<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
+									<button class="story-menu-item" type="submit">{item.is_pinned ? "Unpin from home" : "Pin to home"}</button>
 								</form>
 							{/if}
 							<a class="story-menu-item" href={item.edit_href}>Edit</a>
@@ -1197,6 +1243,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .status-review { background: #fff1d6; color: #7a4b00; }
 .status-scheduled { background: #e8f0ff; color: #1d4ed8; }
 .status-trash { background: #fde8e8; color: #b42318; }
+.status-pinned { background: #e8f0ff; color: #1d4ed8; }
 .stories-title-link { text-decoration: none; color: inherit; }
 .my-title, .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .my-title.is-muted { color: var(--text-muted); }

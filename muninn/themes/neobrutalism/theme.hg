@@ -66,6 +66,9 @@
 						<span class="meta-text">{story.author_name}</span>
 						<span class="meta-dot">·</span>
 						<span class="meta-text">{story.date}</span>
+						{#if story.pinned}
+							<span class="story-pin">Pinned</span>
+						{/if}
 					</div>
 					<a class="story-link" href="{story.href}">
 						{#if ctx.home.searching}

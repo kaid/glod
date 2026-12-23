@@ -166,7 +166,8 @@ CREATE TABLE IF NOT EXISTS stories (
   preview_token TEXT NOT NULL DEFAULT '',
   assigned_editor_id INTEGER NOT NULL DEFAULT 0,
   scheduled_at INTEGER NOT NULL DEFAULT 0,
-  pre_schedule_status TEXT NOT NULL DEFAULT 'draft'
+  pre_schedule_status TEXT NOT NULL DEFAULT 'draft',
+  pinned_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -423,7 +424,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([13]string{
+	for alter_sql in ([14]string{
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
@@ -437,6 +438,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 		"ALTER TABLE users ADD COLUMN notify_email_editorial INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE media_meta ADD COLUMN uploader_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE stories ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0",
 	}) {
 		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
 		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)
@@ -464,7 +466,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 20
+CURRENT_SCHEMA_VERSION :: 21
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -843,7 +845,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
-STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status, s.pinned_at FROM stories s JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -863,6 +865,7 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		assigned_editor_id = sqlite3_column_int64(stmt, 13),
 		scheduled_at = sqlite3_column_int64(stmt, 14),
 		pre_schedule_status = stmt_col_text(stmt, 15),
+		pinned_at = sqlite3_column_int64(stmt, 16),
 	}
 }
 
@@ -1016,6 +1019,49 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 	return s, true
 }
 
+list_pinned_stories :: proc(limit := 5) -> []Story {
+	lim := limit
+	if lim <= 0 do lim = 5
+	out := make([dynamic]Story, 0, lim)
+	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.deleted_at = 0 AND s.pinned_at > 0 ORDER BY s.pinned_at DESC, s.id DESC LIMIT ?1"}, context.allocator)
+	stmt := db_prepare(sql)
+	if stmt == nil do return out[:]
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, i64(lim))
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&out, st)
+	}
+	return out[:]
+}
+
+set_story_pinned :: proc(story_id, actor_id: i64, pinned: bool) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	actor, aok := find_user_by_id(actor_id)
+	if !aok || !is_staff_role(actor.role) do return "Forbidden."
+	if story_id <= 0 do return "Story not found."
+	stmt := db_prepare("SELECT status, deleted_at FROM stories WHERE id = ?1")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	if sqlite3_step(stmt) != SQLITE_ROW do return "Story not found."
+	status := stmt_col_text(stmt, 0)
+	deleted := sqlite3_column_int64(stmt, 1) != 0
+	if deleted do return "Story not found."
+	if status != "published" do return "Only published stories can be pinned."
+	target := i64(0)
+	if pinned do target = now_unix()
+	up := db_prepare("UPDATE stories SET pinned_at = ?1 WHERE id = ?2 AND deleted_at = 0")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, target)
+	_ = sqlite3_bind_int64(up, 2, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update pin."
+	record_audit(actor_id, pinned ? "story_pin" : "story_unpin", "story", story_id, pinned ? "pinned to home" : "unpinned from home")
+	return ""
+}
+
 /* ---- SQLite FTS5 full-text search ---- */
 
 sync_story_fts :: proc(story_id: i64) {
@@ -1153,9 +1199,9 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", autho
 	effective_page = p
 	offset := (p - 1) * psize
 
-	order_sql := " ORDER BY s.published_at DESC, s.id DESC"
+	order_sql := " ORDER BY (s.pinned_at > 0) DESC, s.pinned_at DESC, s.published_at DESC, s.id DESC"
 	if strings.equal_fold(strings.trim_space(sort), "popular") {
-		order_sql = " ORDER BY (SELECT COALESCE(SUM(count), 0) FROM claps WHERE story_id = s.id) DESC, s.published_at DESC, s.id DESC"
+		order_sql = " ORDER BY (s.pinned_at > 0) DESC, s.pinned_at DESC, (SELECT COALESCE(SUM(count), 0) FROM claps WHERE story_id = s.id) DESC, s.published_at DESC, s.id DESC"
 	}
 	data_sql := strings.concatenate([]string{STORY_SELECT, where_sql, order_sql, " LIMIT ? OFFSET ?"}, context.allocator)
 	stmt := db_prepare(data_sql)
