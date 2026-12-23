@@ -78,6 +78,13 @@ theme_card_values :: proc(s: Story) -> Value {
 			Pair{"href", v_str(fmt.tprintf("/tag/%s", t.slug))},
 		)
 	}
+	tag_join_b := strings.builder_make()
+	for t, ti in s.tags {
+		if ti > 0 do strings.write_byte(&tag_join_b, ',')
+		strings.write_string(&tag_join_b, t.name)
+	}
+	primary_tag := len(s.tags) > 0 ? s.tags[0].name : "笔记"
+	meta := fmt.tprintf("%s · %d min read", format_date(s.published_at), reading_time(s.body))
 	return v_obj(
 		Pair{"id", v_int(s.id)},
 		Pair{"id_raw", v_str(fmt.tprintf("%d", s.id))},
@@ -91,12 +98,31 @@ theme_card_values :: proc(s: Story) -> Value {
 		Pair{"author_href", v_str(fmt.tprintf("/u/%s", s.author_username))},
 		Pair{"date", v_str(format_date(s.published_at))},
 		Pair{"read_time", v_str(fmt.tprintf("%d min read", reading_time(s.body)))},
-		Pair{"meta", v_str(fmt.tprintf("%s · %d min read", format_date(s.published_at), reading_time(s.body)))},
 		Pair{"tags_text", v_str(strings.to_string(tb))},
 		Pair{"tags", v_list(tag_vals)},
+		Pair{"tags_join", v_str(strings.to_string(tag_join_b))},
+		Pair{"primary_tag", v_str(primary_tag)},
+		Pair{"meta", v_str(meta)},
+		Pair{"panel_meta", v_str(fmt.tprintf("%s · %s", primary_tag, meta))},
 		Pair{"cover_image", v_str(s.cover_image)},
 		Pair{"pinned", v_bool(s.pinned_at > 0)},
 	)
+}
+
+theme_attach_poster :: proc(card: ^Value, s: Story, profile: string) {
+	title := s.title
+	if len(title) == 0 do title = "Untitled"
+	poster := proggen_poster(s.id, title, s.body, profile)
+	obj_put(card, "poster_svg", v_str(poster.svg))
+	obj_put(card, "poster_palette_class", v_str(poster.palette_class))
+	obj_put(card, "poster_plate_class", v_str(poster.plate_class))
+	obj_put(card, "poster_profile_class", v_str(fmt.tprintf("pg-profile-%s", poster.profile)))
+	obj_put(card, "poster_wrapper_class", v_str(fmt.tprintf("pg-poster pg-profile-%s %s %s", poster.profile, poster.palette_class, poster.plate_class)))
+	obj_put(card, "poster_family", v_str(poster.family))
+	obj_put(card, "poster_family_label", v_str(poster.family_label))
+	obj_put(card, "poster_reason", v_str(poster.reason))
+	obj_put(card, "poster_pattern", v_str(poster.pattern))
+	obj_put(card, "poster_variant", v_int(i64(poster.variant)))
 }
 
 theme_user_value :: proc(uid: i64) -> Value {
@@ -196,6 +222,7 @@ theme_prepare_root :: proc(root: ^Value, slug: string) {
 		Pair{"huginn", v_str(asset_url("/huginn.js"))},
 		Pair{"wasm", v_str(asset_url("/app.wasm"))},
 		Pair{"interactions", v_str(asset_url("/interactions.js"))},
+		Pair{"theme", v_str(asset_url("/theme.js"))},
 	))
 	obj_put(root, "andvari", v_obj(
 		Pair{"search_input_home", v_str(andvari.search_input_class("home-search-group"))},
@@ -257,6 +284,16 @@ theme_query_href :: proc(base_path, q, tag, author, sort: string, page: int) -> 
 	return strings.to_string(b)
 }
 
+theme_featured_card :: proc(s: Story, index: int, profile: string) -> Value {
+	card := theme_card_values(s)
+	if len(s.cover_image) == 0 do theme_attach_poster(&card, s, profile)
+	obj_put(&card, "panel_index", v_int(i64(index)))
+	panel_class := index == 0 ? "panel panel-1 is-on" : fmt.tprintf("panel panel-%d", index + 1)
+	obj_put(&card, "panel_class", v_str(panel_class))
+	obj_put(&card, "panel_selected", v_str(index == 0 ? "true" : "false"))
+	return card
+}
+
 theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	root := theme_base_root(uid)
 	q := strings.trim_space(theme_query_param(req.query, "q"))
@@ -268,10 +305,33 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	if page < 1 do page = 1
 	stories, total, cur_page := feed_query(page, PAGE_SIZE, tag, q, author, sort)
 	cards := make([]Value, len(stories))
-	for s, i in stories do cards[i] = theme_card_values(s)
+	for s, i in stories {
+		card := theme_card_values(s)
+		obj_put(&card, "row_style", v_str(fmt.tprintf("--i:%d", i)))
+		cards[i] = card
+	}
 	pinned := list_pinned_stories(5)
 	pinned_cards := make([]Value, len(pinned))
 	for s, i in pinned do pinned_cards[i] = theme_card_values(s)
+	poster_profile := proggen_normalize_profile(theme_runtime_get(public_theme()).manifest.poster)
+	featured_dyn := make([dynamic]Value)
+	unfiltered := len(q) == 0 && len(tag) == 0 && len(author) == 0 && sort == "" && page == 1
+	if unfiltered && total > 0 {
+		seen_ids := make(map[i64]bool)
+		for s in pinned {
+			if len(featured_dyn) >= 5 do break
+			if seen_ids[s.id] do continue
+			seen_ids[s.id] = true
+			append(&featured_dyn, theme_featured_card(s, len(featured_dyn), poster_profile))
+		}
+		for s in stories {
+			if len(featured_dyn) >= 5 do break
+			if seen_ids[s.id] do continue
+			seen_ids[s.id] = true
+			append(&featured_dyn, theme_featured_card(s, len(featured_dyn), poster_profile))
+		}
+	}
+	featured := featured_dyn[:]
 	tags := list_tags_with_counts()
 	tag_vals := make([]Value, len(tags))
 	tag_label := tag
@@ -284,6 +344,18 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 			Pair{"count", v_int(i64(t.count))},
 		)
 	}
+	ticker_dyn := make([dynamic]Value)
+	tagline := strings.trim_space(site_tagline())
+	if len(tagline) > 0 do append(&ticker_dyn, v_obj(Pair{"text", v_str(tagline)}))
+	for t, ti in tags {
+		if ti >= 5 do break
+		append(&ticker_dyn, v_obj(Pair{"text", v_str(fmt.tprintf("# %s", t.name))}))
+	}
+	ticker_site := strings.trim_space(site_name())
+	if len(ticker_site) == 0 do ticker_site = "MUNINN"
+	append(&ticker_dyn, v_obj(Pair{"text", v_str(ticker_site)}))
+	ticker_items := ticker_dyn[:]
+	stats_text := fmt.tprintf("%02d 篇文章 · %02d 个标签", total, len(tag_vals))
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
 	heading := "Latest stories"
@@ -313,11 +385,20 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 			Pair{"body_html", v_str(enhance_img_srcset(story_html(mp.body), "(min-width: 760px) 720px, 100vw"))},
 			Pair{"href", v_str(page_public_href("manifest"))},
 			Pair{"updated", v_str(format_date(mp.published_at > 0 ? mp.published_at : mp.updated_at))},
+			Pair{"meta", v_str(stats_text)},
 		)
 	}
 	obj_put(&root, "home", v_obj(
 		Pair{"heading", v_str(heading)},
 		Pair{"stories", v_list(cards)},
+		Pair{"featured", v_list(featured)},
+		Pair{"has_featured", v_bool(len(featured) > 0)},
+		Pair{"featured_count", v_int(i64(len(featured)))},
+		Pair{"ticker_items", v_list(ticker_items)},
+		Pair{"stats_text", v_str(stats_text)},
+		Pair{"latest_note", v_str(fmt.tprintf("本期共 %02d 篇 · 慢慢读完", len(stories)))},
+		Pair{"count_label", v_str(fmt.tprintf("%02d", len(stories)))},
+		Pair{"poster_profile", v_str(poster_profile)},
 		Pair{"pinned_stories", v_list(pinned_cards)},
 		Pair{"has_pinned", v_bool(len(pinned_cards) > 0)},
 		Pair{"pinned_count", v_int(i64(len(pinned_cards)))},
@@ -333,6 +414,7 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"author", v_str(author)},
 		Pair{"sort", v_str(sort)},
 		Pair{"has_filter", v_bool(len(q) > 0 || len(tag) > 0 || len(author) > 0)},
+		Pair{"show_heading", v_bool(len(q) > 0 || len(tag) > 0 || len(author) > 0 || sort == "popular")},
 		Pair{"searching", v_bool(len(q) > 0)},
 		Pair{"latest_href", v_str(theme_query_href(base_path, q, tag, author, "", 1))},
 		Pair{"popular_href", v_str(theme_query_href(base_path, q, tag, author, "popular", 1))},
@@ -703,7 +785,7 @@ theme_collect_fragments :: proc(rc: ^Render_Context, name: string, seen: ^map[st
 theme_asset_map_js :: proc() -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "<script>window.__HUGINN_ASSETS={")
-	paths := [?]string{"/admin-stories.js", "/andvari.js", "/bootstrap.js", "/editor.js", "/icons.svg", "/interactions.js", "/media.js", "/presence-list.js", "/presence.js", "/setup.js"}
+	paths := [?]string{"/admin-stories.js", "/andvari.js", "/bootstrap.js", "/editor.js", "/icons.svg", "/interactions.js", "/media.js", "/presence-list.js", "/presence.js", "/setup.js", "/theme.js"}
 	for p, i in paths {
 		if i > 0 do strings.write_byte(&b, ',')
 		strings.write_byte(&b, '"')
@@ -725,12 +807,14 @@ theme_tooltip_content_class :: proc(bottom: bool) -> string {
 theme_shell_slots :: proc(root: Value) -> map[string]string {
 	slots := make(map[string]string)
 	user := obj_field(root, "user")
+	nav_value := obj_field(root, "nav")
+	active_key := value_to_string(obj_field(nav_value, "active"))
+	home_active := active_key == "home" ? " is-active" : ""
 	assets := obj_field(root, "assets")
 	icons := value_to_string(obj_field(assets, "icons"))
 	site := obj_field(root, "site")
 	brand := value_to_string(obj_field(site, "name"))
 	tagline := value_to_string(obj_field(site, "tagline"))
-	footer_text := len(tagline) > 0 ? fmt.tprintf("%s — %s", brand, tagline) : brand
 	logged_in := value_truthy(obj_field(user, "logged_in"))
 	display_name := value_to_string(obj_field(user, "display_name"))
 	inbox_label := value_to_string(obj_field(user, "inbox_label"))
@@ -740,15 +824,18 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	// Header
 	hb := strings.builder_make()
-	strings.write_string(&hb, `<header class="site-header"><div class="header-inner flex items-center gap-2"><div class="header-left flex items-center gap-3">`)
+	strings.write_string(&hb, `<header class="site-header" data-topbar="1"><div class="header-inner flex items-center gap-2"><div class="header-left flex items-center gap-3">`)
 	strings.write_string(&hb, `<a class="logo select-none" href="/">`)
 	strings.write_string(&hb, html_escape_text(brand))
-	strings.write_string(&hb, `</a>`)
+	strings.write_string(&hb, `</a><span class="brand-tag">FIELD NOTES</span>`)
 	strings.write_string(&hb, `<span class="`)
 	strings.write_string(&hb, andvari.tooltip_class(""))
 	strings.write_string(&hb, `"><button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label="Search stories"><svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg><span class="nav-command-label">Search</span><kbd class="nav-command-kbd">⌘K</kbd></button><span class="`)
 	strings.write_string(&hb, theme_tooltip_content_class(true))
 	strings.write_string(&hb, `" role="tooltip">Search stories (⌘K)</span></span></div><nav class="nav">`)
+	strings.write_string(&hb, `<a class="nav-link`)
+	strings.write_string(&hb, home_active)
+	strings.write_string(&hb, `" href="/" data-ui-id="nav.home">Home</a>`)
 	if logged_in {
 		strings.write_string(&hb, `<a class="nav-link" href="/workspace/write" data-ui-id="nav.write">Write</a><a class="nav-link" href="/workspace" data-ui-id="nav.workspace">Workspace</a><a class="nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">`)
 		strings.write_string(&hb, html_escape_text(inbox_label))
@@ -774,7 +861,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 			strings.write_string(&hb, `</a>`)
 		}
 	}
-	strings.write_string(&hb, `</nav><span class="`)
+	strings.write_string(&hb, `</nav><button class="icon-btn theme-toggle" type="button" data-theme-toggle="1" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><circle cx="12" cy="12" r="4"></circle><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M19.4 4.6l-2.1 2.1M6.7 17.3l-2.1 2.1"></path></svg><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"></path></svg></button><span class="`)
 	strings.write_string(&hb, andvari.tooltip_class("mobile-nav-tooltip"))
 	strings.write_string(&hb, `"><button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button><span class="`)
 	strings.write_string(&hb, theme_tooltip_content_class(true))
@@ -814,11 +901,17 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	// Footer
 	fb := strings.builder_make()
-	strings.write_string(&fb, `<footer class="site-footer" data-brand="`)
+	footer_meta := len(strings.trim_space(tagline)) > 0 ? strings.trim_space(tagline) : "WORDS, SYSTEMS & FIELD NOTES"
+	footer_year := time.year(time.now())
+	strings.write_string(&fb, `<footer class="site-footer footer" data-brand="`)
+	html_escape_attr(&fb, brand)
+	strings.write_string(&fb, `"><div class="footer-brand">`)
 	strings.write_string(&fb, html_escape_text(brand))
-	strings.write_string(&fb, `"><span>`)
-	strings.write_string(&fb, html_escape_text(footer_text))
-	strings.write_string(&fb, `</span><span class="inline-flex items-center gap-3"><a class="nav-link" href="/feed.xml">RSS</a></span></footer>`)
+	strings.write_string(&fb, `<sup>®</sup></div><div class="footer-meta">`)
+	strings.write_string(&fb, html_escape_text(footer_meta))
+	strings.write_string(&fb, ` <span>—</span> EST. `)
+	fmt.sbprintf(&fb, `%d`, footer_year)
+	strings.write_string(&fb, `</div><div class="footer-links"><a class="link-btn" href="#top">回到顶部 ↑</a><span class="footer-dot" aria-hidden="true">●</span><span>READ SLOWLY</span><a class="nav-link" href="/feed.xml">RSS</a></div></footer>`)
 	slots["footer"] = strings.to_string(fb)
 
 	slots["toast"] = `<div class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none" data-andvari-toast-region="1" aria-live="polite"></div>`
@@ -1042,7 +1135,7 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		return theme_serve_asset(req, res, slug, hash, asset_path)
 	}
 	if req.method != .GET && req.method != .HEAD do return false
-	if strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/setup") || strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/fragments/") || strings.has_prefix(path, "/uploads/") || strings.equal_fold(path, "/healthz") || strings.equal_fold(path, "/feed.xml") || strings.equal_fold(path, "/sitemap.xml") || strings.equal_fold(path, "/runes.css") || strings.equal_fold(path, "/huginn.js") || strings.equal_fold(path, "/app.wasm") || strings.equal_fold(path, "/icons.svg") || strings.equal_fold(path, "/andvari.js") || strings.equal_fold(path, "/bootstrap.js") || strings.equal_fold(path, "/interactions.js") {
+	if strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/setup") || strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/fragments/") || strings.has_prefix(path, "/uploads/") || strings.equal_fold(path, "/healthz") || strings.equal_fold(path, "/feed.xml") || strings.equal_fold(path, "/sitemap.xml") || strings.equal_fold(path, "/runes.css") || strings.equal_fold(path, "/huginn.js") || strings.equal_fold(path, "/app.wasm") || strings.equal_fold(path, "/icons.svg") || strings.equal_fold(path, "/andvari.js") || strings.equal_fold(path, "/bootstrap.js") || strings.equal_fold(path, "/interactions.js") || strings.equal_fold(path, "/theme.js") {
 		return false
 	}
 	theme_slug := public_theme()

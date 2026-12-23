@@ -47,7 +47,7 @@ async function loadedScriptPaths() {
 	const raw = await ev(`JSON.stringify(performance.getEntriesByType('resource').map(r => { try { return new URL(r.name).pathname; } catch (e) { return ''; } }).filter(p => p.endsWith('.js')))`);
 	return JSON.parse(raw);
 }
-const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
+const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js', '/theme.js'];
 const ICON_RE = '\\/icons\\.svg\\?v=[0-9a-f]+';
 async function waitForScript(path, timeout = 4000) {
 	const start = Date.now();
@@ -689,7 +689,7 @@ try {
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'story page should render slots and raw HTML without wrapper elements');
 	assert(await ev(`!!document.querySelector('.bookmark-btn')`), 'story page should render bookmark button');
 	await waitForScript('/interactions.js');
-	await assertLazyScripts(['/interactions.js'], 'story');
+	await assertLazyScripts(['/interactions.js', '/theme.js'], 'story');
 	await sleep(400);
 	const r = JSON.parse(await ev(`JSON.stringify({
 		cover: !!document.querySelector('.story-cover img'),
@@ -1450,21 +1450,26 @@ try {
 	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'home should render slots, raw HTML and blocks without wrapper elements');
-	await assertLazyScripts([], 'home feed');
+	await assertLazyScripts(['/theme.js'], 'home feed');
 	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render a public sidebar');
-	assert(await ev(`!!document.querySelector('.search-form .andvari-search-input') && document.querySelector('.search-btn')?.textContent.trim() === 'Search'`), 'home search should use the embedded input group');
-	assert(await ev(`!!document.querySelector('.read-link use')`), 'read link should carry an arrow icon');
-	const searchResult = await ev(`(() => {
-		const input = document.querySelector('.search-input');
-		const form = document.querySelector('.search-form');
-		input.value = 'Rich';
-		form.submit();
-		return true;
-	})()`);
-	assert.equal(searchResult, true);
-	await wait(`location.search.includes('q=Rich') && !!document.querySelector('.feed .story-title')`);
-	assert.equal(await ev(`document.querySelector('.feed .story-title').textContent`), 'Rich Story With Images');
-	assert.equal(await ev(`document.querySelector('.feed .story-title mark')?.textContent`), 'Rich', 'search result should highlight matched term');
+	assert(await ev(`!!document.querySelector('.row-arrow') && !!document.querySelector('[data-tag-filter] .tag-btn')`), 'filtered home should render editorial rows and the tag filter');
+	assert(await ev(`!!document.querySelector('.ticker-group')`), 'home should render the ticker');
+	await goto(base + '/');
+	await wait(`!!document.querySelector('[data-theme-home] .panel') && document.querySelectorAll('.row.story-card').length > 0`);
+	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render a public sidebar');
+	assert(await ev(`!!document.querySelector('[data-theme-home] .panel') && document.querySelectorAll('.panel').length >= 1`), 'home should render the editorial panel stage');
+	assert(await ev(`!!document.querySelector('.row-arrow') && !!document.querySelector('[data-tag-filter] .tag-btn')`), 'home should render editorial rows and the tag filter');
+	assert(await ev(`!!document.querySelector('.row-arrow')`), 'row should carry an arrow marker');
+	// Theme paper/ink toggle.
+	await ev(`document.querySelector('[data-theme-toggle]').click()`); await sleep(80);
+	assert.equal(await ev(`document.documentElement.dataset.theme`), 'ink', 'theme toggle should switch to ink mode');
+	await ev(`document.querySelector('[data-theme-toggle]').click()`); await sleep(80);
+	assert.equal(await ev(`document.documentElement.dataset.theme`), 'paper', 'theme toggle should switch back to paper mode');
+	// Multi-select tag filter opens its panel with all tags and closes on Escape.
+	await ev(`document.querySelector('[data-tag-filter] [data-tag-more]')?.click()`); await sleep(80);
+	assert(await ev(`!document.querySelector('[data-tag-panel]')?.hidden && document.querySelectorAll('[data-tag-panel] .tag-choice').length > 0`), 'tag filter should open the all-tags panel');
+	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(60);
+	assert(await ev(`document.querySelector('[data-tag-panel]')?.hidden === true`), 'Escape should close the tag panel');
 	await shot('home');
 	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render the old sidebar cards');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.

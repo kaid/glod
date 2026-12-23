@@ -24,6 +24,7 @@ Theme_Manifest :: struct {
 	description: string,
 	extends:     string,
 	template:    string,
+	poster:      string,
 	tokens:      map[string]string,
 }
 
@@ -157,6 +158,7 @@ parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 			case "description": m.description = val
 			case "extends": m.extends = val
 			case "template": m.template = val
+			case "poster": m.poster = val
 			case: return m, fmt.aprintf("unknown manifest key %q", key)
 			}
 			continue
@@ -231,6 +233,7 @@ theme_resolve_effective :: proc(slug, manifest_text, template_source: string, de
 		if len(manifest.name) == 0 do manifest.name = pman.name
 		if len(manifest.version) == 0 do manifest.version = pman.version
 		if len(manifest.description) == 0 do manifest.description = pman.description
+		if len(strings.trim_space(manifest.poster)) == 0 do manifest.poster = pman.poster
 		frags := make(map[string]string)
 		for k, v in ptpl.fragments do frags[k] = v
 		for k, v in own.fragments do frags[k] = v
@@ -659,6 +662,8 @@ theme_manifest_json :: proc(m: Theme_Manifest) -> string {
 	strings.write_string(&b, json_escape(m.description))
 	strings.write_string(&b, "\",\"extends\":\"")
 	strings.write_string(&b, json_escape(m.extends))
+	strings.write_string(&b, "\",\"poster\":\"")
+	strings.write_string(&b, json_escape(m.poster))
 	strings.write_string(&b, "\",\"template\":\"")
 	strings.write_string(&b, json_escape(m.template))
 	strings.write_string(&b, "\",\"tokens\":{")

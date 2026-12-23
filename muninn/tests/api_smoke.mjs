@@ -705,6 +705,13 @@ try {
 	assertScripts(notificationsHtmlScripts, 'notifications');
 	assert(home.includes('Page 1 of 2'), 'home shows page count');
 	assert(home.includes('href="/?page=2"'), 'home shows older page link');
+	// Generated posters: deterministic SVG skeleton, semantic palette roles, no hardcoded demo asset files.
+	const posterRe = /<span class="panel-art pg-art[^"]*"[^>]*>(<svg[\s\S]*?<\/svg>)<\/span>/;
+	const posterA = posterRe.exec(home);
+	assert(posterA && home.includes('pg-palette-') && posterA[1].includes('var(--pg-'), 'home hero should render generated poster SVG with palette roles');
+	const homeAgain = await (await fetch(base + '/')).text();
+	const posterB = posterRe.exec(homeAgain);
+	assert(posterA && posterB && posterA[1] === posterB[1], 'generated posters should be deterministic for the same story');
 	assert(!home.includes('Safe Title'), 'oldest story should be on page 2');
 	let page2 = await (await fetch(base + '/?page=2')).text();
 	assert(page2.includes('Safe Title'), 'page 2 contains oldest story');
@@ -884,6 +891,7 @@ try {
 	assert.equal(saveSwiss.status, 303);
 	const swissHome = await (await fetch(base + '/')).text();
 	assert(swissHome.includes('site theme-swiss'), 'public pages should use the Swiss theme class');
+	assert(swissHome.includes('data-poster-profile="swiss"'), 'Swiss theme should select its poster profile');
 	assert(!swissHome.includes('site theme-neobrutalism'), 'Swiss theme should replace the default neobrutalism class');
 	const swissTag = await (await fetch(base + '/tag/writing')).text();
 	assert(swissTag.includes('site theme-swiss'), 'topic pages should use the selected public theme');

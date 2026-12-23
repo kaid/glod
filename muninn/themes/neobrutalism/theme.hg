@@ -3,7 +3,8 @@
      extend this template and only change the theme class and CSS. -->
 
 <template name="layout">
-<div class="{ctx.theme.class}" data-huginn-prefetch="{ctx.site.prefetch}">
+<div class="{ctx.theme.class}" id="top" data-huginn-prefetch="{ctx.site.prefetch}">
+	<div class="scroll-progress" data-scroll-progress="1" aria-hidden="true"></div>
 	<slot name="header" />
 	<slot name="search-dialog" />
 	<slot name="mobile-nav" />
@@ -15,107 +16,158 @@
 </template>
 
 <template name="home">
-<div class="feed-wrap">
-	<div class="feed-layout">
-		<section class="feed">
-			<div class="section-head">
-				<div>
-					<span class="section-label">{ctx.home.heading}</span>
-				</div>
-				<form class="search-form" method="GET" action="/">
-					{#if ctx.home.tag != ""}
-						<input type="hidden" name="tag" value="{ctx.home.tag}" />
-					{/if}
-					<div class="search-field">
-						<div class="{ctx.andvari.search_input_home}" data-andvari-search-input="1">
-							<input class="{ctx.andvari.search_field_home}" type="search" name="q" value="{ctx.home.query}" placeholder="Search stories" aria-label="Search stories" />
-							<button class="{ctx.andvari.search_button_home}" type="submit">Search</button>
-						</div>
-					</div>
-					{#if ctx.home.has_filter}
-						<a class="clear-filter" href="/">Clear</a>
-					{/if}
-				</form>
+<div class="home-page" data-theme-home="1" data-poster-profile="{ctx.home.poster_profile}">
+	{#if ctx.home.has_featured}
+	<section class="hero" id="featured" aria-labelledby="sel-title">
+		<div class="sel-head">
+			<div class="sel-title-wrap">
+				<p class="eyebrow">OPENING PAGES / 开卷</p>
+				<h1 class="sel-title" id="sel-title"><span>开卷</span></h1>
 			</div>
-			<div class="feed-tools">
-				{#if ctx.home.has_author}
-					<span class="feed-filter-label">{ctx.home.author_label}</span>
-				{/if}
-				<a class="{ctx.home.latest_class}" href="{ctx.home.latest_href}">Latest</a>
-				<a class="{ctx.home.popular_class}" href="{ctx.home.popular_href}">Popular</a>
-			</div>
-			{#if ctx.home.empty}
-				<div class="{ctx.andvari.empty}" data-slot="empty-state" role="status">
-					<h2 class="{ctx.andvari.empty_title}">{ctx.home.empty_title}</h2>
-					<p class="{ctx.andvari.empty_desc}">{ctx.home.empty_text}</p>
-					<div class="{ctx.andvari.empty_actions}">
-						{#if ctx.home.has_filter}
-							<a class="{ctx.andvari.button_sm}" href="/">Clear filters</a>
-						{:else}
-							<a class="{ctx.andvari.button_sm}" href="/workspace/write">Write the first story</a>
-						{/if}
-					</div>
-				</div>
-			{/if}
-			{#each ctx.home.stories as story}
-				<article class="story-card">
-					<div class="story-meta">
-						<a class="author-chip" href="{story.author_href}">
-							<span class="avatar">{story.author_name}</span>
-						</a>
-						<span class="meta-text">{story.author_name}</span>
-						<span class="meta-dot">·</span>
-						<span class="meta-text">{story.date}</span>
-						{#if story.pinned}
-							<span class="story-pin">Pinned</span>
-						{/if}
-					</div>
-					<a class="story-link" href="{story.href}">
-						{#if ctx.home.searching}
-							<h2 class="story-title">{@html story.title_html}</h2>
-							<p class="story-excerpt">{@html story.excerpt_html}</p>
-						{:else}
-							<h2 class="story-title">{story.title}</h2>
-							<p class="story-excerpt">{story.excerpt}</p>
-						{/if}
-					</a>
-					{#if len(story.tags_text) > 0}
-						<div class="card-tags-text">{story.tags_text}</div>
+		</div>
+		<div class="sel-stage" data-sel="1">
+			{#each ctx.home.featured as story}
+				<a class="{story.panel_class}" href="{story.href}" data-index="{story.panel_index}" data-tags="{story.tags_join}" role="tab" aria-selected="{story.panel_selected}">
+					{#if len(story.cover_image) > 0}
+						<img class="panel-art" src="{story.cover_image}" alt="" decoding="async" />
+					{:else}
+						<span class="panel-art pg-art {story.poster_wrapper_class}" aria-hidden="true">{@html story.poster_svg}</span>
 					{/if}
-					<div class="story-foot">
-						<span class="read-time">{story.read_time}</span>
-						<a class="read-link icon-button" href="{story.href}"><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
-					</div>
-				</article>
+					<span class="panel-grid" aria-hidden="true"></span>
+					<span class="panel-top">
+						{#if story.pinned}<span class="story-pin">Pinned</span>{/if}
+						<span class="panel-meta">{story.panel_meta}</span>
+					</span>
+					<span class="panel-side" aria-hidden="true">{story.title}</span>
+					<span class="panel-row" aria-hidden="true">
+						<span class="panel-row-title">{story.title}</span>
+						<span class="panel-row-arrow">→</span>
+					</span>
+					<span class="panel-body">
+						<span class="panel-tag">{story.primary_tag}</span>
+						<span class="panel-title">{story.title}</span>
+						<span class="panel-desc">{story.excerpt}</span>
+						<span class="panel-open">打开 <span class="arrow" aria-hidden="true">→</span></span>
+					</span>
+				</a>
 			{/each}
-			{#if ctx.home.has_prev || ctx.home.has_next}
-				<nav class="pagination" aria-label="Pagination">
-					{#if ctx.home.has_prev}
-						<a class="page-link icon-button" href="{ctx.home.prev_href}"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></a>
-					{:else}
-						<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></span>
-					{/if}
-					<span class="page-info">{ctx.home.page_label}</span>
-					{#if ctx.home.has_next}
-						<a class="page-link icon-button" href="{ctx.home.next_href}"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
-					{:else}
-						<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></span>
-					{/if}
-				</nav>
-			{/if}
-		</section>
+		</div>
+	</section>
+	{/if}
+
+	<div class="ticker" aria-hidden="true" data-tagline="{ctx.site.tagline}" data-site-name="{ctx.site.name}">
+		<div class="ticker-track" data-ticker-track="1">
+			<div class="ticker-group">
+				{#each ctx.home.ticker_items as item}
+					<span>{item.text}</span><i aria-hidden="true">✳</i>
+				{/each}
+			</div>
+			<div class="ticker-group" aria-hidden="true">
+				{#each ctx.home.ticker_items as item}
+					<span>{item.text}</span><i aria-hidden="true">✳</i>
+				{/each}
+			</div>
+		</div>
 	</div>
+
+	<section class="latest" id="latest" aria-labelledby="latest-title">
+		<div class="latest-head">
+			<div class="latest-title-wrap">
+				<p class="eyebrow">NEW CHAPTERS / 新章</p>
+				<h2 class="latest-title" id="latest-title"><span>新章</span><span class="count-badge" data-total-count="1">{ctx.home.count_label}</span></h2>
+				{#if ctx.home.show_heading}<p class="latest-heading">{ctx.home.heading}</p>{/if}
+				<div class="feed-tools home-sort-tools">
+					<a class="{ctx.home.latest_class}" href="{ctx.home.latest_href}">Latest</a>
+					<a class="{ctx.home.popular_class}" href="{ctx.home.popular_href}">Popular</a>
+				</div>
+			</div>
+			<div class="tag-filter" data-tag-filter="1"></div>
+		</div>
+
+		{#if ctx.home.empty}
+			<div class="andvari-empty rows-empty empty-state" data-slot="empty-state" role="status">
+				<h2 class="andvari-empty-title">{ctx.home.empty_title}</h2>
+				<p class="andvari-empty-description">{ctx.home.empty_text}</p>
+				<div class="andvari-empty-actions">
+					{#if ctx.home.has_filter}
+						<a class="btn btn-square" href="/">Clear filters</a>
+					{:else}
+						<a class="btn btn-square" href="/workspace/write">Write the first story</a>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		<div class="rows feed" data-rows="1">
+			{#each ctx.home.stories as story}
+				<a class="row story-card" href="{story.href}" data-tags="{story.tags_join}" style="{story.row_style}">
+					<span class="row-main">
+						{#if ctx.home.searching}
+							<span class="row-t story-title">{@html story.title_html}</span>
+							<span class="row-alt story-excerpt">{@html story.excerpt_html}</span>
+						{:else}
+							<span class="row-t story-title">{story.title}</span>
+							<span class="row-alt story-excerpt">{story.excerpt}</span>
+						{/if}
+					</span>
+					<span class="row-meta">
+						{#if story.pinned}<span class="story-pin">Pinned</span>{/if}
+						<span class="row-cat">{story.primary_tag}</span>
+						<span class="row-date">{story.date}</span>
+						<span class="row-arrow" aria-hidden="true">↗</span>
+					</span>
+				</a>
+			{/each}
+		</div>
+
+		<div class="rows-empty" data-rows-empty="1" hidden="hidden">
+			<p data-rows-empty-text="1">没有匹配所选标签的文章。</p>
+			<button class="btn btn-square" type="button" data-tag-all="1">清空标签</button>
+		</div>
+
+		{#if ctx.home.has_prev || ctx.home.has_next}
+			<nav class="pagination" aria-label="Pagination">
+				{#if ctx.home.has_prev}
+					<a class="page-link icon-button" href="{ctx.home.prev_href}"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></a>
+				{:else}
+					<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></span>
+				{/if}
+				<span class="page-info">{ctx.home.page_label}</span>
+				{#if ctx.home.has_next}
+					<a class="page-link icon-button" href="{ctx.home.next_href}"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
+				{:else}
+					<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></span>
+				{/if}
+			</nav>
+		{/if}
+
+		<div class="latest-foot">
+			<span class="latest-note" data-latest-note="1">{ctx.home.latest_note}</span>
+			<a class="btn btn-square" href="#top">回到顶部 <span aria-hidden="true">↑</span></a>
+		</div>
+	</section>
+
+	{#if ctx.home.has_manifest}
+	<section class="manifesto manifesto-strip" id="manifesto" aria-labelledby="manifesto-title">
+		<div class="manifesto-grid">
+			<div class="manifesto-label">
+				<span>MANIFESTO<br>关于 <span>{ctx.site.name}</span></span>
+			</div>
+			<div class="manifesto-copy">
+				<h2 class="manifesto-lead" id="manifesto-title" data-reveal="1">{ctx.home.manifest.title}</h2>
+				<div class="manifesto-body" data-reveal="1">{@html ctx.home.manifest.body_html}</div>
+				<div class="manifesto-actions" data-reveal="1">
+					<span class="manifesto-meta">{ctx.home.manifest.meta}</span>
+					<div class="manifesto-cta">
+						<a class="btn btn-accent" href="#latest">翻阅新章 <span aria-hidden="true">↗</span></a>
+						<a class="manifesto-link" href="{ctx.home.manifest.href}">Read the full page →</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+	{/if}
 </div>
-{#if ctx.home.has_manifest}
-<section class="manifesto-strip" aria-labelledby="manifesto-title">
-	<div class="manifesto-strip-inner">
-		<p class="manifesto-kicker">MANIFESTO / 关于</p>
-		<h2 class="manifesto-title" id="manifesto-title">{ctx.home.manifest.title}</h2>
-		<div class="manifesto-body">{@html ctx.home.manifest.body_html}</div>
-		<a class="manifesto-link" href="{ctx.home.manifest.href}">Read the full page →</a>
-	</div>
-</section>
-{/if}
 </template>
 
 <template name="story">

@@ -11,7 +11,8 @@
     { src: '/presence-list.js', selector: '[data-presence-story]' },
     { src: '/admin-stories.js', selector: '[data-bulk-form]' },
     { src: '/setup.js', selector: '.setup-form' },
-    { src: '/telemetry-ui.js', selector: '[data-telemetry-ui]' }
+    { src: '/telemetry-ui.js', selector: '[data-telemetry-ui]' },
+    { src: '/theme.js', selector: '[data-theme-home], [data-theme-toggle]' }
   ];
   var loaded = {};
   function markExisting() {
