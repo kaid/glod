@@ -1528,7 +1528,15 @@
 			if (info.title && documentRef) documentRef.title = info.title;
 			clearManagedHead();
 			appendManagedHeadTags(info.tags);
-			if (info.fragments !== null && documentRef && documentRef.body) documentRef.body.setAttribute("data-theme-fragments", info.fragments);
+			if (info.fragments !== null) {
+				if (documentRef && documentRef.body) documentRef.body.setAttribute("data-theme-fragments", info.fragments);
+				// Theme fragments bring their own stylesheet; drop the SFC component
+				// style tag so theme pages are not affected by workspace/component CSS.
+				if (documentRef && documentRef.head) {
+					const oldStyle = documentRef.head.querySelector("style[data-huginn-styles]");
+					if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+				}
+			}
 		}
 
 		function scrollToSaved(key) {
@@ -1849,6 +1857,18 @@
 			const oldRoute = findRouteIsland(documentRef.body);
 			const newRoute = findRouteIsland(newDoc.body);
 			if (!oldRoute || !newRoute) return false;
+			if (!(opts && opts.preserveLayout)) {
+				const head = documentRef.head;
+				const hasSfcStyle = !!(head && typeof head.querySelector === "function" && head.querySelector("style[data-huginn-styles]"));
+				if (!hasSfcStyle) {
+					// A theme-rendered document has no SFC style tag (and fragment
+					// responses do not carry one). Only theme fragments can apply in
+					// place; SFC fragments need a full navigation so syncHeadStyles
+					// restores the component stylesheet.
+					const info = fragmentHeadInfo(newDoc);
+					if (!info || info.fragments === null) return false;
+				}
+			}
 			const oldLayouts = collectLayoutIslands(documentRef.body);
 			const newLayouts = collectLayoutIslands(newDoc.body);
 			if (newLayouts.length === 0) {
