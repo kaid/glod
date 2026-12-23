@@ -390,6 +390,9 @@ try {
 	assert(storyHtml.includes(upJson.url), 'safe uploaded image kept');
 	assert(storyHtml.includes('<strong>world</strong>'));
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
+	assert(storyHtml.includes('id="safe-title"'), 'story headings should receive anchor ids');
+	assert(storyHtml.includes('data-story-toc') && storyHtml.includes('href="#safe-title"'), 'story page should render a TOC linked to heading anchors');
+	assert(!storyHtml.includes('class="comment-error"'), 'empty comment error box should not render');
 	assert(storyHtml.includes('A safe short dek'), 'subtitle rendered');
 	assert(storyHtml.includes('href="/tag/security"'), 'tag link rendered');
 	assert(storyHtml.includes('href="/tag/web-dev"'), 'normalized multi-word tag slug rendered');
@@ -2108,6 +2111,8 @@ try {
 	assert.equal(missingPage.status, 404);
 	const manifestHome = await (await fetch(base + '/')).text();
 	assert(manifestHome.includes('manifesto-strip') && manifestHome.includes('慢一点写，大声一点想。') && manifestHome.includes('/p/manifest'), 'published manifest page should populate the home Manifesto section');
+	const storyWithManifest = await (await fetch(base + `/story/${storyId}`)).text();
+	assert(storyWithManifest.includes('story-manifesto') && storyWithManifest.includes('慢一点写，大声一点想。') && storyWithManifest.includes('/p/manifest'), 'published manifest page should also render at the bottom of story pages');
 	const pagesAdmin = await (await fetch(base + '/workspace/pages', { headers: { Cookie: ada } })).text();
 	assert(pagesAdmin.includes('慢一点写，大声一点想。') && pagesAdmin.includes('Manifesto') && pagesAdmin.includes('/p/manifest'), 'pages workspace should list the manifest page');
 	const pageEdit = await (await fetch(base + `/workspace/pages?id=${pageId}`, { headers: { Cookie: ada } })).text();

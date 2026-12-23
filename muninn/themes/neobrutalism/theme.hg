@@ -181,62 +181,146 @@
 		</div>
 	{/if}
 	{#if ctx.story.found}
-		{#if ctx.story.draft}
-			<div class="draft-banner">
-				<span>{ctx.story.draft_banner}</span>
-				{#if ctx.story.is_author}
-					<a href="{ctx.story.edit_href}">Edit draft →</a>
+		<div class="{ctx.story.layout_class}">
+			{#if ctx.story.has_toc}
+				<aside class="story-aside">
+					<nav class="story-toc" aria-label="On this page" data-story-toc="1">
+						<details class="story-toc-mobile" data-story-toc-details="1">
+							<summary class="story-toc-summary">
+								<span class="story-toc-kicker">ON THIS PAGE</span>
+								<span class="story-toc-mobile-label">目录</span>
+								<span class="story-toc-caret" aria-hidden="true">▾</span>
+							</summary>
+							<ol class="story-toc-list">
+								{#each ctx.story.toc as item}
+									<li class="{item.item_class}"><a class="story-toc-link" href="{item.href}" data-toc-link="{item.id}">{item.text}</a></li>
+								{/each}
+							</ol>
+						</details>
+						<div class="story-toc-desktop">
+							<p class="story-toc-kicker">ON THIS PAGE</p>
+							<p class="story-toc-sub">目录</p>
+							<ol class="story-toc-list">
+								{#each ctx.story.toc as item}
+									<li class="{item.item_class}"><a class="story-toc-link" href="{item.href}" data-toc-link="{item.id}">{item.text}</a></li>
+								{/each}
+							</ol>
+							<a class="story-toc-top" href="#top">回到顶部 ↑</a>
+						</div>
+					</nav>
+				</aside>
+			{/if}
+			<div class="story-main">
+				{#if ctx.story.draft}
+					<div class="draft-banner">
+						<span>{ctx.story.draft_banner}</span>
+						{#if ctx.story.is_author}
+							<a href="{ctx.story.edit_href}">Edit draft →</a>
+						{/if}
+					</div>
+				{/if}
+				<article class="story-article">
+					<header class="story-header">
+						<h1 class="story-h1">{ctx.story.title}</h1>
+						{#if ctx.story.subtitle != ""}
+							<p class="story-dek">{ctx.story.subtitle}</p>
+						{/if}
+						<div class="story-byline">
+							<a class="byline-author" href="{ctx.story.author_href}">{ctx.story.author_name}</a>
+							{#if ctx.story.coauthor_text != ""}
+								<span class="byline-coauthors">{ctx.story.coauthor_text}</span>
+							{/if}
+							<span class="meta-dot">·</span>
+							<span class="meta-text">{ctx.story.date}</span>
+							<span class="meta-dot">·</span>
+							<span class="meta-text">{ctx.story.read_time}</span>
+							{#if ctx.story.is_author}
+								<a class="byline-edit" href="{ctx.story.edit_href}">Edit</a>
+							{/if}
+						</div>
+						{#if len(ctx.story.tags) > 0}
+							<div class="story-tags">
+								{#each ctx.story.tags as tag}
+									<a class="story-tag" href="{tag.href}"><span>{tag.name}</span></a>
+								{/each}
+							</div>
+						{/if}
+					</header>
+					{#if len(ctx.story.cover_image) > 0}
+						<div class="story-cover"><img src="{ctx.story.cover_image}" srcset="{ctx.story.cover_srcset}" sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
+					{/if}
+					<div class="story-body" data-story-body="1">{@html ctx.story.body_html}</div>
+					{#if !ctx.story.draft}
+						{#if ctx.story.can_clap || ctx.story.can_bookmark}
+							<div class="story-react">
+								{@html ctx.story.slots.clap}
+								{@html ctx.story.slots.bookmark}
+							</div>
+						{/if}
+						{#if ctx.story.error != ""}
+							<div class="comment-error" role="alert">{ctx.story.error}</div>
+						{/if}
+						{@html ctx.story.slots.comments}
+					{/if}
+					<footer class="story-end">
+						<div class="end-line"></div>
+						<a class="{ctx.andvari.button_ghost}" href="/">More stories on Muninn</a>
+					</footer>
+				</article>
+				{#if ctx.story.has_related}
+					<section class="story-related" aria-labelledby="related-title">
+						<header class="story-related-head">
+							<p class="eyebrow">KEEP READING / 继续阅读</p>
+							<h2 class="story-related-title" id="related-title">继续阅读</h2>
+						</header>
+						<div class="story-related-grid">
+							{#each ctx.story.related as story}
+								<article class="story-related-card">
+									<a class="story-related-link" href="{story.href}">
+										<div class="story-related-art">
+											{#if len(story.cover_image) > 0}
+												<img src="{story.cover_image}" alt="" loading="lazy" decoding="async" />
+											{:else}
+												<span class="story-related-art-inner pg-art {story.poster_wrapper_class}" aria-hidden="true">{@html story.poster_svg}</span>
+											{/if}
+										</div>
+										<div class="story-related-body">
+											<div class="story-related-meta">
+												<span class="row-cat">{story.primary_tag}</span>
+												<span class="meta-text">{story.date}</span>
+											</div>
+											<h3 class="story-related-name">{story.title}</h3>
+											<p class="story-related-dek">{story.excerpt}</p>
+											<span class="story-related-more">Read <span aria-hidden="true">→</span></span>
+										</div>
+									</a>
+								</article>
+							{/each}
+						</div>
+					</section>
 				{/if}
 			</div>
-		{/if}
-		<article class="story-article">
-			<header class="story-header">
-				<h1 class="story-h1">{ctx.story.title}</h1>
-				{#if ctx.story.subtitle != ""}
-					<p class="story-dek">{ctx.story.subtitle}</p>
-				{/if}
-				<div class="story-byline">
-					<a class="byline-author" href="{ctx.story.author_href}">{ctx.story.author_name}</a>
-					{#if ctx.story.coauthor_text != ""}
-						<span class="byline-coauthors">{ctx.story.coauthor_text}</span>
-					{/if}
-					<span class="meta-dot">·</span>
-					<span class="meta-text">{ctx.story.date}</span>
-					<span class="meta-dot">·</span>
-					<span class="meta-text">{ctx.story.read_time}</span>
-					{#if ctx.story.is_author}
-						<a class="byline-edit" href="{ctx.story.edit_href}">Edit</a>
-					{/if}
+		</div>
+		{#if ctx.story.has_manifest}
+			<section class="manifesto manifesto-strip story-manifesto" id="manifesto" aria-labelledby="story-manifesto-title">
+				<div class="manifesto-grid">
+					<div class="manifesto-label">
+						<span>MANIFESTO<br>关于 <span>{ctx.site.name}</span></span>
+					</div>
+					<div class="manifesto-copy">
+						<h2 class="manifesto-lead" id="story-manifesto-title" data-reveal="1">{ctx.story.manifest.title}</h2>
+						<div class="manifesto-body" data-reveal="1">{@html ctx.story.manifest.body_html}</div>
+						<div class="manifesto-actions" data-reveal="1">
+							<span class="manifesto-meta">{ctx.story.manifest.meta}</span>
+							<div class="manifesto-cta">
+								<a class="btn btn-accent" href="/#latest">翻阅新章 <span aria-hidden="true">↗</span></a>
+								<a class="manifesto-link" href="{ctx.story.manifest.href}">Read the full page →</a>
+							</div>
+						</div>
+					</div>
 				</div>
-				{#if len(ctx.story.tags) > 0}
-					<div class="story-tags">
-						{#each ctx.story.tags as tag}
-							<a class="story-tag" href="{tag.href}"><span>{tag.name}</span></a>
-						{/each}
-					</div>
-				{/if}
-			</header>
-			{#if len(ctx.story.cover_image) > 0}
-				<div class="story-cover"><img src="{ctx.story.cover_image}" srcset="{ctx.story.cover_srcset}" sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
-			{/if}
-			<div class="story-body">{@html ctx.story.body_html}</div>
-			{#if !ctx.story.draft}
-				{#if ctx.story.can_clap || ctx.story.can_bookmark}
-					<div class="story-react">
-						{@html ctx.story.slots.clap}
-						{@html ctx.story.slots.bookmark}
-					</div>
-				{/if}
-				{#if ctx.story.error != ""}
-					<div class="comment-error" role="alert">{ctx.story.error}</div>
-				{/if}
-				{@html ctx.story.slots.comments}
-			{/if}
-			<footer class="story-end">
-				<div class="end-line"></div>
-				<a class="{ctx.andvari.button_ghost}" href="/">More stories on Muninn</a>
-			</footer>
-		</article>
+			</section>
+		{/if}
 	{/if}
 </div>
 </template>

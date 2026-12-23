@@ -284,6 +284,224 @@ theme_query_href :: proc(base_path, q, tag, author, sort: string, page: int) -> 
 	return strings.to_string(b)
 }
 
+theme_active_poster_profile :: proc() -> string {
+	return proggen_normalize_profile(theme_runtime_get(public_theme()).manifest.poster)
+}
+
+theme_manifest_value :: proc(meta_text: string) -> (Value, bool) {
+	mp, mok := get_page_by_slug("manifest", true)
+	if !mok do return v_obj(), false
+	m_title := len(mp.title) > 0 ? mp.title : "Manifesto"
+	m_desc := strings.trim_space(mp.excerpt)
+	if len(m_desc) == 0 do m_desc = excerpt(mp.body, 170)
+	manifest_val := v_obj(
+		Pair{"title", v_str(m_title)},
+		Pair{"excerpt", v_str(m_desc)},
+		Pair{"body_html", v_str(enhance_img_srcset(story_html(mp.body), "(min-width: 760px) 720px, 100vw"))},
+		Pair{"href", v_str(page_public_href("manifest"))},
+		Pair{"updated", v_str(format_date(mp.published_at > 0 ? mp.published_at : mp.updated_at))},
+		Pair{"meta", v_str(meta_text)},
+	)
+	return manifest_val, true
+}
+
+theme_stats_text :: proc() -> string {
+	tags := list_tags_with_counts()
+	_, total, _ := feed_query(1, 1, "", "", "", "")
+	return fmt.tprintf("%02d 篇文章 · %02d 个标签", total, len(tags))
+}
+
+@(private = "file")
+theme_html_text :: proc(raw: string) -> string {
+	b := strings.builder_make()
+	in_tag := false
+	i := 0
+	for i < len(raw) {
+		ch := raw[i]
+		if ch == '<' {
+			in_tag = true
+			i += 1
+			continue
+		}
+		if in_tag {
+			if ch == '>' do in_tag = false
+			i += 1
+			continue
+		}
+		if ch == '&' {
+			if strings.has_prefix(raw[i:], "&amp;") {
+				strings.write_byte(&b, '&'); i += 5; continue
+			} else if strings.has_prefix(raw[i:], "&lt;") {
+				strings.write_byte(&b, '<'); i += 4; continue
+			} else if strings.has_prefix(raw[i:], "&gt;") {
+				strings.write_byte(&b, '>'); i += 4; continue
+			} else if strings.has_prefix(raw[i:], "&quot;") {
+				strings.write_byte(&b, '"'); i += 6; continue
+			} else if strings.has_prefix(raw[i:], "&#39;") {
+				strings.write_byte(&b, '\''); i += 5; continue
+			} else if strings.has_prefix(raw[i:], "&nbsp;") {
+				strings.write_byte(&b, ' '); i += 6; continue
+			}
+		}
+		if ch == '\n' || ch == '\r' || ch == '\t' {
+			strings.write_byte(&b, ' ')
+		} else {
+			strings.write_byte(&b, ch)
+		}
+		i += 1
+	}
+	// collapse whitespace
+	out := strings.builder_make()
+	last_space := false
+	for ch in strings.trim_space(strings.to_string(b)) {
+		if ch == ' ' {
+			if !last_space do strings.write_rune(&out, ch)
+			last_space = true
+		} else {
+			strings.write_rune(&out, ch)
+			last_space = false
+		}
+	}
+	return strings.to_string(out)
+}
+
+@(private = "file")
+theme_heading_slug :: proc(text: string) -> string {
+	b := strings.builder_make()
+	last_dash := false
+	for ch in text {
+		c := ch
+		if c >= 'A' && c <= 'Z' do c += 32
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			if len(strings.to_string(b)) >= 56 do break
+			strings.write_rune(&b, c)
+			last_dash = false
+		} else if !last_dash && len(strings.to_string(b)) > 0 {
+			strings.write_byte(&b, '-')
+			last_dash = true
+		}
+	}
+	return strings.trim_right(strings.to_string(b), "-")
+}
+
+@(private = "file")
+theme_index_ci :: proc(haystack, needle: string) -> int {
+	if len(needle) == 0 do return 0
+	if len(haystack) < len(needle) do return -1
+	for i in 0..=len(haystack) - len(needle) {
+		ok := true
+		for j in 0..<len(needle) {
+			a := haystack[i + j]
+			b := needle[j]
+			if a >= 'A' && a <= 'Z' do a += 32
+			if b >= 'A' && b <= 'Z' do b += 32
+			if a != b { ok = false; break }
+		}
+		if ok do return i
+	}
+	return -1
+}
+
+theme_toc_prepare :: proc(raw_body: string) -> (string, []Value, bool) {
+	html := enhance_img_srcset(story_html(raw_body), "(min-width: 760px) 720px, 100vw")
+	out := strings.builder_make()
+	toc_dyn := make([dynamic]Value)
+	used := make(map[string]int)
+	i := 0
+	consumed := 0
+	for i < len(html) {
+		tag := ""
+		if i + 3 < len(html) && html[i] == '<' {
+			c1 := html[i + 1]
+			c2 := html[i + 2]
+			if (c1 == 'h' || c1 == 'H') && c2 >= '2' && c2 <= '3' {
+				after := html[i + 3]
+				if after == '>' || after == ' ' || after == '\t' || after == '\n' || after == '\r' {
+					tag = c2 == '2' ? "h2" : "h3"
+				}
+			}
+		}
+		if len(tag) == 0 {
+			i += 1
+			continue
+		}
+		open_end := strings.index_byte(html[i:], '>')
+		if open_end < 0 do break
+		open_end += i
+		close_tag := tag == "h2" ? "</h2>" : "</h3>"
+		close_rel := theme_index_ci(html[open_end + 1:], close_tag)
+		if close_rel < 0 do break
+		close_start := open_end + 1 + close_rel
+		content := html[open_end + 1:close_start]
+		text := theme_html_text(content)
+		if len(text) > 0 {
+			strings.write_string(&out, html[consumed:i])
+			open_tag := html[i:open_end]
+			strings.write_string(&out, open_tag)
+			base := theme_heading_slug(text)
+			if len(base) == 0 do base = fmt.tprintf("section-%d", len(toc_dyn) + 1)
+			id := base
+			n := used[base]
+			if n > 0 {
+				id = fmt.tprintf("%s-%d", base, n + 1)
+			}
+			used[base] = n + 1
+			for used[id] > 0 && id != base {
+				n += 1
+				id = fmt.tprintf("%s-%d", base, n + 1)
+				used[base] = n + 1
+			}
+			strings.write_string(&out, ` id="`)
+			strings.write_string(&out, id)
+			strings.write_string(&out, `"`)
+			strings.write_byte(&out, '>')
+			strings.write_string(&out, html[open_end + 1:close_start])
+			strings.write_string(&out, html[close_start:close_start + len(close_tag)])
+			consumed = close_start + len(close_tag)
+			append(&toc_dyn, v_obj(
+				Pair{"id", v_str(id)},
+				Pair{"href", v_str(fmt.tprintf("#%s", id))},
+				Pair{"text", v_str(text)},
+				Pair{"level", v_int(tag == "h3" ? 3 : 2)},
+				Pair{"item_class", v_str(tag == "h3" ? "story-toc-item story-toc-h3" : "story-toc-item story-toc-h2")},
+			))
+			i = consumed
+			continue
+		}
+		i = open_end + 1
+	}
+	strings.write_string(&out, html[consumed:])
+	return strings.to_string(out), toc_dyn[:], len(toc_dyn) > 0
+}
+
+@(private = "file")
+theme_related_add :: proc(items: []Story, seen: ^map[i64]bool, profile: string, out: ^[dynamic]Value) {
+	for s in items {
+		if len(out^) >= 3 do break
+		if seen^[s.id] do continue
+		seen^[s.id] = true
+		card := theme_card_values(s)
+		if len(s.cover_image) == 0 do theme_attach_poster(&card, s, profile)
+		obj_put(&card, "related_index", v_int(i64(len(out^)) + 1))
+		append(out, card)
+	}
+}
+
+theme_related_cards :: proc(st: Story, profile: string) -> []Value {
+	related_dyn := make([dynamic]Value)
+	seen := make(map[i64]bool)
+	seen[st.id] = true
+	if len(st.tags) > 0 {
+		same, _, _ := feed_query(1, 6, st.tags[0].slug, "", "", "")
+		theme_related_add(same, &seen, profile, &related_dyn)
+	}
+	if len(related_dyn) < 3 {
+		latest, _, _ := feed_query(1, 8, "", "", "", "")
+		theme_related_add(latest, &seen, profile, &related_dyn)
+	}
+	return related_dyn[:]
+}
+
 theme_featured_card :: proc(s: Story, index: int, profile: string) -> Value {
 	card := theme_card_values(s)
 	if len(s.cover_image) == 0 do theme_attach_poster(&card, s, profile)
@@ -313,7 +531,7 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	pinned := list_pinned_stories(5)
 	pinned_cards := make([]Value, len(pinned))
 	for s, i in pinned do pinned_cards[i] = theme_card_values(s)
-	poster_profile := proggen_normalize_profile(theme_runtime_get(public_theme()).manifest.poster)
+	poster_profile := theme_active_poster_profile()
 	featured_dyn := make([dynamic]Value)
 	unfiltered := len(q) == 0 && len(tag) == 0 && len(author) == 0 && sort == "" && page == 1
 	if unfiltered && total > 0 {
@@ -372,22 +590,7 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	if len(desc) == 0 do desc = "A quiet place for thoughtful stories, written by people like you."
 	head_title := len(q) > 0 ? fmt.tprintf("Search: %s — %s", q, site_name()) : site_name()
 	base_path := "/"
-	has_manifest := false
-	manifest_val := v_obj()
-	if mp, mok := get_page_by_slug("manifest", true); mok {
-		has_manifest = true
-		m_title := len(mp.title) > 0 ? mp.title : "Manifesto"
-		m_desc := strings.trim_space(mp.excerpt)
-		if len(m_desc) == 0 do m_desc = excerpt(mp.body, 170)
-		manifest_val = v_obj(
-			Pair{"title", v_str(m_title)},
-			Pair{"excerpt", v_str(m_desc)},
-			Pair{"body_html", v_str(enhance_img_srcset(story_html(mp.body), "(min-width: 760px) 720px, 100vw"))},
-			Pair{"href", v_str(page_public_href("manifest"))},
-			Pair{"updated", v_str(format_date(mp.published_at > 0 ? mp.published_at : mp.updated_at))},
-			Pair{"meta", v_str(stats_text)},
-		)
-	}
+	manifest_val, has_manifest := theme_manifest_value(stats_text)
 	obj_put(&root, "home", v_obj(
 		Pair{"heading", v_str(heading)},
 		Pair{"stories", v_list(cards)},
@@ -639,6 +842,10 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	}
 	comments_html := strings.to_string(cb)
 	clap_html, bookmark_html, comments_slot := theme_story_slots(st, uid, can_comment, can_clap, can_bookmark, bookmarked, total_claps, mine_count, comments_html)
+	body_html, toc_items, has_toc := theme_toc_prepare(st.body)
+	poster_profile := theme_active_poster_profile()
+	related_cards := theme_related_cards(st, poster_profile)
+	manifest_val, has_manifest := theme_manifest_value(theme_stats_text())
 	obj_put(&root, "story", v_obj(
 		Pair{"found", v_bool(true)},
 		Pair{"id", v_int(st.id)},
@@ -647,7 +854,15 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		Pair{"title", v_str(title)},
 		Pair{"subtitle", v_str(st.subtitle)},
 		Pair{"tags", v_list(tags)},
-		Pair{"body_html", v_str(enhance_img_srcset(story_html(st.body), "(min-width: 760px) 720px, 100vw"))},
+		Pair{"body_html", v_str(body_html)},
+		Pair{"toc", v_list(toc_items)},
+		Pair{"has_toc", v_bool(has_toc)},
+		Pair{"layout_class", v_str(has_toc ? "story-layout has-toc" : "story-layout no-toc")},
+		Pair{"related", v_list(related_cards)},
+		Pair{"has_related", v_bool(len(related_cards) > 0)},
+		Pair{"manifest", manifest_val},
+		Pair{"has_manifest", v_bool(has_manifest)},
+		Pair{"error", v_str("")},
 		Pair{"author_name", v_str(st.author_name)},
 		Pair{"author_username", v_str(st.author_username)},
 		Pair{"author_href", v_str(fmt.tprintf("/u/%s", st.author_username))},
@@ -827,7 +1042,12 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&hb, `<header class="site-header" data-topbar="1"><div class="header-inner flex items-center gap-2"><div class="header-left flex items-center gap-3">`)
 	strings.write_string(&hb, `<a class="logo select-none" href="/">`)
 	strings.write_string(&hb, html_escape_text(brand))
-	strings.write_string(&hb, `</a><span class="brand-tag">FIELD NOTES</span>`)
+	strings.write_string(&hb, `</a>`)
+	if len(strings.trim_space(tagline)) > 0 {
+		strings.write_string(&hb, `<span class="brand-tag">`)
+		strings.write_string(&hb, html_escape_text(strings.trim_space(tagline)))
+		strings.write_string(&hb, `</span>`)
+	}
 	strings.write_string(&hb, `<span class="`)
 	strings.write_string(&hb, andvari.tooltip_class(""))
 	strings.write_string(&hb, `"><button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label="Search stories"><svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg><span class="nav-command-label">Search</span><kbd class="nav-command-kbd">⌘K</kbd></button><span class="`)
@@ -901,17 +1121,19 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	// Footer
 	fb := strings.builder_make()
-	footer_meta := len(strings.trim_space(tagline)) > 0 ? strings.trim_space(tagline) : "WORDS, SYSTEMS & FIELD NOTES"
 	footer_year := time.year(time.now())
 	strings.write_string(&fb, `<footer class="site-footer footer" data-brand="`)
 	html_escape_attr(&fb, brand)
 	strings.write_string(&fb, `"><div class="footer-brand">`)
 	strings.write_string(&fb, html_escape_text(brand))
-	strings.write_string(&fb, `<sup>®</sup></div><div class="footer-meta">`)
-	strings.write_string(&fb, html_escape_text(footer_meta))
-	strings.write_string(&fb, ` <span>—</span> EST. `)
+	strings.write_string(&fb, `</div><div class="footer-meta">`)
+	if len(strings.trim_space(tagline)) > 0 {
+		strings.write_string(&fb, html_escape_text(strings.trim_space(tagline)))
+		strings.write_string(&fb, ` <span>—</span> `)
+	}
+	strings.write_string(&fb, `EST. `)
 	fmt.sbprintf(&fb, `%d`, footer_year)
-	strings.write_string(&fb, `</div><div class="footer-links"><a class="link-btn" href="#top">回到顶部 ↑</a><span class="footer-dot" aria-hidden="true">●</span><span>READ SLOWLY</span><a class="nav-link" href="/feed.xml">RSS</a></div></footer>`)
+	strings.write_string(&fb, `</div><div class="footer-links"><a class="link-btn" href="#top">回到顶部 ↑</a><span class="footer-dot" aria-hidden="true">●</span><a class="nav-link" href="/feed.xml">RSS</a></div></footer>`)
 	slots["footer"] = strings.to_string(fb)
 
 	slots["toast"] = `<div class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none" data-andvari-toast-region="1" aria-live="polite"></div>`

@@ -706,7 +706,27 @@ try {
 	assert.equal(r.dek, 'Notes on building a complete story editor');
 	assert.equal(r.tagCount, 2);
 	assert.equal(r.firstTagHref, '/tag/writing');
-	assert(await ev(`(() => { const a = document.querySelector('.story-article')?.getBoundingClientRect().width || 0; const p = document.querySelector('.story-page')?.getBoundingClientRect().width || 0; return p > 1300 && a > p - 150; })()`), 'story page should use the same full-width single-column container as the home feed');
+	assert(await ev(`(() => {
+		const a = document.querySelector('.story-article')?.getBoundingClientRect().width || 0;
+		const layout = document.querySelector('.story-layout');
+		const aside = document.querySelector('.story-aside');
+		const body = document.querySelector('[data-story-body]');
+		const toc = document.querySelector('.story-toc-desktop');
+		return !!layout && !!body && !!toc && !!aside && a <= 780 && getComputedStyle(aside).position === 'sticky';
+	})()`), 'story page should use the editorial layout with a fixed side TOC');
+	const tocState = JSON.parse(await ev(`JSON.stringify({
+		multiple: document.querySelectorAll('.story-toc-desktop .story-toc-link').length >= 2,
+		ids: [...document.querySelectorAll('.story-body h2, .story-body h3')].every(h => h.id && document.getElementById(h.id)),
+		active: !!document.querySelector('.story-toc-desktop .story-toc-link.is-on'),
+		emptyError: !document.querySelector('.comment-error'),
+		related: document.querySelectorAll('.story-related-card').length,
+		relatedSection: !!document.querySelector('.story-related')
+	})`));
+	assert.equal(tocState.multiple, true, 'story TOC should list body headings');
+	assert.equal(tocState.ids, true, 'story headings should receive anchor ids');
+	assert.equal(tocState.active, true, 'story TOC should mark the active section');
+	assert.equal(tocState.emptyError, true, 'empty comment error box should not render');
+	assert.equal(!tocState.relatedSection || tocState.related > 0, true, 'story related section should only render with cards');
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#clap$/.test(document.querySelector('.clap-btn use')?.getAttribute('href') || '')`), 'clap icon should use a versioned sprite URL');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
