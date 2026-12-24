@@ -6022,7 +6022,16 @@ font-family: var(--serif);
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .panel-art,
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .panel-art img,
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .page-body img,
-:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-body img {
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-body img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-cover img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-related-art img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-related-art-inner,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-related-art-inner svg,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .avatar img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .profile-avatar,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .profile-avatar img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-card img,
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .tag-story img {
 	border-radius: 0 !important;
 }
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .comment-error:empty { display: none; }
