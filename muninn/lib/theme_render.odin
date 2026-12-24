@@ -225,6 +225,7 @@ theme_prepare_root :: proc(root: ^Value, slug: string) {
 		Pair{"wasm", v_str(asset_url("/app.wasm"))},
 		Pair{"interactions", v_str(asset_url("/interactions.js"))},
 		Pair{"theme", v_str(asset_url("/theme.js"))},
+		Pair{"analytics", v_str(analytics_enabled() ? asset_url("/analytics.js") : "")},
 	))
 	obj_put(root, "andvari", v_obj(
 		Pair{"search_input_home", v_str(andvari.search_input_class("home-search-group"))},
@@ -1002,7 +1003,7 @@ theme_collect_fragments :: proc(rc: ^Render_Context, name: string, seen: ^map[st
 theme_asset_map_js :: proc() -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "<script>window.__HUGINN_ASSETS={")
-	paths := [?]string{"/admin-stories.js", "/andvari.js", "/bootstrap.js", "/editor.js", "/icons.svg", "/interactions.js", "/media.js", "/presence-list.js", "/presence.js", "/setup.js", "/theme.js"}
+	paths := [?]string{"/admin-stories.js", "/analytics-ui.js", "/analytics.js", "/andvari.js", "/bootstrap.js", "/editor.js", "/icons.svg", "/interactions.js", "/media.js", "/presence-list.js", "/presence.js", "/setup.js", "/theme.js"}
 	for p, i in paths {
 		if i > 0 do strings.write_byte(&b, ',')
 		strings.write_byte(&b, '"')
@@ -1151,6 +1152,12 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&scripts, `"></script><script>Huginn.load("`)
 	strings.write_string(&scripts, value_to_string(obj_field(assets, "wasm")))
 	strings.write_string(&scripts, `",{interactive:[]});</script>`)
+	analytics_src := value_to_string(obj_field(assets, "analytics"))
+	if len(analytics_src) > 0 {
+		strings.write_string(&scripts, `<script src="`)
+		strings.write_string(&scripts, analytics_src)
+		strings.write_string(&scripts, `" defer></script>`)
+	}
 	slots["scripts"] = strings.to_string(scripts)
 	return slots
 }
@@ -1359,7 +1366,7 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		return theme_serve_asset(req, res, slug, hash, asset_path)
 	}
 	if req.method != .GET && req.method != .HEAD do return false
-	if strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/setup") || strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/fragments/") || strings.has_prefix(path, "/uploads/") || strings.equal_fold(path, "/healthz") || strings.equal_fold(path, "/feed.xml") || strings.equal_fold(path, "/sitemap.xml") || strings.equal_fold(path, "/runes.css") || strings.equal_fold(path, "/huginn.js") || strings.equal_fold(path, "/app.wasm") || strings.equal_fold(path, "/icons.svg") || strings.equal_fold(path, "/andvari.js") || strings.equal_fold(path, "/bootstrap.js") || strings.equal_fold(path, "/interactions.js") || strings.equal_fold(path, "/theme.js") {
+	if strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/setup") || strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/fragments/") || strings.has_prefix(path, "/uploads/") || strings.equal_fold(path, "/healthz") || strings.equal_fold(path, "/feed.xml") || strings.equal_fold(path, "/sitemap.xml") || strings.equal_fold(path, "/runes.css") || strings.equal_fold(path, "/huginn.js") || strings.equal_fold(path, "/app.wasm") || strings.equal_fold(path, "/icons.svg") || strings.equal_fold(path, "/andvari.js") || strings.equal_fold(path, "/bootstrap.js") || strings.equal_fold(path, "/interactions.js") || strings.equal_fold(path, "/theme.js") || strings.equal_fold(path, "/analytics.js") || strings.equal_fold(path, "/analytics-ui.js") {
 		return false
 	}
 	theme_slug := public_theme()

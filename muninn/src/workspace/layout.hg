@@ -18,6 +18,7 @@ Active_Nav :: enum u8 {
 	Inbox,
 	Saved,
 	Pages,
+	Analytics,
 }
 
 nav_class :: proc(active: Active_Nav, item: Active_Nav) -> string {
@@ -41,6 +42,7 @@ active_nav_for :: proc(path: string) -> Active_Nav {
 	case strings.has_prefix(p, "/workspace/tags"): return .Tags
 	case strings.has_prefix(p, "/workspace/comments"): return .Comments
 	case strings.has_prefix(p, "/workspace/reports"): return .Reports
+	case strings.has_prefix(p, "/workspace/analytics"): return .Analytics
 	case strings.has_prefix(p, "/workspace/settings/collaboration"): return .Users
 	case strings.has_prefix(p, "/workspace/settings"): return .Settings
 	case strings.has_prefix(p, "/workspace/audit"): return .Audit
@@ -121,6 +123,7 @@ setup :: proc(ctx: ^State, props: Props) {
 				{#if ctx.is_admin}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">System <span>/ WORKSPACE</span></h2>
+					<a class={nav_class(ctx.active_nav, .Analytics)} href="/workspace/analytics" data-ui-id="nav.analytics"><Icon name="eye" size="sm" /><span>Analytics</span></a>
 					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings" data-ui-id="nav.settings"><Icon name="settings" size="sm" /><span>Settings</span></a>
 					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration"><Icon name="user" size="sm" /><span>Collaboration</span></a>
 					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
@@ -180,6 +183,7 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags" data-ui-id="nav.tags">Tags</a>
 				{/if}
 				{#if ctx.is_admin}
+					<a class={nav_class(ctx.active_nav, .Analytics)} href="/workspace/analytics" data-ui-id="nav.analytics">Analytics</a>
 					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings" data-ui-id="nav.settings">Settings</a>
 					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration">Collaboration</a>
 					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit">Audit log</a>

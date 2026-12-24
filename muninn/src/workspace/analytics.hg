@@ -1,0 +1,40 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	endpoint: string,
+	enabled: bool,
+}
+
+Props :: struct {
+	endpoint: string,
+	enabled: bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{
+		endpoint = "/workspace/analytics/data",
+		enabled = app.analytics_enabled(),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.endpoint = props.endpoint
+	ctx.enabled = props.enabled
+}
+</script>
+<template>
+	<div class="analytics-page" data-analytics-ui="1" data-analytics-endpoint={ctx.endpoint}>
+		<header class="analytics-head">
+			<span class="analytics-kicker">Workspace · Analytics</span>
+			<h1 class="analytics-title">Audience</h1>
+			<p class="analytics-sub">Privacy-friendly visitor stats. No raw IP addresses, query strings or form inputs are stored.</p>
+		</header>
+		{#if !ctx.enabled}
+			<div class="analytics-disabled">Visitor analytics is currently disabled. Enable it in Settings → General to start collecting data.</div>
+		{/if}
+		<div class="analytics-viewer" data-analytics-viewer="1">
+			<p class="analytics-loading">Loading analytics…</p>
+		</div>
+	</div>
+</template>

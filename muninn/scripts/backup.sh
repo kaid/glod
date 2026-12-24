@@ -7,6 +7,7 @@
 #   MUNINN_CONFIG  muninn.toml
 #   MUNINN_DB      muninn.db
 #   MUNINN_UPLOADS uploads
+#   MUNINN_ANALYTICS_DB  analytics.db (next to MUNINN_DB by default)
 set -eu
 umask 077
 
@@ -33,6 +34,9 @@ DB="${MUNINN_DB:-$(toml_value db 2>/dev/null || true)}"
 [ -n "$DB" ] || DB="muninn.db"
 UPLOADS="${MUNINN_UPLOADS:-$(toml_value uploads 2>/dev/null || true)}"
 [ -n "$UPLOADS" ] || UPLOADS="uploads"
+DB_DIR="$(dirname "$DB")"
+ANALYTICS_DB="${MUNINN_ANALYTICS_DB:-$DB_DIR/analytics.db}"
+[ "$DB_DIR" = "." ] && ANALYTICS_DB="${MUNINN_ANALYTICS_DB:-analytics.db}"
 
 if [ ! -f "$DB" ]; then
   echo "backup: database not found: $DB" >&2
@@ -50,6 +54,13 @@ mkdir -p "$OUT_DIR"
 # `.backup` uses the SQLite online backup API, so this is safe while Muninn runs
 # in WAL mode and never copies a half-written database.
 sqlite3 "$DB" ".backup '$OUT_DIR/muninn.db'"
+BACKUP_FILES="muninn.db"
+ANALYTICS_BACKED_UP=0
+if [ -f "$ANALYTICS_DB" ]; then
+  sqlite3 "$ANALYTICS_DB" ".backup '$OUT_DIR/analytics.db'"
+  BACKUP_FILES="$BACKUP_FILES analytics.db"
+  ANALYTICS_BACKED_UP=1
+fi
 
 if [ -f "$CONFIG" ]; then
   cp "$CONFIG" "$OUT_DIR/muninn.toml"
@@ -63,14 +74,16 @@ fi
 cat > "$OUT_DIR/manifest.txt" <<MANIFEST
 created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 database=$DB
+analytics_db=$ANALYTICS_DB
+analytics_included=$ANALYTICS_BACKED_UP
 uploads=$UPLOADS
 config=$CONFIG
 MANIFEST
 
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$OUT_DIR" && sha256sum muninn.db uploads.tar.gz muninn.toml 2>/dev/null || true) > "$OUT_DIR/SHA256SUMS"
+  (cd "$OUT_DIR" && sha256sum $BACKUP_FILES uploads.tar.gz muninn.toml 2>/dev/null || true) > "$OUT_DIR/SHA256SUMS"
 elif command -v shasum >/dev/null 2>&1; then
-  (cd "$OUT_DIR" && shasum -a 256 muninn.db uploads.tar.gz muninn.toml 2>/dev/null || true) > "$OUT_DIR/SHA256SUMS"
+  (cd "$OUT_DIR" && shasum -a 256 $BACKUP_FILES uploads.tar.gz muninn.toml 2>/dev/null || true) > "$OUT_DIR/SHA256SUMS"
 fi
 
 echo "backup: wrote $OUT_DIR"

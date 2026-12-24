@@ -7,6 +7,7 @@ State :: struct {
 	site_description: string,
 	comments_enabled: bool,
 	claps_enabled: bool,
+	analytics_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
 	registration_label: string,
@@ -28,6 +29,7 @@ Props :: struct {
 	site_description: string,
 	comments_enabled: bool,
 	claps_enabled: bool,
+	analytics_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
 	registration_label: string,
@@ -50,6 +52,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	site_description := app.site_description()
 	comments_enabled := app.comments_enabled()
 	claps_enabled := app.claps_enabled()
+	analytics_enabled := app.analytics_enabled()
 	prefetch_enabled := app.prefetch_enabled()
 	registration_mode := app.registration_mode()
 	public_theme := app.public_theme()
@@ -60,6 +63,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
 	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "claps_enabled"); has do claps_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "analytics_enabled"); has do analytics_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "prefetch_enabled"); has do prefetch_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "registration_mode"); has do registration_mode = app.normalize_registration_mode(v)
 	if v, has := hg.load_form_value(req, "public_theme"); has {
@@ -77,6 +81,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		site_description = site_description,
 		comments_enabled = comments_enabled,
 		claps_enabled = claps_enabled,
+		analytics_enabled = analytics_enabled,
 		prefetch_enabled = prefetch_enabled,
 		registration_mode = registration_mode,
 		public_theme = public_theme,
@@ -93,6 +98,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.site_description = props.site_description
 	ctx.comments_enabled = props.comments_enabled
 	ctx.claps_enabled = props.claps_enabled
+	ctx.analytics_enabled = props.analytics_enabled
 	ctx.prefetch_enabled = props.prefetch_enabled
 	ctx.registration_mode = props.registration_mode
 	ctx.reg_open = props.registration_mode == "open"
@@ -126,21 +132,23 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	site_description := hg.form_get(&fd, "site_description")
 	comments_enabled := hg.form_get(&fd, "comments_enabled") == "1"
 	claps_enabled := hg.form_get(&fd, "claps_enabled") != "0"
+	analytics_enabled := hg.form_get(&fd, "analytics_enabled") != "0"
 	prefetch_enabled := hg.form_get(&fd, "prefetch_enabled") == "1"
 	registration_mode := hg.form_get(&fd, "registration_mode")
 	public_theme := hg.form_get(&fd, "public_theme")
-	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, claps_enabled, prefetch_enabled, registration_mode, public_theme)
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, claps_enabled, analytics_enabled, prefetch_enabled, registration_mode, public_theme)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 9)
+		values := make([]server.Form_Value, 10)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
 		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
 		values[3] = server.Form_Value{name = "site_description", value = site_description}
 		values[4] = server.Form_Value{name = "comments_enabled", value = comments_enabled ? "1" : "0"}
 		values[5] = server.Form_Value{name = "claps_enabled", value = claps_enabled ? "1" : "0"}
-		values[6] = server.Form_Value{name = "registration_mode", value = registration_mode}
-		values[7] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
-		values[8] = server.Form_Value{name = "public_theme", value = public_theme}
+		values[6] = server.Form_Value{name = "analytics_enabled", value = analytics_enabled ? "1" : "0"}
+		values[7] = server.Form_Value{name = "registration_mode", value = registration_mode}
+		values[8] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
+		values[9] = server.Form_Value{name = "public_theme", value = public_theme}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/workspace/settings/general?saved=1"}
@@ -243,6 +251,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="admin-settings-toggle-row">
 					<div>
 						<label class="admin-settings-toggle">
+							<input type="checkbox" name="analytics_enabled" value="1" checked={ctx.analytics_enabled} />
+							<span>Enable visitor analytics</span>
+						</label>
+						<input type="hidden" name="analytics_enabled" value="0" />
+						<p class="admin-settings-hint">Collects coarse visitor stats (pageviews, referrers, country, device) and optional behavior events. No raw IP addresses or input values are stored.</p>
+					</div>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<label class="admin-settings-toggle">
 							<input type="checkbox" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled} />
 							<span>Prefetch links on hover</span>
 						</label>
@@ -257,7 +275,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</section>
 			<div class="admin-settings-note">
 				<strong>Environment overrides</strong>
-				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code>, <code>MUNINN_BASE_URL</code> or feature flags like <code>MUNINN_COMMENTS_ENABLED</code> / <code>MUNINN_CLAPS_ENABLED</code> take precedence over what is saved here.</span>
+				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code>, <code>MUNINN_BASE_URL</code> or feature flags like <code>MUNINN_COMMENTS_ENABLED</code> / <code>MUNINN_CLAPS_ENABLED</code> / <code>MUNINN_ANALYTICS_ENABLED</code> take precedence over what is saved here.</span>
 			</div>
 		</form>
 	</div>

@@ -12,6 +12,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	telemetry_mw.configure(app.telemetry_enabled())
 	telemetry_mw.request_begin(req)
 	app.ensure_runtime()
+	app.analytics_before_request(req)
 	publish_span := telemetry.begin_child_named("jobs.publish_due")
 	app.publish_due_stories()
 	telemetry.span_end(publish_span)
@@ -82,7 +83,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			server.respond_redirect(res, target)
 			return true
 		}
-		admin_only := strings.has_prefix(req.path, "/workspace/settings") || strings.has_prefix(req.path, "/workspace/audit")
+		admin_only := strings.has_prefix(req.path, "/workspace/settings") || strings.has_prefix(req.path, "/workspace/audit") || strings.has_prefix(req.path, "/workspace/analytics")
 		staff_only := admin_only || strings.has_prefix(req.path, "/workspace/overview") || strings.has_prefix(req.path, "/workspace/comments") || strings.has_prefix(req.path, "/workspace/reports") || strings.has_prefix(req.path, "/workspace/tags") || strings.has_prefix(req.path, "/workspace/pages")
 		if admin_only && !app.is_admin_role(role) {
 			server.respond_redirect(res, "/workspace/stories")
@@ -110,4 +111,5 @@ after_response :: proc(req: ^server.Request, res: ^server.Response) {
 	if app.request_log_enabled() {
 		fmt.printf("{\"ts\":%d,\"method\":\"%v\",\"path\":\"%s\",\"status\":%d}\n", time.time_to_unix(time.now()), req.method, app.json_escape(req.path), res.status)
 	}
+	app.analytics_after_response(req, res)
 }

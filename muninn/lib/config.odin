@@ -18,6 +18,7 @@ Runtime_Config :: struct {
 	site_description: string,
 	comments_enabled: bool,
 	claps_enabled:    bool,
+	analytics_enabled: bool,
 	prefetch_enabled: bool,
 	registration_mode: string,
 	public_theme:    string,
@@ -82,6 +83,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		site_name = "Muninn",
 		comments_enabled = true,
 		claps_enabled = true,
+		analytics_enabled = true,
 		prefetch_enabled = true,
 		registration_mode = "open",
 		public_theme = "neobrutalism",
@@ -113,6 +115,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "site_description": cfg.site_description = strings.clone(val, heap)
 		case "comments_enabled": cfg.comments_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "claps_enabled": cfg.claps_enabled = strings.equal_fold(val, "true") || val == "1"
+		case "analytics_enabled": cfg.analytics_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "prefetch_enabled": cfg.prefetch_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "registration_mode": if len(val) > 0 do cfg.registration_mode = strings.clone(normalize_registration_mode(val), heap)
 		case "public_theme": if len(val) > 0 do cfg.public_theme = strings.clone(normalize_public_theme(val), heap)
@@ -242,6 +245,16 @@ claps_enabled :: proc() -> bool {
 	}
 	cfg := runtime_config()
 	return setting_bool("claps_enabled", cfg.claps_enabled)
+}
+
+analytics_enabled :: proc() -> bool {
+	env := strings.to_lower(strings.trim_space(os.get_env("MUNINN_ANALYTICS_ENABLED", context.allocator)), context.allocator)
+	if len(env) > 0 {
+		if env == "0" || env == "false" || env == "no" || env == "off" do return false
+		return true
+	}
+	cfg := runtime_config()
+	return setting_bool("analytics_enabled", cfg.analytics_enabled)
 }
 
 prefetch_enabled :: proc() -> bool {

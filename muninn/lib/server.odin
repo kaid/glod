@@ -21,6 +21,7 @@ SQLite3_Stmt :: struct {}
 SQLITE_OK :: c.int(0)
 SQLITE_ROW :: c.int(100)
 SQLITE_DONE :: c.int(101)
+SQLITE_TEXT :: c.int(3)
 SQLITE_OPEN_READWRITE :: c.int(0x00000002)
 SQLITE_OPEN_CREATE :: c.int(0x00000004)
 SQLITE_OPEN_FULLMUTEX :: c.int(0x00010000)
@@ -43,6 +44,7 @@ foreign sqlite {
 	sqlite3_column_text :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> cstring ---
 	sqlite3_column_bytes :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> c.int ---
 	sqlite3_column_int64 :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> i64 ---
+	sqlite3_column_type :: proc(stmt: ^SQLite3_Stmt, col: c.int) -> c.int ---
 	sqlite3_changes :: proc(db: ^SQLite3) -> c.int ---
 	sqlite3_last_insert_rowid :: proc(db: ^SQLite3) -> i64 ---
 	sqlite3_errmsg :: proc(db: ^SQLite3) -> cstring ---
@@ -479,7 +481,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 22
+CURRENT_SCHEMA_VERSION :: 23
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -3649,7 +3651,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled, analytics_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -3680,6 +3682,7 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	all_ok = setting_put("site_description", desc) && all_ok
 	all_ok = setting_put("comments_enabled", comments_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("claps_enabled", claps_enabled ? "true" : "false") && all_ok
+	all_ok = setting_put("analytics_enabled", analytics_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("prefetch_enabled", prefetch_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("registration_mode", mode) && all_ok
 	all_ok = setting_put("public_theme", theme_raw) && all_ok

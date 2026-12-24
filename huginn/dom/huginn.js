@@ -1382,7 +1382,7 @@
 			windowRef.__huginnFetchAttributed = true;
 		}
 
-		function fetchPage(key) {
+		function fetchPage(key, prefetchOnly = false) {
 			const cached = pageCache.get(key);
 			if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) {
 				return Promise.resolve(cached);
@@ -1391,8 +1391,10 @@
 			const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
 			if (!fetchImpl) return Promise.reject(new Error("no fetch for navigation"));
 			const p = (async () => {
+				const navHeaders = { "X-Huginn-Navigation": "1", "X-Huginn-Fragment": "1" };
+				if (prefetchOnly) navHeaders["X-Huginn-Prefetch"] = "1";
 				const resp = await fetchImpl(key, {
-					headers: withInteractionHeaders({ "X-Huginn-Navigation": "1", "X-Huginn-Fragment": "1" }),
+					headers: withInteractionHeaders(navHeaders),
 				});
 				if (!resp || resp.ok === false) throw new Error("navigation fetch failed");
 				const ctype = resp.headers && typeof resp.headers.get === "function"
@@ -1430,7 +1432,7 @@
 				const key = url.pathname + url.search;
 				const cached = pageCache.get(key);
 				if (cached && Date.now() - cached.ts < PAGE_CACHE_TTL) return;
-				fetchPage(key).catch(() => {});
+				fetchPage(key, true).catch(() => {});
 			} catch (err) {}
 		}
 
@@ -2147,6 +2149,14 @@
 					windowRef.history.pushState({}, "", finalKey + url.hash);
 				}
 				currentKey = finalKey;
+				if (documentRef && typeof documentRef.dispatchEvent === "function") {
+					try {
+						const CustomEventCtor = (typeof CustomEvent !== "undefined" && CustomEvent) || (windowRef && windowRef.CustomEvent);
+						if (CustomEventCtor) {
+							documentRef.dispatchEvent(new CustomEventCtor("huginn:navigate", { detail: { url: finalKey + url.hash, path: finalKey.split("?")[0], push } }));
+						}
+					} catch (err) {}
+				}
 				if (url.hash && typeof documentRef.getElementById === "function") {
 					const id = decodeURIComponent(url.hash.slice(1));
 					const target = documentRef.getElementById(id);

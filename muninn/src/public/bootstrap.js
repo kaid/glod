@@ -12,6 +12,7 @@
     { src: '/admin-stories.js', selector: '[data-bulk-form]' },
     { src: '/setup.js', selector: '.setup-form' },
     { src: '/telemetry-ui.js', selector: '[data-telemetry-ui]' },
+    { src: '/analytics-ui.js', selector: '[data-analytics-ui]' },
     { src: '/theme.js', selector: '[data-theme-home], [data-theme-toggle]' }
   ];
   var loaded = {};

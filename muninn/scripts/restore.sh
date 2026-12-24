@@ -6,6 +6,7 @@
 #   MUNINN_CONFIG  muninn.toml
 #   MUNINN_DB      muninn.db
 #   MUNINN_UPLOADS uploads
+#   MUNINN_ANALYTICS_DB  analytics.db (next to MUNINN_DB by default)
 #
 # Stop Muninn before restoring, then start it again afterwards.
 set -eu
@@ -43,6 +44,9 @@ DB="${MUNINN_DB:-$(toml_value db 2>/dev/null || true)}"
 [ -n "$DB" ] || DB="muninn.db"
 UPLOADS="${MUNINN_UPLOADS:-$(toml_value uploads 2>/dev/null || true)}"
 [ -n "$UPLOADS" ] || UPLOADS="uploads"
+DB_DIR="$(dirname "$DB")"
+ANALYTICS_DB="${MUNINN_ANALYTICS_DB:-$DB_DIR/analytics.db}"
+[ "$DB_DIR" = "." ] && ANALYTICS_DB="${MUNINN_ANALYTICS_DB:-analytics.db}"
 
 if [ ! -f "$BACKUP/muninn.db" ]; then
   echo "restore: backup does not contain muninn.db: $BACKUP" >&2
@@ -63,6 +67,10 @@ fi
 mkdir -p "$(dirname "$DB")"
 cp "$BACKUP/muninn.db" "$DB"
 rm -f "$DB-wal" "$DB-shm"
+if [ -f "$BACKUP/analytics.db" ]; then
+  cp "$BACKUP/analytics.db" "$ANALYTICS_DB"
+  rm -f "$ANALYTICS_DB-wal" "$ANALYTICS_DB-shm"
+fi
 
 if [ -f "$BACKUP/muninn.toml" ]; then
   mkdir -p "$(dirname "$CONFIG")"
@@ -74,6 +82,7 @@ if [ -f "$BACKUP/uploads.tar.gz" ]; then
 fi
 
 echo "restore: restored database $DB from $BACKUP"
+[ -f "$BACKUP/analytics.db" ] && echo "restore: restored analytics $ANALYTICS_DB"
 [ -f "$BACKUP/uploads.tar.gz" ] && echo "restore: restored uploads $UPLOADS"
 [ -f "$BACKUP/muninn.toml" ] && echo "restore: restored config $CONFIG"
 echo "restore: start Muninn again when ready"
