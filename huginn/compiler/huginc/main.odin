@@ -580,6 +580,9 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 
 	b := strings.builder_make()
 	strings.write_string(&b, "#+build !js\npackage main\n\n")
+	strings.write_string(&b, "import huginn_ext ")
+	write_odin_string(&b, prefix_import(sibling_package_from(core_import, "ext")))
+	strings.write_string(&b, "\n")
 	if explicit_package {
 		strings.write_string(&b, before_package)
 		strings.write_string(&b, after_package)
@@ -599,6 +602,7 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 		}
 	}
 	strings.write_string(&b, "_mw_before :: proc(req: ^server.Request, res: ^server.Response) -> bool {\n")
+	strings.write_string(&b, "\tif huginn_ext.before_request(req, res) do return true\n")
 	if has_before {
 		strings.write_string(&b, "\treturn before_request(req, res)\n")
 	} else {
@@ -610,6 +614,7 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 	} else {
 		strings.write_string(&b, "\t_ = req\n\t_ = res\n")
 	}
+	strings.write_string(&b, "\thuginn_ext.after_response(req, res)\n")
 	strings.write_string(&b, "}\n")
 	app_dir := join_path(out_dir, "app")
 	path := join_path(app_dir, "middleware.gen.odin")
@@ -617,6 +622,38 @@ write_middleware_file :: proc(out_dir, src_dir, core_import: string) -> bool {
 		fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
 		return false
 	}
+	return true
+}
+
+write_extensions_file :: proc(out_dir: string, extensions: []Extension_Spec) -> bool {
+	app_dir := join_path(out_dir, "app")
+	b := strings.builder_make()
+	strings.write_string(&b, "#+build !js\npackage main\n\n")
+	for ext in extensions {
+		collection := extension_collection_name(ext.name)
+		alias := extension_import_alias(ext.name)
+		strings.write_string(&b, "import ")
+		strings.write_string(&b, alias)
+		strings.write_byte(&b, ' ')
+		write_odin_string(&b, strings.concatenate([]string{collection, ":", ext.pkg}, context.allocator))
+		strings.write_string(&b, "\n")
+	}
+	strings.write_string(&b, "\n_extensions_register :: proc() {\n")
+	if len(extensions) == 0 {
+		strings.write_string(&b, "\t// No compile-time extensions configured.\n")
+	}
+	for ext in extensions {
+		strings.write_string(&b, "\t")
+		strings.write_string(&b, extension_import_alias(ext.name))
+		strings.write_string(&b, ".register()\n")
+	}
+	strings.write_string(&b, "}\n")
+	path := join_path(app_dir, "extensions.gen.odin")
+	if werr := os.write_entire_file(path, strings.to_string(b)); werr != nil {
+		fmt.eprintfln("huginc: cannot write %s: %v", path, werr)
+		return false
+	}
+	fmt.println("generated", path)
 	return true
 }
 
@@ -1770,6 +1807,7 @@ parse_port :: proc(s: string) -> int {
 
 main :: proc() {
 	if len(os.args) > 1 && server.cli_run(os.args) do return
+	_extensions_register()
 	port := 8085
 	if env_port := strings.trim_space(os.get_env("HUGINN_PORT", context.allocator)); len(env_port) > 0 {
 		if p := parse_port(env_port); p > 0 do port = p
@@ -2045,6 +2083,12 @@ Dep_Override :: struct {
 	path: string,
 }
 
+Extension_Spec :: struct {
+	name:    string,
+	path:    string,
+	pkg:     string,
+}
+
 Project_Config :: struct {
 	dir:        string,
 	name:       string,
@@ -2066,6 +2110,8 @@ Project_Config :: struct {
 	dep_count:      int,
 	overrides:      [16]Dep_Override,
 	override_count: int,
+	extensions:     [16]Extension_Spec,
+	extension_count: int,
 }
 
 absolute_path :: proc(p: string) -> string {
@@ -2178,6 +2224,52 @@ dep_add :: proc(cfg: ^Project_Config, dep: Dep_Spec) {
 	if cfg.dep_count >= len(cfg.deps) do return
 	cfg.deps[cfg.dep_count] = dep
 	cfg.dep_count += 1
+}
+
+extension_collection_name :: proc(name: string) -> string {
+	return strings.concatenate([]string{"ext_", name}, context.allocator)
+}
+
+extension_import_alias :: proc(name: string) -> string {
+	return extension_collection_name(name)
+}
+
+extension_add :: proc(cfg: ^Project_Config, spec: Extension_Spec) {
+	if cfg.extension_count >= len(cfg.extensions) do return
+	cfg.extensions[cfg.extension_count] = spec
+	cfg.extension_count += 1
+}
+
+parse_extension_inline_table :: proc(raw: string) -> (spec: Extension_Spec, ok: bool) {
+	inner := strings.trim_space(raw)
+	if len(inner) < 2 || inner[0] != '{' || inner[len(inner) - 1] != '}' do return spec, false
+	inner = strings.trim_space(inner[1:len(inner) - 1])
+	parts := strings.split(inner, ",", context.allocator)
+	defer delete(parts)
+	for part in parts {
+		entry := strings.trim_space(part)
+		if len(entry) == 0 do continue
+		eq := strings.index_byte(entry, '=')
+		if eq <= 0 do continue
+		k := strings.trim_space(entry[:eq])
+		v := config_unquote(entry[eq + 1:])
+		switch k {
+		case "path": spec.path = strings.clone(v, context.allocator)
+		case "package": spec.pkg = strings.clone(v, context.allocator)
+		}
+	}
+	if len(spec.pkg) == 0 do spec.pkg = "ext"
+	return spec, len(spec.path) > 0
+}
+
+extension_name_valid :: proc(name: string) -> bool {
+	if len(name) == 0 do return false
+	for i in 0..<len(name) {
+		c := name[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+		if !ok do return false
+	}
+	return true
 }
 
 parse_dep_inline_table :: proc(raw: string) -> (dep: Dep_Spec, ok: bool) {
@@ -2294,6 +2386,20 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 			if dep, dok := parse_dep_inline_table(raw_val); dok {
 				dep.name = strings.clone(key, context.allocator)
 				dep_add(&cfg, dep)
+			}
+			continue
+		}
+		if section == "extensions" {
+			if !extension_name_valid(key) {
+				fmt.eprintfln("huginc: %s: invalid extension name %q", path, key)
+				return cfg, false
+			}
+			if spec, sok := parse_extension_inline_table(raw_val); sok {
+				spec.name = strings.clone(key, context.allocator)
+				extension_add(&cfg, spec)
+			} else {
+				fmt.eprintfln("huginc: %s: extension %q requires { path = \"...\", package = \"...\" }", path, key)
+				return cfg, false
 			}
 			continue
 		}
@@ -2442,6 +2548,23 @@ resolve_extra_collections :: proc(cfg: Project_Config) -> string {
 		strings.write_string(&b, resolved)
 	}
 	return strings.to_string(b)
+}
+
+resolve_project_extensions :: proc(cfg: ^Project_Config) -> bool {
+	for i in 0..<cfg.extension_count {
+		ext := &cfg.extensions[i]
+		if len(ext.path) == 0 do continue
+		root := path_under(cfg.dir, ext.path)
+		ext.path = root
+		pkg_dir := join_path(root, ext.pkg)
+		if !os.exists(pkg_dir) {
+			fmt.eprintfln("huginc: extension %q package directory does not exist: %s", ext.name, pkg_dir)
+			return false
+		}
+		collection := extension_collection_name(ext.name)
+		cfg.collections = csv_append(cfg.collections, strings.concatenate([]string{collection, "=", root}, context.allocator))
+	}
+	return true
 }
 
 resolve_runes_bin :: proc(cfg: Project_Config) -> string {
@@ -3040,7 +3163,8 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 		app_dir = path_under(cfg.dir, app_path)
 	}
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg))
+	exts := cfg.extensions
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), exts[:cfg.extension_count])
 }
 
 Project_CLI :: struct {
@@ -3737,6 +3861,7 @@ build_project :: proc(
 	extra_collections := "",
 	runes_theme := "",
 	runes_safelist := "",
+	extensions: []Extension_Spec = nil,
 ) -> bool {
 	if len(runes_bin) > 0 {
 		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content, runes_theme, runes_safelist) do return false
@@ -3762,6 +3887,7 @@ build_project :: proc(
 	ok := run_project(p_args[:])
 	delete(p_args)
 	if !ok do return false
+	if !write_extensions_file(out_dir, extensions) do return false
 
 	collection := collection_name
 	if len(collection) == 0 do collection = import_collection_name(core_import)
@@ -3836,6 +3962,7 @@ run_build :: proc(args: []string) {
 		cfg, cok := load_project_config(opts.dir)
 		if !cok do os.exit(1)
 		if !resolve_project_dependencies(&cfg, opts.sdk) do os.exit(1)
+		if !resolve_project_extensions(&cfg) do os.exit(1)
 		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
 		if !sok do os.exit(1)
 		_ = ensure_ols_config(cfg, sdk)
@@ -3994,7 +4121,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string, runes_safelist := "",
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string, runes_safelist := "", extensions: []Extension_Spec = nil,
 ) {
 	seq := 1
 	g_minify = false
@@ -4006,7 +4133,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, extensions) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -4024,7 +4151,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, extensions) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -4046,6 +4173,7 @@ run_dev :: proc(args: []string) {
 		cfg, cok := load_project_config(opts.dir)
 		if !cok do os.exit(1)
 		if !resolve_project_dependencies(&cfg, opts.sdk) do os.exit(1)
+		if !resolve_project_extensions(&cfg) do os.exit(1)
 		sdk, sok := resolve_sdk_path(cfg, opts.sdk)
 		if !sok do os.exit(1)
 		_ = ensure_ols_config(cfg, sdk)
@@ -4062,7 +4190,7 @@ run_dev :: proc(args: []string) {
 			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 			app_dir = path_under(cfg.dir, app_path)
 		}
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg))
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), cfg.extensions[:cfg.extension_count])
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {

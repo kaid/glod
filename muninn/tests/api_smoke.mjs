@@ -169,7 +169,7 @@ try {
 	const healthJson = await health.json();
 	assert.equal(healthJson.ok, true);
 	assert.equal(healthJson.db, true);
-	assert.equal(healthJson.schema, 23);
+	assert.equal(healthJson.schema, 24);
 	assert.equal(healthJson.site, 'Muninn');
 	let healthPost = await postForm('/healthz', { probe: '1' });
 	assert.equal(healthPost.status, 405);
@@ -389,6 +389,25 @@ try {
 	assert(storyHtml.includes('href="https://example.com"'), 'safe link kept');
 	assert(storyHtml.includes(upJson.url), 'safe uploaded image kept');
 	assert(storyHtml.includes('<strong>world</strong>'));
+	// Structured content model is generated alongside sanitized body HTML.
+	const storedContent = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id = ${storyId}`));
+	assert.equal(storedContent.version, 1, 'content model version');
+	assert(Array.isArray(storedContent.blocks) && storedContent.blocks.length >= 3, 'content blocks generated');
+	assert(storedContent.blocks.some(b => b.type === 'heading' && b.level === 2 && b.html.includes('Safe Title')), 'heading block stored');
+	assert(storedContent.blocks.some(b => b.type === 'paragraph' && b.html.includes('<strong>world</strong>')), 'paragraph block keeps sanitized inline html');
+	assert(storedContent.blocks.some(b => b.type === 'image' && b.src === upJson.url), 'figure image parsed into image block');
+	assert(!JSON.stringify(storedContent).includes('onerror'), 'content model never stores unsafe attributes');
+	assert(storedContent.blocks.every(b => typeof b.id === 'string' && b.id.length > 2), 'content blocks have stable ids');
+	const revisionContent = JSON.parse(queryDb(`SELECT content_json FROM story_revisions WHERE story_id = ${storyId} ORDER BY id LIMIT 1`));
+	assert.equal(revisionContent.version, 1, 'revision snapshots include content model');
+	let modulesEmpty = await fetch(base + `/api/story-modules?story_id=${storyId}`, { headers: { Cookie: ada } });
+	assert.equal(modulesEmpty.status, 200);
+	assert.deepEqual((await modulesEmpty.json()).modules, [], 'fresh story has no attachment modules');
+	let unknownModule = await postForm('/api/story-modules', { intent: 'save', story_id: String(storyId), module_type: 'acme.unknown', host: 'attachment', placement: 'sidebar', data_json: '{}' }, ada);
+	assert.equal(unknownModule.status, 400, 'unknown module types are rejected until an extension registers them');
+	assert.match(unknownModule.text, /Unknown module type/);
+	let moduleAnon = await fetch(base + `/api/story-modules?story_id=${storyId}`, { redirect: 'manual' });
+	assert.equal(moduleAnon.status, 401);
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
 	assert(storyHtml.includes('id="safe-title"'), 'story headings should receive anchor ids');
 	assert(storyHtml.includes('data-story-toc') && storyHtml.includes('href="#safe-title"'), 'story page should render a TOC linked to heading anchors');
@@ -1441,6 +1460,8 @@ try {
 	const restoredStory = await (await fetch(base + `/story/${reviewStoryId}`)).text();
 	assert(restoredStory.includes('Review Me'));
 	assert(!restoredStory.includes('Review Me v2'));
+	const restoredContent = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id = ${reviewStoryId}`));
+	assert(Array.isArray(restoredContent.blocks) && restoredContent.blocks.some(b => b.type === 'paragraph' && b.html.includes('First version')), 'restoring a revision restores the content model');
 	let staffRevisions = await fetch(base + `/workspace/story/${reviewStoryId}/revisions`, { headers: { Cookie: ada } });
 	assert.equal(staffRevisions.status, 200);
 	let revsForCompare = await (await fetch(base + `/workspace/story/${reviewStoryId}/revisions`, { headers: { Cookie: carol } })).text();

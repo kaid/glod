@@ -405,8 +405,8 @@ theme_index_ci :: proc(haystack, needle: string) -> int {
 	return -1
 }
 
-theme_toc_prepare :: proc(raw_body: string) -> (string, []Value, bool) {
-	html := enhance_img_srcset(story_html(raw_body), "(min-width: 760px) 720px, 100vw")
+theme_toc_prepare :: proc(raw_body: string, pre_sanitized := false) -> (string, []Value, bool) {
+	html := enhance_img_srcset(pre_sanitized ? raw_body : story_html(raw_body), "(min-width: 760px) 720px, 100vw")
 	out := strings.builder_make()
 	toc_dyn := make([dynamic]Value)
 	used := make(map[string]int)
@@ -845,7 +845,11 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	}
 	comments_html := strings.to_string(cb)
 	clap_html, bookmark_html, comments_slot := theme_story_slots(st, uid, can_comment, can_clap, can_bookmark, bookmarked, total_claps, mine_count, comments_html)
-	body_html, toc_items, has_toc := theme_toc_prepare(st.body)
+	content_html := story_content_html(st)
+	body_html, toc_items, has_toc := theme_toc_prepare(content_html, true)
+	aside_modules_html := render_story_attachment_modules(id, "sidebar", title)
+	has_aside_modules := len(aside_modules_html) > 0
+	has_aside := has_toc || has_aside_modules
 	poster_profile := theme_active_poster_profile()
 	related_cards := theme_related_cards(st, poster_profile)
 	manifest_val, has_manifest := theme_manifest_value(theme_stats_text())
@@ -860,7 +864,10 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		Pair{"body_html", v_str(body_html)},
 		Pair{"toc", v_list(toc_items)},
 		Pair{"has_toc", v_bool(has_toc)},
-		Pair{"layout_class", v_str(has_toc ? "story-layout has-toc" : "story-layout no-toc")},
+		Pair{"aside_modules", v_str(aside_modules_html)},
+		Pair{"has_aside_modules", v_bool(has_aside_modules)},
+		Pair{"has_aside", v_bool(has_aside)},
+		Pair{"layout_class", v_str(has_aside ? "story-layout has-toc has-aside" : "story-layout no-toc")},
 		Pair{"related", v_list(related_cards)},
 		Pair{"has_related", v_bool(len(related_cards) > 0)},
 		Pair{"manifest", manifest_val},

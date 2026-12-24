@@ -183,8 +183,9 @@
 	{/if}
 	{#if ctx.story.found}
 		<div class="{ctx.story.layout_class}">
-			{#if ctx.story.has_toc}
+			{#if ctx.story.has_aside}
 				<aside class="story-aside">
+					{#if ctx.story.has_toc}
 					<nav class="story-toc" aria-label="On this page" data-story-toc="1">
 						<details class="story-toc-mobile" data-story-toc-details="1">
 							<summary class="story-toc-summary">
@@ -209,6 +210,10 @@
 							<a class="story-toc-top" href="#top">回到顶部 ↑</a>
 						</div>
 					</nav>
+					{/if}
+					{#if ctx.story.has_aside_modules}
+					<div class="story-module-slot" data-mb-placement="sidebar">{@html ctx.story.aside_modules}</div>
+					{/if}
 				</aside>
 			{/if}
 			<div class="story-main">

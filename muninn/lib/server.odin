@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS stories (
   author_id INTEGER NOT NULL,
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
+  content_json TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'draft',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
@@ -204,10 +205,35 @@ CREATE TABLE IF NOT EXISTS story_revisions (
   title TEXT NOT NULL DEFAULT '',
   subtitle TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
+  content_json TEXT NOT NULL DEFAULT '',
   cover_image TEXT NOT NULL DEFAULT '',
   tags TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS story_modules (
+  id TEXT PRIMARY KEY,
+  story_id INTEGER NOT NULL,
+  host TEXT NOT NULL DEFAULT 'attachment',
+  module_type TEXT NOT NULL,
+  schema_version INTEGER NOT NULL DEFAULT 1,
+  placement TEXT NOT NULL DEFAULT 'sidebar',
+  position INTEGER NOT NULL DEFAULT 0,
+  data_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_story_modules_story ON story_modules(story_id, host, placement, position);
+CREATE TABLE IF NOT EXISTS story_revision_modules (
+  revision_id INTEGER NOT NULL,
+  module_id TEXT NOT NULL,
+  host TEXT NOT NULL DEFAULT 'attachment',
+  module_type TEXT NOT NULL,
+  schema_version INTEGER NOT NULL DEFAULT 1,
+  placement TEXT NOT NULL DEFAULT 'sidebar',
+  position INTEGER NOT NULL DEFAULT 0,
+  data_json TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (revision_id, module_id)
 );
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -439,7 +465,9 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([14]string{
+	for alter_sql in ([16]string{
+		"ALTER TABLE stories ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE story_revisions ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN token_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0",
@@ -481,7 +509,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 23
+CURRENT_SCHEMA_VERSION :: 24
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -860,7 +888,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	}, true
 }
 
-STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status, s.pinned_at FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status, s.pinned_at, s.content_json FROM stories s JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -881,6 +909,7 @@ story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 		scheduled_at = sqlite3_column_int64(stmt, 14),
 		pre_schedule_status = stmt_col_text(stmt, 15),
 		pinned_at = sqlite3_column_int64(stmt, 16),
+		content_json = stmt_col_text(stmt, 17),
 	}
 }
 
@@ -2706,13 +2735,15 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
 	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
-	stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'draft', ?4, ?4, 0)")
+	content_json := content_document_from_editor_html(body)
+	stmt := db_prepare("INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, 'draft', ?5, ?5, 0)")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	stmt_bind_text(stmt, 2, strings.trim_space(title))
 	stmt_bind_text(stmt, 3, body)
-	_ = sqlite3_bind_int64(stmt, 4, now)
+	stmt_bind_text(stmt, 4, content_json)
+	_ = sqlite3_bind_int64(stmt, 5, now)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not save draft."
 	new_id := sqlite3_last_insert_rowid(g_db)
 	sync_story_fts(new_id)
@@ -2726,16 +2757,18 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
 	trimmed_title := strings.trim_space(title)
-	content_changed := existing.title != trimmed_title || existing.body != body
+	content_json := content_document_from_editor_html(body)
+	content_changed := existing.title != trimmed_title || existing.body != body || existing.content_json != content_json
 	if content_changed do record_revision_story(existing, author_id, "autosave")
-	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4")
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, content_json = ?3, updated_at = ?4 WHERE id = ?5")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, trimmed_title)
 	stmt_bind_text(stmt, 2, body)
-	_ = sqlite3_bind_int64(stmt, 3, now_unix())
-	_ = sqlite3_bind_int64(stmt, 4, id)
-	_ = sqlite3_bind_int64(stmt, 5, author_id)
+	stmt_bind_text(stmt, 3, content_json)
+	_ = sqlite3_bind_int64(stmt, 4, now_unix())
+	_ = sqlite3_bind_int64(stmt, 5, id)
+	_ = sqlite3_bind_int64(stmt, 6, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not save story."
 	sync_story_fts(id)
 	if content_changed do record_audit(author_id, "story_edit", "story", id, trimmed_title)
@@ -2747,6 +2780,7 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 	title := strings.trim_space(title_raw)
 	subtitle := strings.trim_space(subtitle_raw)
 	body := editor_html(body_raw)
+	content_json := content_document_from_html(body)
 	cover := strings.trim_space(cover_raw)
 	if ferr := story_fields_error(title, subtitle, body, cover); len(ferr) > 0 do return 0, ferr
 	cover_valid := len(cover) == 0 || strings.has_prefix(cover, "/uploads/") || strings.has_prefix(cover, "http://") || strings.has_prefix(cover, "https://")
@@ -2756,21 +2790,22 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 		if !ok do return 0, "Story not found."
 		if !can_edit_loaded_story(user_id, existing) do return 0, "You can only edit your own stories."
 		effective_cover := cover_valid ? cover : existing.cover_image
-		content_changed := existing.title != title || existing.body != body
+		content_changed := existing.title != title || existing.body != body || existing.content_json != content_json
 		subtitle_changed := existing.subtitle != subtitle
 		cover_changed := effective_cover != existing.cover_image
 		tags_changed := !tag_refs_equal(existing.tags, refs)
 		if !content_changed && !subtitle_changed && !cover_changed && !tags_changed do return story_id, ""
 		if content_changed do record_revision_story(existing, user_id, "autosave")
 		if content_changed || subtitle_changed || cover_changed {
-			stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, subtitle = ?3, cover_image = ?4, updated_at = ?5 WHERE id = ?6")
+			stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, content_json = ?3, subtitle = ?4, cover_image = ?5, updated_at = ?6 WHERE id = ?7")
 			if stmt == nil do return 0, "Database error."
 			stmt_bind_text(stmt, 1, title)
 			stmt_bind_text(stmt, 2, body)
-			stmt_bind_text(stmt, 3, subtitle)
-			stmt_bind_text(stmt, 4, effective_cover)
-			_ = sqlite3_bind_int64(stmt, 5, now_unix())
-			_ = sqlite3_bind_int64(stmt, 6, story_id)
+			stmt_bind_text(stmt, 3, content_json)
+			stmt_bind_text(stmt, 4, subtitle)
+			stmt_bind_text(stmt, 5, effective_cover)
+			_ = sqlite3_bind_int64(stmt, 6, now_unix())
+			_ = sqlite3_bind_int64(stmt, 7, story_id)
 			step := sqlite3_step(stmt)
 			_ = sqlite3_finalize(stmt)
 			if step != SQLITE_DONE do return 0, "Could not save story."
@@ -2784,14 +2819,15 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 	}
 	now := now_unix()
 	new_cover := cover_valid ? cover : ""
-	stmt := db_prepare("INSERT INTO stories (author_id, title, body, subtitle, cover_image, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, ?5, 'draft', ?6, ?6, 0)")
+	stmt := db_prepare("INSERT INTO stories (author_id, title, body, content_json, subtitle, cover_image, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'draft', ?7, ?7, 0)")
 	if stmt == nil do return 0, "Database error."
 	_ = sqlite3_bind_int64(stmt, 1, user_id)
 	stmt_bind_text(stmt, 2, title)
 	stmt_bind_text(stmt, 3, body)
-	stmt_bind_text(stmt, 4, subtitle)
-	stmt_bind_text(stmt, 5, new_cover)
-	_ = sqlite3_bind_int64(stmt, 6, now)
+	stmt_bind_text(stmt, 4, content_json)
+	stmt_bind_text(stmt, 5, subtitle)
+	stmt_bind_text(stmt, 6, new_cover)
+	_ = sqlite3_bind_int64(stmt, 7, now)
 	step := sqlite3_step(stmt)
 	_ = sqlite3_finalize(stmt)
 	if step != SQLITE_DONE do return 0, "Could not save draft."
@@ -2810,16 +2846,18 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	telemetry_annotate_id("story", id)
 	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
+	content_json := content_document_from_editor_html(body)
 	if id <= 0 {
 		if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
 		if !body_has_content(body) do return 0, "Write something before publishing."
-		stmt := db_prepare("INSERT INTO stories (author_id, title, body, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, 'published', ?4, ?4, ?4)")
+		stmt := db_prepare("INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, 'published', ?5, ?5, ?5)")
 		if stmt == nil do return 0, "Database error."
 		defer _ = sqlite3_finalize(stmt)
 		_ = sqlite3_bind_int64(stmt, 1, author_id)
 		stmt_bind_text(stmt, 2, strings.trim_space(title))
 		stmt_bind_text(stmt, 3, body)
-		_ = sqlite3_bind_int64(stmt, 4, now)
+		stmt_bind_text(stmt, 4, content_json)
+		_ = sqlite3_bind_int64(stmt, 5, now)
 		if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
 		new_id := sqlite3_last_insert_rowid(g_db)
 		telemetry_annotate_id("story", new_id)
@@ -2834,15 +2872,16 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
 	record_revision(id, author_id, "before publish")
-	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, status = 'published', updated_at = ?3, published_at = ?4, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?5")
+	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, content_json = ?3, status = 'published', updated_at = ?4, published_at = ?5, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?6")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(title))
 	stmt_bind_text(stmt, 2, body)
-	_ = sqlite3_bind_int64(stmt, 3, now)
-	_ = sqlite3_bind_int64(stmt, 4, published_at)
-	_ = sqlite3_bind_int64(stmt, 5, id)
-	_ = sqlite3_bind_int64(stmt, 6, author_id)
+	stmt_bind_text(stmt, 3, content_json)
+	_ = sqlite3_bind_int64(stmt, 4, now)
+	_ = sqlite3_bind_int64(stmt, 5, published_at)
+	_ = sqlite3_bind_int64(stmt, 6, id)
+	_ = sqlite3_bind_int64(stmt, 7, author_id)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
 	sync_story_fts(id)
 	record_audit(author_id, "story_publish", "story", id, strings.trim_space(title))
@@ -3857,18 +3896,20 @@ record_revision :: proc(story_id, editor_id: i64, note := "") {
 
 record_revision_story :: proc(st: Story, editor_id: i64, note := "") {
 	tag_text := tags_input_value(st.tags)
-	dup := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE story_id = ?1 ORDER BY id DESC LIMIT 1")
+	sig := story_modules_signature(st.id)
+	dup := db_prepare("SELECT id, title, subtitle, body, content_json, cover_image, tags FROM story_revisions WHERE story_id = ?1 ORDER BY id DESC LIMIT 1")
 	if dup != nil {
 		_ = sqlite3_bind_int64(dup, 1, st.id)
 		if sqlite3_step(dup) == SQLITE_ROW {
-			same := stmt_col_text(dup, 0) == st.title && stmt_col_text(dup, 1) == st.subtitle && stmt_col_text(dup, 2) == st.body && stmt_col_text(dup, 3) == st.cover_image && stmt_col_text(dup, 4) == tag_text
+			last_id := sqlite3_column_int64(dup, 0)
+			same := stmt_col_text(dup, 1) == st.title && stmt_col_text(dup, 2) == st.subtitle && stmt_col_text(dup, 3) == st.body && stmt_col_text(dup, 4) == st.content_json && stmt_col_text(dup, 5) == st.cover_image && stmt_col_text(dup, 6) == tag_text
 			_ = sqlite3_finalize(dup)
-			if same do return
+			if same && revision_modules_signature(last_id) == sig do return
 		} else {
 			_ = sqlite3_finalize(dup)
 		}
 	}
-	stmt := db_prepare("INSERT INTO story_revisions (story_id, editor_id, title, subtitle, body, cover_image, tags, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+	stmt := db_prepare("INSERT INTO story_revisions (story_id, editor_id, title, subtitle, body, content_json, cover_image, tags, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")
 	if stmt == nil do return
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, st.id)
@@ -3876,11 +3917,15 @@ record_revision_story :: proc(st: Story, editor_id: i64, note := "") {
 	stmt_bind_text(stmt, 3, st.title)
 	stmt_bind_text(stmt, 4, st.subtitle)
 	stmt_bind_text(stmt, 5, st.body)
-	stmt_bind_text(stmt, 6, st.cover_image)
-	stmt_bind_text(stmt, 7, tag_text)
-	stmt_bind_text(stmt, 8, note)
-	_ = sqlite3_bind_int64(stmt, 9, now_unix())
-	_ = sqlite3_step(stmt)
+	stmt_bind_text(stmt, 6, st.content_json)
+	stmt_bind_text(stmt, 7, st.cover_image)
+	stmt_bind_text(stmt, 8, tag_text)
+	stmt_bind_text(stmt, 9, note)
+	_ = sqlite3_bind_int64(stmt, 10, now_unix())
+	if sqlite3_step(stmt) == SQLITE_DONE {
+		rev_id := sqlite3_last_insert_rowid(g_db)
+		snapshot_story_modules_to_revision(st.id, rev_id)
+	}
 }
 
 list_story_revisions :: proc(story_id: i64) -> []Story_Revision {
@@ -3911,7 +3956,7 @@ restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 	st, ok := get_story(story_id)
 	if !ok do return "Story not found."
 	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
-	stmt := db_prepare("SELECT title, subtitle, body, cover_image, tags FROM story_revisions WHERE id = ?1 AND story_id = ?2")
+	stmt := db_prepare("SELECT title, subtitle, body, content_json, cover_image, tags FROM story_revisions WHERE id = ?1 AND story_id = ?2")
 	if stmt == nil do return "Database error."
 	_ = sqlite3_bind_int64(stmt, 1, revision_id)
 	_ = sqlite3_bind_int64(stmt, 2, story_id)
@@ -3922,20 +3967,24 @@ restore_revision :: proc(story_id, revision_id, actor_id: i64) -> string {
 	rtitle := stmt_col_text(stmt, 0)
 	rsubtitle := stmt_col_text(stmt, 1)
 	rbody := stmt_col_text(stmt, 2)
-	rcover := stmt_col_text(stmt, 3)
-	rtags := stmt_col_text(stmt, 4)
+	rcontent := stmt_col_text(stmt, 3)
+	rcover := stmt_col_text(stmt, 4)
+	rtags := stmt_col_text(stmt, 5)
 	_ = sqlite3_finalize(stmt)
+	if len(rcontent) == 0 do rcontent = content_document_from_html(rbody)
 	record_revision(story_id, actor_id, "before restore")
-	up := db_prepare("UPDATE stories SET title = ?1, subtitle = ?2, body = ?3, cover_image = ?4, updated_at = ?5 WHERE id = ?6")
+	up := db_prepare("UPDATE stories SET title = ?1, subtitle = ?2, body = ?3, content_json = ?4, cover_image = ?5, updated_at = ?6 WHERE id = ?7")
 	if up == nil do return "Database error."
 	defer _ = sqlite3_finalize(up)
 	stmt_bind_text(up, 1, rtitle)
 	stmt_bind_text(up, 2, rsubtitle)
 	stmt_bind_text(up, 3, rbody)
-	stmt_bind_text(up, 4, rcover)
-	_ = sqlite3_bind_int64(up, 5, now_unix())
-	_ = sqlite3_bind_int64(up, 6, story_id)
+	stmt_bind_text(up, 4, rcontent)
+	stmt_bind_text(up, 5, rcover)
+	_ = sqlite3_bind_int64(up, 6, now_unix())
+	_ = sqlite3_bind_int64(up, 7, story_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not restore revision."
+	restore_story_modules_from_revision(story_id, revision_id)
 	_ = set_story_tags(story_id, actor_id, rtags)
 	sync_story_fts(story_id)
 	record_audit(actor_id, "revision_restore", "story", story_id, fmt.tprintf("revision #%d", revision_id))

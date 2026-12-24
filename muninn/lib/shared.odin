@@ -461,6 +461,7 @@ Story :: struct {
 	title:            string,
 	subtitle:         string,
 	body:             string,
+	content_json:     string,
 	status:           string,
 	created_at:       i64,
 	updated_at:       i64,

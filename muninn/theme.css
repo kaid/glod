@@ -6629,3 +6629,11 @@ html:has(.story-toc) { scroll-behavior: smooth; }
 	.admin-shell .admin-content .analytics-grid { grid-template-columns: 1fr; }
 	.admin-shell .admin-content .analytics-toolbar { align-items: flex-start; }
 }
+
+/* story attachment modules (extension-provided placement slots) */
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin-top: 18px; min-width: 0; }
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot > * { margin-bottom: 14px; }
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot > *:last-child { margin-bottom: 0; }
+@media (max-width: 1000px) {
+	:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin: 0 0 28px; }
+}
