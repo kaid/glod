@@ -569,6 +569,7 @@
   var curtainCovered = false;
   var curtainNavigated = false;
   var curtainSkipping = false;
+  var curtainWatchdog = null;
   var CURTAIN_COVER_MS = 430;
   var CURTAIN_REVEAL_MS = 460;
 
@@ -596,6 +597,8 @@
     return new Promise(function (resolve) { setTimeout(resolve, CURTAIN_COVER_MS); });
   }
   function resetCurtainState() {
+    clearTimeout(curtainWatchdog);
+    curtainWatchdog = null;
     curtainBusy = false;
     curtainNavPath = null;
     curtainCovered = false;
@@ -651,10 +654,19 @@
     curtainCovered = false;
     curtainNavigated = false;
     try { sessionStorage.setItem('muninn-curtain', String(label || 'MUNINN').slice(0, 24)); } catch (e) {}
+    clearTimeout(curtainWatchdog);
+    curtainWatchdog = setTimeout(function () {
+      // Never leave the curtain covering the page if navigation was cancelled or stalled.
+      if (curtainNavPath !== null) curtainReveal();
+    }, CURTAIN_COVER_MS + 2500);
     curtainCover(label).then(function () {
       curtainCovered = true;
       if (curtainNavigated) { curtainReveal(); return; }
-      navigateFn();
+      try {
+        if (typeof navigateFn === 'function') navigateFn();
+      } catch (e) {
+        curtainReveal();
+      }
     });
     return true;
   }
@@ -747,6 +759,17 @@
       startCurtainNav(curtainPathLabel(nextPath), currentPath, function () {});
     }
     currentPath = nextPath;
+  });
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) return;
+    var refs = curtainRefs();
+    if (refs.el) {
+      refs.el.setAttribute('aria-hidden', 'true');
+      refs.el.style.transition = 'none';
+      refs.el.style.clipPath = 'inset(100% 0 0 0)';
+    }
+    try { sessionStorage.removeItem('muninn-curtain'); } catch (e) {}
+    resetCurtainState();
   });
 
   restoreCurtainOnLoad();

@@ -45,7 +45,9 @@
 						<span class="panel-row-arrow">→</span>
 					</span>
 					<span class="panel-body">
-						<span class="panel-tag">{story.primary_tag}</span>
+						{#if story.primary_tag != ""}
+							<span class="panel-tag">{story.primary_tag}</span>
+						{/if}
 						<span class="panel-title">{story.title}</span>
 						<span class="panel-desc">{story.excerpt}</span>
 						<span class="panel-open">打开 <span class="arrow" aria-hidden="true">→</span></span>
@@ -109,7 +111,9 @@
 					</span>
 					<span class="row-meta">
 						{#if story.pinned}<span class="story-pin">Pinned</span>{/if}
-						<span class="row-cat">{story.primary_tag}</span>
+						{#if story.primary_tag != ""}
+							<span class="row-cat">{story.primary_tag}</span>
+						{/if}
 						<span class="row-date">{story.date}</span>
 						<span class="row-arrow" aria-hidden="true">↗</span>
 					</span>
@@ -283,7 +287,9 @@
 										</div>
 										<div class="story-related-body">
 											<div class="story-related-meta">
-												<span class="row-cat">{story.primary_tag}</span>
+												{#if story.primary_tag != ""}
+													<span class="row-cat">{story.primary_tag}</span>
+												{/if}
 												<span class="meta-text">{story.date}</span>
 											</div>
 											<h3 class="story-related-name">{story.title}</h3>

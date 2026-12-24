@@ -83,8 +83,10 @@ theme_card_values :: proc(s: Story) -> Value {
 		if ti > 0 do strings.write_byte(&tag_join_b, ',')
 		strings.write_string(&tag_join_b, t.name)
 	}
-	primary_tag := len(s.tags) > 0 ? s.tags[0].name : "笔记"
+	primary_tag := len(s.tags) > 0 ? s.tags[0].name : ""
 	meta := fmt.tprintf("%s · %d min read", format_date(s.published_at), reading_time(s.body))
+	panel_meta := meta
+	if len(primary_tag) > 0 do panel_meta = fmt.tprintf("%s · %s", primary_tag, meta)
 	return v_obj(
 		Pair{"id", v_int(s.id)},
 		Pair{"id_raw", v_str(fmt.tprintf("%d", s.id))},
@@ -103,7 +105,7 @@ theme_card_values :: proc(s: Story) -> Value {
 		Pair{"tags_join", v_str(strings.to_string(tag_join_b))},
 		Pair{"primary_tag", v_str(primary_tag)},
 		Pair{"meta", v_str(meta)},
-		Pair{"panel_meta", v_str(fmt.tprintf("%s · %s", primary_tag, meta))},
+		Pair{"panel_meta", v_str(panel_meta)},
 		Pair{"cover_image", v_str(s.cover_image)},
 		Pair{"pinned", v_bool(s.pinned_at > 0)},
 	)
@@ -1090,7 +1092,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	// Search dialog
 	sb := strings.builder_make()
-	strings.write_string(&sb, `<dialog id="search-dialog" class="m-0 w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1"><div class="`)
+	strings.write_string(&sb, `<dialog id="search-dialog" class="m-auto w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1"><div class="`)
 	strings.write_string(&sb, andvari.dialog_panel_class(""))
 	strings.write_string(&sb, `"><div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6"><h2 class="andvari-dialog-title m-0 text-lg font-semibold leading-none tracking-tight">Search stories</h2></div><button class="andvari-dialog-close absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100" type="button" data-dialog-close="1" aria-label="Close search"><svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href="`)
 	strings.write_string(&sb, icons)
