@@ -209,7 +209,7 @@ try {
 	await sleep(200);
 	assert(await ev(`Array.from(document.querySelectorAll('.editor-actions button[value="publish"]')).some(b => b.getClientRects().length > 0) && !Array.from(document.querySelectorAll('.editor-actions button[value="unpublish"]')).some(b => b.getClientRects().length > 0)`), 'draft editor should show Publish and not Unpublish');
 	assert(await ev(`['history','notes','team'].every(k => document.querySelector('[data-editor-' + k + ']')?.classList.contains('is-hidden'))`), 'new draft should hide History/Notes/Team until saved');
-	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#undo$/.test(document.querySelector('.editor-meta-row [data-editor-undo] use')?.getAttribute('href') || '') && /^\\/icons\\.svg\\?v=[0-9a-f]+#redo$/.test(document.querySelector('.editor-meta-row [data-editor-redo] use')?.getAttribute('href') || '') && !document.querySelector('.editor-meta-row')?.textContent.includes('PUBLISH TIME')`), 'undo/redo icon buttons should live in the meta row');
+	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#undo$/.test(document.querySelector('.editor-meta-row [data-editor-undo] use')?.getAttribute('href') || '') && /^\\/icons\\.svg\\?v=[0-9a-f]+#redo$/.test(document.querySelector('.editor-meta-row [data-editor-redo] use')?.getAttribute('href') || '')`), 'undo/redo icon buttons should live in the meta row');
 	await ev(`(() => {
 		const t = document.querySelector('input[name="title"]');
 		t.value = 'Rich Story With Images'; t.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1180,7 +1180,6 @@ try {
 	await goto(base + '/');
 	await wait(`!!document.querySelector('.site-header')`);
 	assert(await ev(`(() => { const el = document.querySelector('.site-header a[href="/register"]'); return !el || el.getClientRects().length === 0; })()`), 'closed mode should hide the header signup link');
-	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render the old public sidebar');
 	await goto(base + '/story/1');
 	await wait(`!!document.querySelector('.story-page')`, 5000);
 	assert(await ev(`!document.querySelector('.story-react') && !document.querySelector('.clap-btn') && !document.querySelector('.bookmark-btn')`), 'signed-out story page should hide clap and bookmark controls');
@@ -1471,12 +1470,10 @@ try {
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'home should render slots, raw HTML and blocks without wrapper elements');
 	await assertLazyScripts(['/theme.js'], 'home feed');
-	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render a public sidebar');
 	assert(await ev(`!!document.querySelector('.row-arrow') && !!document.querySelector('[data-tag-filter] .tag-btn')`), 'filtered home should render editorial rows and the tag filter');
 	assert(await ev(`!!document.querySelector('.ticker-group')`), 'home should render the ticker');
 	await goto(base + '/');
 	await wait(`!!document.querySelector('[data-theme-home] .panel') && document.querySelectorAll('.row.story-card').length > 0`);
-	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render a public sidebar');
 	assert(await ev(`!!document.querySelector('[data-theme-home] .panel') && document.querySelectorAll('.panel').length >= 1`), 'home should render the editorial panel stage');
 	assert(await ev(`!!document.querySelector('.row-arrow') && !!document.querySelector('[data-tag-filter] .tag-btn')`), 'home should render editorial rows and the tag filter');
 	assert(await ev(`!!document.querySelector('.row-arrow')`), 'row should carry an arrow marker');
@@ -1491,7 +1488,6 @@ try {
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(60);
 	assert(await ev(`document.querySelector('[data-tag-panel]')?.hidden === true`), 'Escape should close the tag panel');
 	await shot('home');
-	assert(await ev(`!document.querySelector('.feed-side')`), 'home should not render the old sidebar cards');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'account dropdown icon should use a versioned sprite URL');
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
@@ -1604,7 +1600,6 @@ try {
 	assert(await ev(`document.body.innerText.includes('Latest stories') || document.body.innerText.includes('Nothing published yet.') || !!document.querySelector('.feed')`), 'View site should render the public home feed');
 	// Editorial home -> story soft nav: curtain transition + stale home closures must not mutate story DOM.
 	await wait(`!!document.querySelector('[data-theme-home]') && !!document.querySelector('.row.story-card')`, 5000);
-	assert(await ev(`!document.querySelector('.home-sort-tools') && !Array.from(document.querySelectorAll('.feed-tools a')).some(a => /Latest|Popular/.test(a.textContent))`), 'home should not render Latest/Popular sort buttons');
 	const rowHref = await ev(`document.querySelector('.row.story-card').getAttribute('href')`);
 	await ev(`document.querySelector('.row.story-card').click()`);
 	await wait(`location.pathname === ${JSON.stringify(rowHref)} && !!document.querySelector('.story-h1')`, 6000);

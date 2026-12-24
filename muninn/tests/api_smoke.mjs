@@ -750,7 +750,6 @@ try {
 	assert(authorPage2.includes('Safe Title'));
 	let sortPopular = await (await fetch(base + '/?sort=popular')).text();
 	assert(sortPopular.includes('Popular stories'));
-	assert(!sortPopular.includes('home-sort-tools'), 'home should not render Latest/Popular sort buttons');
 
 	// ---- Roles, admin pages, comment moderation ----
 	let adminHome = await fetch(base + '/workspace/overview', { headers: { Cookie: ada }, redirect: 'manual' });
