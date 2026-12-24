@@ -12,6 +12,10 @@
 // many instances a story may have.
 package muninn_ext
 
+import "core:slice"
+import "core:strings"
+import server "huginn:server"
+
 Module_Host_Content :: "content"
 Module_Host_Attachment :: "attachment"
 
@@ -176,4 +180,436 @@ module_allows_placement :: proc(def: Module_Def, placement: string) -> bool {
 		if p == placement do return true
 	}
 	return false
+}
+
+
+// ---------------------------------------------------------------------------
+// Middleware, extension routes, path resolution and permalink generation.
+// These registries are populated from compile-time extension packages during
+// startup (generated `_extensions_register()` call) and read by Muninn middleware.
+// ---------------------------------------------------------------------------
+
+Middleware_Phase :: enum u8 {
+	After_Session,
+	Before_Dispatch,
+	After_Response,
+}
+
+Middleware_Context :: struct {
+	req:     ^server.Request,
+	res:     ^server.Response,
+	user_id: i64,
+	role:    string,
+}
+
+Middleware_Action :: enum u8 {
+	Continue,
+	Handled,
+}
+
+Middleware_Run :: #type proc(ctx: ^Middleware_Context) -> Middleware_Action
+
+Middleware_Def :: struct {
+	id:               string,
+	phase:            Middleware_Phase,
+	order:            int,
+	path_prefixes:    []string,
+	exclude_prefixes: []string,
+	methods:          []server.Method,
+	run:              Middleware_Run,
+}
+
+Route_Param :: struct {
+	name:  string,
+	value: string,
+}
+
+Route_Run :: #type proc(ctx: ^Middleware_Context, params: []Route_Param)
+
+Route_Def :: struct {
+	id:      string,
+	method:  server.Method,
+	pattern: string,
+	order:   int,
+	run:     Route_Run,
+}
+
+Path_Resolution_Kind :: enum u8 {
+	Pass,
+	Rewrite,
+	Redirect,
+}
+
+Path_Resolution :: struct {
+	kind:   Path_Resolution_Kind,
+	target: string,
+	status: int,
+}
+
+Path_Resolver_Run :: #type proc(ctx: ^Middleware_Context) -> Path_Resolution
+
+Path_Resolver_Def :: struct {
+	id:    string,
+	order: int,
+	run:   Path_Resolver_Run,
+}
+
+Link_Context :: struct {
+	target_type: string,
+	target_id:   i64,
+	slug:        string,
+	default_url: string,
+}
+
+Permalink_Run :: #type proc(ctx: ^Link_Context) -> string
+
+Permalink_Def :: struct {
+	id:    string,
+	order: int,
+	run:   Permalink_Run,
+}
+
+@(private = "file")
+g_middlewares: [dynamic]Middleware_Def
+@(private = "file")
+g_routes: [dynamic]Route_Def
+@(private = "file")
+g_path_resolvers: [dynamic]Path_Resolver_Def
+@(private = "file")
+g_permalinks: [dynamic]Permalink_Def
+
+@(private = "file")
+clone_strings :: proc(values: []string) -> []string {
+	if len(values) == 0 do return nil
+	out := make([]string, len(values))
+	for v, i in values do out[i] = strings.clone(v)
+	return out
+}
+
+register_middleware :: proc(def: Middleware_Def) {
+	if len(def.id) == 0 || def.run == nil do return
+	for existing in g_middlewares {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.path_prefixes = clone_strings(def.path_prefixes)
+	d.exclude_prefixes = clone_strings(def.exclude_prefixes)
+	if len(def.methods) > 0 {
+		d.methods = make([]server.Method, len(def.methods))
+		copy(d.methods, def.methods)
+	}
+	append(&g_middlewares, d)
+	slice.sort_by(g_middlewares[:], proc(a, b: Middleware_Def) -> bool {
+		if a.phase != b.phase do return a.phase < b.phase
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+register_route :: proc(def: Route_Def) {
+	if len(def.pattern) == 0 || def.run == nil do return
+	for existing in g_routes {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.pattern = strings.clone(def.pattern)
+	append(&g_routes, d)
+	slice.sort_by(g_routes[:], proc(a, b: Route_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+register_path_resolver :: proc(def: Path_Resolver_Def) {
+	if len(def.id) == 0 || def.run == nil do return
+	for existing in g_path_resolvers {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	append(&g_path_resolvers, d)
+	slice.sort_by(g_path_resolvers[:], proc(a, b: Path_Resolver_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+register_permalink :: proc(def: Permalink_Def) {
+	if len(def.id) == 0 || def.run == nil do return
+	for existing in g_permalinks {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	append(&g_permalinks, d)
+	slice.sort_by(g_permalinks[:], proc(a, b: Permalink_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+@(private = "file")
+middleware_path_matches :: proc(def: Middleware_Def, path: string) -> bool {
+	if len(def.path_prefixes) > 0 {
+		matched := false
+		for p in def.path_prefixes {
+			if strings.has_prefix(path, p) do matched = true
+		}
+		if !matched do return false
+	}
+	for p in def.exclude_prefixes {
+		if strings.has_prefix(path, p) do return false
+	}
+	return true
+}
+
+@(private = "file")
+middleware_method_matches :: proc(def: Middleware_Def, method: server.Method) -> bool {
+	if len(def.methods) == 0 do return true
+	for m in def.methods do if m == method do return true
+	return false
+}
+
+run_middleware_phase :: proc(phase: Middleware_Phase, req: ^server.Request, res: ^server.Response, user_id: i64, role: string) -> bool {
+	if req == nil || res == nil do return false
+	for def in g_middlewares {
+		if def.phase != phase do continue
+		if !middleware_method_matches(def, req.method) do continue
+		if !middleware_path_matches(def, req.path) do continue
+		ctx := Middleware_Context{req = req, res = res, user_id = user_id, role = role}
+		if def.run(&ctx) == .Handled do return true
+	}
+	return false
+}
+
+@(private = "file")
+path_is_reserved :: proc(path: string) -> bool {
+	if strings.has_prefix(path, "/api/ext/") do return false
+	if strings.has_prefix(path, "/api/") || strings.has_prefix(path, "/workspace") || strings.has_prefix(path, "/fragments/") ||
+		strings.has_prefix(path, "/__huginn_") || strings.has_prefix(path, "/uploads/") || strings.has_prefix(path, "/themes/") {
+		return true
+	}
+	exact := [?]string{"/healthz", "/feed.xml", "/sitemap.xml", "/favicon.ico", "/runes.css", "/huginn.js", "/app.wasm", "/icons.svg", "/andvari.js", "/bootstrap.js", "/theme.js", "/editor.js", "/interactions.js", "/media.js", "/presence.js", "/presence-list.js", "/admin-stories.js", "/setup.js", "/analytics.js", "/analytics-ui.js", "/telemetry-ui.js"}
+	for p in exact do if strings.equal_fold(path, p) do return true
+	return false
+}
+
+@(private = "file")
+ext_route_match :: proc(pattern, path: string, out: []Route_Param) -> (n: int, ok: bool) {
+	pi, si := 0, 0
+	if pi < len(pattern) && pattern[pi] == '/' do pi += 1
+	if si < len(path) && path[si] == '/' do si += 1
+	for pi < len(pattern) || si < len(path) {
+		pstart := pi
+		for pi < len(pattern) && pattern[pi] != '/' do pi += 1
+		pseg := pattern[pstart:pi]
+		if pi < len(pattern) && pattern[pi] == '/' do pi += 1
+		if len(pseg) == 0 do return 0, false
+		if pseg[0] == '*' {
+			if n >= len(out) do return 0, false
+			out[n] = Route_Param{name = pseg[1:], value = path[si:]}
+			return n + 1, true
+		}
+		sstart := si
+		for si < len(path) && path[si] != '/' do si += 1
+		sseg := path[sstart:si]
+		if si < len(path) && path[si] == '/' do si += 1
+		if pseg[0] == ':' {
+			if len(sseg) == 0 || n >= len(out) do return 0, false
+			out[n] = Route_Param{name = pseg[1:], value = sseg}
+			n += 1
+		} else if pseg != sseg {
+			return 0, false
+		}
+	}
+	return n, true
+}
+
+dispatch_routes :: proc(req: ^server.Request, res: ^server.Response, user_id: i64, role: string) -> bool {
+	if req == nil || res == nil do return false
+	if path_is_reserved(req.path) do return false
+	params_buf: [8]Route_Param
+	for def in g_routes {
+		if def.method != server.Method.Unknown && def.method != req.method do continue
+		n, ok := ext_route_match(def.pattern, req.path, params_buf[:])
+		if !ok do continue
+		ctx := Middleware_Context{req = req, res = res, user_id = user_id, role = role}
+		def.run(&ctx, params_buf[:n])
+		return true
+	}
+	return false
+}
+
+@(private = "file")
+path_target_valid :: proc(target: string) -> bool {
+	if len(target) == 0 || target[0] != '/' do return false
+	if len(target) > 1 && target[1] == '/' do return false
+	for i in 0..<len(target) {
+		if target[i] < 32 || target[i] == 127 || target[i] == '\\' do return false
+	}
+	return true
+}
+
+resolve_request_path :: proc(req: ^server.Request, res: ^server.Response, user_id: i64, role: string) -> bool {
+	if req == nil || res == nil do return false
+	if path_is_reserved(req.path) do return false
+	for def in g_path_resolvers {
+		ctx := Middleware_Context{req = req, res = res, user_id = user_id, role = role}
+		result := def.run(&ctx)
+		if result.kind == .Rewrite {
+			if !path_target_valid(result.target) do continue
+			server.rewrite_path(req, result.target)
+			return false
+		}
+		if result.kind == .Redirect {
+			if !path_target_valid(result.target) do continue
+			status := result.status
+			if status < 300 || status > 399 do status = 302
+			server.respond_redirect(res, result.target, status)
+			return true
+		}
+	}
+	return false
+}
+
+permalink_url :: proc(target_type: string, target_id: i64, slug, default_url: string) -> string {
+	if len(g_permalinks) == 0 do return default_url
+	ctx := Link_Context{target_type = target_type, target_id = target_id, slug = slug, default_url = default_url}
+	for def in g_permalinks {
+		value := strings.trim_space(def.run(&ctx))
+		if len(value) == 0 do continue
+		if path_target_valid(value) do return value
+		if strings.has_prefix(value, "https://") || strings.has_prefix(value, "http://") do return value
+	}
+	return default_url
+}
+
+// ---------------------------------------------------------------------------
+// Auth extension contracts: legacy password verification, OAuth providers and
+// SMS senders. Core owns sessions, users and roles; extensions only provide
+// credentials/identity adapters and call core login/identity helpers.
+// ---------------------------------------------------------------------------
+
+Password_Verify_Run :: #type proc(payload, password: string) -> bool
+
+Password_Verifier_Def :: struct {
+	id:     string, // matches legacy$<id>$<payload>
+	order:  int,
+	verify: Password_Verify_Run,
+}
+
+OAuth_Identity :: struct {
+	subject:    string,
+	nickname:   string,
+	avatar_url: string,
+	email:      string,
+	extra_json: string,
+}
+
+OAuth_Authorize_Run :: #type proc(state, redirect_uri: string) -> (url: string, err: string)
+OAuth_Exchange_Run :: #type proc(code, redirect_uri, state: string) -> (identity: OAuth_Identity, err: string)
+
+OAuth_Provider_Def :: struct {
+	id:        string, // e.g. "exound.weibo"
+	label:     string,
+	authorize: OAuth_Authorize_Run,
+	exchange:  OAuth_Exchange_Run,
+}
+
+SMS_Send_Run :: #type proc(mobile, code, kind: string) -> (ok: bool, err: string)
+
+SMS_Sender_Def :: struct {
+	id:    string,
+	order: int,
+	send:  SMS_Send_Run,
+}
+
+@(private = "file")
+g_password_verifiers: [dynamic]Password_Verifier_Def
+@(private = "file")
+g_oauth_providers: [dynamic]OAuth_Provider_Def
+@(private = "file")
+g_sms_senders: [dynamic]SMS_Sender_Def
+
+register_password_verifier :: proc(def: Password_Verifier_Def) {
+	if len(def.id) == 0 || def.verify == nil do return
+	for existing in g_password_verifiers {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	append(&g_password_verifiers, d)
+	slice.sort_by(g_password_verifiers[:], proc(a, b: Password_Verifier_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+// Parses the legacy envelope `legacy$<verifier>$<payload>` and dispatches to
+// the matching registered verifier. Returns false for unknown envelopes.
+verify_legacy_password :: proc(record, password: string) -> (bool, string) {
+	if !strings.has_prefix(record, "legacy$") do return false, ""
+	rest := record[len("legacy$"):]
+	sep := strings.index_byte(rest, '$')
+	if sep <= 0 do return false, ""
+	verifier_id := rest[:sep]
+	payload := rest[sep + 1:]
+	for def in g_password_verifiers {
+		if def.id == verifier_id {
+			if def.verify(payload, password) do return true, verifier_id
+			return false, verifier_id
+		}
+	}
+	return false, ""
+}
+
+register_oauth_provider :: proc(def: OAuth_Provider_Def) {
+	if len(def.id) == 0 || def.authorize == nil || def.exchange == nil do return
+	for existing in g_oauth_providers {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.label = strings.clone(def.label)
+	append(&g_oauth_providers, d)
+}
+
+find_oauth_provider :: proc(id: string) -> (OAuth_Provider_Def, bool) {
+	for def in g_oauth_providers {
+		if def.id == id do return def, true
+	}
+	return {}, false
+}
+
+list_oauth_providers :: proc() -> []OAuth_Provider_Def {
+	return g_oauth_providers[:]
+}
+
+register_sms_sender :: proc(def: SMS_Sender_Def) {
+	if len(def.id) == 0 || def.send == nil do return
+	for existing in g_sms_senders {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	append(&g_sms_senders, d)
+	slice.sort_by(g_sms_senders[:], proc(a, b: SMS_Sender_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+// Sends an SMS through the first registered sender that succeeds.
+send_sms :: proc(mobile, code, kind: string) -> (bool, string) {
+	if len(g_sms_senders) == 0 do return false, "SMS sender not configured"
+	last_err := ""
+	for def in g_sms_senders {
+		ok, err := def.send(mobile, code, kind)
+		if ok do return true, ""
+		if len(err) > 0 do last_err = err
+	}
+	if len(last_err) == 0 do last_err = "SMS delivery failed"
+	return false, last_err
 }

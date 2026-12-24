@@ -373,6 +373,16 @@ CREATE TABLE IF NOT EXISTS account_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_account_tokens_hash ON account_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, kind, id DESC);
+CREATE TABLE IF NOT EXISTS user_identities (
+  user_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  profile_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id, provider);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -509,7 +519,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	return true
 }
 
-CURRENT_SCHEMA_VERSION :: 24
+CURRENT_SCHEMA_VERSION :: 25
 g_fts_ready: bool
 
 record_schema_migration :: proc(version: int) -> bool {
@@ -866,14 +876,24 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	stmt_bind_text(stmt, 1, uname)
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
 	record := stmt_col_text(stmt, 7)
-	if !verify_password(password, record) do return {}, false
+	legacy_verifier := ""
+	verified := verify_password(password, record)
+	if !verified {
+		if legacy_ok, verifier_id := legacy_verify_password(record, password); legacy_ok {
+			verified = true
+			legacy_verifier = verifier_id
+		}
+	}
+	if !verified do return {}, false
+	user_id_for_rehash := sqlite3_column_int64(stmt, 0)
 	if password_needs_rehash(record) {
 		if up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2"); up != nil {
 			stmt_bind_text(up, 1, make_password_record(password))
-			_ = sqlite3_bind_int64(up, 2, sqlite3_column_int64(stmt, 0))
+			_ = sqlite3_bind_int64(up, 2, user_id_for_rehash)
 			_ = sqlite3_step(up)
 			_ = sqlite3_finalize(up)
 		}
+		if len(legacy_verifier) > 0 do record_audit(user_id_for_rehash, "password_upgrade", "user", user_id_for_rehash, legacy_verifier)
 	}
 	return User{
 		id = sqlite3_column_int64(stmt, 0),
@@ -2753,12 +2773,12 @@ create_draft :: proc(author_id: i64, title, body: string, content_json_raw := ""
 
 update_story_content :: proc(id, author_id: i64, title, body: string, content_json_raw := "") -> string {
 	if author_id <= 0 do return "Not signed in."
-	content_json, body_text, cerr := story_content_canonical(body, content_json_raw)
-	if len(cerr) > 0 do return cerr
-	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return ferr
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
+	content_json, body_text, cerr := story_content_canonical(body, content_json_raw, existing.content_json)
+	if len(cerr) > 0 do return cerr
+	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return ferr
 	trimmed_title := strings.trim_space(title)
 	content_changed := existing.title != trimmed_title || existing.body != body_text || existing.content_json != content_json
 	if content_changed do record_revision_story(existing, author_id, "autosave")
@@ -2781,16 +2801,24 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 	if user_id <= 0 do return 0, "Not signed in."
 	title := strings.trim_space(title_raw)
 	subtitle := strings.trim_space(subtitle_raw)
-	content_json, body, cerr := story_content_canonical(editor_html(body_raw), content_json_raw)
+	existing: Story
+	has_existing := false
+	existing_content := ""
+	if story_id > 0 {
+		ex, ok := get_story(story_id)
+		if !ok do return 0, "Story not found."
+		if !can_edit_loaded_story(user_id, ex) do return 0, "You can only edit your own stories."
+		existing = ex
+		has_existing = true
+		existing_content = ex.content_json
+	}
+	content_json, body, cerr := story_content_canonical(editor_html(body_raw), content_json_raw, existing_content)
 	if len(cerr) > 0 do return 0, cerr
 	cover := strings.trim_space(cover_raw)
 	if ferr := story_fields_error(title, subtitle, body, cover); len(ferr) > 0 do return 0, ferr
 	cover_valid := len(cover) == 0 || strings.has_prefix(cover, "/uploads/") || strings.has_prefix(cover, "http://") || strings.has_prefix(cover, "https://")
 	refs := normalize_tag_refs(tags_raw)
-	if story_id > 0 {
-		existing, ok := get_story(story_id)
-		if !ok do return 0, "Story not found."
-		if !can_edit_loaded_story(user_id, existing) do return 0, "You can only edit your own stories."
+	if has_existing {
 		effective_cover := cover_valid ? cover : existing.cover_image
 		content_changed := existing.title != title || existing.body != body || existing.content_json != content_json
 		subtitle_changed := existing.subtitle != subtitle
@@ -2846,7 +2874,15 @@ publish_story :: proc(id, author_id: i64, title, body: string, content_json_raw 
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
 	telemetry_annotate_id("story", id)
-	content_json, body_text, cerr := story_content_canonical(body, content_json_raw)
+	existing_pub: Story
+	existing_content := ""
+	if id > 0 {
+		ex, ok := get_story(id)
+		if !ok do return 0, "Story not found."
+		existing_pub = ex
+		existing_content = ex.content_json
+	}
+	content_json, body_text, cerr := story_content_canonical(body, content_json_raw, existing_content)
 	if len(cerr) > 0 do return 0, cerr
 	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
@@ -2867,12 +2903,10 @@ publish_story :: proc(id, author_id: i64, title, body: string, content_json_raw 
 		sync_story_fts(new_id)
 		return new_id, ""
 	}
-	existing, ok := get_story(id)
-	if !ok do return 0, "Story not found."
 	if !can_edit_story(author_id, id) do return 0, "You can only publish your own stories."
 	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
 	if !body_has_content(body_text) do return 0, "Write something before publishing."
-	published_at := existing.published_at
+	published_at := existing_pub.published_at
 	if published_at == 0 do published_at = now
 	record_revision(id, author_id, "before publish")
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, content_json = ?3, status = 'published', updated_at = ?4, published_at = ?5, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?6")

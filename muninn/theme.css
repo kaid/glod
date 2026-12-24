@@ -6637,3 +6637,22 @@ html:has(.story-toc) { scroll-behavior: smooth; }
 @media (max-width: 1000px) {
 	:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin: 0 0 28px; }
 }
+
+/* legacy imported content (read-only in editor and story rendering) */
+.editor-wysiwyg.is-readonly { cursor: default; }
+.editor-readonly-banner {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--admin-ink, var(--ink));
+  background: var(--admin-ochre, var(--ochre));
+  color: var(--admin-ink, var(--ink));
+  font-family: var(--admin-mono, var(--font-mono));
+  font-size: 11px;
+  line-height: 1.5;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.editor-legacy-html { white-space: normal; }
+.story-body .legacy-html { max-width: 100%; overflow-wrap: anywhere; }
+.story-body .legacy-html table { width: 100%; max-width: 100%; border-collapse: collapse; margin: 20px 0; overflow-x: auto; display: block; }
+.story-body .legacy-html img { max-width: 100%; height: auto; }

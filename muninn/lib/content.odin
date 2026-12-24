@@ -26,6 +26,7 @@ import ext "../ext"
 
 CONTENT_VERSION :: 1
 CONTENT_BLOCK_HTML_MAX :: 256 * 1024
+CONTENT_LEGACY_HTML_MAX :: 4 * 1024 * 1024
 
 Content_Block :: struct {
 	id:          string,
@@ -34,6 +35,8 @@ Content_Block :: struct {
 	src:         string,
 	alt:         string,
 	caption:     string,
+	source:      string,
+	checksum:    string,
 	module_id:   string,
 	module_type: string,
 	level:       int,
@@ -294,10 +297,14 @@ content_json_string :: proc(b: ^strings.Builder, s: string) {
 }
 
 @(private = "file")
-content_write_blocks_json :: proc(blocks: []Content_Block) -> string {
+content_write_blocks_json :: proc(blocks: []Content_Block, mode := "") -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, `{"version":`)
 	fmt.sbprintf(&b, "%d", CONTENT_VERSION)
+	if len(mode) > 0 {
+		strings.write_string(&b, `,"mode":`)
+		content_json_string(&b, mode)
+	}
 	strings.write_string(&b, `,"blocks":[`)
 	for blk, i in blocks {
 		if i > 0 do strings.write_byte(&b, ',')
@@ -335,6 +342,13 @@ content_write_blocks_json :: proc(blocks: []Content_Block) -> string {
 			content_json_string(&b, blk.module_id)
 			strings.write_string(&b, `,"module_type":`)
 			content_json_string(&b, blk.module_type)
+		case "legacy_html":
+			strings.write_string(&b, `,"html":`)
+			content_json_string(&b, blk.html)
+			strings.write_string(&b, `,"source":`)
+			content_json_string(&b, blk.source)
+			strings.write_string(&b, `,"checksum":`)
+			content_json_string(&b, blk.checksum)
 		}
 		strings.write_byte(&b, '}')
 	}
@@ -431,6 +445,7 @@ content_block_sig :: proc(b: Content_Block) -> string {
 		return strings.join(b.items[:], "|")
 	case "image": return b.src
 	case "module": return strings.concatenate([]string{b.module_type, ":", b.module_id})
+	case "legacy_html": return b.html
 	case "divider": return ""
 	}
 	return b.html
@@ -438,30 +453,34 @@ content_block_sig :: proc(b: Content_Block) -> string {
 
 // Parse and validate a content document into blocks. Fields are sanitized and
 // bounded; unknown block types are rejected so save never silently drops data.
-content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string) {
+content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string, string) {
 	trimmed := strings.trim_space(raw)
-	if len(trimmed) == 0 do return nil, "Content document is empty."
-	if len(trimmed) > CONTENT_BLOCK_HTML_MAX * 2 do return nil, "Content document is too large."
+	if len(trimmed) == 0 do return nil, "", "Content document is empty."
+	if len(trimmed) > CONTENT_LEGACY_HTML_MAX * 2 do return nil, "", "Content document is too large."
 	v, err := json.parse_string(trimmed, .JSON, true, context.temp_allocator)
-	if err != nil do return nil, "Content document is invalid JSON."
+	if err != nil do return nil, "", "Content document is invalid JSON."
 	root, ok := v.(json.Object)
-	if !ok do return nil, "Content document must be a JSON object."
-	if ver := content_obj_int(root, "version", CONTENT_VERSION); ver != CONTENT_VERSION do return nil, "Unsupported content model version."
+	if !ok do return nil, "", "Content document must be a JSON object."
+	if ver := content_obj_int(root, "version", CONTENT_VERSION); ver != CONTENT_VERSION do return nil, "", "Unsupported content model version."
+	mode := strings.trim_space(content_obj_string(root, "mode"))
+	if len(mode) > 0 && mode != "legacy_html" do return nil, "", fmt.tprintf("Unsupported content mode: %s", mode)
+	if mode != "legacy_html" && len(trimmed) > CONTENT_BLOCK_HTML_MAX * 2 do return nil, "", "Content document is too large."
 	blocks_val, bok := root["blocks"]
-	if !bok do return nil, "Content document is missing blocks."
+	if !bok do return nil, "", "Content document is missing blocks."
 	blocks_arr, aok := blocks_val.(json.Array)
-	if !aok do return nil, "Content blocks must be an array."
-	if len(blocks_arr) > 500 do return nil, "Content document has too many blocks."
+	if !aok do return nil, "", "Content blocks must be an array."
+	if len(blocks_arr) > 500 do return nil, "", "Content document has too many blocks."
 	out := make([dynamic]Content_Block, 0, len(blocks_arr))
 	for block_val in blocks_arr {
 		obj, oobj := block_val.(json.Object)
-		if !oobj do return nil, "Each content block must be an object."
+		if !oobj do return nil, "", "Each content block must be an object."
 		typ := strings.trim_space(content_obj_string(obj, "type"))
-		if len(typ) == 0 do return nil, "Content block is missing a type."
+		if len(typ) == 0 do return nil, "", "Content block is missing a type."
 		b := Content_Block{
 			id = strings.trim_space(content_obj_string(obj, "id")),
 			type = typ,
 		}
+		if mode == "legacy_html" && typ != "legacy_html" do return nil, "", "Legacy HTML documents may only contain legacy_html blocks."
 		switch typ {
 		case "paragraph", "quote", "code":
 			b.html = sanitize_html(content_obj_string(obj, "html"))
@@ -482,7 +501,7 @@ content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string) {
 			}
 		case "image":
 			b.src = strings.trim_space(content_obj_string(obj, "src"))
-			if len(b.src) == 0 || !html_safe_image_url(b.src) do return nil, "Image block has an unsafe or missing URL."
+			if len(b.src) == 0 || !html_safe_image_url(b.src) do return nil, "", "Image block has an unsafe or missing URL."
 			b.alt = content_obj_string(obj, "alt")
 			if len(b.alt) > 500 do b.alt = b.alt[:500]
 			b.caption = sanitize_html(content_obj_string(obj, "caption"))
@@ -491,21 +510,29 @@ content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string) {
 		case "module":
 			b.module_id = strings.trim_space(content_obj_string(obj, "module_id"))
 			b.module_type = strings.trim_space(content_obj_string(obj, "module_type"))
-			if len(b.module_id) == 0 && len(b.module_type) == 0 do return nil, "Module block requires module_id or module_type."
-			if len(b.module_id) > 64 || len(b.module_type) > 120 do return nil, "Module block identifier is too long."
-			if len(b.module_id) > 0 && !content_plain_id_valid(b.module_id) do return nil, "Module block id is invalid."
+			if len(b.module_id) == 0 && len(b.module_type) == 0 do return nil, "", "Module block requires module_id or module_type."
+			if len(b.module_id) > 64 || len(b.module_type) > 120 do return nil, "", "Module block identifier is too long."
+			if len(b.module_id) > 0 && !content_plain_id_valid(b.module_id) do return nil, "", "Module block id is invalid."
+		case "legacy_html":
+			if mode != "legacy_html" do return nil, "", "legacy_html blocks require mode legacy_html."
+			b.html = content_obj_string(obj, "html")
+			if len(b.html) == 0 do return nil, "", "Legacy HTML block is empty."
+			if len(b.html) > CONTENT_LEGACY_HTML_MAX do return nil, "", "Legacy HTML block is too large."
+			b.source = content_obj_string(obj, "source")
+			b.checksum = content_obj_string(obj, "checksum")
+			if len(b.source) > 80 || len(b.checksum) > 160 do return nil, "", "Legacy HTML metadata is too long."
 		case:
-			return nil, fmt.tprintf("Unsupported content block type: %s", typ)
+			return nil, "", fmt.tprintf("Unsupported content block type: %s", typ)
 		}
 		append(&out, b)
 	}
-	return out[:], ""
+	return out[:], mode, ""
 }
 
 // Validate/normalize a client-supplied content document. Returns the canonical
 // JSON plus an error string (empty on success).
 content_document_normalize :: proc(raw: string) -> (string, string) {
-	blocks, err := content_blocks_from_document(raw)
+	blocks, mode, err := content_blocks_from_document(raw)
 	if len(err) > 0 do return "", err
 	used := make(map[string]bool)
 	for &b, i in blocks {
@@ -521,7 +548,17 @@ content_document_normalize :: proc(raw: string) -> (string, string) {
 		}
 		used[b.id] = true
 	}
-	return content_write_blocks_json(blocks), ""
+	return content_write_blocks_json(blocks, mode), ""
+}
+
+content_document_is_legacy :: proc(raw: string) -> bool {
+	trimmed := strings.trim_space(raw)
+	if len(trimmed) == 0 do return false
+	v, err := json.parse_string(trimmed, .JSON, true, context.temp_allocator)
+	if err != nil do return false
+	root, ok := v.(json.Object)
+	if !ok do return false
+	return strings.trim_space(content_obj_string(root, "mode")) == "legacy_html"
 }
 
 // Render a content document to HTML. When `story_id` is set, module blocks are
@@ -533,11 +570,13 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 	if err != nil do return "", false
 	root, ok := v.(json.Object)
 	if !ok do return "", false
+	mode := strings.trim_space(content_obj_string(root, "mode"))
 	blocks_val, bok := root["blocks"]
 	if !bok do return "", false
 	blocks, aok := blocks_val.(json.Array)
 	if !aok do return "", false
 	out := strings.builder_make()
+	if mode == "legacy_html" do strings.write_string(&out, `<div class="legacy-html" data-content-mode="legacy_html">`)
 	for block_val in blocks {
 		obj, oobj := block_val.(json.Object)
 		if !oobj do continue
@@ -604,23 +643,36 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 			module_type := content_obj_string(obj, "module_type")
 			html := content_module_html(story_id, module_id, module_type)
 			if len(html) > 0 do strings.write_string(&out, html)
+		case "legacy_html":
+			if mode == "legacy_html" do strings.write_string(&out, content_obj_string(obj, "html"))
 		}
 	}
+	if mode == "legacy_html" do strings.write_string(&out, `</div>`)
 	return strings.to_string(out), true
 }
 
 // Canonical save input: a client-supplied content document wins; otherwise
 // legacy body HTML/markdown is converted (import/migration path). Returns
 // (canonical content_json, sanitized body HTML, error).
-story_content_canonical :: proc(body_raw, content_json_raw: string) -> (string, string, string) {
+story_content_canonical :: proc(body_raw, content_json_raw: string, existing_content_json := "") -> (string, string, string) {
+	existing_legacy := content_document_is_legacy(existing_content_json)
 	raw := strings.trim_space(content_json_raw)
 	if len(raw) > 0 {
 		normalized, err := content_document_normalize(raw)
 		if len(err) > 0 do return "", "", err
+		incoming_legacy := content_document_is_legacy(normalized)
+		if existing_legacy {
+			if !incoming_legacy do return "", "", "Legacy imported content is read-only."
+			existing_norm, eerr := content_document_normalize(existing_content_json)
+			if len(eerr) == 0 && normalized != existing_norm do return "", "", "Legacy imported content is read-only."
+		} else if incoming_legacy {
+			return "", "", "Legacy HTML content can only be imported offline."
+		}
 		rendered, ok := content_document_to_html(normalized, 0)
 		if !ok do return "", "", "Could not render content document."
 		return normalized, rendered, ""
 	}
+	if existing_legacy do return "", "", "Legacy imported content is read-only."
 	body := story_html(body_raw)
 	return content_document_from_html(body), body, ""
 }

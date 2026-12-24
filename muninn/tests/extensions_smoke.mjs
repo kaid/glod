@@ -66,6 +66,54 @@ try {
 	assert.equal(setup.status, 303);
 	const ada = setup.cookie;
 
+	// Extension routes, middleware phases, path resolver and permalink generation.
+	const guardAnon = await fetch(base + '/ext-guard', { redirect: 'manual' });
+	assert.equal(guardAnon.status, 303, 'anonymous After_Session middleware guard redirects');
+	assert.equal(guardAnon.headers.get('location'), '/login');
+	const guardAuthed = await fetch(base + '/ext-guard', { headers: { Cookie: ada }, redirect: 'manual' });
+	assert.equal(guardAuthed.status, 200);
+	assert.match(await guardAuthed.text(), /guarded uid=1 marker=1/);
+	const hello = await fetch(base + '/ext-test/hello/ada');
+	assert.equal(hello.status, 200);
+	assert.equal(await hello.text(), 'hello ada uid=0');
+	assert.equal(hello.headers.get('x-ext-after'), 'yes', 'After_Response middleware header set');
+	const reserved = await fetch(base + '/workspace/stories', { redirect: 'manual' });
+	assert.equal(reserved.status, 303, 'extension routes cannot claim reserved core paths');
+	assert.equal(reserved.headers.get('location'), '/login');
+	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "INSERT INTO pages (author_id, slug, title, excerpt, body, status, created_at, updated_at, published_at) VALUES (1,'about','About','','<p>Custom page body</p>','published',strftime('%s','now'),strftime('%s','now'),strftime('%s','now'));"]);
+	const pagePermalink = await fetch(base + '/pages/about');
+	assert.equal(pagePermalink.status, 200, 'page path resolver rewrites /pages/:name to /p/:name');
+	assert((await pagePermalink.text()).includes('Custom page body'));
+	// Auth contracts: OAuth/SMS registries, legacy password verifier with
+	// transparent Argon2id upgrade, identity table and extension login helper.
+	const authContract = await fetch(base + '/ext-test/auth-contract');
+	assert.equal(await authContract.text(), 'sms=true err= providers=1 found=true');
+	assert.equal(queryDb("SELECT password_hash FROM users WHERE username='ada'").startsWith('argon2id$'), true);
+	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "UPDATE users SET password_hash = 'legacy$test_legacy$magic' WHERE username = 'ada';"]);
+	const legacyLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
+	assert.equal(legacyLogin.status, 303, 'legacy password verifier signs in');
+	assert(legacyLogin.cookie);
+	assert.equal(queryDb("SELECT password_hash FROM users WHERE username='ada'").startsWith('argon2id$'), true, 'legacy hash upgraded to argon2id');
+	assert.equal(queryDb("SELECT COUNT(*) FROM audit_log WHERE action='password_upgrade' AND detail='test_legacy'"), '1');
+	const upgradedLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
+	assert.equal(upgradedLogin.status, 303, 'upgraded password still signs in');
+	const idLogin = await fetch(base + '/ext-test/identity-login', { redirect: 'manual' });
+	assert.equal(idLogin.status, 303, 'extension login helper redirects');
+	assert(idLogin.headers.get('set-cookie')?.includes('muninn_session='), 'extension login helper sets session cookie');
+	const idRow = queryDb("SELECT user_id || '|' || provider || '|' || subject FROM user_identities WHERE provider='test.oauth' AND subject='subj-xyz'");
+	assert.match(idRow, /^\d+\|test.oauth\|subj-xyz$/);
+	const idUser = Number(idRow.split('|')[0]);
+	assert.equal(queryDb(`SELECT username FROM users WHERE id = ${idUser}`), 'extuser', 'OAuth identity auto-registers user');
+	const idLoginAgain = await fetch(base + '/ext-test/identity-login', { redirect: 'manual' });
+	assert.equal(idLoginAgain.status, 303);
+	assert.equal(queryDb("SELECT COUNT(*) FROM user_identities WHERE provider='test.oauth' AND subject='subj-xyz'"), '1', 'identity login reuses binding');
+	assert.equal(queryDb("SELECT COUNT(*) FROM users WHERE username LIKE 'extuser%'"), '1', 'no duplicate user created');
+	const idCookie = (idLogin.headers.get('set-cookie') || '').split(';')[0];
+	const idWorkspace = await fetch(base + '/workspace/write', { headers: { Cookie: idCookie } });
+	assert.equal(idWorkspace.status, 200, 'extension-issued session can access workspace');
+	const idConflict = await postForm('/api/story-modules', { intent: 'save', story_id: '1', module_type: 'test.review_radar', host: 'content', placement: 'content', data_json: '{}' }, idCookie);
+	assert.notEqual(idConflict.status, 401, 'extension-issued session is recognized by middleware');
+
 	// Create a review story and a plain story.
 	const reviewDraft = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Review Story', subtitle: 'A review', tags: 'reviews', body: '<h2>Verdict</h2><p>Great device</p>', cover_image: '' }, ada);
 	assert.equal(reviewDraft.status, 303);
@@ -138,6 +186,15 @@ try {
 	const plainHtml = await (await fetch(base + `/story/${plainId}`)).text();
 	assert(!plainHtml.includes('review-radar'), 'plain story has no attachment module');
 	assert(!plainHtml.includes('data-mb-placement="sidebar"'), 'plain story has no sidebar slot');
+	// Permalink provider renders canonical links as /articles/:id; inbound path resolver serves it.
+	assert(reviewHtml.includes(`/articles/${reviewId}`), 'permalink provider used for story links/canonical');
+	const legacyPath = await fetch(base + `/articles/${reviewId}`);
+	assert.equal(legacyPath.status, 200, 'path resolver rewrites /articles/:id to /story/:id');
+	const legacyHtml = await legacyPath.text();
+	assert(legacyHtml.includes('review-radar'), 'rewritten path renders the story');
+	const oldPath = await fetch(base + `/old-article/${reviewId}`, { redirect: 'manual' });
+	assert.equal(oldPath.status, 301, 'old permalink returns permanent redirect');
+	assert.equal(oldPath.headers.get('location'), `/articles/${reviewId}`);
 
 	// Updates keep the same id and replace data.
 	const updated = await postForm('/api/story-modules', {

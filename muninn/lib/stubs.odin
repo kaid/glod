@@ -192,3 +192,16 @@ telemetry_enabled :: proc() -> bool { return false }
 
 content_document_from_html :: proc(html: string) -> string { _ = html; return "" }
 content_document_from_editor_html :: proc(body: string) -> string { _ = body; return "" }
+
+permalink_url_for :: proc(target_type: string, target_id: i64, slug, default_url: string) -> string {
+	_ = target_type
+	_ = target_id
+	_ = slug
+	return default_url
+}
+
+legacy_verify_password :: proc(record, password: string) -> (bool, string) {
+	_ = record
+	_ = password
+	return false, ""
+}

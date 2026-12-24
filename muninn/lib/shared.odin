@@ -46,7 +46,8 @@ write_path :: proc(id: i64) -> string {
 }
 
 story_path :: proc(id: i64) -> string {
-	return fmt.aprintf("/story/%d", id)
+	default_url := fmt.aprintf("/story/%d", id)
+	return permalink_url_for("story", id, "", default_url)
 }
 
 preview_path :: proc(id: i64, token: string) -> string {
@@ -523,7 +524,8 @@ normalize_page_slug :: proc(raw: string) -> string {
 }
 
 page_public_href :: proc(slug: string) -> string {
-	return strings.concatenate([]string{"/p/", slug}, context.allocator)
+	default_url := strings.concatenate([]string{"/p/", slug}, context.allocator)
+	return permalink_url_for("page", 0, slug, default_url)
 }
 
 page_edit_href :: proc(id: i64, saved := false) -> string {
@@ -696,6 +698,7 @@ audit_action_label :: proc(action: string) -> string {
 	case "register": return "registered"
 	case "login": return "signed in"
 	case "password_change": return "changed password"
+	case "password_upgrade": return "upgraded password"
 	case "password_reset": return "reset password"
 	case "role_change": return "changed role"
 	case "comment_hide": return "hid comment"

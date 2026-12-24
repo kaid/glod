@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:strings"
 import "core:time"
 import app "muninn:lib"
+import ext "muninn:ext"
 import server "huginn:server"
 import telemetry_mw "huginn:telemetry/middleware"
 import telemetry "huginn:telemetry"
@@ -57,6 +58,9 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 		}
 	}
 	telemetry.span_end(session_span)
+	uid_now := app.parse_i64_or_zero(server.get_local(req, "uid"))
+	role_now := server.get_local(req, "role")
+	if ext.run_middleware_phase(.After_Session, req, res, uid_now, role_now) do return true
 
 	logged_in := len(server.get_local(req, "uid")) > 0
 	if len(server.get_local(req, "uid")) > 0 {
@@ -65,6 +69,9 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			return true
 		}
 	}
+	if ext.run_middleware_phase(.Before_Dispatch, req, res, uid_now, role_now) do return true
+	if ext.dispatch_routes(req, res, uid_now, role_now) do return true
+	if ext.resolve_request_path(req, res, uid_now, role_now) do return true
 	theme_span := telemetry.begin_child_named("theme.dispatch")
 	theme_handled := app.setup_complete() && app.theme_handle_request(req, res)
 	telemetry.span_end(theme_span)
@@ -112,4 +119,7 @@ after_response :: proc(req: ^server.Request, res: ^server.Response) {
 		fmt.printf("{\"ts\":%d,\"method\":\"%v\",\"path\":\"%s\",\"status\":%d}\n", time.time_to_unix(time.now()), req.method, app.json_escape(req.path), res.status)
 	}
 	app.analytics_after_response(req, res)
+	uid_now := app.parse_i64_or_zero(server.get_local(req, "uid"))
+	role_now := server.get_local(req, "role")
+	_ = ext.run_middleware_phase(.After_Response, req, res, uid_now, role_now)
 }

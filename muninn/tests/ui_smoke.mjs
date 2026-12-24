@@ -1,7 +1,7 @@
 // Headless Helium + CDP smoke test: WYSIWYG selection toolbar, link popover,
 // inline code, image upload, cover upload, publish/render and screenshots.
 // Usage: node tests/ui_smoke.mjs [server_bin] [screenshot_dir]
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1619,6 +1619,35 @@ try {
 	await wait(`location.pathname === '/' && !!document.querySelector('[data-theme-home]') && !!document.querySelector('.row.story-card')`, 6000);
 	await sleep(1100);
 	assert(await ev(`!!document.querySelector('.ticker-group') && !document.querySelector('.story-layout') && document.querySelector('[data-curtain]')?.getAttribute('aria-hidden') === 'true'`), 'back to home should restore the index after the curtain transition');
+	// Legacy imported content opens in a read-only editor; metadata can still be
+	// edited and saved without touching the canonical legacy document.
+	const legacyHtml = '<div class="old-article"><table><tr><td>Legacy Cell</td></tr></table></div>';
+	const legacyDoc = JSON.stringify({ version: 1, mode: 'legacy_html', blocks: [{ id: 'legacy-1', type: 'legacy_html', source: 'phpcms', checksum: 'sha256:legacy', html: legacyHtml }] });
+	const appDb = path.join(tmp, 'app.db');
+	const legacyId = Number(execFileSync('sqlite3', [appDb, `INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (1, 'Legacy Imported', '${legacyHtml.replaceAll("'", "''")}', '${legacyDoc.replaceAll("'", "''")}', 'draft', strftime('%s','now'), strftime('%s','now'), 0); SELECT last_insert_rowid();`], { encoding: 'utf8' }).trim().split('\n').pop());
+	assert(legacyId > 0, 'legacy story inserted');
+	await goto(base + '/workspace/write?id=' + legacyId);
+	await stableEditor();
+	await wait(`!!document.querySelector('[data-editor-readonly-banner]') && !!document.querySelector('.editor-legacy-html table')`, 6000);
+	assert.equal(await ev(`document.querySelector('[data-editor-content]').getAttribute('contenteditable')`), 'false', 'legacy editor is read-only');
+	assert(await ev(`document.querySelector('.editor-legacy-html').textContent.includes('Legacy Cell')`), 'legacy content rendered read-only');
+	assert.equal(JSON.parse(await ev(`document.querySelector('[data-editor-content-json]').value`)).mode, 'legacy_html');
+	await ev(`(() => {
+		const t = document.querySelector('input[name="title"]');
+		t.value = 'Legacy Imported Updated';
+		t.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('button[value="save"]').click();
+	})()`);
+	let savedLegacy = false;
+	for (let i = 0; i < 60; i++) {
+		const title = execFileSync('sqlite3', [appDb, `SELECT title FROM stories WHERE id = ${legacyId};`], { encoding: 'utf8' }).trim();
+		if (title === 'Legacy Imported Updated') { savedLegacy = true; break; }
+		await sleep(100);
+	}
+	assert(savedLegacy, 'legacy story metadata save completed');
+	const savedLegacyDoc = JSON.parse(execFileSync('sqlite3', [appDb, `SELECT content_json FROM stories WHERE id = ${legacyId};`], { encoding: 'utf8' }).trim());
+	assert.equal(savedLegacyDoc.mode, 'legacy_html');
+	assert.equal(savedLegacyDoc.blocks[0].html, legacyHtml, 'legacy HTML preserved byte-for-byte through editor save');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}
