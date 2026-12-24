@@ -196,7 +196,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		story_id_raw     = fmt.tprintf("%d", st.id),
 		comment_action   = fmt.tprintf("/story/%d", st.id),
 		can_comment      = uid > 0 && !draft,
-		can_clap         = uid > 0 && !draft,
+		can_clap         = uid > 0 && !draft && app.claps_enabled(),
 		can_bookmark     = uid > 0 && !draft,
 		bookmarked       = bookmarked,
 		bookmark_label   = bookmarked ? "Saved" : "Bookmark",

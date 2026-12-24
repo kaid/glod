@@ -814,7 +814,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	draft_banner := "Draft preview — only you can see this."
 	if draft && !is_author do draft_banner = "Shared draft preview — not published yet."
 	can_comment := uid > 0 && !draft
-	can_clap := uid > 0 && !draft
+	can_clap := uid > 0 && !draft && claps_enabled()
 	can_bookmark := uid > 0 && !draft
 	comments_enabled := comments_enabled()
 	// Build comments slot markup.

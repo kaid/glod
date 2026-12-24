@@ -880,6 +880,7 @@ try {
 	assert(generalGet.includes('name="site_name"') && generalGet.includes('value="Muninn"'));
 	assert(generalGet.includes('name="site_tagline"') && generalGet.includes('name="site_description"'));
 	assert(generalGet.includes('name="comments_enabled"'), 'general settings should expose the comments toggle');
+	assert(generalGet.includes('name="claps_enabled"'), 'general settings should expose the claps toggle');
 	assert(generalGet.includes('name="prefetch_enabled"'), 'general settings should expose the link prefetch toggle');
 	assert(generalGet.includes('name="registration_mode"'), 'general settings should expose registration modes');
 	assert(generalGet.includes('data-andvari-select="1"'), 'registration mode should use the custom Select component');
@@ -2235,6 +2236,19 @@ try {
 	assert.equal(reenableComments.status, 303);
 	const reenabledStoryHtml = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(/<section[^>]*class="comments"/.test(reenabledStoryHtml), 'comments should reappear once re-enabled');
+
+	// ---- Global claps toggle hides UI and rejects new claps ----
+	let disableClaps = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', claps_enabled: '0', prefetch_enabled: '1', registration_mode: 'open' }, ada);
+	assert.equal(disableClaps.status, 303);
+	const clapsOffStory = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
+	assert(!clapsOffStory.includes('clap-btn') && clapsOffStory.includes('bookmark-btn'), 'disabling claps should hide clap controls but keep bookmarking');
+	let blockedClap = await clapPost({ story_id: String(storyId), count: '1' }, ada);
+	assert.equal(blockedClap.status, 400);
+	assert.match(blockedClap.text, /Claps are disabled/);
+	let enableClaps = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', claps_enabled: '1', prefetch_enabled: '1', registration_mode: 'open' }, ada);
+	assert.equal(enableClaps.status, 303);
+	const clapsOnStory = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
+	assert(clapsOnStory.includes('clap-btn'), 'claps should reappear once re-enabled');
 
 	// ---- Link prefetch control (SSR marker read by Huginn.load) ----
 	let disablePrefetch = await postForm('/workspace/settings/general', { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '1', registration_mode: 'open' }, ada);

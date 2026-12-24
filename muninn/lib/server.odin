@@ -2676,6 +2676,7 @@ clap_mine :: proc(story_id, user_id: i64) -> int {
 }
 
 add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) {
+	if !claps_enabled() do return 0, 0, "Claps are disabled."
 	if user_id <= 0 do return 0, 0, "Not signed in."
 	st, found := get_story(story_id)
 	if !found || st.status != "published" do return 0, 0, "Story not found."
@@ -3648,7 +3649,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -3678,6 +3679,7 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	all_ok = setting_put("site_tagline", tagline) && all_ok
 	all_ok = setting_put("site_description", desc) && all_ok
 	all_ok = setting_put("comments_enabled", comments_enabled ? "true" : "false") && all_ok
+	all_ok = setting_put("claps_enabled", claps_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("prefetch_enabled", prefetch_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("registration_mode", mode) && all_ok
 	all_ok = setting_put("public_theme", theme_raw) && all_ok

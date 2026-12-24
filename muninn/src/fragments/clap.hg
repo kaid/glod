@@ -20,6 +20,7 @@ Props :: struct {
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	if !app.claps_enabled() do return Props{error = "Claps are disabled."}, ""
 	uid_raw := hg.load_local(req, "uid")
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return Props{error = "Sign in required."}, ""
@@ -55,6 +56,7 @@ setup :: proc(ctx: ^State, props: Props) {
 @(form_action)
 clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
 	_ = res
+	if !app.claps_enabled() do return server.Form_Result{status = 400, message = "Claps are disabled."}
 	uid_raw := server.get_local(req, "uid")
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return server.Form_Result{status = 401, message = "Sign in required."}

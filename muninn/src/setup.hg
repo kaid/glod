@@ -85,6 +85,7 @@ setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	cfg := app.Runtime_Config{
 		setup_complete = false,
 		comments_enabled = true,
+		claps_enabled = true,
 		prefetch_enabled = true,
 		site_name = app.trim(hg.form_get(&fd, "site_name")),
 		base_url = app.trim(hg.form_get(&fd, "base_url")),
