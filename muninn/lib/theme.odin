@@ -68,6 +68,64 @@ Theme_Cache :: struct {
 @(private = "file")
 g_theme_cache: Theme_Cache
 
+Embedded_Theme :: struct {
+	slug:            string,
+	manifest_text:   string,
+	template_source: string,
+	hash:            string,
+	assets:          [dynamic]Theme_Asset,
+}
+
+@(private = "file")
+g_embedded_themes: [dynamic]Embedded_Theme
+
+embedded_theme_get :: proc(slug: string) -> (Embedded_Theme, bool) {
+	for t in g_embedded_themes {
+		if t.slug == slug do return t, true
+	}
+	return {}, false
+}
+
+is_embedded_theme :: proc(slug: string) -> bool {
+	_, ok := embedded_theme_get(strings.trim_space(slug))
+	return ok
+}
+
+// Register a theme package embedded in a compile-time extension package.
+// This is the external-project counterpart of the built-in themes: the theme's
+// manifest/template/assets live in the extension project and are loaded via
+// `#load`/register() during startup.
+register_embedded_theme :: proc(manifest_text, template_source: string, assets: []Theme_Asset = nil) -> string {
+	m, perr := parse_theme_manifest(manifest_text)
+	if len(perr) > 0 do return perr
+	slug := strings.trim_space(m.slug)
+	if !theme_slug_valid(slug) do return "invalid embedded theme slug"
+	if is_builtin_theme(slug) do return "embedded theme slug collides with a built-in theme"
+	if is_embedded_theme(slug) do return "embedded theme is already registered"
+	if len(template_source) > 512 * 1024 do return "theme template is too large (max 512 KB)"
+	_, eff_tpl, rerr := theme_resolve_effective(slug, manifest_text, template_source)
+	if len(rerr) > 0 do return rerr
+	if rerr2 := theme_required_fragments_ok(eff_tpl); len(rerr2) > 0 do return rerr2
+	if serr := theme_validate_styles(eff_tpl); len(serr) > 0 do return serr
+	emb := Embedded_Theme{slug = slug, manifest_text = strings.clone(manifest_text), template_source = strings.clone(template_source)}
+	hash_input := strings.concatenate([]string{manifest_text, "\n", template_source}, context.allocator)
+	emb.hash = sha256_hex(transmute([]u8)hash_input)
+	if len(assets) > 128 do return "embedded theme has too many assets"
+	total := 0
+	for a in assets {
+		if len(a.path) == 0 || strings.contains(a.path, "..") || strings.contains(a.path, "\\") do return "invalid embedded theme asset path"
+		if len(a.content) > 4 * 1024 * 1024 do return "embedded theme asset is too large"
+		total += len(a.content)
+		if total > 8 * 1024 * 1024 do return "embedded theme assets exceed 8 MB"
+		content := make([]u8, len(a.content))
+		copy(content, a.content)
+		append(&emb.assets, Theme_Asset{path = strings.clone(a.path), content = content})
+	}
+	append(&g_embedded_themes, emb)
+	theme_cache_invalidate()
+	return ""
+}
+
 theme_cache_invalidate :: proc() {
 	g_theme_cache = {}
 }
@@ -312,6 +370,7 @@ theme_load_dir :: proc(dir: string) -> (data: Theme_Install_Data, err: string) {
 	if len(perr) > 0 do return data, perr
 	data.manifest = m
 	if is_builtin_theme(m.slug) do return data, fmt.aprintf("slug %q is reserved for a built-in theme", m.slug)
+	if is_embedded_theme(m.slug) do return data, fmt.aprintf("slug %q is reserved for an embedded theme", m.slug)
 	tpl_path := theme_path_join(dir, m.template)
 	tpl_bytes, terr := os.read_entire_file(tpl_path, context.allocator)
 	if terr != nil do return data, fmt.aprintf("cannot read template file %s", m.template)
@@ -418,6 +477,7 @@ theme_exists :: proc(slug: string) -> bool {
 	s := strings.trim_space(slug)
 	if is_builtin_theme(s) do return true
 	if !theme_slug_valid(s) do return false
+	if is_embedded_theme(s) do return true
 	if _, dok := theme_dev_data(s); dok do return true
 	_, ok := theme_db_get(s)
 	return ok
@@ -428,6 +488,11 @@ list_themes :: proc() -> []Theme_Option {
 	append(&out, Theme_Option{slug = "neobrutalism", label = theme_builtin_label("neobrutalism"), description = theme_builtin_description("neobrutalism")})
 	append(&out, Theme_Option{slug = "swiss", label = theme_builtin_label("swiss"), description = theme_builtin_description("swiss")})
 	append(&out, Theme_Option{slug = "marathon", label = theme_builtin_label("marathon"), description = theme_builtin_description("marathon")})
+	for emb in g_embedded_themes {
+		m, merr := parse_theme_manifest(emb.manifest_text)
+		if len(merr) > 0 do continue
+		append(&out, Theme_Option{slug = emb.slug, label = fmt.tprintf("%s — %s", m.name, m.description), description = m.description})
+	}
 	dev_slug := ""
 	if dev_dir := theme_dev_dir(); len(dev_dir) > 0 {
 		if data, derr := theme_load_dir(dev_dir); len(derr) == 0 {
@@ -480,6 +545,11 @@ theme_admin_rows :: proc() -> []Theme_Admin_Row {
 	for slug in ([]string{"neobrutalism", "swiss", "marathon"}) {
 		append(&out, Theme_Admin_Row{slug = slug, name = theme_builtin_label(slug), version = "1.0.0", description = theme_builtin_description(slug), active = slug == active, builtin = true})
 	}
+	for emb in g_embedded_themes {
+		m, merr := parse_theme_manifest(emb.manifest_text)
+		if len(merr) > 0 do continue
+		append(&out, Theme_Admin_Row{slug = emb.slug, name = m.name, version = m.version, description = m.description, active = emb.slug == active, builtin = true})
+	}
 	if db_ensure() {
 		stmt := db_prepare("SELECT slug, name, version, description FROM themes WHERE builtin = 0 ORDER BY name COLLATE NOCASE")
 		if stmt != nil {
@@ -521,7 +591,7 @@ theme_admin_install :: proc(data: []u8) -> (slug, err: string) {
 
 theme_db_delete :: proc(slug: string) -> string {
 	s := strings.trim_space(slug)
-	if is_builtin_theme(s) do return "Built-in themes cannot be removed."
+	if is_builtin_theme(s) || is_embedded_theme(s) do return "Built-in and embedded themes cannot be removed."
 	if !db_ensure() do return "Database unavailable."
 	rec, ok := theme_db_get(s)
 	if !ok do return "Theme is not installed."
@@ -720,6 +790,12 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 			rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", manifest = m, template_source = t, template_hash = hash, builtin = true}
 			ok = true
 		}
+	} else if emb, eok := embedded_theme_get(slug); eok {
+		manifest_text = emb.manifest_text
+		template_source = emb.template_source
+		hash = emb.hash
+		rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", manifest = manifest_text, template_source = template_source, template_hash = hash, builtin = false}
+		ok = true
 	} else {
 		if drec, dok := theme_db_get(slug); dok {
 			rec = drec
@@ -763,6 +839,12 @@ theme_theme_css_response :: proc(slug, hash: string) -> (css: string, ok: bool) 
 theme_asset_get :: proc(slug, path: string) -> (content: []u8, content_type: string, found: bool) {
 	if dev, dok := theme_dev_data(slug); dok {
 		for a in dev.assets {
+			if a.path == path do return a.content, theme_asset_content_type(a.path), true
+		}
+		return nil, "", false
+	}
+	if emb, eok := embedded_theme_get(slug); eok {
+		for a in emb.assets {
 			if a.path == path do return a.content, theme_asset_content_type(a.path), true
 		}
 		return nil, "", false

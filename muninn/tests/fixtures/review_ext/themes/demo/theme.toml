@@ -1,0 +1,6 @@
+[theme]
+api = 1
+slug = "demo"
+name = "Demo Embedded"
+version = "1.0.0"
+description = "Embedded theme fixture."

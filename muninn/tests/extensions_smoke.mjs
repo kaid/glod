@@ -114,6 +114,20 @@ try {
 	const idConflict = await postForm('/api/story-modules', { intent: 'save', story_id: '1', module_type: 'test.review_radar', host: 'content', placement: 'content', data_json: '{}' }, idCookie);
 	assert.notEqual(idConflict.status, 401, 'extension-issued session is recognized by middleware');
 
+	// Embedded theme registration through the extension hook.
+	const settingsBase = { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '0', comments_enabled: '1', claps_enabled: '0', claps_enabled: '1', registration_mode: 'open', prefetch_enabled: '0', prefetch_enabled: '1' };
+	const toDemo = await postForm('/workspace/settings/general', { ...settingsBase, public_theme: 'demo' }, ada);
+	assert(toDemo.status === 303 || toDemo.status === 302, 'embedded theme can be activated');
+	const demoHome = await (await fetch(base + '/')).text();
+	assert(demoHome.includes('data-embedded-theme="demo"') && demoHome.includes('demo-theme-home'), 'embedded theme home template rendered');
+	const themeCssMatch = /\/themes\/demo\/[0-9a-f]+\/theme\.css/.exec(demoHome);
+	assert(themeCssMatch, 'embedded theme stylesheet URL emitted');
+	const themeCss = await fetch(base + themeCssMatch[0]);
+	assert.equal(themeCss.status, 200);
+	assert.match(await themeCss.text(), /\.theme-demo \.demo-theme-home h1/, 'embedded theme CSS scoped to theme class');
+	const toNeo = await postForm('/workspace/settings/general', { ...settingsBase, public_theme: 'neobrutalism' }, ada);
+	assert(toNeo.status === 303 || toNeo.status === 302, 'switch back to builtin theme');
+
 	// Create a review story and a plain story.
 	const reviewDraft = await postForm('/workspace/write', { id: '', intent: 'save', title: 'Review Story', subtitle: 'A review', tags: 'reviews', body: '<h2>Verdict</h2><p>Great device</p>', cover_image: '' }, ada);
 	assert.equal(reviewDraft.status, 303);

@@ -1,0 +1,32 @@
+<template name="layout">
+<div class="{ctx.theme.class}" data-embedded-theme="demo">
+	<main><slot /></main>
+	<slot name="scripts" />
+</div>
+</template>
+<template name="home">
+<div class="demo-theme-home">
+	<h1 class="demo-theme-title">{ctx.site.name}</h1>
+	{#if ctx.home.has_featured}
+		{#each ctx.home.featured as story}
+			<a class="demo-theme-story-link" href="{story.href}">{story.title}</a>
+		{/each}
+	{/if}
+</div>
+</template>
+<template name="story">
+<div class="demo-theme-story">
+	<h1 class="demo-theme-story-title">{ctx.story.title}</h1>
+	<div class="demo-theme-story-body">{@html ctx.story.body_html}</div>
+</div>
+</template>
+<template name="profile">
+<div class="demo-theme-profile">{ctx.profile.display_name}</div>
+</template>
+<template name="tag">
+<div class="demo-theme-tag">{ctx.tag.name}</div>
+</template>
+<style>
+.demo-theme-home h1 { color: rgb(1, 2, 3); }
+.demo-theme-story { padding: 12px; }
+</style>
