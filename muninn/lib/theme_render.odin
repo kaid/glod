@@ -917,7 +917,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 
 theme_profile_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
 	username := ""
-	if strings.has_prefix(req.path, "/u/") do username = strings.trim_right(req.path[len("/u/"):], "/")
+	if strings.has_prefix(req.path, "/u/") do username = theme_url_decode(strings.trim_right(req.path[len("/u/"):], "/"))
 	user, ok := find_user_by_username(username)
 	if !ok do return {}, "", "", false
 	root := theme_base_root(uid)
@@ -947,7 +947,7 @@ theme_profile_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, st
 
 theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
 	slug := ""
-	if strings.has_prefix(req.path, "/tag/") do slug = strings.trim_right(req.path[len("/tag/"):], "/")
+	if strings.has_prefix(req.path, "/tag/") do slug = theme_url_decode(strings.trim_right(req.path[len("/tag/"):], "/"))
 	tag, ok := tag_by_slug(slug)
 	if !ok do return {}, "", "", false
 	sort := strings.to_lower(strings.trim_space(theme_query_param(req.query, "sort")), context.allocator)
