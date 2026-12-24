@@ -155,7 +155,7 @@ curl_request :: proc(method, url: string, headers: []string, body: []u8) -> (sta
 	return status, out, true
 }
 
-s3_signed_request :: proc(method, key, canonical_query: string, body: []u8) -> (status: int, response: []u8, ok: bool) {
+s3_signed_request :: proc(method, key, canonical_query: string, body: []u8, content_type := "") -> (status: int, response: []u8, ok: bool) {
 	cfg := s3_current()
 	if len(cfg.endpoint) == 0 || len(cfg.bucket) == 0 do return 0, nil, false
 	host := host_from_url(cfg.endpoint)
@@ -168,6 +168,10 @@ s3_signed_request :: proc(method, key, canonical_query: string, body: []u8) -> (
 	resource := len(key) > 0 ? strings.concatenate([]string{"/", cfg.bucket, "/", key}, context.allocator) : strings.concatenate([]string{"/", cfg.bucket}, context.allocator)
 	canonical_headers := strings.concatenate([]string{"host:", host, "\n", "x-amz-content-sha256:", payload_hash, "\n", "x-amz-date:", amz_date, "\n"}, context.allocator)
 	signed_headers := "host;x-amz-content-sha256;x-amz-date"
+	if len(content_type) > 0 {
+		canonical_headers = strings.concatenate([]string{"content-type:", content_type, "\n", canonical_headers}, context.allocator)
+		signed_headers = "content-type;host;x-amz-content-sha256;x-amz-date"
+	}
 	canonical_request := strings.concatenate([]string{method, "\n", resource, "\n", canonical_query, "\n", canonical_headers, "\n", signed_headers, "\n", payload_hash}, context.allocator)
 	scope := strings.concatenate([]string{date_short, "/", cfg.region, "/s3/aws4_request"}, context.allocator)
 	canonical_hash := sha256_hex(transmute([]u8)canonical_request)
@@ -183,12 +187,12 @@ s3_signed_request :: proc(method, key, canonical_query: string, body: []u8) -> (
 	auth := strings.concatenate([]string{"AWS4-HMAC-SHA256 Credential=", cfg.access_key, "/", scope, ", SignedHeaders=", signed_headers, ", Signature=", signature}, context.allocator)
 	url := strings.concatenate([]string{cfg.endpoint, resource}, context.allocator)
 	if len(canonical_query) > 0 do url = strings.concatenate([]string{url, "?", canonical_query}, context.allocator)
-	headers := []string{
-		strings.concatenate([]string{"Authorization: ", auth}, context.allocator),
-		strings.concatenate([]string{"x-amz-date: ", amz_date}, context.allocator),
-		strings.concatenate([]string{"x-amz-content-sha256: ", payload_hash}, context.allocator),
-	}
-	return curl_request(method, url, headers, body)
+	headers := make([dynamic]string, 0, 4)
+	append(&headers, strings.concatenate([]string{"Authorization: ", auth}, context.allocator))
+	append(&headers, strings.concatenate([]string{"x-amz-date: ", amz_date}, context.allocator))
+	append(&headers, strings.concatenate([]string{"x-amz-content-sha256: ", payload_hash}, context.allocator))
+	if len(content_type) > 0 do append(&headers, strings.concatenate([]string{"Content-Type: ", content_type}, context.allocator))
+	return curl_request(method, url, headers[:], body)
 }
 
 s3_list_objects :: proc() -> (out: []Storage_Object, ok: bool) {
@@ -242,7 +246,7 @@ s3_read :: proc(name: string) -> ([]u8, bool) {
 }
 
 s3_write :: proc(name: string, data: []u8) -> bool {
-	status, _, ok := s3_signed_request("PUT", s3_key(name), "", data)
+	status, _, ok := s3_signed_request("PUT", s3_key(name), "", data, upload_content_type_for_name(name))
 	return ok && (status == 200 || status == 204)
 }
 
