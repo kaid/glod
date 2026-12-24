@@ -25,10 +25,10 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="analytics-page" data-analytics-ui="1" data-analytics-endpoint={ctx.endpoint}>
-		<header class="analytics-head">
-			<span class="analytics-kicker">Workspace · Analytics</span>
-			<h1 class="analytics-title">Audience</h1>
-			<p class="analytics-sub">Privacy-friendly visitor stats. No raw IP addresses, query strings or form inputs are stored.</p>
+		<header class="analytics-head admin-settings-head">
+			<span class="analytics-kicker admin-settings-kicker">Workspace · Analytics</span>
+			<h1 class="analytics-title admin-settings-title">Audience</h1>
+			<p class="analytics-sub admin-settings-sub">Privacy-friendly visitor stats. No raw IP addresses, query strings or form inputs are stored.</p>
 		</header>
 		{#if !ctx.enabled}
 			<div class="analytics-disabled">Visitor analytics is currently disabled. Enable it in Settings → General to start collecting data.</div>

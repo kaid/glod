@@ -21,9 +21,9 @@
 	}
 
 	function card(label, value, hint) {
-		var c = el('div', 'analytics-card');
-		c.appendChild(el('span', 'analytics-card-label', label));
-		c.appendChild(el('strong', 'analytics-card-value', fmt(value)));
+		var c = el('div', 'stat-card analytics-card');
+		c.appendChild(el('span', 'stat-label', label));
+		c.appendChild(el('strong', 'stat-value', fmt(value)));
 		if (hint) c.appendChild(el('span', 'analytics-card-hint', hint));
 		return c;
 	}
@@ -106,7 +106,7 @@
 		root.appendChild(toolbar);
 
 		var summary = (data && data.summary) || {};
-		var cards = el('div', 'analytics-cards');
+		var cards = el('div', 'stat-grid analytics-cards');
 		cards.appendChild(card('Pageviews', summary.pageviews, 'Theme pages rendered'));
 		cards.appendChild(card('Visitors', summary.visitors, 'Unique first-party IDs'));
 		cards.appendChild(card('Sessions', summary.sessions, '30 minute sessions'));
