@@ -26,7 +26,8 @@ import ext "../ext"
 
 CONTENT_VERSION :: 1
 CONTENT_BLOCK_HTML_MAX :: 256 * 1024
-CONTENT_LEGACY_HTML_MAX :: 4 * 1024 * 1024
+CONTENT_EXT_DATA_DEFAULT_MAX :: 64 * 1024
+CONTENT_DOCUMENT_MAX :: 8 * 1024 * 1024
 
 Content_Block :: struct {
 	id:          string,
@@ -34,14 +35,16 @@ Content_Block :: struct {
 	html:        string,
 	src:         string,
 	alt:         string,
-	caption:     string,
-	source:      string,
-	checksum:    string,
-	module_id:   string,
-	module_type: string,
-	level:       int,
-	ordered:     bool,
-	items:       []string,
+	caption:        string,
+	block_type:     string,
+	data_json:      string,
+	read_only:      bool,
+	locks_document: bool,
+	module_id:      string,
+	module_type:    string,
+	level:          int,
+	ordered:        bool,
+	items:          []string,
 }
 
 @(private = "file")
@@ -297,14 +300,11 @@ content_json_string :: proc(b: ^strings.Builder, s: string) {
 }
 
 @(private = "file")
-content_write_blocks_json :: proc(blocks: []Content_Block, mode := "") -> string {
+content_write_blocks_json :: proc(blocks: []Content_Block, locked := false) -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, `{"version":`)
 	fmt.sbprintf(&b, "%d", CONTENT_VERSION)
-	if len(mode) > 0 {
-		strings.write_string(&b, `,"mode":`)
-		content_json_string(&b, mode)
-	}
+	if locked do strings.write_string(&b, `,"locked":true`)
 	strings.write_string(&b, `,"blocks":[`)
 	for blk, i in blocks {
 		if i > 0 do strings.write_byte(&b, ',')
@@ -342,13 +342,12 @@ content_write_blocks_json :: proc(blocks: []Content_Block, mode := "") -> string
 			content_json_string(&b, blk.module_id)
 			strings.write_string(&b, `,"module_type":`)
 			content_json_string(&b, blk.module_type)
-		case "legacy_html":
-			strings.write_string(&b, `,"html":`)
-			content_json_string(&b, blk.html)
-			strings.write_string(&b, `,"source":`)
-			content_json_string(&b, blk.source)
-			strings.write_string(&b, `,"checksum":`)
-			content_json_string(&b, blk.checksum)
+		case "extension":
+			strings.write_string(&b, `,"block_type":`)
+			content_json_string(&b, blk.block_type)
+			if blk.read_only do strings.write_string(&b, `,"read_only":true`)
+			strings.write_string(&b, `,"data":`)
+			strings.write_string(&b, blk.data_json)
 		}
 		strings.write_byte(&b, '}')
 	}
@@ -417,6 +416,19 @@ content_obj_items :: proc(o: json.Object, key: string) -> []string {
 }
 
 @(private = "file")
+content_value_canonical :: proc(v: json.Value) -> string {
+	out, err := json.unparse(v, {}, context.allocator)
+	if err != nil do return ""
+	return strings.trim_space(out)
+}
+
+@(private = "file")
+content_value_is_object :: proc(v: json.Value) -> bool {
+	_, ok := v.(json.Object)
+	return ok
+}
+
+@(private = "file")
 content_module_html :: proc(story_id: i64, module_id, module_type: string) -> string {
 	inst, ok := story_module_find(story_id, module_id, ext.Module_Host_Content)
 	if !ok && len(module_type) > 0 {
@@ -445,7 +457,7 @@ content_block_sig :: proc(b: Content_Block) -> string {
 		return strings.join(b.items[:], "|")
 	case "image": return b.src
 	case "module": return strings.concatenate([]string{b.module_type, ":", b.module_id})
-	case "legacy_html": return b.html
+	case "extension": return strings.concatenate([]string{b.block_type, b.data_json})
 	case "divider": return ""
 	}
 	return b.html
@@ -453,34 +465,30 @@ content_block_sig :: proc(b: Content_Block) -> string {
 
 // Parse and validate a content document into blocks. Fields are sanitized and
 // bounded; unknown block types are rejected so save never silently drops data.
-content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string, string) {
+content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string) {
 	trimmed := strings.trim_space(raw)
-	if len(trimmed) == 0 do return nil, "", "Content document is empty."
-	if len(trimmed) > CONTENT_LEGACY_HTML_MAX * 2 do return nil, "", "Content document is too large."
+	if len(trimmed) == 0 do return nil, "Content document is empty."
+	if len(trimmed) > CONTENT_DOCUMENT_MAX do return nil, "Content document is too large."
 	v, err := json.parse_string(trimmed, .JSON, true, context.temp_allocator)
-	if err != nil do return nil, "", "Content document is invalid JSON."
+	if err != nil do return nil, "Content document is invalid JSON."
 	root, ok := v.(json.Object)
-	if !ok do return nil, "", "Content document must be a JSON object."
-	if ver := content_obj_int(root, "version", CONTENT_VERSION); ver != CONTENT_VERSION do return nil, "", "Unsupported content model version."
-	mode := strings.trim_space(content_obj_string(root, "mode"))
-	if len(mode) > 0 && mode != "legacy_html" do return nil, "", fmt.tprintf("Unsupported content mode: %s", mode)
-	if mode != "legacy_html" && len(trimmed) > CONTENT_BLOCK_HTML_MAX * 2 do return nil, "", "Content document is too large."
+	if !ok do return nil, "Content document must be a JSON object."
+	if ver := content_obj_int(root, "version", CONTENT_VERSION); ver != CONTENT_VERSION do return nil, "Unsupported content model version."
 	blocks_val, bok := root["blocks"]
-	if !bok do return nil, "", "Content document is missing blocks."
+	if !bok do return nil, "Content document is missing blocks."
 	blocks_arr, aok := blocks_val.(json.Array)
-	if !aok do return nil, "", "Content blocks must be an array."
-	if len(blocks_arr) > 500 do return nil, "", "Content document has too many blocks."
+	if !aok do return nil, "Content blocks must be an array."
+	if len(blocks_arr) > 500 do return nil, "Content document has too many blocks."
 	out := make([dynamic]Content_Block, 0, len(blocks_arr))
 	for block_val in blocks_arr {
 		obj, oobj := block_val.(json.Object)
-		if !oobj do return nil, "", "Each content block must be an object."
+		if !oobj do return nil, "Each content block must be an object."
 		typ := strings.trim_space(content_obj_string(obj, "type"))
-		if len(typ) == 0 do return nil, "", "Content block is missing a type."
+		if len(typ) == 0 do return nil, "Content block is missing a type."
 		b := Content_Block{
 			id = strings.trim_space(content_obj_string(obj, "id")),
 			type = typ,
 		}
-		if mode == "legacy_html" && typ != "legacy_html" do return nil, "", "Legacy HTML documents may only contain legacy_html blocks."
 		switch typ {
 		case "paragraph", "quote", "code":
 			b.html = sanitize_html(content_obj_string(obj, "html"))
@@ -495,13 +503,12 @@ content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string, s
 			if len(b.items) == 0 {
 				b.html = sanitize_html(content_obj_string(obj, "html"))
 				if len(b.html) > 0 {
-					// Legacy/list HTML fallback.
 					b.items = content_parse_items(b.html)
 				}
 			}
 		case "image":
 			b.src = strings.trim_space(content_obj_string(obj, "src"))
-			if len(b.src) == 0 || !html_safe_image_url(b.src) do return nil, "", "Image block has an unsafe or missing URL."
+			if len(b.src) == 0 || !html_safe_image_url(b.src) do return nil, "Image block has an unsafe or missing URL."
 			b.alt = content_obj_string(obj, "alt")
 			if len(b.alt) > 500 do b.alt = b.alt[:500]
 			b.caption = sanitize_html(content_obj_string(obj, "caption"))
@@ -510,31 +517,42 @@ content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string, s
 		case "module":
 			b.module_id = strings.trim_space(content_obj_string(obj, "module_id"))
 			b.module_type = strings.trim_space(content_obj_string(obj, "module_type"))
-			if len(b.module_id) == 0 && len(b.module_type) == 0 do return nil, "", "Module block requires module_id or module_type."
-			if len(b.module_id) > 64 || len(b.module_type) > 120 do return nil, "", "Module block identifier is too long."
-			if len(b.module_id) > 0 && !content_plain_id_valid(b.module_id) do return nil, "", "Module block id is invalid."
-		case "legacy_html":
-			if mode != "legacy_html" do return nil, "", "legacy_html blocks require mode legacy_html."
-			b.html = content_obj_string(obj, "html")
-			if len(b.html) == 0 do return nil, "", "Legacy HTML block is empty."
-			if len(b.html) > CONTENT_LEGACY_HTML_MAX do return nil, "", "Legacy HTML block is too large."
-			b.source = content_obj_string(obj, "source")
-			b.checksum = content_obj_string(obj, "checksum")
-			if len(b.source) > 80 || len(b.checksum) > 160 do return nil, "", "Legacy HTML metadata is too long."
+			if len(b.module_id) == 0 && len(b.module_type) == 0 do return nil, "Module block requires module_id or module_type."
+			if len(b.module_id) > 64 || len(b.module_type) > 120 do return nil, "Module block identifier is too long."
+			if len(b.module_id) > 0 && !content_plain_id_valid(b.module_id) do return nil, "Module block id is invalid."
+		case "extension":
+			block_type := strings.trim_space(content_obj_string(obj, "block_type"))
+			if len(block_type) == 0 do return nil, "Extension content block is missing block_type."
+			def, found := ext.find_content_block(block_type)
+			if !found do return nil, fmt.tprintf("Unknown extension content block: %s", block_type)
+			data_val, has_data := obj["data"]
+			if !has_data || !content_value_is_object(data_val) do return nil, "Extension content block data must be an object."
+			data_json := content_value_canonical(data_val)
+			if len(data_json) == 0 do return nil, "Extension content block data is invalid."
+			max_data := def.max_data_bytes > 0 ? def.max_data_bytes : CONTENT_EXT_DATA_DEFAULT_MAX
+			if len(data_json) > max_data do return nil, "Extension content block data is too large."
+			if def.validate != nil {
+				if verr := def.validate(data_json); len(verr) > 0 do return nil, verr
+			}
+			b.block_type = block_type
+			b.data_json = data_json
+			b.read_only = def.read_only
+			b.locks_document = def.locks_document
 		case:
-			return nil, "", fmt.tprintf("Unsupported content block type: %s", typ)
+			return nil, fmt.tprintf("Unsupported content block type: %s", typ)
 		}
 		append(&out, b)
 	}
-	return out[:], mode, ""
+	return out[:], ""
 }
 
 // Validate/normalize a client-supplied content document. Returns the canonical
 // JSON plus an error string (empty on success).
 content_document_normalize :: proc(raw: string) -> (string, string) {
-	blocks, mode, err := content_blocks_from_document(raw)
+	blocks, err := content_blocks_from_document(raw)
 	if len(err) > 0 do return "", err
 	used := make(map[string]bool)
+	locked := false
 	for &b, i in blocks {
 		if !content_plain_id_valid(b.id) || used[b.id] {
 			seed := content_block_sig(b)
@@ -547,18 +565,63 @@ content_document_normalize :: proc(raw: string) -> (string, string) {
 			b.id = candidate
 		}
 		used[b.id] = true
+		if b.locks_document do locked = true
 	}
-	return content_write_blocks_json(blocks, mode), ""
+	return content_write_blocks_json(blocks, locked), ""
 }
 
-content_document_is_legacy :: proc(raw: string) -> bool {
+content_document_is_locked :: proc(raw: string) -> bool {
 	trimmed := strings.trim_space(raw)
 	if len(trimmed) == 0 do return false
 	v, err := json.parse_string(trimmed, .JSON, true, context.temp_allocator)
 	if err != nil do return false
 	root, ok := v.(json.Object)
 	if !ok do return false
-	return strings.trim_space(content_obj_string(root, "mode")) == "legacy_html"
+	if locked_val, has := root["locked"]; has {
+		if b, bok := locked_val.(json.Boolean); bok && bool(b) do return true
+	}
+	blocks, berr := content_blocks_from_document(trimmed)
+	if len(berr) > 0 do return false
+	for b in blocks do if b.locks_document do return true
+	return false
+}
+
+@(private = "file")
+content_document_has_readonly_blocks :: proc(raw: string) -> bool {
+	blocks, err := content_blocks_from_document(strings.trim_space(raw))
+	if len(err) > 0 do return false
+	for b in blocks do if b.read_only do return true
+	return false
+}
+
+@(private = "file")
+content_readonly_signature :: proc(b: Content_Block) -> string {
+	return strings.concatenate([]string{b.id, "|", b.block_type, "|", b.data_json})
+}
+
+// Existing read-only blocks must remain identical and no new read-only blocks
+// may be introduced through normal saves.
+content_readonly_blocks_preserved :: proc(existing_json, incoming_json: string) -> bool {
+	existing, eerr := content_blocks_from_document(strings.trim_space(existing_json))
+	incoming, ierr := content_blocks_from_document(strings.trim_space(incoming_json))
+	if len(eerr) > 0 || len(ierr) > 0 do return false
+	existing_sigs := make([dynamic]string)
+	for b in existing {
+		if b.read_only do append(&existing_sigs, content_readonly_signature(b))
+	}
+	incoming_sigs := make([dynamic]string)
+	for b in incoming {
+		if b.read_only do append(&incoming_sigs, content_readonly_signature(b))
+	}
+	if len(existing_sigs) != len(incoming_sigs) do return false
+	for sig in existing_sigs {
+		found := false
+		for other in incoming_sigs {
+			if sig == other do found = true
+		}
+		if !found do return false
+	}
+	return true
 }
 
 // Render a content document to HTML. When `story_id` is set, module blocks are
@@ -570,13 +633,11 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 	if err != nil do return "", false
 	root, ok := v.(json.Object)
 	if !ok do return "", false
-	mode := strings.trim_space(content_obj_string(root, "mode"))
 	blocks_val, bok := root["blocks"]
 	if !bok do return "", false
 	blocks, aok := blocks_val.(json.Array)
 	if !aok do return "", false
 	out := strings.builder_make()
-	if mode == "legacy_html" do strings.write_string(&out, `<div class="legacy-html" data-content-mode="legacy_html">`)
 	for block_val in blocks {
 		obj, oobj := block_val.(json.Object)
 		if !oobj do continue
@@ -643,11 +704,23 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 			module_type := content_obj_string(obj, "module_type")
 			html := content_module_html(story_id, module_id, module_type)
 			if len(html) > 0 do strings.write_string(&out, html)
-		case "legacy_html":
-			if mode == "legacy_html" do strings.write_string(&out, content_obj_string(obj, "html"))
+		case "extension":
+			block_type := strings.trim_space(content_obj_string(obj, "block_type"))
+			def, found := ext.find_content_block(block_type)
+			if !found || def.render == nil do continue
+			data_val, has_data := obj["data"]
+			if !has_data do continue
+			data_json := content_value_canonical(data_val)
+			if len(data_json) == 0 do continue
+			block_ctx := ext.Content_Block_Context{
+				story_id = story_id,
+				block_id = content_obj_string(obj, "id"),
+				block_type = block_type,
+			}
+			result := def.render(&block_ctx, data_json)
+			if len(result.html) > 0 do strings.write_string(&out, result.html)
 		}
 	}
-	if mode == "legacy_html" do strings.write_string(&out, `</div>`)
 	return strings.to_string(out), true
 }
 
@@ -655,24 +728,28 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 // legacy body HTML/markdown is converted (import/migration path). Returns
 // (canonical content_json, sanitized body HTML, error).
 story_content_canonical :: proc(body_raw, content_json_raw: string, existing_content_json := "") -> (string, string, string) {
-	existing_legacy := content_document_is_legacy(existing_content_json)
+	existing_locked := content_document_is_locked(existing_content_json)
 	raw := strings.trim_space(content_json_raw)
 	if len(raw) > 0 {
 		normalized, err := content_document_normalize(raw)
 		if len(err) > 0 do return "", "", err
-		incoming_legacy := content_document_is_legacy(normalized)
-		if existing_legacy {
-			if !incoming_legacy do return "", "", "Legacy imported content is read-only."
+		incoming_locked := content_document_is_locked(normalized)
+		if existing_locked {
+			if !incoming_locked do return "", "", "Locked imported content is read-only."
 			existing_norm, eerr := content_document_normalize(existing_content_json)
-			if len(eerr) == 0 && normalized != existing_norm do return "", "", "Legacy imported content is read-only."
-		} else if incoming_legacy {
-			return "", "", "Legacy HTML content can only be imported offline."
+			if len(eerr) == 0 && normalized != existing_norm do return "", "", "Locked imported content is read-only."
+		} else {
+			if incoming_locked do return "", "", "Locked content blocks can only be imported offline."
+			if content_document_has_readonly_blocks(existing_content_json) {
+				if !content_readonly_blocks_preserved(existing_content_json, normalized) do return "", "", "Locked content blocks cannot be changed."
+			}
 		}
 		rendered, ok := content_document_to_html(normalized, 0)
 		if !ok do return "", "", "Could not render content document."
 		return normalized, rendered, ""
 	}
-	if existing_legacy do return "", "", "Legacy imported content is read-only."
+	if existing_locked do return "", "", "Locked imported content is read-only."
+	if content_document_has_readonly_blocks(existing_content_json) do return "", "", "Locked content blocks cannot be changed."
 	body := story_html(body_raw)
 	return content_document_from_html(body), body, ""
 }

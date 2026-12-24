@@ -265,6 +265,34 @@ try {
 	assert(fallbackHtml.includes('Kept paragraph'), 'missing module block keeps surrounding content');
 	await postForm('/api/story-modules', { intent: 'delete', story_id: String(reviewId), id: noteId }, ada);
 
+	// Generic locked/read-only extension content: offline import only, immutable
+	// through normal saves, metadata edits allowed, extension renderer used.
+	const lockedDocObj = { version: 1, locked: true, blocks: [{ id: 'locked-1', type: 'extension', block_type: 'test.locked_note', read_only: true, data: { text: 'Locked note body' } }] };
+	const lockedDoc = JSON.stringify(lockedDocObj);
+	const newLocked = await postForm('/api/autosave', { id: '', title: 'New Locked', subtitle: '', tags: '', body: '', content_json: lockedDoc, cover_image: '' }, ada);
+	assert.equal(newLocked.status, 400, 'locked content cannot be introduced through normal API');
+	assert.match(newLocked.text, /can only be imported offline/);
+	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), `UPDATE stories SET content_json='${lockedDoc.replaceAll("'", "''")}', body='<p>Locked note body</p>' WHERE id=${plainId};`]);
+	const lockedChanged = JSON.stringify({ version: 1, locked: true, blocks: [{ id: 'locked-1', type: 'extension', block_type: 'test.locked_note', read_only: true, data: { text: 'Tampered' } }] });
+	const lockedMutate = await postForm('/api/autosave', { id: String(plainId), title: 'Plain Story', subtitle: '', tags: 'notes', body: '', content_json: lockedChanged, cover_image: '' }, ada);
+	assert.equal(lockedMutate.status, 400, 'locked content mutation rejected');
+	assert.match(lockedMutate.text, /read-only/);
+	const lockedReplace = await postForm('/api/autosave', { id: String(plainId), title: 'Plain Story', subtitle: '', tags: 'notes', body: '', content_json: JSON.stringify({ version: 1, blocks: [{ id: 'p1', type: 'paragraph', html: 'replace' }] }), cover_image: '' }, ada);
+	assert.equal(lockedReplace.status, 400, 'locked content cannot be replaced');
+	const lockedMeta = await postForm('/api/autosave', { id: String(plainId), title: 'Plain Story', subtitle: 'Locked meta updated', tags: 'notes', body: '', content_json: lockedDoc, cover_image: '' }, ada);
+	assert.equal(lockedMeta.status, 200, 'metadata edit allowed while locked content preserved');
+	const storedLocked = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id=${plainId}`));
+	assert.equal(storedLocked.locked, true);
+	assert.equal(storedLocked.blocks[0].block_type, 'test.locked_note');
+	assert.deepEqual(storedLocked.blocks[0].data, { text: 'Locked note body' });
+	const lockedPage = await (await fetch(base + `/articles/${plainId}`)).text();
+	assert(lockedPage.includes('class="locked-note"') && lockedPage.includes('data-locked-note="1"'), 'locked content rendered by extension block renderer');
+	const lockedWriteHtml = await (await fetch(base + `/workspace/write?id=${plainId}`, { headers: { Cookie: ada } })).text();
+	assert(lockedWriteHtml.includes('data-editor-locked-preview'), 'write page exposes locked preview field');
+	assert(lockedWriteHtml.includes('locked-note') && lockedWriteHtml.includes('Locked note body'), 'locked preview rendered by extension for read-only editor');
+	// restore normal content for the remaining story assertions
+	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), `UPDATE stories SET content_json='${JSON.stringify({ version: 1, blocks: [{ id: 'p1', type: 'paragraph', html: 'Just a normal article' }] }).replaceAll("'", "''")}' WHERE id=${plainId};`]);
+
 	// Delete module: page loses the module immediately.
 	const del = await postForm('/api/story-modules', { intent: 'delete', story_id: String(reviewId), id: moduleId }, ada);
 	assert.equal(del.status, 200);

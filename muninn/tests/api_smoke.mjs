@@ -433,28 +433,10 @@ try {
 	let badImage = await postForm('/api/autosave', { id: '', title: 'Bad Image', subtitle: '', tags: '', body: '', content_json: JSON.stringify({ version: 1, blocks: [{ type: 'image', src: 'javascript:alert(1)' }] }), cover_image: '' }, ada);
 	assert.equal(badImage.status, 400);
 	assert.match(badImage.text, /unsafe or missing URL/);
-	// Legacy imported HTML is read-only: only offline import can introduce it,
-	// normal saves may keep it byte-for-byte while editing metadata.
-	const legacyHtml = '<div class="old-article"><table><tr><td>Legacy cell</td></tr></table><p>Old CMS body</p></div>';
-	const legacyDoc = JSON.stringify({ version: 1, mode: 'legacy_html', blocks: [{ id: 'legacy-1', type: 'legacy_html', source: 'phpcms', checksum: 'sha256:test', html: legacyHtml }] });
-	let newLegacy = await postForm('/api/autosave', { id: '', title: 'New Legacy', subtitle: '', tags: '', body: '', content_json: legacyDoc, cover_image: '' }, ada);
-	assert.equal(newLegacy.status, 400);
-	assert.match(newLegacy.text, /can only be imported offline/);
-	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), `UPDATE stories SET content_json = '${legacyDoc.replaceAll("'", "''")}', body = '${legacyHtml.replaceAll("'", "''")}' WHERE id = ${modelId};`]);
-	const changedLegacyDoc = JSON.stringify({ version: 1, mode: 'legacy_html', blocks: [{ id: 'legacy-1', type: 'legacy_html', source: 'phpcms', checksum: 'sha256:test', html: '<div>tampered</div>' }] });
-	let legacyMutate = await postForm('/api/autosave', { id: String(modelId), title: 'Model Story', subtitle: 'Content model', tags: 'model', body: '<p>ignored</p>', content_json: changedLegacyDoc, cover_image: '' }, ada);
-	assert.equal(legacyMutate.status, 400);
-	assert.match(legacyMutate.text, /Legacy imported content is read-only/);
-	let legacyDrop = await postForm('/api/autosave', { id: String(modelId), title: 'Model Story', subtitle: 'Content model', tags: 'model', body: '<p>replacement</p>', content_json: JSON.stringify({ version: 1, blocks: [{ id: 'p1', type: 'paragraph', html: 'replacement' }] }), cover_image: '' }, ada);
-	assert.equal(legacyDrop.status, 400, 'legacy content cannot be replaced by normal blocks');
-	let legacyMeta = await postForm('/api/autosave', { id: String(modelId), title: 'Model Story', subtitle: 'Legacy metadata updated', tags: 'model', body: '<p>ignored</p>', content_json: legacyDoc, cover_image: '' }, ada);
-	assert.equal(legacyMeta.status, 200, 'metadata can be edited while legacy content stays untouched');
-	const legacyStored = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id = ${modelId}`));
-	assert.equal(legacyStored.mode, 'legacy_html');
-	assert.deepEqual(legacyStored.blocks.map(b => ({ id: b.id, type: b.type, html: b.html, source: b.source, checksum: b.checksum })), JSON.parse(legacyDoc).blocks);
-	assert.equal(queryDb(`SELECT subtitle FROM stories WHERE id = ${modelId}`), 'Legacy metadata updated');
-	const legacyPage = await (await fetch(base + `/story/${modelId}`)).text();
-	assert(legacyPage.includes('Legacy cell') && legacyPage.includes('data-content-mode="legacy_html"'), 'legacy HTML rendered inside read-only wrapper');
+	// Unregistered extension content blocks are rejected rather than silently dropped.
+	let unknownExt = await postForm('/api/autosave', { id: '', title: 'Unknown Ext Block', subtitle: '', tags: '', body: '', content_json: JSON.stringify({ version: 1, blocks: [{ id: 'e1', type: 'extension', block_type: 'acme.locked', data: { text: 'x' } }] }), cover_image: '' }, ada);
+	assert.equal(unknownExt.status, 400);
+	assert.match(unknownExt.text, /Unknown extension content block/);
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
 	assert(storyHtml.includes('id="safe-title"'), 'story headings should receive anchor ids');
 	assert(storyHtml.includes('data-story-toc') && storyHtml.includes('href="#safe-title"'), 'story page should render a TOC linked to heading anchors');

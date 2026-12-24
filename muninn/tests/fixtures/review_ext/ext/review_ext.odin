@@ -136,8 +136,32 @@ ext_route_auth_contract :: proc(ctx: ^ext.Middleware_Context, params: []ext.Rout
 DEMO_THEME_MANIFEST :: #load("../themes/demo/theme.toml")
 DEMO_THEME_TEMPLATE :: #load("../themes/demo/theme.hg")
 
+locked_note_validate :: proc(data_json: string) -> string {
+	if !strings.contains(data_json, "\"text\"") do return "locked note requires text"
+	return ""
+}
+
+locked_note_render :: proc(ctx: ^ext.Content_Block_Context, data_json: string) -> ext.Render_Result {
+	b := strings.builder_make()
+	strings.write_string(&b, `<div class="locked-note" data-locked-note="1" data-block-id="`)
+	strings.write_string(&b, ctx.block_id)
+	strings.write_string(&b, `">`)
+	strings.write_string(&b, data_json)
+	strings.write_string(&b, `</div>`)
+	return ext.Render_Result{html = strings.to_string(b)}
+}
+
 register :: proc() {
 	_ = app.register_embedded_theme(string(DEMO_THEME_MANIFEST), string(DEMO_THEME_TEMPLATE))
+	ext.register_content_block(ext.Content_Block_Def{
+		id = "test.locked_note",
+		label = "Locked note",
+		read_only = true,
+		locks_document = true,
+		max_data_bytes = 1024 * 1024,
+		validate = locked_note_validate,
+		render = locked_note_render,
+	})
 	ext.register_password_verifier(ext.Password_Verifier_Def{id = "test_legacy", order = 10, verify = test_legacy_verify})
 	ext.register_oauth_provider(ext.OAuth_Provider_Def{id = "test.oauth_provider", label = "Test OAuth", authorize = test_oauth_authorize, exchange = test_oauth_exchange})
 	ext.register_sms_sender(ext.SMS_Sender_Def{id = "test.sms", order = 10, send = test_sms_send})

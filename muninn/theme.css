@@ -6638,7 +6638,7 @@ html:has(.story-toc) { scroll-behavior: smooth; }
 	:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin: 0 0 28px; }
 }
 
-/* legacy imported content (read-only in editor and story rendering) */
+/* locked/read-only content in the editor (generic extension block mechanism) */
 .editor-wysiwyg.is-readonly { cursor: default; }
 .editor-readonly-banner {
   margin: 0 0 18px;
@@ -6652,7 +6652,13 @@ html:has(.story-toc) { scroll-behavior: smooth; }
   text-transform: uppercase;
   letter-spacing: .04em;
 }
-.editor-legacy-html { white-space: normal; }
-.story-body .legacy-html { max-width: 100%; overflow-wrap: anywhere; }
-.story-body .legacy-html table { width: 100%; max-width: 100%; border-collapse: collapse; margin: 20px 0; overflow-x: auto; display: block; }
-.story-body .legacy-html img { max-width: 100%; height: auto; }
+.editor-locked-preview { white-space: normal; }
+.editor-extension-block, .editor-module-block {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--admin-ink, var(--ink));
+  background: var(--admin-panel-2, var(--page));
+  font-family: var(--admin-mono, var(--font-mono));
+  font-size: 11px;
+  color: var(--admin-ink-70, var(--text-muted));
+}

@@ -7,6 +7,7 @@ State :: struct {
 	tags_text:  string,
 	body:       string,
 	content_json: string,
+	locked_preview_html: string,
 	error:      string,
 	story_id:  string,
 	published: bool,
@@ -37,6 +38,7 @@ Props :: struct {
 	tags_text: string,
 	body:     string,
 	content_json: string,
+	locked_preview_html: string,
 	status:      string,
 	error:       string,
 	cover_image: string,
@@ -69,6 +71,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	tags_text := ""
 	body := ""
 	content_json := ""
+	locked_preview_html := ""
 	status := "draft"
 	cover_image := ""
 	if len(story_id) > 0 {
@@ -93,6 +96,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		content_json = app.content_document_from_html(body)
 	}
 	if v, has := hg.load_form_value(req, "content_json"); has do content_json = v
+	if app.content_document_is_locked(content_json) {
+		if preview_html, pok := app.content_document_to_html(content_json, app.parse_i64_or_zero(story_id)); pok do locked_preview_html = preview_html
+	}
 	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
 	scheduled_value := ""
 	if len(story_id) > 0 {
@@ -124,6 +130,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		tags_text = tags_text,
 		body     = body,
 		content_json = content_json,
+		locked_preview_html = locked_preview_html,
 		status      = status,
 		error       = hg.load_form_error(req),
 		cover_image = cover_image,
@@ -152,6 +159,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.tags_text = props.tags_text
 	ctx.body = props.body
 	ctx.content_json = props.content_json
+	ctx.locked_preview_html = props.locked_preview_html
 	ctx.error = props.error
 	ctx.story_id = props.story_id
 	ctx.published = props.published
@@ -413,6 +421,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="editor-cover is-hidden" data-cover-preview="1"></div>
 			<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
 			<textarea class="editor-source" name="content_json" hidden="hidden" data-editor-content-json="1" value={ctx.content_json}></textarea>
+			<textarea class="editor-source" name="locked_preview" hidden="hidden" data-editor-locked-preview="1" value={ctx.locked_preview_html}></textarea>
 			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
 			<div class="slash-menu is-hidden" data-slash-menu="1">
 				<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>

@@ -613,3 +613,53 @@ send_sms :: proc(mobile, code, kind: string) -> (bool, string) {
 	if len(last_err) == 0 do last_err = "SMS delivery failed"
 	return false, last_err
 }
+
+// ---------------------------------------------------------------------------
+// Extension content blocks inside `stories.content_json`.
+// Block JSON shape:
+//   {"id":"...","type":"extension","block_type":"<registered id>",
+//    "read_only":true?,"data":{...}}
+// The core never interprets extension data; read_only blocks can be introduced
+// only by trusted offline imports and are immutable through normal save paths.
+// ---------------------------------------------------------------------------
+
+Content_Block_Context :: struct {
+	story_id:   i64,
+	block_id:   string,
+	block_type: string,
+}
+
+Content_Block_Def :: struct {
+	id:              string,
+	label:           string,
+	read_only:       bool,
+	locks_document:  bool,
+	max_data_bytes:  int, // 0 => 64 KB default
+	validate:        proc(data_json: string) -> string,
+	render:          proc(ctx: ^Content_Block_Context, data_json: string) -> Render_Result,
+}
+
+@(private = "file")
+g_content_blocks: [dynamic]Content_Block_Def
+
+register_content_block :: proc(def: Content_Block_Def) {
+	if len(def.id) == 0 do return
+	for existing in g_content_blocks {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.label = strings.clone(def.label)
+	append(&g_content_blocks, d)
+}
+
+find_content_block :: proc(id: string) -> (Content_Block_Def, bool) {
+	for def in g_content_blocks {
+		if def.id == id do return def, true
+	}
+	return {}, false
+}
+
+list_content_blocks :: proc() -> []Content_Block_Def {
+	return g_content_blocks[:]
+}

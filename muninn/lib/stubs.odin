@@ -205,3 +205,6 @@ legacy_verify_password :: proc(record, password: string) -> (bool, string) {
 	_ = password
 	return false, ""
 }
+
+content_document_is_locked :: proc(raw: string) -> bool { _ = raw; return false }
+content_document_to_html :: proc(raw: string, story_id: i64) -> (string, bool) { _ = raw; _ = story_id; return "", false }
