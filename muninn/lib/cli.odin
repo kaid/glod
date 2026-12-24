@@ -441,9 +441,10 @@ cli_user_reset_password :: proc(args: []string) -> bool {
 	}
 	username := strings.trim_space(args[3])
 	new_password := args[4]
+	db_path_resolved := db_path()
 	user, ok := find_user_by_username(username)
 	if !ok {
-		fmt.eprintfln("muninn user reset-password: user %q not found", username)
+		fmt.eprintfln("muninn user reset-password: user %q not found in %s (set MUNINN_DB or run with the service environment)", username, db_path_resolved)
 		return false
 	}
 	if len(new_password) < PASSWORD_MIN_LENGTH {
@@ -464,7 +465,8 @@ cli_user_reset_password :: proc(args: []string) -> bool {
 		return false
 	}
 	revoke_user_sessions(user.id)
-	fmt.printfln("password reset for %s", user.username)
+	record_audit(user.id, "password_change", "user", user.id)
+	fmt.printfln("password reset for %s in %s", user.username, db_path_resolved)
 	return true
 }
 

@@ -2029,6 +2029,7 @@ change_password :: proc(user_id: i64, current, new_password: string) -> string {
 	_ = sqlite3_bind_int64(up, 2, user_id)
 	if sqlite3_step(up) != SQLITE_DONE do return "Could not update password."
 	revoke_user_sessions(user_id)
+	record_audit(user_id, "password_change", "user", user_id)
 	return ""
 }
 
