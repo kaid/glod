@@ -189,3 +189,6 @@ asset_url :: proc(path: string) -> string { return path }
 upload_rate_limited :: proc(user_id: i64) -> bool { _ = user_id; return false }
 
 telemetry_enabled :: proc() -> bool { return false }
+
+content_document_from_html :: proc(html: string) -> string { _ = html; return "" }
+content_document_from_editor_html :: proc(body: string) -> string { _ = body; return "" }

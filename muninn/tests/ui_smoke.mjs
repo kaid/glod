@@ -683,6 +683,13 @@ try {
 	await send('DOM.setFileInputFiles', { nodeId: coverNode.nodeId, files: [tiny] });
 	await wait(`!!document.querySelector('[data-cover-preview] img')`);
 	await wait(`document.querySelector('[data-save-status]').textContent.startsWith('Saved')`);
+	const editorModel = JSON.parse(await ev(`document.querySelector('[data-editor-content-json]')?.value || '{}'`));
+	assert.equal(editorModel.version, 1, 'editor should expose content model JSON');
+	assert(Array.isArray(editorModel.blocks) && editorModel.blocks.length > 0, 'editor should serialize content blocks: ' + JSON.stringify(editorModel.blocks));
+	assert(editorModel.blocks.every(b => typeof b.id === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(b.id)), 'editor blocks carry stable ids');
+	assert(editorModel.blocks.some(b => b.type === 'paragraph' && /Hello/.test(b.html || '') && /sample/.test(b.html || '')), 'paragraph emitted by editor content model');
+	assert(editorModel.blocks.some(b => b.type === 'heading' && (b.level === 2 || b.level === 3)), 'heading emitted by editor content model');
+	assert(editorModel.blocks.some(b => b.type === 'image' && /^\/uploads\//.test(b.src || '')), 'uploaded image emitted as image block');
 	await shot('editor');
 	await click('button[value="publish"]');
 	await wait(`location.pathname === '/story/1' && !!document.querySelector('.story-cover img') && !!document.querySelector('.story-body figure img')`);

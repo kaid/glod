@@ -6,6 +6,7 @@ State :: struct {
 	subtitle:   ^hg.Signal(string),
 	tags_text:  string,
 	body:       string,
+	content_json: string,
 	error:      string,
 	story_id:  string,
 	published: bool,
@@ -35,6 +36,7 @@ Props :: struct {
 	subtitle: string,
 	tags_text: string,
 	body:     string,
+	content_json: string,
 	status:      string,
 	error:       string,
 	cover_image: string,
@@ -66,6 +68,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	subtitle := ""
 	tags_text := ""
 	body := ""
+	content_json := ""
 	status := "draft"
 	cover_image := ""
 	if len(story_id) > 0 {
@@ -77,13 +80,19 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		subtitle = st.subtitle
 		tags_text = app.tags_input_value(st.tags)
 		body = app.editor_html(st.body)
+		content_json = st.content_json
+		if len(content_json) == 0 do content_json = app.content_document_from_html(st.body)
 		status = st.status
 		cover_image = st.cover_image
 	}
 	if v, has := hg.load_form_value(req, "title"); has do title = v
 	if v, has := hg.load_form_value(req, "subtitle"); has do subtitle = v
 	if v, has := hg.load_form_value(req, "tags"); has do tags_text = v
-	if v, has := hg.load_form_value(req, "body"); has do body = app.editor_html(v)
+	if v, has := hg.load_form_value(req, "body"); has {
+		body = app.editor_html(v)
+		content_json = app.content_document_from_html(body)
+	}
+	if v, has := hg.load_form_value(req, "content_json"); has do content_json = v
 	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
 	scheduled_value := ""
 	if len(story_id) > 0 {
@@ -114,6 +123,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		subtitle = subtitle,
 		tags_text = tags_text,
 		body     = body,
+		content_json = content_json,
 		status      = status,
 		error       = hg.load_form_error(req),
 		cover_image = cover_image,
@@ -141,6 +151,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.subtitle = hg.create_signal(props.subtitle)
 	ctx.tags_text = props.tags_text
 	ctx.body = props.body
+	ctx.content_json = props.content_json
 	ctx.error = props.error
 	ctx.story_id = props.story_id
 	ctx.published = props.published
@@ -177,6 +188,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	subtitle := hg.form_get(&fd, "subtitle")
 	tags_raw := hg.form_get(&fd, "tags")
 	body := app.editor_html(hg.form_get(&fd, "body"))
+	content_json := hg.form_get(&fd, "content_json")
 	cover_image := hg.form_get(&fd, "cover_image")
 	scheduled_raw := hg.form_get(&fd, "scheduled_at")
 	sid, _ := app.parse_i64(id_raw)
@@ -206,11 +218,11 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		}
 		target := sid
 		if target <= 0 {
-			new_id, cerr := app.create_draft(uid, title, body)
+			new_id, cerr := app.create_draft(uid, title, body, content_json)
 			if len(cerr) > 0 do return server.Form_Result{status = 400, message = cerr}
 			target = new_id
 		} else {
-			uerr := app.update_story_content(target, uid, title, body)
+			uerr := app.update_story_content(target, uid, title, body, content_json)
 			if len(uerr) > 0 do return server.Form_Result{status = 400, message = uerr}
 		}
 		_ = app.update_story_cover(target, uid, cover_image)
@@ -251,7 +263,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	if intent == "submit_review" {
 		target := sid
 		if target <= 0 {
-			new_id, cerr := app.create_draft(uid, title, body)
+			new_id, cerr := app.create_draft(uid, title, body, content_json)
 			if len(cerr) > 0 {
 				values := make([]server.Form_Value, 5)
 				values[0] = server.Form_Value{name = "title", value = title}
@@ -263,7 +275,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 			}
 			target = new_id
 		} else {
-			uerr := app.update_story_content(target, uid, title, body)
+			uerr := app.update_story_content(target, uid, title, body, content_json)
 			if len(uerr) > 0 {
 				values := make([]server.Form_Value, 5)
 				values[0] = server.Form_Value{name = "title", value = title}
@@ -290,7 +302,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		return server.Form_Result{redirect = app.write_path(target)}
 	}
 	if intent == "publish" {
-		story_id, err := app.publish_story(sid, uid, title, body)
+		story_id, err := app.publish_story(sid, uid, title, body, content_json)
 		if len(err) > 0 {
 			values := make([]server.Form_Value, 5)
 			values[0] = server.Form_Value{name = "title", value = title}
@@ -306,7 +318,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		return server.Form_Result{redirect = app.story_path(story_id)}
 	}
 	if sid <= 0 {
-		new_id, err := app.create_draft(uid, title, body)
+		new_id, err := app.create_draft(uid, title, body, content_json)
 		if len(err) > 0 {
 			values := make([]server.Form_Value, 5)
 			values[0] = server.Form_Value{name = "title", value = title}
@@ -321,7 +333,7 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		_ = app.set_story_tags(new_id, uid, tags_raw)
 		return server.Form_Result{redirect = app.write_path(new_id)}
 	}
-	err := app.update_story_content(sid, uid, title, body)
+	err := app.update_story_content(sid, uid, title, body, content_json)
 	if len(err) > 0 {
 		values := make([]server.Form_Value, 5)
 		values[0] = server.Form_Value{name = "title", value = title}
@@ -400,6 +412,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
 			<div class="editor-cover is-hidden" data-cover-preview="1"></div>
 			<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
+			<textarea class="editor-source" name="content_json" hidden="hidden" data-editor-content-json="1" value={ctx.content_json}></textarea>
 			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
 			<div class="slash-menu is-hidden" data-slash-menu="1">
 				<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>

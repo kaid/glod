@@ -23,6 +23,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	subtitle := hg.form_get(&fd, "subtitle")
 	tags_raw := hg.form_get(&fd, "tags")
 	body_raw := hg.form_get(&fd, "body")
+	content_json := hg.form_get(&fd, "content_json")
 	cover_image := hg.form_get(&fd, "cover_image")
 	id, _ := app.parse_i64(id_raw)
 	_ = hg.form_get(&fd, "tab_id")
@@ -40,7 +41,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		}
 	}
 
-	story_id, err := app.autosave_story(uid, id, title, subtitle, tags_raw, body_raw, cover_image)
+	story_id, err := app.autosave_story(uid, id, title, subtitle, tags_raw, body_raw, cover_image, content_json)
 	if len(err) > 0 {
 		msg := app.json_escape(err)
 		server.respond_json(res, 400, strings.concatenate([]string{`{"ok":false,"error":"`, msg, `"}`}, context.allocator))

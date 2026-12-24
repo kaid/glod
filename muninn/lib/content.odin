@@ -412,6 +412,118 @@ content_module_html :: proc(story_id: i64, module_id, module_type: string) -> st
 	return story_module_render_html(inst)
 }
 
+@(private = "file")
+content_plain_id_valid :: proc(id: string) -> bool {
+	if len(id) == 0 || len(id) > 64 do return false
+	for i in 0..<len(id) {
+		c := id[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
+		if !ok do return false
+	}
+	return true
+}
+
+@(private = "file")
+content_block_sig :: proc(b: Content_Block) -> string {
+	switch b.type {
+	case "paragraph", "quote", "code", "heading": return b.html
+	case "list":
+		return strings.join(b.items[:], "|")
+	case "image": return b.src
+	case "module": return strings.concatenate([]string{b.module_type, ":", b.module_id})
+	case "divider": return ""
+	}
+	return b.html
+}
+
+// Parse and validate a content document into blocks. Fields are sanitized and
+// bounded; unknown block types are rejected so save never silently drops data.
+content_blocks_from_document :: proc(raw: string) -> ([]Content_Block, string) {
+	trimmed := strings.trim_space(raw)
+	if len(trimmed) == 0 do return nil, "Content document is empty."
+	if len(trimmed) > CONTENT_BLOCK_HTML_MAX * 2 do return nil, "Content document is too large."
+	v, err := json.parse_string(trimmed, .JSON, true, context.temp_allocator)
+	if err != nil do return nil, "Content document is invalid JSON."
+	root, ok := v.(json.Object)
+	if !ok do return nil, "Content document must be a JSON object."
+	if ver := content_obj_int(root, "version", CONTENT_VERSION); ver != CONTENT_VERSION do return nil, "Unsupported content model version."
+	blocks_val, bok := root["blocks"]
+	if !bok do return nil, "Content document is missing blocks."
+	blocks_arr, aok := blocks_val.(json.Array)
+	if !aok do return nil, "Content blocks must be an array."
+	if len(blocks_arr) > 500 do return nil, "Content document has too many blocks."
+	out := make([dynamic]Content_Block, 0, len(blocks_arr))
+	for block_val in blocks_arr {
+		obj, oobj := block_val.(json.Object)
+		if !oobj do return nil, "Each content block must be an object."
+		typ := strings.trim_space(content_obj_string(obj, "type"))
+		if len(typ) == 0 do return nil, "Content block is missing a type."
+		b := Content_Block{
+			id = strings.trim_space(content_obj_string(obj, "id")),
+			type = typ,
+		}
+		switch typ {
+		case "paragraph", "quote", "code":
+			b.html = sanitize_html(content_obj_string(obj, "html"))
+		case "heading":
+			b.level = content_obj_int(obj, "level", 2)
+			if b.level < 2 do b.level = 2
+			if b.level > 6 do b.level = 6
+			b.html = sanitize_html(content_obj_string(obj, "html"))
+		case "list":
+			b.ordered = content_obj_bool(obj, "ordered", false)
+			b.items = content_obj_items(obj, "items")
+			if len(b.items) == 0 {
+				b.html = sanitize_html(content_obj_string(obj, "html"))
+				if len(b.html) > 0 {
+					// Legacy/list HTML fallback.
+					b.items = content_parse_items(b.html)
+				}
+			}
+		case "image":
+			b.src = strings.trim_space(content_obj_string(obj, "src"))
+			if len(b.src) == 0 || !html_safe_image_url(b.src) do return nil, "Image block has an unsafe or missing URL."
+			b.alt = content_obj_string(obj, "alt")
+			if len(b.alt) > 500 do b.alt = b.alt[:500]
+			b.caption = sanitize_html(content_obj_string(obj, "caption"))
+		case "divider":
+			// no fields
+		case "module":
+			b.module_id = strings.trim_space(content_obj_string(obj, "module_id"))
+			b.module_type = strings.trim_space(content_obj_string(obj, "module_type"))
+			if len(b.module_id) == 0 && len(b.module_type) == 0 do return nil, "Module block requires module_id or module_type."
+			if len(b.module_id) > 64 || len(b.module_type) > 120 do return nil, "Module block identifier is too long."
+			if len(b.module_id) > 0 && !content_plain_id_valid(b.module_id) do return nil, "Module block id is invalid."
+		case:
+			return nil, fmt.tprintf("Unsupported content block type: %s", typ)
+		}
+		append(&out, b)
+	}
+	return out[:], ""
+}
+
+// Validate/normalize a client-supplied content document. Returns the canonical
+// JSON plus an error string (empty on success).
+content_document_normalize :: proc(raw: string) -> (string, string) {
+	blocks, err := content_blocks_from_document(raw)
+	if len(err) > 0 do return "", err
+	used := make(map[string]bool)
+	for &b, i in blocks {
+		if !content_plain_id_valid(b.id) || used[b.id] {
+			seed := content_block_sig(b)
+			candidate := content_block_id(i, b.type, seed)
+			n := 1
+			for used[candidate] {
+				candidate = content_block_id(i + n * 1000, b.type, seed)
+				n += 1
+			}
+			b.id = candidate
+		}
+		used[b.id] = true
+	}
+	return content_write_blocks_json(blocks), ""
+}
+
 // Render a content document to HTML. When `story_id` is set, module blocks are
 // resolved from `story_modules` (host = content) and rendered by their
 // registered extension.
@@ -495,6 +607,22 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 		}
 	}
 	return strings.to_string(out), true
+}
+
+// Canonical save input: a client-supplied content document wins; otherwise
+// legacy body HTML/markdown is converted (import/migration path). Returns
+// (canonical content_json, sanitized body HTML, error).
+story_content_canonical :: proc(body_raw, content_json_raw: string) -> (string, string, string) {
+	raw := strings.trim_space(content_json_raw)
+	if len(raw) > 0 {
+		normalized, err := content_document_normalize(raw)
+		if len(err) > 0 do return "", "", err
+		rendered, ok := content_document_to_html(normalized, 0)
+		if !ok do return "", "", "Could not render content document."
+		return normalized, rendered, ""
+	}
+	body := story_html(body_raw)
+	return content_document_from_html(body), body, ""
 }
 
 // Rendered HTML for a story body: prefers the structured content document and

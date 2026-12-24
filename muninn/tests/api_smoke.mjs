@@ -408,6 +408,31 @@ try {
 	assert.match(unknownModule.text, /Unknown module type/);
 	let moduleAnon = await fetch(base + `/api/story-modules?story_id=${storyId}`, { redirect: 'manual' });
 	assert.equal(moduleAnon.status, 401);
+	// Client-provided content model is canonical: custom ids survive, body HTML is
+	// derived from the document and untrusted block types are rejected.
+	const canonicalDoc = JSON.stringify({ version: 1, blocks: [
+		{ id: 'custom-heading', type: 'heading', level: 2, html: 'Model Heading' },
+		{ id: 'custom-para', type: 'paragraph', html: 'Canonical <strong>model</strong> text' },
+	]});
+	let modelAuto = await postForm('/api/autosave', { id: '', title: 'Model Story', subtitle: 'Content model', tags: 'model', body: '<p>ignored html body</p>', content_json: canonicalDoc, cover_image: '' }, ada);
+	assert.equal(modelAuto.status, 200);
+	const modelId = JSON.parse(modelAuto.text).id;
+	const modelJson = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id = ${modelId}`));
+	assert.equal(modelJson.blocks[0].id, 'custom-heading', 'editor-provided block ids preserved');
+	assert.equal(modelJson.blocks.length, 2);
+	const modelBody = queryDb(`SELECT body FROM stories WHERE id = ${modelId}`);
+	assert(modelBody.includes('<h2>Model Heading</h2>') && modelBody.includes('Canonical <strong>model</strong> text'), 'body derived from content model');
+	assert(!modelBody.includes('ignored html body'), 'body HTML input ignored when content_json is supplied');
+	let modelPub = await postForm('/workspace/write', { id: String(modelId), intent: 'publish', title: 'Model Story', subtitle: 'Content model', tags: 'model', body: '<p>ignored</p>', content_json: canonicalDoc, cover_image: '' }, ada);
+	assert.equal(modelPub.status, 303);
+	const modelHtml = await (await fetch(base + `/story/${modelId}`)).text();
+	assert(/<h2[^>]*>Model Heading<\/h2>/.test(modelHtml) && modelHtml.includes('Canonical <strong>model</strong> text'), 'published page renders client content model');
+	let badModel = await postForm('/api/autosave', { id: '', title: 'Bad Model', subtitle: '', tags: '', body: '', content_json: JSON.stringify({ version: 1, blocks: [{ type: 'not-a-block' }] }), cover_image: '' }, ada);
+	assert.equal(badModel.status, 400);
+	assert.match(badModel.text, /Unsupported content block type/);
+	let badImage = await postForm('/api/autosave', { id: '', title: 'Bad Image', subtitle: '', tags: '', body: '', content_json: JSON.stringify({ version: 1, blocks: [{ type: 'image', src: 'javascript:alert(1)' }] }), cover_image: '' }, ada);
+	assert.equal(badImage.status, 400);
+	assert.match(badImage.text, /unsafe or missing URL/);
 	assert(storyHtml.includes('class="story-cover"'), 'cover rendered');
 	assert(storyHtml.includes('id="safe-title"'), 'story headings should receive anchor ids');
 	assert(storyHtml.includes('data-story-toc') && storyHtml.includes('href="#safe-title"'), 'story page should render a TOC linked to heading anchors');

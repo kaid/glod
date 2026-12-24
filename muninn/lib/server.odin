@@ -2731,17 +2731,18 @@ add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: 
 	return clap_total(story_id), clap_mine(story_id, user_id), ""
 }
 
-create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
+create_draft :: proc(author_id: i64, title, body: string, content_json_raw := "") -> (i64, string) {
 	if author_id <= 0 do return 0, "Not signed in."
-	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
+	content_json, body_text, cerr := story_content_canonical(body, content_json_raw)
+	if len(cerr) > 0 do return 0, cerr
+	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
-	content_json := content_document_from_editor_html(body)
 	stmt := db_prepare("INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, 'draft', ?5, ?5, 0)")
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, author_id)
 	stmt_bind_text(stmt, 2, strings.trim_space(title))
-	stmt_bind_text(stmt, 3, body)
+	stmt_bind_text(stmt, 3, body_text)
 	stmt_bind_text(stmt, 4, content_json)
 	_ = sqlite3_bind_int64(stmt, 5, now)
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not save draft."
@@ -2750,21 +2751,22 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) {
 	return new_id, ""
 }
 
-update_story_content :: proc(id, author_id: i64, title, body: string) -> string {
+update_story_content :: proc(id, author_id: i64, title, body: string, content_json_raw := "") -> string {
 	if author_id <= 0 do return "Not signed in."
-	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return ferr
+	content_json, body_text, cerr := story_content_canonical(body, content_json_raw)
+	if len(cerr) > 0 do return cerr
+	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return ferr
 	existing, ok := get_story(id)
 	if !ok do return "Story not found."
 	if !can_edit_loaded_story(author_id, existing) do return "You can only edit your own stories."
 	trimmed_title := strings.trim_space(title)
-	content_json := content_document_from_editor_html(body)
-	content_changed := existing.title != trimmed_title || existing.body != body || existing.content_json != content_json
+	content_changed := existing.title != trimmed_title || existing.body != body_text || existing.content_json != content_json
 	if content_changed do record_revision_story(existing, author_id, "autosave")
 	stmt := db_prepare("UPDATE stories SET title = ?1, body = ?2, content_json = ?3, updated_at = ?4 WHERE id = ?5")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, trimmed_title)
-	stmt_bind_text(stmt, 2, body)
+	stmt_bind_text(stmt, 2, body_text)
 	stmt_bind_text(stmt, 3, content_json)
 	_ = sqlite3_bind_int64(stmt, 4, now_unix())
 	_ = sqlite3_bind_int64(stmt, 5, id)
@@ -2775,12 +2777,12 @@ update_story_content :: proc(id, author_id: i64, title, body: string) -> string 
 	return ""
 }
 
-autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw, body_raw, cover_raw: string) -> (id: i64, err: string) {
+autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw, body_raw, cover_raw: string, content_json_raw := "") -> (id: i64, err: string) {
 	if user_id <= 0 do return 0, "Not signed in."
 	title := strings.trim_space(title_raw)
 	subtitle := strings.trim_space(subtitle_raw)
-	body := editor_html(body_raw)
-	content_json := content_document_from_html(body)
+	content_json, body, cerr := story_content_canonical(editor_html(body_raw), content_json_raw)
+	if len(cerr) > 0 do return 0, cerr
 	cover := strings.trim_space(cover_raw)
 	if ferr := story_fields_error(title, subtitle, body, cover); len(ferr) > 0 do return 0, ferr
 	cover_valid := len(cover) == 0 || strings.has_prefix(cover, "/uploads/") || strings.has_prefix(cover, "http://") || strings.has_prefix(cover, "https://")
@@ -2839,23 +2841,24 @@ autosave_story :: proc(user_id, story_id: i64, title_raw, subtitle_raw, tags_raw
 	return new_id, ""
 }
 
-publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) {
+publish_story :: proc(id, author_id: i64, title, body: string, content_json_raw := "") -> (i64, string) {
 	span := telemetry.begin_child_named("story.publish")
 	defer telemetry.span_end(span)
 	if author_id <= 0 do return 0, "Not signed in."
 	telemetry_annotate_id("story", id)
-	if ferr := story_fields_error(title, "", body, ""); len(ferr) > 0 do return 0, ferr
+	content_json, body_text, cerr := story_content_canonical(body, content_json_raw)
+	if len(cerr) > 0 do return 0, cerr
+	if ferr := story_fields_error(title, "", body_text, ""); len(ferr) > 0 do return 0, ferr
 	now := now_unix()
-	content_json := content_document_from_editor_html(body)
 	if id <= 0 {
 		if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
-		if !body_has_content(body) do return 0, "Write something before publishing."
+		if !body_has_content(body_text) do return 0, "Write something before publishing."
 		stmt := db_prepare("INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (?1, ?2, ?3, ?4, 'published', ?5, ?5, ?5)")
 		if stmt == nil do return 0, "Database error."
 		defer _ = sqlite3_finalize(stmt)
 		_ = sqlite3_bind_int64(stmt, 1, author_id)
 		stmt_bind_text(stmt, 2, strings.trim_space(title))
-		stmt_bind_text(stmt, 3, body)
+		stmt_bind_text(stmt, 3, body_text)
 		stmt_bind_text(stmt, 4, content_json)
 		_ = sqlite3_bind_int64(stmt, 5, now)
 		if sqlite3_step(stmt) != SQLITE_DONE do return 0, "Could not publish story."
@@ -2868,7 +2871,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	if !ok do return 0, "Story not found."
 	if !can_edit_story(author_id, id) do return 0, "You can only publish your own stories."
 	if len(strings.trim_space(title)) == 0 do return 0, "Add a title before publishing."
-	if !body_has_content(body) do return 0, "Write something before publishing."
+	if !body_has_content(body_text) do return 0, "Write something before publishing."
 	published_at := existing.published_at
 	if published_at == 0 do published_at = now
 	record_revision(id, author_id, "before publish")
@@ -2876,7 +2879,7 @@ publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) 
 	if stmt == nil do return 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, strings.trim_space(title))
-	stmt_bind_text(stmt, 2, body)
+	stmt_bind_text(stmt, 2, body_text)
 	stmt_bind_text(stmt, 3, content_json)
 	_ = sqlite3_bind_int64(stmt, 4, now)
 	_ = sqlite3_bind_int64(stmt, 5, published_at)
