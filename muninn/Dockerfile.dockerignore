@@ -22,5 +22,5 @@ muninn/build
 **/muninn.db
 **/muninn.db-*
 **/muninn_sessions.tsv*
-**/uploads
+muninn/uploads
 **/vendor

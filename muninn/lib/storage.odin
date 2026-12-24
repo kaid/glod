@@ -77,6 +77,34 @@ s3_current :: proc() -> S3_Config {
 	return S3_Config{endpoint = strings.trim_right(e, "/"), bucket = b, region = len(r) > 0 ? r : "us-east-1", access_key = a, secret_key = s, prefix = p, public_base = pb}
 }
 
+// Public URL for a stored upload object. When S3/R2 is active and a public
+// base is configured, media is served directly from the object storage/CDN
+// origin instead of proxying through the Muninn binary.
+upload_public_url :: proc(name: string) -> string {
+	if strings.equal_fold(storage_backend(), "s3") {
+		base := strings.trim_right(strings.trim_space(s3_current().public_base), "/")
+		if len(base) > 0 {
+			return fmt.aprintf("%s/%s", base, name)
+		}
+	}
+	return strings.concatenate([]string{"/uploads/", name}, context.allocator)
+}
+
+// Resolve either a legacy /uploads/<name> URL or a configured public-base URL
+// back to the stored object filename.
+upload_url_name :: proc(url: string) -> (string, bool) {
+	base := strings.trim_right(strings.trim_space(s3_current().public_base), "/")
+	if len(base) > 0 && strings.has_prefix(url, base) && len(url) > len(base) && url[len(base)] == '/' {
+		name := url[len(base) + 1:]
+		if valid_upload_name(name) do return name, true
+	}
+	if strings.has_prefix(url, "/uploads/") {
+		name := url[len("/uploads/"):]
+		if valid_upload_name(name) do return name, true
+	}
+	return "", false
+}
+
 Curl_Buf :: struct {
 	data: [dynamic]u8,
 }

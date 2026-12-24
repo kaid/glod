@@ -4092,13 +4092,12 @@ variant_count :: proc(name: string) -> int {
 }
 
 variant_url :: proc(url, label: string) -> (string, bool) {
-	if !strings.has_prefix(url, "/uploads/") do return "", false
-	name := url[len("/uploads/"):]
-	if !valid_upload_name(name) do return "", false
+	name, nok := upload_url_name(url)
+	if !nok do return "", false
 	vname, ok := variant_file_name(name, label)
 	if !ok do return "", false
 	if !storage_exists(vname) do return "", false
-	return strings.concatenate([]string{"/uploads/", vname}, context.allocator), true
+	return upload_public_url(vname), true
 }
 
 image_srcset :: proc(url: string) -> string {
@@ -4205,7 +4204,7 @@ write_upload_variants :: proc(name, ext: string, data: []u8) -> (width, height: 
 				if vname, ok := variant_file_name(name, def.label); ok {
 					encoded := encode_image_bytes(ext_lower, out_w, out_h, out)
 					if len(encoded) > 0 && storage_write(vname, encoded) {
-						append(&vars, Upload_Variant{label = def.label, url = strings.concatenate([]string{"/uploads/", vname}, context.allocator)})
+						append(&vars, Upload_Variant{label = def.label, url = upload_public_url(vname)})
 					}
 					delete(encoded)
 				}
@@ -4249,7 +4248,7 @@ save_upload :: proc(actor_id: i64, data: []u8, ext: string) -> (result: Upload_R
 		_ = sqlite3_step(mstmt)
 		_ = sqlite3_finalize(mstmt)
 	}
-	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	result.url = upload_public_url(name)
 	result.width, result.height, result.variants = write_upload_variants(name, ext, data)
 	return result, ""
 }
@@ -4275,7 +4274,7 @@ replace_media :: proc(name: string, actor_id: i64, data: []u8) -> (result: Uploa
 		}
 	}
 	if !storage_write(name, data) do return {}, "cannot replace image"
-	result.url = strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	result.url = upload_public_url(name)
 	result.width, result.height, result.variants = write_upload_variants(name, old_ext, data)
 	record_audit(actor_id, "media_replace", "upload", 0, name)
 	return result, ""
@@ -4333,7 +4332,7 @@ valid_upload_name :: proc(name: string) -> bool {
 upload_in_use :: proc(name: string) -> bool {
 	if len(name) == 0 do return false
 	if !db_ensure() do return true
-	needle := strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	needle := name
 	// Check stories, revisions, and profile avatars so deletion can't break content.
 	queries := [3]string{
 		"SELECT body, cover_image FROM stories",
@@ -4419,7 +4418,7 @@ set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string {
 media_references :: proc(name: string) -> []Media_Use {
 	out := make([dynamic]Media_Use, 0, 4)
 	if len(name) == 0 do return out[:]
-	needle := strings.concatenate([]string{"/uploads/", name}, context.allocator)
+	needle := name
 	pattern := strings.concatenate([]string{"%", needle, "%"}, context.allocator)
 	stmt := db_prepare("SELECT id, title, author_id FROM stories WHERE deleted_at = 0 AND (body LIKE ?1 OR cover_image LIKE ?1) ORDER BY updated_at DESC LIMIT 12")
 	if stmt != nil {
@@ -4467,7 +4466,7 @@ list_media_with_meta :: proc() -> []Media_File {
 		alt, caption := get_media_meta(o.name)
 		append(&out, Media_File{
 			name = strings.clone(o.name, context.allocator),
-			url = strings.concatenate([]string{"/uploads/", o.name}, context.allocator),
+			url = upload_public_url(o.name),
 			size = o.size,
 			size_text = format_bytes(o.size),
 			date_text = format_date(o.modified_at),
