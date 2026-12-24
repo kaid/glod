@@ -1602,6 +1602,21 @@ try {
 	await wait(`location.pathname === '/' && !!document.querySelector('.site-header') && !document.querySelector('.admin-shell')`, 6000);
 	assert(await ev(`getComputedStyle(document.querySelector('.site-header')).display !== 'none' && document.querySelector('.site header.site-header .logo')?.textContent.trim().length > 0`), 'View site should switch from the workspace layout to the public site layout');
 	assert(await ev(`document.body.innerText.includes('Latest stories') || document.body.innerText.includes('Nothing published yet.') || !!document.querySelector('.feed')`), 'View site should render the public home feed');
+	// Editorial home -> story soft nav: curtain transition + stale home closures must not mutate story DOM.
+	await wait(`!!document.querySelector('[data-theme-home]') && !!document.querySelector('.row.story-card')`, 5000);
+	assert(await ev(`!document.querySelector('.home-sort-tools') && !Array.from(document.querySelectorAll('.feed-tools a')).some(a => /Latest|Popular/.test(a.textContent))`), 'home should not render Latest/Popular sort buttons');
+	const rowHref = await ev(`document.querySelector('.row.story-card').getAttribute('href')`);
+	await ev(`document.querySelector('.row.story-card').click()`);
+	await wait(`location.pathname === ${JSON.stringify(rowHref)} && !!document.querySelector('.story-h1')`, 6000);
+	await sleep(1100);
+	assert(await ev(`document.querySelector('[data-curtain]')?.getAttribute('aria-hidden') === 'true' && !!document.querySelector('[data-story-body]')`), 'story page should reveal after the curtain transition');
+	await ev(`window.dispatchEvent(new Event('resize')); window.dispatchEvent(new Event('resize'))`);
+	await sleep(500);
+	assert(await ev(`!!document.querySelector('.story-h1') && !!document.querySelector('[data-story-body]') && document.querySelectorAll('.story-page .ticker-group').length === 0 && !!document.querySelector('.story-article .story-body')`), 'stale home ticker callbacks must not mutate story content after soft navigation');
+	await ev(`history.back()`);
+	await wait(`location.pathname === '/' && !!document.querySelector('[data-theme-home]') && !!document.querySelector('.row.story-card')`, 6000);
+	await sleep(1100);
+	assert(await ev(`!!document.querySelector('.ticker-group') && !document.querySelector('.story-layout') && document.querySelector('[data-curtain]')?.getAttribute('aria-hidden') === 'true'`), 'back to home should restore the index after the curtain transition');
 	console.log('ui smoke: OK');
 } finally {
 	try { ws && ws.close(); } catch {}

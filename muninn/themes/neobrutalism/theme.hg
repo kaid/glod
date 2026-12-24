@@ -10,6 +10,7 @@
 	<slot name="mobile-nav" />
 	<main class="site-main"><slot /></main>
 	<slot name="footer" />
+	<div class="curtain" data-curtain="1" aria-hidden="true"><span class="curtain-label" data-curtain-label="1">MUNINN</span></div>
 	<slot name="toast" />
 	<slot name="scripts" />
 </div>
@@ -76,10 +77,6 @@
 				<p class="eyebrow">NEW CHAPTERS / 新章</p>
 				<h2 class="latest-title" id="latest-title"><span>新章</span><span class="count-badge" data-total-count="1">{ctx.home.count_label}</span></h2>
 				{#if ctx.home.show_heading}<p class="latest-heading">{ctx.home.heading}</p>{/if}
-				<div class="feed-tools home-sort-tools">
-					<a class="{ctx.home.latest_class}" href="{ctx.home.latest_href}">Latest</a>
-					<a class="{ctx.home.popular_class}" href="{ctx.home.popular_href}">Popular</a>
-				</div>
 			</div>
 			<div class="tag-filter" data-tag-filter="1"></div>
 		</div>
