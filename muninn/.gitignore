@@ -3,6 +3,8 @@
 /.ols.json
 /muninn.db
 /muninn.db-*
+/analytics.db
+/analytics.db-*
 /.DS_Store
 /huginc
 /uploads/
