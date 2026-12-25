@@ -149,8 +149,12 @@ const shot = async name => {
 				[/\b\d{1,2}:\d{2}\b/g, '00:00'],
 				[/[0-9a-fA-F]{4,}…[0-9a-fA-F]+\.png/g, 'image.png'],
 			];
-			const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
 			const rest = [];
+			document.querySelectorAll('.media-name').forEach(el => {
+				const t = el.firstChild;
+				if (t && t.nodeType === 3) { rest.push([t, t.nodeValue]); t.nodeValue = 'image.png'; }
+			});
+			const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
 			let n;
 			while ((n = w.nextNode())) {
 				const orig = n.nodeValue;
@@ -1524,6 +1528,22 @@ try {
 	assert(await ev(`!document.querySelector('[data-tag-panel]')?.hidden && document.querySelectorAll('[data-tag-panel] .tag-choice').length > 0`), 'tag filter should open the all-tags panel');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(60);
 	assert(await ev(`document.querySelector('[data-tag-panel]')?.hidden === true`), 'Escape should close the tag panel');
+	const tagFilterWorks = await ev(`(async () => {
+		const rows = Array.from(document.querySelectorAll('.row[data-tags]'));
+		const btns = Array.from(document.querySelectorAll('[data-tag-filter] [data-tag]'));
+		const splitTags = r => (r.getAttribute('data-tags') || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
+		const btn = btns.find(b => { const n = b.getAttribute('data-tag'); return n && rows.some(r => splitTags(r).includes(n)) && rows.some(r => !splitTags(r).includes(n)); });
+		if (!btn) return true;
+		btn.click();
+		await new Promise(r => setTimeout(r, 40));
+		const hidden = rows.filter(r => r.hidden && getComputedStyle(r).display === 'none').length;
+		const visible = rows.filter(r => !r.hidden && getComputedStyle(r).display !== 'none').length;
+		const cleared = document.querySelector('[data-tag-filter] [data-tag-all]');
+		if (cleared) cleared.click();
+		await new Promise(r => setTimeout(r, 20));
+		return hidden > 0 && visible > 0;
+	})()`);
+	assert.equal(tagFilterWorks, true, 'selecting a home tag filter should hide non-matching rows');
 	await shot('home');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'account dropdown icon should use a versioned sprite URL');

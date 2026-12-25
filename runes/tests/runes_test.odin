@@ -444,3 +444,9 @@ test_custom_variant_selector_lists :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, ":is(:hover, :focus-visible, :active)"))
 	testing.expect(t, !strings.contains(res.css, "@custom-variant"))
 }
+
+@(test)
+test_preflight_hides_hidden_attr :: proc(t: ^testing.T) {
+	res := rbuild.generate_css([]string{"flex"}, rbuild.Generate_Options{preflight = true, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "[hidden]:where(:not([hidden=\"until-found\"])) { display: none !important; }"))
+}

@@ -78,6 +78,7 @@ THEME_DEFAULT :: `@layer rune.theme {
 }`
 
 PREFLIGHT_CSS :: `@layer rune.base {
+	[hidden]:where(:not([hidden="until-found"])) { display: none !important; }
 	*, ::before, ::after { box-sizing: border-box; border: 0 solid; border-color: var(--border, currentColor); }
 	html { line-height: 1.5; -webkit-text-size-adjust: 100%; }
 	body { margin: 0; line-height: inherit; }
