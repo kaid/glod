@@ -535,6 +535,7 @@ try {
 	assert(fragWorkspace.startsWith('<template data-huginn-head>'), 'workspace fragment should be a clean fragment');
 	assert(fragWorkspace.includes('data-huginn-layout="1"') && fragWorkspace.includes('admin-sidebar'), 'opt-in layout refresh should include the updated layout');
 	assert(fragWorkspace.includes('data-huginn-route="1"'), 'workspace fragment should include the route island');
+	assert(fragWorkspace.includes('<style data-huginn-styles>'), 'workspace fragment should carry route-scoped SFC styles for soft navigation');
 
 	// ---- Claps: auth, totals, per-user mine, max 50 (HTML fragment) ----
 	const clapPost = (fields, cookie) => postForm('/fragments/clap', fields, cookie, { 'X-Huginn-Fragment': '1' });

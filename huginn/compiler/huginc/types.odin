@@ -58,6 +58,7 @@ Project_Comp :: struct {
 	is_route:  bool,
 	is_layout: bool,
 	is_error:  bool,
+	is_external: bool,
 	route_path: string,
 	has_load:  bool,
 	has_actions: bool,

@@ -371,6 +371,28 @@ _all_styles :: proc() -> string {
 		strings.write_string(&ssr, "\tstrings.write_string(&b, \"}\")\n")
 	}
 	strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
+	for c in comps {
+		if !c.is_route do continue
+		strings.write_string(&ssr, "@(private=\"file\")\n_route_styles_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, " :: proc() -> string {\n\tb := strings.builder_make()\n")
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&b, \"@layer huginn.sfc {\")\n")
+		}
+		for x in comps {
+			use := x.is_external || x.file == c.file || (x.is_layout && dir_is_ancestor(x.rel_dir, c.rel_dir))
+			if !use do continue
+			strings.write_string(&ssr, "\tstrings.write_string(&b, c_")
+			strings.write_string(&ssr, x.stem)
+			strings.write_string(&ssr, ".style_")
+			strings.write_string(&ssr, x.name)
+			strings.write_string(&ssr, "())\n")
+		}
+		if has_runes {
+			strings.write_string(&ssr, "\tstrings.write_string(&b, \"}\")\n")
+		}
+		strings.write_string(&ssr, "\treturn strings.to_string(b)\n}\n\n")
+	}
 	strings.write_string(&ssr, `@(private="file")
 _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 	for i in 0..<len(s) {
@@ -498,6 +520,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"<meta name=\\\"huginn-fragment-layouts\\\" content=\\\"")
 			strings.write_string(&ssr, layout_names)
 			strings.write_string(&ssr, "\\\">\")\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, _route_styles_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "())\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</style>\")\n")
 			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</template>\")\n\t\t\tstrings.write_string(&html, strings.to_string(island_0))\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
 		}
 		for l, li in route_layouts {
@@ -610,6 +637,11 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"<meta name=\\\"huginn-fragment-layouts\\\" content=\\\"")
 			strings.write_string(&ssr, layout_names)
 			strings.write_string(&ssr, "\\\">\")\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, _route_styles_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "())\n")
+			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</style>\")\n")
 			strings.write_string(&ssr, "\t\t\tstrings.write_string(&html, \"</template>\")\n\t\t\t_frag_outer := strings.to_string(island_")
 			strings.write_string(&ssr, fmt.tprintf("%d", outer_idx))
 			strings.write_string(&ssr, ")\n\t\t\t_frag_slot := strings.index(_frag_outer, \"__HUGINN_ROUTE_SLOT__\")\n\t\t\tif _frag_slot >= 0 {\n\t\t\t\tstrings.write_string(&html, _frag_outer[:_frag_slot])\n\t\t\t\tstrings.write_string(&html, strings.to_string(route_island))\n\t\t\t\tstrings.write_string(&html, _frag_outer[_frag_slot + len(\"__HUGINN_ROUTE_SLOT__\"):])\n\t\t\t} else {\n\t\t\t\tstrings.write_string(&html, _frag_outer)\n\t\t\t}\n\t\t\tres.status = _response_status\n\t\t\tserver.set_header(res, \"Content-Type\", \"text/html; charset=utf-8\")\n\t\t\tserver.set_header(res, \"X-Huginn-Fragment\", \"1\")\n\t\t\tserver.set_header(res, \"Vary\", \"X-Huginn-Fragment\")\n\t\t\tres.body = transmute([]u8)strings.to_string(html)\n\t\t\treturn\n\t\t}\n\t}\n")
@@ -627,7 +659,9 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 			strings.write_string(&ssr, "\tstrings.write_string(&html, \"\\\">\")\n")
 		}
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"<style data-huginn-styles>\")\n")
-		strings.write_string(&ssr, "\tstrings.write_string(&html, _all_styles())\n")
+		strings.write_string(&ssr, "\tstrings.write_string(&html, _route_styles_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "())\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</style>\")\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, HUGINN_ASSET_MAP_JS)\n")
 		strings.write_string(&ssr, "\tstrings.write_string(&html, \"</head>\")\n")

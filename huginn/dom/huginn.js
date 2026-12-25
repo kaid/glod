@@ -1517,12 +1517,15 @@
 			const holder = tpl.content || tpl, tags = [];
 			let title = "";
 			let fragments = null;
+			let style = null;
 			for (const n of Array.from(holder.children || [])) {
-				if (String(n.tagName || "").toLowerCase() === "title") title = n.textContent || "";
-				else if (String(n.tagName || "").toLowerCase() === "meta" && n.getAttribute("name") === "huginn-theme-fragments") fragments = n.getAttribute("content") || "";
+				const tag = String(n.tagName || "").toLowerCase();
+				if (tag === "title") title = n.textContent || "";
+				else if (tag === "meta" && n.getAttribute("name") === "huginn-theme-fragments") fragments = n.getAttribute("content") || "";
+				else if (tag === "style" && n.hasAttribute && n.hasAttribute("data-huginn-styles")) style = n.textContent || "";
 				else if (n.hasAttribute && n.hasAttribute("data-huginn-head")) tags.push(n);
 			}
-			return { title, tags, fragments };
+			return { title, tags, fragments, style };
 		}
 		function applyFragmentHead(newDoc) {
 			const info = fragmentHeadInfo(newDoc);
@@ -1530,6 +1533,16 @@
 			if (info.title && documentRef) documentRef.title = info.title;
 			clearManagedHead();
 			appendManagedHeadTags(info.tags);
+			if (info.fragments === null && info.style !== null && documentRef && documentRef.head) {
+				const oldStyle = documentRef.head.querySelector("style[data-huginn-styles]");
+				if (info.style && oldStyle) oldStyle.textContent = info.style;
+				else if (info.style) {
+					const st = documentRef.createElement("style");
+					st.setAttribute("data-huginn-styles", "");
+					st.textContent = info.style;
+					documentRef.head.appendChild(st);
+				} else if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+			}
 			if (info.fragments !== null) {
 				if (documentRef && documentRef.body) documentRef.body.setAttribute("data-theme-fragments", info.fragments);
 				// Theme fragments bring their own stylesheet; drop the SFC component

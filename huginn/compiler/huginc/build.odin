@@ -323,6 +323,7 @@ run_project :: proc(args: []string) -> bool {
 			is_route   = is_route,
 			is_layout  = is_layout,
 			is_error   = is_error,
+			is_external = src.is_external,
 			route_path = route_path,
 			has_load   = false,
 		})
