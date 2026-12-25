@@ -2122,6 +2122,8 @@
 			try {
 				const url = new URL(href, pageBase());
 				const targetKey = url.pathname + url.search;
+				const samePath = !!(windowRef && windowRef.location && url.pathname === windowRef.location.pathname);
+				const preserveScroll = !!(push && samePath && !url.hash && fromScroll);
 				if (fromKey && fromScroll) scrollPositions.set(fromKey, fromScroll);
 				setNavigating(true);
 				const fetchImpl = opts.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
@@ -2180,7 +2182,9 @@
 				}
 				if (!push) {
 					scrollToSaved(finalKey);
-				} else if (windowRef && typeof windowRef.scrollTo === "function") {
+				} else if (preserveScroll && windowRef && typeof windowRef.scrollTo === "function") {
+					windowRef.scrollTo(fromScroll.x || 0, fromScroll.y || 0);
+				} else if (!samePath && windowRef && typeof windowRef.scrollTo === "function") {
 					windowRef.scrollTo(0, 0);
 				}
 				return true;

@@ -162,6 +162,28 @@ feed_href :: proc(query := "", tag := "", page := 1, author := "", sort := "") -
 	return strings.to_string(b)
 }
 
+feed_tags_href :: proc(query, tags_csv, tag_mode, author, sort: string, page := 1) -> string {
+	b := strings.builder_make()
+	strings.write_byte(&b, '/')
+	sep := false
+	add_query :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ do strings.write_byte(b, '&')
+		else do strings.write_byte(b, '?')
+		strings.write_string(b, key)
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(query) > 0 do add_query(&b, &sep, "q=", query)
+	if len(tags_csv) > 0 {
+		add_query(&b, &sep, "tags=", tags_csv)
+		if tag_mode == "and" do add_query(&b, &sep, "tag_mode=", "and")
+	}
+	if len(author) > 0 do add_query(&b, &sep, "author=", author)
+	if len(sort) > 0 do add_query(&b, &sep, "sort=", sort)
+	if page > 1 do add_query(&b, &sep, "page=", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 tag_href :: proc(slug: string, page := 1, sort := "") -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "/tag/")

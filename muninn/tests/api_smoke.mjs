@@ -804,6 +804,8 @@ try {
 	let tagFrag = await (await fetch(base + '/?tags=security', { headers: { 'X-Huginn-Fragment': '1' } })).text();
 	assert(tagFrag.includes('<template data-huginn-head>') && tagFrag.includes('huginn-theme-fragments'), 'home tag filter should be available as a theme fragment');
 	assert(tagFrag.includes('data-tag="security"') && tagFrag.includes('Safe Title'), 'home tag fragment should carry the filtered state');
+	let tagUnknown = await (await fetch(base + '/?tags=zzz-no-such-tag')).text();
+	assert(tagUnknown.includes('data-tag="zzz-no-such-tag"') && tagUnknown.includes('No matching stories.'), 'unknown selected tag should still render a removable active chip');
 	let authorFilter = await (await fetch(base + '/?author=ada')).text();
 	assert(authorFilter.includes('Search Needle Story'));
 	let authorPage2 = await (await fetch(base + '/?author=ada&page=2')).text();

@@ -1545,8 +1545,12 @@ try {
 		const rowsInfo = () => Array.from(document.querySelectorAll('.row[data-tags]')).map(r => ({ tags: splitTags(r), hidden: r.hidden }));
 		const first = document.querySelector('[data-tag-filter] [data-tag-name="Writing"]');
 		if (!first) return 'missing-first-tag';
+		first.scrollIntoView({ block: 'center' });
+		await new Promise(r => setTimeout(r, 80));
 		first.click();
 		if (!await waitFor(() => new URLSearchParams(location.search).get('tags') === 'writing' && !!document.querySelector('[data-tag-filter] .tag-btn.is-active[data-tag="writing"]'))) return 'first-filter-not-applied';
+		if (location.hash !== '#latest') return 'missing-latest-hash:' + location.hash;
+		if (await waitFor(() => document.querySelector('#latest').getBoundingClientRect().top <= 160, 1500) === false) return 'latest-not-scrolled:' + Math.round(document.querySelector('#latest').getBoundingClientRect().top);
 		const afterOne = rowsInfo();
 		if (!afterOne.length || !afterOne.every(r => !r.hidden && r.tags.includes('Writing'))) return 'one:' + JSON.stringify(afterOne);
 		document.querySelector('[data-tag-filter] [data-tag-more]').click();

@@ -331,6 +331,10 @@ theme_query_href :: proc(base_path, q, tags_csv, tag_mode, author, sort: string,
 	return strings.to_string(b)
 }
 
+theme_home_filter_href :: proc(q, tags_csv, tag_mode, author, sort: string, page: int) -> string {
+	return strings.concatenate([]string{theme_query_href("/", q, tags_csv, tag_mode, author, sort, page), "#latest"}, context.allocator)
+}
+
 theme_active_poster_profile :: proc() -> string {
 	return proggen_normalize_profile(theme_runtime_get(public_theme()).manifest.poster)
 }
@@ -624,14 +628,14 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	}
 	tag_label := strings.to_string(tag_label_b)
 	tag_heading := strings.to_string(tag_heading_b)
-	tag_vals := make([]Value, len(tags))
+	tag_vals_dyn := make([dynamic]Value, 0, len(tags) + len(selected_tags))
 	extra_dyn := make([dynamic]Value)
 	for t, i in tags {
 		selected := theme_tag_list_contains(selected_tags, t.slug)
 		toggled := theme_tag_list_toggle(selected_tags, t.slug)
 		toggled_csv := theme_tag_list_csv(toggled)
 		toggled_mode := len(toggled) >= 2 ? tag_mode : "or"
-		filter_href := theme_query_href("/", q, toggled_csv, toggled_mode, author, sort, 1)
+		filter_href := theme_home_filter_href(q, toggled_csv, toggled_mode, author, sort, 1)
 		button_class := "tag-btn"
 		if selected do button_class = "tag-btn is-active"
 		if selected && i >= top_count {
@@ -648,11 +652,39 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 			Pair{"pressed", v_str(selected ? "true" : "false")},
 			Pair{"button_class", v_str(button_class)},
 		)
-		tag_vals[i] = val
+		append(&tag_vals_dyn, val)
 		if selected && i >= top_count {
 			append(&extra_dyn, val)
 		}
 	}
+	for slug in selected_tags {
+		found := false
+		for t in tags {
+			if t.slug == slug {
+				found = true
+				break
+			}
+		}
+		if found do continue
+		toggled := theme_tag_list_toggle(selected_tags, slug)
+		toggled_csv := theme_tag_list_csv(toggled)
+		toggled_mode := len(toggled) >= 2 ? tag_mode : "or"
+		filter_href := theme_home_filter_href(q, toggled_csv, toggled_mode, author, sort, 1)
+		val := v_obj(
+			Pair{"name", v_str(slug)},
+			Pair{"slug", v_str(slug)},
+			Pair{"href", v_str(tag_href(slug))},
+			Pair{"filter_href", v_str(filter_href)},
+			Pair{"count", v_int(0)},
+			Pair{"count_label", v_str("00")},
+			Pair{"selected", v_bool(true)},
+			Pair{"pressed", v_str("true")},
+			Pair{"button_class", v_str("tag-btn is-active is-extra")},
+		)
+		append(&tag_vals_dyn, val)
+		append(&extra_dyn, val)
+	}
+	tag_vals := tag_vals_dyn[:]
 	top_tags := tag_vals[:top_count]
 	extra_tags := extra_dyn[:]
 	ticker_dyn := make([dynamic]Value)
@@ -695,14 +727,14 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	has_filter := len(q) > 0 || selected_count > 0 || len(author) > 0
 	has_selected := selected_count > 0
 	selected_tag_val := len(selected_tags) == 1 ? selected_tags[0] : legacy_tag
-	tag_all_href := theme_query_href(base_path, q, "", "", author, sort, 1)
+	tag_all_href := theme_home_filter_href(q, "", "", author, sort, 1)
 	latest_href := theme_query_href(base_path, q, tags_csv, tag_mode, author, "", 1)
 	popular_href := theme_query_href(base_path, q, tags_csv, tag_mode, author, "popular", 1)
 	prev_href := theme_query_href(base_path, q, tags_csv, tag_mode, author, sort, cur_page - 1)
 	next_href := theme_query_href(base_path, q, tags_csv, tag_mode, author, sort, cur_page + 1)
-	mode_or_href := theme_query_href(base_path, q, tags_csv, "or", author, sort, 1)
-	mode_and_href := theme_query_href(base_path, q, tags_csv, "and", author, sort, 1)
-	mode_toggle_href := theme_query_href(base_path, q, tags_csv, tag_mode == "and" ? "or" : "and", author, sort, 1)
+	mode_or_href := theme_home_filter_href(q, tags_csv, "or", author, sort, 1)
+	mode_and_href := theme_home_filter_href(q, tags_csv, "and", author, sort, 1)
+	mode_toggle_href := theme_home_filter_href(q, tags_csv, tag_mode == "and" ? "or" : "and", author, sort, 1)
 	manifest_val, has_manifest := theme_manifest_value(stats_text)
 	obj_put(&root, "home", v_obj(
 		Pair{"heading", v_str(heading)},

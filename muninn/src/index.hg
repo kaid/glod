@@ -4,12 +4,13 @@ import app "muninn:lib"
 PAGE_SIZE :: 8
 
 Tag_Item :: struct {
-	name:  string,
-	slug:  string,
-	href:  string,
-	count: int,
-	count_text: string,
-	class: string,
+	name:        string,
+	slug:        string,
+	href:        string,
+	filter_href: string,
+	count:       int,
+	count_text:  string,
+	class:       string,
 }
 
 Story_Card :: struct {
@@ -34,6 +35,9 @@ State :: struct {
 	searching:    bool,
 	query:        string,
 	tag:          string,
+	tags_param:   string,
+	tag_mode:     string,
+	tag_selected_count: int,
 	author:       string,
 	sort:         string,
 	has_author:   bool,
@@ -65,6 +69,9 @@ Props :: struct {
 	searching:    bool,
 	query:        string,
 	tag:          string,
+	tags_param:   string,
+	tag_mode:     string,
+	tag_selected_count: int,
 	author:       string,
 	sort:         string,
 	has_author:   bool,
@@ -90,13 +97,36 @@ Props :: struct {
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	q := app.trim(hg.load_query(req, "q"))
-	tag := app.trim(hg.load_query(req, "tag"))
+	legacy_tag := app.trim(hg.load_query(req, "tag"))
 	author := app.trim(hg.load_query(req, "author"))
 	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
 	if sort != "popular" do sort = ""
+	tag_mode := strings.to_lower(app.trim(hg.load_query(req, "tag_mode")), context.allocator)
+	if tag_mode != "and" do tag_mode = "or"
 	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
 	if page < 1 do page = 1
-	stories, total, cur_page := app.feed_query(page, PAGE_SIZE, tag, q, author, sort)
+	selected := make([dynamic]string, 0, 4)
+	add_tag :: proc(out: ^[dynamic]string, raw: string) {
+		slug := app.trim(raw)
+		if len(slug) == 0 do return
+		for existing in out^ { if existing == slug do return }
+		append(out, slug)
+	}
+	raw_tags := app.trim(hg.load_query(req, "tags"))
+	if len(raw_tags) > 0 {
+		for piece in strings.split(raw_tags, ",", context.allocator) do add_tag(&selected, piece)
+	}
+	if len(legacy_tag) > 0 do add_tag(&selected, legacy_tag)
+	selected_tags := selected[:]
+	tags_b := strings.builder_make()
+	for slug, si in selected_tags {
+		if si > 0 do strings.write_byte(&tags_b, ',')
+		strings.write_string(&tags_b, slug)
+	}
+	tags_csv := strings.to_string(tags_b)
+	selected_count := len(selected_tags)
+	tag := len(selected_tags) == 1 ? selected_tags[0] : legacy_tag
+	stories, total, cur_page := app.feed_query(page, PAGE_SIZE, "", q, author, sort, selected_tags, tag_mode)
 
 	cards := make([]Story_Card, len(stories))
 	for s, i in stories {
@@ -125,30 +155,50 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		}
 	}
 
-	all_tags := app.list_tags_with_counts()
+	all_tags := app.list_public_tags()
 	tags := make([]Tag_Item, len(all_tags))
-	tag_label := tag
+	tag_label_b := strings.builder_make()
+	for slug, si in selected_tags {
+		label := slug
+		for t in all_tags { if t.slug == slug { label = t.name; break } }
+		if si > 0 do strings.write_string(&tag_label_b, " + ")
+		strings.write_string(&tag_label_b, label)
+	}
+	tag_label := strings.to_string(tag_label_b)
 	for t, i in all_tags {
+		selected := false
+		for slug in selected_tags { if slug == t.slug do selected = true }
 		cls := "tag-chip"
-		if t.slug == tag do cls = "tag-chip is-active"
-		if t.slug == tag do tag_label = t.name
+		if selected do cls = "tag-chip is-active"
+		toggled := make([dynamic]string, 0, len(selected_tags) + 1)
+		found := false
+		for slug in selected_tags {
+			if slug == t.slug { found = true; continue }
+			append(&toggled, slug)
+		}
+		if !found do append(&toggled, t.slug)
+		th := strings.builder_make()
+		for slug, ti in toggled { if ti > 0 do strings.write_byte(&th, ','); strings.write_string(&th, slug) }
+		toggle_csv := strings.to_string(th)
+		toggle_mode := len(toggled) >= 2 ? tag_mode : "or"
 		tags[i] = Tag_Item{
-			name       = t.name,
-			slug       = t.slug,
-			href       = app.tag_href(t.slug),
-			count      = t.count,
-			count_text = fmt.tprintf("%d", t.count),
-			class      = cls,
+			name        = t.name,
+			slug        = t.slug,
+			href        = app.tag_href(t.slug),
+			filter_href = app.feed_tags_href(q, toggle_csv, toggle_mode, author, sort, 1),
+			count       = t.count,
+			count_text  = fmt.tprintf("%d", t.count),
+			class       = cls,
 		}
 	}
 
-	has_filter := len(q) > 0 || len(tag) > 0 || len(author) > 0
+	has_filter := len(q) > 0 || selected_count > 0 || len(author) > 0
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
 	heading := "Latest stories"
 	if len(q) > 0 {
 		heading = fmt.tprintf("Search results for “%s”", q)
-	} else if len(tag) > 0 {
+	} else if selected_count > 0 {
 		heading = fmt.tprintf("#%s", tag_label)
 	} else if len(author) > 0 {
 		heading = fmt.tprintf("Stories by @%s", author)
@@ -164,7 +214,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	head_title := "Muninn — Ideas worth reading"
 	if len(q) > 0 {
 		head_title = fmt.tprintf("Search: %s — Muninn", q)
-	} else if len(tag) > 0 {
+	} else if selected_count > 0 {
 		head_title = fmt.tprintf("#%s — Muninn", tag_label)
 	} else if len(author) > 0 {
 		head_title = fmt.tprintf("Stories by @%s — Muninn", author)
@@ -181,18 +231,21 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		searching   = len(q) > 0,
 		query       = q,
 		tag         = tag,
+		tags_param  = tags_csv,
+		tag_mode    = tag_mode,
+		tag_selected_count = selected_count,
 		author      = author,
 		sort        = sort,
 		has_author  = len(author) > 0,
 		author_label = len(author) > 0 ? fmt.tprintf("Filtered to @%s", author) : "",
-		latest_href = app.feed_href(q, tag, 1, author, ""),
-		popular_href = app.feed_href(q, tag, 1, author, "popular"),
+		latest_href = app.feed_tags_href(q, tags_csv, tag_mode, author, "", 1),
+		popular_href = app.feed_tags_href(q, tags_csv, tag_mode, author, "popular", 1),
 		latest_class = sort == "" ? "sort-link is-active" : "sort-link",
 		popular_class = sort == "popular" ? "sort-link is-active" : "sort-link",
 		has_prev    = cur_page > 1,
 		has_next    = cur_page < pages,
-		prev_href   = app.feed_href(q, tag, cur_page - 1, author, sort),
-		next_href   = app.feed_href(q, tag, cur_page + 1, author, sort),
+		prev_href   = app.feed_tags_href(q, tags_csv, tag_mode, author, sort, cur_page - 1),
+		next_href   = app.feed_tags_href(q, tags_csv, tag_mode, author, sort, cur_page + 1),
 		page_label  = fmt.tprintf("Page %d of %d", cur_page, pages),
 		empty_title = empty_title,
 		empty_text  = empty_text,
@@ -213,6 +266,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.searching = props.searching
 	ctx.query = props.query
 	ctx.tag = props.tag
+	ctx.tags_param = props.tags_param
+	ctx.tag_mode = props.tag_mode
+	ctx.tag_selected_count = props.tag_selected_count
 	ctx.author = props.author
 	ctx.sort = props.sort
 	ctx.has_author = props.has_author
@@ -253,8 +309,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<span class="section-label">{ctx.heading}</span>
 					</div>
 					<form class="search-form" method="GET" action="/">
-						{#if len(ctx.tag) > 0}
-							<input type="hidden" name="tag" value={ctx.tag} />
+						{#if len(ctx.tags_param) > 0}
+							<input type="hidden" name="tags" value={ctx.tags_param} />
+							{#if ctx.tag_mode == "and"}<input type="hidden" name="tag_mode" value="and" />{/if}
 						{/if}
 						<div class="search-field">
 							<SearchInput name="q" value={ctx.query} placeholder="Search stories" aria_label="Search stories" input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
@@ -265,6 +322,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</form>
 				</div>
 				<div class="feed-tools">
+					{#each ctx.tags as tag}
+						<a class={tag.class} href={tag.filter_href}>{tag.name} <span class="n">{tag.count_text}</span></a>
+					{/each}
 					{#if ctx.has_author}
 						<span class="feed-filter-label">{ctx.author_label}</span>
 					{/if}
