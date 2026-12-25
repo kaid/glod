@@ -16,6 +16,12 @@ State :: struct {
 	data_editor_content: string,
 	data_link_url: string,
 	data_tag_field: string,
+	accept: string,
+	data_avatar_input: string,
+	data_media_input: string,
+	data_media_replace: string,
+	data_cover_input: string,
+	data_image_input: string,
 }
 
 Props :: struct {
@@ -33,6 +39,12 @@ Props :: struct {
 	data_editor_content: string,
 	data_link_url: string,
 	data_tag_field: string,
+	accept: string,
+	data_avatar_input: string,
+	data_media_input: string,
+	data_media_replace: string,
+	data_cover_input: string,
+	data_image_input: string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -50,10 +62,16 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.data_editor_content = len(props.data_editor_content) > 0 ? props.data_editor_content : "__HUGINN_OMIT__"
 	ctx.data_link_url = len(props.data_link_url) > 0 ? props.data_link_url : "__HUGINN_OMIT__"
 	ctx.data_tag_field = len(props.data_tag_field) > 0 ? props.data_tag_field : "__HUGINN_OMIT__"
+	ctx.accept = len(props.accept) > 0 ? props.accept : "__HUGINN_OMIT__"
+	ctx.data_avatar_input = len(props.data_avatar_input) > 0 ? props.data_avatar_input : "__HUGINN_OMIT__"
+	ctx.data_media_input = len(props.data_media_input) > 0 ? props.data_media_input : "__HUGINN_OMIT__"
+	ctx.data_media_replace = len(props.data_media_replace) > 0 ? props.data_media_replace : "__HUGINN_OMIT__"
+	ctx.data_cover_input = len(props.data_cover_input) > 0 ? props.data_cover_input : "__HUGINN_OMIT__"
+	ctx.data_image_input = len(props.data_image_input) > 0 ? props.data_image_input : "__HUGINN_OMIT__"
 }
 </script>
 <template>
-	<input class={ctx.class} id={ctx.id} name={ctx.name} type={ctx.type} value={ctx.value} placeholder={ctx.placeholder} autocomplete={ctx.autocomplete} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} aria-label={ctx.aria_label} data-slot="input" data-editor-content={ctx.data_editor_content} data-link-url={ctx.data_link_url} data-tag-field={ctx.data_tag_field} />
+	<input class={ctx.class} id={ctx.id} name={ctx.name} type={ctx.type} value={ctx.value} placeholder={ctx.placeholder} autocomplete={ctx.autocomplete} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} aria-label={ctx.aria_label} data-slot="input" accept={ctx.accept} data-avatar-input={ctx.data_avatar_input} data-media-input={ctx.data_media_input} data-media-replace={ctx.data_media_replace} data-cover-input={ctx.data_cover_input} data-image-input={ctx.data_image_input} data-editor-content={ctx.data_editor_content} data-link-url={ctx.data_link_url} data-tag-field={ctx.data_tag_field} />
 </template>
 <style>
 </style>

@@ -291,7 +291,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<button class="editor-icon-btn" type="button" data-editor-redo="1" disabled="disabled" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#redo"></use></svg></button>
 						</div>
 					</div>
-					<input type="file" accept="image/*" data-image-input="1" style="display:none" />
+					<Input extra_class="is-hidden" type="file" accept="image/*" data-image-input="1" />
 					<Textarea extra_class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body} />
 					<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Write the page..."></div>
 					<div class="slash-menu is-hidden" data-slash-menu="1">

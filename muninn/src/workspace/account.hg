@@ -233,7 +233,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 					<div class="avatar-controls">
 						<input type="hidden" name="avatar" value={ctx.avatar} data-avatar-value="1" />
-						<input class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
+						<Input extra_class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
 						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><Icon name="upload" size="sm" /><span>Upload photo</span></button>
 						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><Icon name="x" size="sm" /><span>Remove</span></button>
 						<p class="avatar-hint">PNG, JPEG, WebP or GIF, up to 5MB.</p>
@@ -302,22 +302,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 				{/if}
 				<div class="pref-list">
-					<label class="pref-row" for="pref-comments">
-						<input id="pref-comments" type="checkbox" name="notify_comments" value="1" checked={ctx.pref_comments} />
-						<span class="pref-text"><strong>Comments on my stories</strong><span class="pref-desc">New responses on stories you wrote.</span></span>
-					</label>
-					<label class="pref-row" for="pref-replies">
-						<input id="pref-replies" type="checkbox" name="notify_replies" value="1" checked={ctx.pref_replies} />
-						<span class="pref-text"><strong>Replies to my responses</strong><span class="pref-desc">When someone replies to a comment you posted.</span></span>
-					</label>
-					<label class="pref-row" for="pref-mentions">
-						<input id="pref-mentions" type="checkbox" name="notify_mentions" value="1" checked={ctx.pref_mentions} />
-						<span class="pref-text"><strong>Mentions</strong><span class="pref-desc">When someone mentions you with @username in a response.</span></span>
-					</label>
-					<label class="pref-row" for="pref-editorial">
-						<input id="pref-editorial" type="checkbox" name="notify_editorial" value="1" checked={ctx.pref_editorial} />
-						<span class="pref-text"><strong>Editorial updates</strong><span class="pref-desc">Review submissions, approvals, change requests, and editor assignments.</span></span>
-					</label>
+					<Checkbox id="pref-comments" name="notify_comments" value="1" checked={ctx.pref_comments ? "1" : ""} label="Comments on my stories" description="New responses on stories you wrote." extra_class="pref-row" />
+					<Checkbox id="pref-replies" name="notify_replies" value="1" checked={ctx.pref_replies ? "1" : ""} label="Replies to my responses" description="When someone replies to a comment you posted." extra_class="pref-row" />
+					<Checkbox id="pref-mentions" name="notify_mentions" value="1" checked={ctx.pref_mentions ? "1" : ""} label="Mentions" description="When someone mentions you with @username in a response." extra_class="pref-row" />
+					<Checkbox id="pref-editorial" name="notify_editorial" value="1" checked={ctx.pref_editorial ? "1" : ""} label="Editorial updates" description="Review submissions, approvals, change requests, and editor assignments." extra_class="pref-row" />
 				</div>
 				<div class="settings-actions">
 					<Button label="Save notification preferences" variant="default" size="sm" type="submit" />

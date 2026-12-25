@@ -130,7 +130,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 			<form class="admin-theme-upload-form" method="POST" action="/workspace/settings/themes" enctype="multipart/form-data" data-ui-id="theme.install">
 				<input type="hidden" name="intent" value="install" />
-				<input class="admin-theme-file" type="file" name="package" accept=".gz,.tgz,.tar.gz" required="required" />
+				<Input extra_class="admin-theme-file" type="file" name="package" accept=".gz,.tgz,.tar.gz" required="required" />
 				<button class={ctx.button_class} type="submit">Install package</button>
 			</form>
 		</section>
