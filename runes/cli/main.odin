@@ -19,6 +19,7 @@ main :: proc() {
 	theme_path := ""
 	preflight := true
 	unlayered_utilities := false
+	theme_package := false
 
 	i := 2
 	for i < len(args) {
@@ -56,6 +57,9 @@ main :: proc() {
 			i += 1
 		} else if a == "--unlayered-utilities" || a == "--unlayered" {
 			unlayered_utilities = true
+			i += 1
+		} else if a == "--theme-package" {
+			theme_package = true
 			i += 1
 		} else if a == "--help" || a == "-h" {
 			usage()
@@ -102,6 +106,7 @@ main :: proc() {
 		preflight = preflight,
 		theme_css = theme_css,
 		unlayered_utilities = unlayered_utilities,
+		theme_package = theme_package,
 	})
 
 	parent := parent_dir(out_path)
@@ -123,7 +128,7 @@ parent_dir :: proc(path: string) -> string {
 }
 
 usage :: proc() {
-	fmt.eprintln("usage: rune build [--content <dir>]... [--safelist <file>]... [--out <file>] [--theme <css>] [--no-preflight] [--unlayered-utilities]")
+	fmt.eprintln("usage: rune build [--content <dir>]... [--safelist <file>]... [--out <file>] [--theme <css>] [--no-preflight] [--unlayered-utilities] [--theme-package]")
 }
 
 fail :: proc(message: string) {

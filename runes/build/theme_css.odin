@@ -112,10 +112,18 @@ theme_split_top_level :: proc(inner: string, callback: proc(decl: string, user: 
 	}
 }
 
+Theme_Tokens :: struct {
+	colors:   map[string]string,
+	radii:    map[string]string,
+	shadows:  map[string]string,
+	fonts:    map[string]string,
+	spacings: map[string]string,
+}
+
 Theme_Decl_Context :: struct {
 	inline_flag: bool,
 	out:         ^strings.Builder,
-	colors:      ^map[string]string,
+	tokens:      ^Theme_Tokens,
 }
 
 @(private = "file")
@@ -130,14 +138,18 @@ theme_add_theme_decl :: proc(decl: string, user: rawptr) {
 	strings.write_string(ctx.out, ": ")
 	strings.write_string(ctx.out, val)
 	strings.write_string(ctx.out, ";\n")
-	if strings.has_prefix(prop, "--color-") {
-		name := prop[len("--color-"):]
-		if theme_token_name_valid(name) {
-			resolved := ctx.inline_flag ? val : fmt.aprintf("var(%s)", prop)
-			if prev, exists := ctx.colors^[name]; exists do delete(prev)
-			ctx.colors^[name] = strings.clone(resolved, context.allocator)
-		}
+	register_family :: proc(prefix: string, prop, val: string, inline_flag: bool, target: ^map[string]string) {
+		if !strings.has_prefix(prop, prefix) do return
+		name := prop[len(prefix):]
+		if !theme_token_name_valid(name) do return
+		resolved := inline_flag ? val : fmt.aprintf("var(%s)", prop)
+		target^[strings.clone(name, context.allocator)] = strings.clone(resolved, context.allocator)
 	}
+	register_family("--color-", prop, val, ctx.inline_flag, &ctx.tokens.colors)
+	register_family("--radius-", prop, val, ctx.inline_flag, &ctx.tokens.radii)
+	register_family("--shadow-", prop, val, ctx.inline_flag, &ctx.tokens.shadows)
+	register_family("--font-", prop, val, ctx.inline_flag, &ctx.tokens.fonts)
+	register_family("--spacing-", prop, val, ctx.inline_flag, &ctx.tokens.spacings)
 }
 
 @(private = "file")
@@ -180,8 +192,12 @@ theme_find_block_end :: proc(css: string, open_brace: int) -> int {
 // Parse @theme / @theme inline / @utility blocks from theme CSS. Returns the
 // remaining CSS (with @theme blocks replaced by :root custom properties and
 // @utility blocks removed) plus registered color tokens and custom utilities.
-extract_theme_css :: proc(css: string) -> (out_css: string, colors: map[string]string, utilities: map[string]string) {
-	colors = make(map[string]string)
+extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens, utilities: map[string]string) {
+	tokens.colors = make(map[string]string)
+	tokens.radii = make(map[string]string)
+	tokens.shadows = make(map[string]string)
+	tokens.fonts = make(map[string]string)
+	tokens.spacings = make(map[string]string)
 	utilities = make(map[string]string)
 	b := strings.builder_make()
 	i := 0
@@ -276,7 +292,7 @@ extract_theme_css :: proc(css: string) -> (out_css: string, colors: map[string]s
 			break
 		}
 		decl_b := strings.builder_make()
-		ctx := Theme_Decl_Context{inline_flag = inline_flag, out = &decl_b, colors = &colors}
+		ctx := Theme_Decl_Context{inline_flag = inline_flag, out = &decl_b, tokens = &tokens}
 		theme_split_top_level(css[k + 1:end], theme_add_theme_decl, &ctx)
 		if strings.builder_len(decl_b) > 0 {
 			strings.write_string(&b, ":root {\n")
@@ -286,5 +302,5 @@ extract_theme_css :: proc(css: string) -> (out_css: string, colors: map[string]s
 		strings.builder_destroy(&decl_b)
 		i = end + 1
 	}
-	return strings.to_string(b), colors, utilities
+	return strings.to_string(b), tokens, utilities
 }

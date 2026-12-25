@@ -8,6 +8,7 @@ Generate_Options :: struct {
 	preflight:             bool,
 	theme_css:             string,
 	unlayered_utilities:   bool,
+	theme_package:         bool,
 }
 
 Generate_Result :: struct {
@@ -342,7 +343,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	rules := make([dynamic]Generated_Rule)
 	defer delete(rules)
 	needs_animations := false
-	cleaned_theme_css, custom_colors, custom_utilities := extract_theme_css(opts.theme_css)
+	cleaned_theme_css, theme_tokens, custom_utilities := extract_theme_css(opts.theme_css)
 
 	for raw_token in candidates {
 		token := strings.trim_space(raw_token)
@@ -351,8 +352,12 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		seen[strings.clone(token, context.temp_allocator)] = true
 		mods, base, vok := parse_variants(token)
 		if !vok do continue
-		decl := apply_utility(base, &custom_colors, &custom_utilities)
+		decl := apply_utility(base, &theme_tokens, &custom_utilities)
 		if !decl.ok do continue
+		if opts.theme_package {
+			_, is_custom := custom_utilities[base]
+			if !is_custom do continue
+		}
 
 		prefix_b := strings.builder_make()
 		suffix_b := strings.builder_make()
@@ -400,23 +405,25 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	})
 
 	out := strings.builder_make()
-	if opts.unlayered_utilities {
-		strings.write_string(&out, "@layer rune.theme, rune.base;\n")
-	} else {
-		strings.write_string(&out, "@layer rune.theme, rune.base, rune.utilities;\n")
+	if !opts.theme_package {
+		if opts.unlayered_utilities {
+			strings.write_string(&out, "@layer rune.theme, rune.base;\n")
+		} else {
+			strings.write_string(&out, "@layer rune.theme, rune.base, rune.utilities;\n")
+		}
+		strings.write_string(&out, THEME_DEFAULT)
+		strings.write_byte(&out, '\n')
 	}
-	strings.write_string(&out, THEME_DEFAULT)
-	strings.write_byte(&out, '\n')
 	if len(cleaned_theme_css) > 0 {
 		strings.write_string(&out, cleaned_theme_css)
 		strings.write_byte(&out, '\n')
 	}
-	if opts.preflight {
+	if opts.preflight && !opts.theme_package {
 		strings.write_string(&out, PREFLIGHT_CSS)
 		strings.write_byte(&out, '\n')
 	}
-	if !opts.unlayered_utilities do strings.write_string(&out, "@layer rune.utilities {\n")
-	indent := opts.unlayered_utilities ? "" : "  "
+	if !opts.unlayered_utilities && !opts.theme_package do strings.write_string(&out, "@layer rune.utilities {\n")
+	indent := (opts.unlayered_utilities || opts.theme_package) ? "" : "  "
 	if len(rules) > 0 {
 		current_media := ""
 		for r in rules {
@@ -439,7 +446,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		strings.write_string(&out, "@keyframes rune-pulse { 50% { opacity: 0.5; } }\n")
 		strings.write_string(&out, "@keyframes rune-bounce { 0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); } 50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); } }\n")
 	}
-	if !opts.unlayered_utilities do strings.write_string(&out, "}\n")
+	if !opts.unlayered_utilities && !opts.theme_package do strings.write_string(&out, "}\n")
 
 	for r in rules {
 		delete(r.token)

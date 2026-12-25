@@ -327,3 +327,40 @@ test_scanner_supports_js_ts_sources :: proc(t: ^testing.T) {
 	testing.expect(t, !rbuild.scan_ext_supported("styles.css"))
 	testing.expect(t, !rbuild.scan_ext_supported("payload.json"))
 }
+
+@(test)
+test_css_first_theme_token_families :: proc(t: ^testing.T) {
+	theme := `@theme inline {
+		--radius-card: 1.25rem;
+		--shadow-card: 0 10px 30px rgba(0, 0, 0, .2);
+		--font-display: "Charter", Georgia, serif;
+		--spacing-gutter: 1.5rem;
+	}
+	@theme {
+		--radius-panel: 0.75rem;
+	}`
+	res := rbuild.generate_css([]string{"rounded-card", "rounded-panel", "shadow-card", "font-display", "p-gutter", "gap-gutter", "m-gutter"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "border-radius: 1.25rem"))
+	testing.expect(t, strings.contains(res.css, "border-radius: var(--radius-panel)"))
+	testing.expect(t, strings.contains(res.css, "box-shadow: 0 10px 30px rgba(0, 0, 0, .2)"))
+	testing.expect(t, strings.contains(res.css, "font-family: \"Charter\", Georgia, serif"))
+	testing.expect(t, strings.contains(res.css, "padding: 1.5rem"))
+	testing.expect(t, strings.contains(res.css, "gap: 1.5rem"))
+	testing.expect(t, strings.contains(res.css, "margin: 1.5rem"))
+}
+
+@(test)
+test_theme_package_mode :: proc(t: ^testing.T) {
+	theme := `.theme-demo { --background: #fff; }
+.theme-demo .card { color: var(--background); }
+@utility demo-badge { border-radius: 999px; }`
+	res := rbuild.generate_css([]string{"flex", "p-4", "demo-badge", "hover:demo-badge"}, rbuild.Generate_Options{theme_css = theme, theme_package = true, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ".theme-demo .card"))
+	testing.expect(t, strings.contains(res.css, ".demo-badge {"))
+	testing.expect(t, strings.contains(res.css, ".hover\\:demo-badge:hover {"))
+	testing.expect(t, !strings.contains(res.css, "THEME_DEFAULT"))
+	testing.expect(t, !strings.contains(res.css, "@layer rune.theme"))
+	testing.expect(t, !strings.contains(res.css, ".p-4 {"))
+	testing.expect(t, !strings.contains(res.css, ".flex {"))
+	testing.expect(t, !strings.contains(res.css, "@utility"))
+}

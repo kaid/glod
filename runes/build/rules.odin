@@ -64,8 +64,11 @@ arbitrary_inner :: proc(value: string) -> (string, bool) {
 	return inner, true
 }
 
-spacing_css :: proc(value: string, negative: bool) -> (string, bool) {
+spacing_css :: proc(value: string, negative: bool, custom_spacings: ^map[string]string = nil) -> (string, bool) {
 	if len(value) == 0 do return "", false
+	if custom_spacings != nil {
+		if v, ok := custom_spacings^[value]; ok do return v, true
+	}
 	raw := ""
 	if value == "0" {
 		return "0", true
@@ -237,7 +240,10 @@ font_size_css :: proc(name: string) -> (size, line_height: string, ok: bool) {
 	return "", "", false
 }
 
-radius_css :: proc(value: string) -> (string, bool) {
+radius_css :: proc(value: string, custom_radii: ^map[string]string = nil) -> (string, bool) {
+	if custom_radii != nil {
+		if v, ok := custom_radii^[value]; ok do return v, true
+	}
 	switch value {
 	case "none": return "0px", true
 	case "sm": return "var(--radius-sm, 0.125rem)", true
@@ -253,7 +259,10 @@ radius_css :: proc(value: string) -> (string, bool) {
 	return "", false
 }
 
-shadow_css :: proc(value: string) -> (string, bool) {
+shadow_css :: proc(value: string, custom_shadows: ^map[string]string = nil) -> (string, bool) {
+	if custom_shadows != nil {
+		if v, ok := custom_shadows^[value]; ok do return v, true
+	}
 	switch value {
 	case "": return "var(--shadow, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1))", true
 	case "none": return "none", true
@@ -268,7 +277,7 @@ shadow_css :: proc(value: string) -> (string, bool) {
 	return "", false
 }
 
-apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool) -> (priority: int, ok: bool) {
+apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool, custom_spacings: ^map[string]string = nil) -> (priority: int, ok: bool) {
 	negative := len(b) > 0 && b[0] == '-'
 	body := negative ? b[1:] : b
 	is_margin := false
@@ -332,7 +341,7 @@ apply_spacing :: proc(b: string, bldr: ^strings.Builder, important: bool) -> (pr
 		if side == "x" || side == "y" do return base + 1, true
 		return base + 2, true
 	}
-	css, vok := spacing_css(value, negative)
+	css, vok := spacing_css(value, negative, custom_spacings)
 	if !vok do return 0, false
 	emit_decl(bldr, prop, css, important)
 	base := is_margin ? 20 : 10
@@ -381,10 +390,22 @@ blur_value :: proc(value: string) -> (string, bool) {
 	return "", false
 }
 
-apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, custom_utilities: ^map[string]string = nil) -> Rule_Decl {
+apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilities: ^map[string]string = nil) -> Rule_Decl {
 	important := len(base) > 0 && base[0] == '!'
 	b := important ? base[1:] : base
 	if len(b) == 0 do return {}
+	custom_colors: ^map[string]string = nil
+	custom_radii: ^map[string]string = nil
+	custom_shadows: ^map[string]string = nil
+	custom_fonts: ^map[string]string = nil
+	custom_spacings: ^map[string]string = nil
+	if tokens != nil {
+		custom_colors = &tokens.colors
+		custom_radii = &tokens.radii
+		custom_shadows = &tokens.shadows
+		custom_fonts = &tokens.fonts
+		custom_spacings = &tokens.spacings
+	}
 	if custom_utilities != nil {
 		if decls, ok := custom_utilities^[b]; ok && len(decls) > 0 {
 			return Rule_Decl{decls = decls, priority = 100, ok = true}
@@ -544,7 +565,7 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 	// Padding/margin.
 	{
 		bldr := strings.builder_make()
-		if prio, ok := apply_spacing(b, &bldr, important); ok {
+		if prio, ok := apply_spacing(b, &bldr, important, custom_spacings); ok {
 			return Rule_Decl{decls = strings.to_string(bldr), priority = prio, ok = true}
 		}
 	}
@@ -553,7 +574,7 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 	for prefix in ([]string{"gap-x-", "gap-y-", "gap-"}) {
 		if starts_with(b, prefix) {
 			val := after_prefix(b, prefix)
-			css, ok := spacing_css(val, false)
+			css, ok := spacing_css(val, false, custom_spacings)
 			if !ok do return {}
 			bldr := strings.builder_make()
 			prop := "gap"
@@ -568,7 +589,7 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 	for prefix in ([]string{"space-y-", "space-x-"}) {
 		if starts_with(b, prefix) {
 			val := after_prefix(b, prefix)
-			css, ok := spacing_css(val, false)
+			css, ok := spacing_css(val, false, custom_spacings)
 			if !ok do return {}
 			bldr := strings.builder_make()
 			prop := prefix == "space-y-" ? "margin-top" : "margin-left"
@@ -726,6 +747,12 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 	}
 	if starts_with(b, "font-") {
 		val := after_prefix(b, "font-")
+		if custom_fonts != nil {
+			if css, ok := custom_fonts^[val]; ok {
+				bldr := strings.builder_make(); emit_decl(&bldr, "font-family", css, important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 41, ok = true}
+			}
+		}
 		weights := []string{"thin", "extralight", "light", "normal", "medium", "semibold", "bold", "extrabold", "black"}
 		if is_one(val, weights) {
 			css := val
@@ -890,7 +917,7 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 				break
 			}
 		}
-		if css, ok := radius_css(r); ok {
+		if css, ok := radius_css(r, custom_radii); ok {
 			prop := "border-radius"
 			bldr := strings.builder_make()
 			if side == "t" {
@@ -948,8 +975,14 @@ apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, cus
 	if starts_with(b, "shadow") {
 		val := after_prefix(b, "shadow-")
 		if b == "shadow" do val = ""
+		if custom_shadows != nil {
+			if css, ok := custom_shadows^[val]; ok {
+				bldr := strings.builder_make(); emit_decl(&bldr, "box-shadow", css, important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 53, ok = true}
+			}
+		}
 		if is_one(val, []string{"", "sm", "md", "lg", "xl", "2xl", "inner", "none"}) || (val != "" && val[0] == '[') {
-			if css, ok := shadow_css(val); ok {
+			if css, ok := shadow_css(val, custom_shadows); ok {
 				bldr := strings.builder_make(); emit_decl(&bldr, "box-shadow", css, important)
 				return Rule_Decl{decls = strings.to_string(bldr), priority = 53, ok = true}
 			}
