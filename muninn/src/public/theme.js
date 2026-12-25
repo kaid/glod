@@ -97,16 +97,7 @@
     }
 
     var rows = $$('.row[data-tags]', home);
-    var totalBadge = $('[data-total-count]', home);
-    var latestNote = $('[data-latest-note]', home);
     var tagFilterEl = $('[data-tag-filter]', home);
-    var rowsEmpty = $('[data-rows-empty]', home);
-    var rowsEmptyText = $('[data-rows-empty-text]', home);
-    var defaultLatestNote = latestNote ? latestNote.textContent : '';
-    var TOP_TAGS = 5;
-    var selectedTags = new Set();
-    var matchMode = 'or';
-    var tagStats = [];
     var tagPanelOpen = false;
     var tagSearchValue = '';
     var rowObserver = null;
@@ -186,8 +177,10 @@
       var items = [];
       var tagline = String(tickerEl && tickerEl.getAttribute('data-tagline') || '').trim();
       var siteName = String(tickerEl && tickerEl.getAttribute('data-site-name') || '').trim();
+      var tagNames = normalizeTags(tickerEl && tickerEl.getAttribute('data-tags') || '');
+      if (!tagNames.length) tagNames = collectTags().slice(0, 5).map(function (tag) { return tag.name; });
       if (tagline) items.push(tagline);
-      collectTags().slice(0, 5).forEach(function (tag) { items.push('# ' + tag.name); });
+      tagNames.slice(0, 5).forEach(function (name) { items.push('# ' + name); });
       if (siteName) items.push(siteName);
       if (!items.length) items.push('MUNINN');
       return items;
@@ -239,178 +232,71 @@
       }
     }
 
-    /* Multi-select tag filter (OR / AND) */
-    function replayRow(row, index) {
-      row.style.setProperty('--i', String(index));
-      row.classList.remove('is-in');
-      void row.offsetWidth;
-      row.classList.add('is-in');
-    }
-    function tagButtonHtml(tag, extra) {
-      var on = selectedTags.has(tag.name);
-      return '<button class="tag-btn' + (extra ? ' is-extra' : '') + (on ? ' is-active' : '') + '" type="button" data-tag="' + escHtml(tag.name) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + escHtml(tag.name) + ' <span class="n">' + pad(tag.count) + '</span></button>';
-    }
-    function renderTagBar() {
-      if (!tagFilterEl || !alive()) return;
-      tagStats = collectTags();
-      var bar = $('[data-tag-bar]', tagFilterEl);
-      if (!bar) return;
-      var top = tagStats.slice(0, TOP_TAGS);
-      var topNames = new Set(top.map(function (t) { return t.name; }));
-      var extras = tagStats.filter(function (t) { return selectedTags.has(t.name) && !topNames.has(t.name); });
-      var html = '<button class="tag-btn tag-all' + (selectedTags.size === 0 ? ' is-active' : '') + '" type="button" data-tag-all aria-pressed="' + (selectedTags.size === 0 ? 'true' : 'false') + '">全部 <span class="n">' + pad(rows.length) + '</span></button>';
-      top.forEach(function (tag) { html += tagButtonHtml(tag, false); });
-      extras.forEach(function (tag) { html += tagButtonHtml(tag, true); });
-      if (selectedTags.size >= 2) {
-        html += '<button class="tag-btn tag-mode" type="button" data-tag-mode-toggle aria-label="Toggle tag match mode" title="' + (matchMode === 'and' ? '全部匹配 (AND)' : '任一匹配 (OR)') + '">' + (matchMode === 'and' ? 'AND' : 'OR') + '</button>';
-      }
-      html += '<button class="tag-btn tag-more' + (tagPanelOpen ? ' is-open' : '') + '" type="button" data-tag-more aria-expanded="' + (tagPanelOpen ? 'true' : 'false') + '" aria-controls="all-tags-panel">所有标签 <span class="n">' + pad(tagStats.length) + '</span> <span class="caret" aria-hidden="true">▾</span></button>';
-      bar.innerHTML = html;
-    }
-    function renderTagPanelList() {
-      if (!tagFilterEl || !alive()) return;
-      var list = $('[data-tag-panel-list]', tagFilterEl);
-      if (!list) return;
-      var q = tagSearchValue.trim().toLowerCase();
-      var filtered = tagStats.filter(function (t) { return !q || t.name.toLowerCase().indexOf(q) >= 0; });
-      if (!filtered.length) {
-        list.innerHTML = '<div class="tag-empty">没有匹配的标签</div>';
-      } else {
-        list.innerHTML = filtered.map(function (tag) {
-          var on = selectedTags.has(tag.name);
-          return '<button class="tag-choice" type="button" data-tag="' + escHtml(tag.name) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span class="tag-choice-name"><span class="tag-tick" aria-hidden="true">✓</span>' + escHtml(tag.name) + '</span><span class="tag-choice-count">' + pad(tag.count) + '</span></button>';
-        }).join('');
-      }
-      var selInfo = $('[data-tag-selected]', tagFilterEl);
-      if (selInfo) selInfo.textContent = selectedTags.size ? '已选 ' + selectedTags.size + ' 个' : '未选标签';
-      var searchClear = $('[data-tag-search-clear]', tagFilterEl);
-      if (searchClear) searchClear.hidden = tagSearchValue.length === 0;
-      $$('[data-tag-mode]', tagFilterEl).forEach(function (btn) {
-        btn.setAttribute('aria-pressed', btn.getAttribute('data-tag-mode') === matchMode ? 'true' : 'false');
-      });
-    }
-    function renderTagPanelVisibility() {
+    /* Server-rendered tag filter: links update URL query and fetch the home
+       fragment through Huginn soft navigation; this only handles the panel
+       open/search controls and no-op clear on the already-active state. */
+    function setPanelOpen(open) {
+      tagPanelOpen = !!open;
       if (!tagFilterEl || !alive()) return;
       var panel = $('[data-tag-panel]', tagFilterEl);
       if (panel) panel.hidden = !tagPanelOpen;
-      var search = $('[data-tag-search]', tagFilterEl);
-      if (search && search.value !== tagSearchValue) search.value = tagSearchValue;
-    }
-    function updateLatestNote(matched) {
-      if (!latestNote || !alive()) return;
-      if (selectedTags.size === 0) {
-        latestNote.textContent = defaultLatestNote;
-      } else {
-        var modeLabel = selectedTags.size >= 2 ? (matchMode === 'and' ? ' AND · ' : ' OR · ') : ' · ';
-        latestNote.textContent = '已选 ' + Array.from(selectedTags).join(' + ') + modeLabel + matched + ' 篇';
+      var more = $('[data-tag-more]', tagFilterEl);
+      if (more) {
+        more.classList.toggle('is-open', tagPanelOpen);
+        more.setAttribute('aria-expanded', tagPanelOpen ? 'true' : 'false');
       }
     }
-    function applyTagFilter() {
-      if (!alive()) return;
-      var any = selectedTags.size > 0;
-      var visibleIndex = 0;
-      rows.forEach(function (row) {
-        var tags = rowTags(row);
-        var match = true;
-        if (any) {
-          if (matchMode === 'and') {
-            selectedTags.forEach(function (tag) { if (tags.indexOf(tag) < 0) match = false; });
-          } else {
-            match = tags.some(function (tag) { return selectedTags.has(tag); });
-          }
-        }
-        if (match) {
-          var wasHidden = row.hidden;
-          row.hidden = false;
-          row.style.setProperty('--i', String(visibleIndex));
-          visibleIndex++;
-          if (wasHidden) {
-            if (reducedMotion) row.classList.add('is-in');
-            else replayRow(row, visibleIndex - 1);
-          }
-        } else {
-          row.hidden = true;
-          row.classList.remove('is-in');
-        }
+    function filterTagPanel() {
+      if (!tagFilterEl || !alive()) return;
+      var q = tagSearchValue.trim().toLowerCase();
+      var visible = 0;
+      $$('.tag-choice', tagFilterEl).forEach(function (choice) {
+        var name = String(choice.getAttribute('data-tag-name') || choice.textContent || '');
+        var match = !q || name.toLowerCase().indexOf(q) >= 0;
+        choice.hidden = !match;
+        if (match) visible++;
       });
-      if (totalBadge) totalBadge.textContent = pad(visibleIndex);
-      updateLatestNote(visibleIndex);
-      if (rowsEmpty) rowsEmpty.hidden = visibleIndex > 0;
-      if (rowsEmptyText && visibleIndex === 0) {
-        rowsEmptyText.textContent = matchMode === 'and' && selectedTags.size > 1
-          ? '没有同时包含这些标签的文章。'
-          : '没有匹配所选标签的文章。';
-      }
-      renderTagBar();
-      renderTagPanelList();
-    }
-    function setPanelOpen(open) {
-      tagPanelOpen = open;
-      renderTagBar();
-      renderTagPanelVisibility();
-      if (open) renderTagPanelList();
+      var empty = $('[data-tag-search-empty]', tagFilterEl);
+      if (empty) empty.hidden = visible > 0;
+      var clear = $('[data-tag-search-clear]', tagFilterEl);
+      if (clear) clear.hidden = tagSearchValue.length === 0;
     }
     function initTagFilter() {
       if (!tagFilterEl) return;
-      tagStats = collectTags();
-      tagFilterEl.innerHTML =
-        '<div class="tag-bar" data-tag-bar role="group" aria-label="按标签筛选"></div>' +
-        '<div class="tag-panel" id="all-tags-panel" data-tag-panel hidden role="dialog" aria-label="所有标签">' +
-          '<div class="tag-panel-head">' +
-            '<div class="tag-search-wrap">' +
-              '<input class="tag-search" data-tag-search type="search" placeholder="搜索标签…" aria-label="搜索标签" autocomplete="off">' +
-              '<button class="tag-search-clear" type="button" data-tag-search-clear aria-label="清空搜索" hidden>×</button>' +
-            '</div>' +
-            '<button class="tag-clear" type="button" data-tag-clear>清空</button>' +
-          '</div>' +
-          '<div class="tag-panel-list" data-tag-panel-list></div>' +
-          '<div class="tag-panel-foot">' +
-            '<div class="tag-mode-group" role="group" aria-label="标签匹配逻辑">' +
-              '<span class="tag-foot-label">匹配</span>' +
-              '<button class="tag-mode-opt" type="button" data-tag-mode="or" aria-pressed="true">任一 OR</button>' +
-              '<button class="tag-mode-opt" type="button" data-tag-mode="and" aria-pressed="false">全部 AND</button>' +
-            '</div>' +
-            '<span data-tag-selected>未选标签</span>' +
-          '</div>' +
-        '</div>';
+      var search = $('[data-tag-search]', tagFilterEl);
+      tagSearchValue = search ? String(search.value || '') : '';
       listen(tagFilterEl, 'click', function (event) {
         if (!alive()) return;
-        var btn = event.target && event.target.closest ? event.target.closest('button') : null;
-        if (!btn || !tagFilterEl.contains(btn)) return;
-        if (btn.hasAttribute('data-tag-search-clear')) {
+        var target = event.target && event.target.closest ? event.target.closest('button, a') : null;
+        if (!target || !tagFilterEl.contains(target)) return;
+        if (target.hasAttribute('data-tag-search-clear')) {
           tagSearchValue = '';
-          var searchInput = $('[data-tag-search]', tagFilterEl);
-          if (searchInput) { searchInput.value = ''; searchInput.focus(); }
-          renderTagPanelList();
+          var input = $('[data-tag-search]', tagFilterEl);
+          if (input) { input.value = ''; input.focus(); }
+          filterTagPanel();
           return;
         }
-        if (btn.hasAttribute('data-tag-all') || btn.hasAttribute('data-tag-clear')) {
-          selectedTags.clear();
-          applyTagFilter();
+        if (target.hasAttribute('data-tag-more')) {
+          setPanelOpen(!tagPanelOpen);
           return;
         }
-        if (btn.hasAttribute('data-tag-more')) { setPanelOpen(!tagPanelOpen); return; }
-        if (btn.hasAttribute('data-tag-mode-toggle')) {
-          matchMode = matchMode === 'and' ? 'or' : 'and';
-          applyTagFilter();
+        if (target.hasAttribute('data-tag-all') && target.classList.contains('is-active')) {
+          event.preventDefault();
           return;
         }
-        var mode = btn.getAttribute('data-tag-mode');
-        if (mode === 'or' || mode === 'and') {
-          matchMode = mode;
-          applyTagFilter();
+        if (target.hasAttribute('data-tag-mode-toggle') && target.getAttribute('aria-pressed') === 'true') {
+          event.preventDefault();
           return;
         }
-        var tag = btn.getAttribute('data-tag');
-        if (tag === null) return;
-        if (selectedTags.has(tag)) selectedTags.delete(tag); else selectedTags.add(tag);
-        applyTagFilter();
+        if (target.hasAttribute('data-tag-mode') && target.getAttribute('aria-pressed') === 'true') {
+          event.preventDefault();
+        }
       });
       listen(tagFilterEl, 'input', function (event) {
         if (!alive()) return;
         if (!event.target || !event.target.hasAttribute('data-tag-search')) return;
         tagSearchValue = event.target.value || '';
-        renderTagPanelList();
+        filterTagPanel();
       });
       listen(doc, 'click', function (event) {
         if (!alive() || !tagFilterEl.isConnected || !tagPanelOpen) return;
@@ -422,20 +308,8 @@
         if (!alive() || !tagFilterEl.isConnected) return;
         if (event.key === 'Escape' && tagPanelOpen) setPanelOpen(false);
       });
-      if (rowsEmpty) {
-        listen(rowsEmpty, 'click', function (event) {
-          if (!alive()) return;
-          var btn = event.target && event.target.closest ? event.target.closest('button') : null;
-          if (btn && btn.hasAttribute('data-tag-all')) {
-            selectedTags.clear();
-            applyTagFilter();
-          }
-        });
-      }
-      renderTagBar();
-      renderTagPanelVisibility();
-      renderTagPanelList();
-      applyTagFilter();
+      setPanelOpen(false);
+      filterTagPanel();
     }
     initTagFilter();
 
@@ -726,6 +600,7 @@
   /* ---- Page lifecycle sync across soft navigation ----------------------- */
   var activeHome = null;
   var activeHomeCleanup = null;
+  var activeHomeKey = null;
   var activeStory = null;
   var activeStoryCleanup = null;
   var currentPath = location.pathname;
@@ -733,9 +608,11 @@
   function syncThemePages() {
     refreshChromeRefs();
     var nextHome = $('[data-theme-home]');
-    if (nextHome !== activeHome) {
+    var locationKey = location.pathname + location.search;
+    if (nextHome !== activeHome || (nextHome && locationKey !== activeHomeKey)) {
       if (activeHomeCleanup) { try { activeHomeCleanup(); } catch (e) {} activeHomeCleanup = null; }
       activeHome = nextHome;
+      activeHomeKey = nextHome ? locationKey : null;
       if (nextHome) activeHomeCleanup = initHome(nextHome);
     }
     var nextStory = $('[data-story-body]');
@@ -774,6 +651,7 @@
 
   restoreCurtainOnLoad();
   syncThemePages();
+  doc.addEventListener('huginn:navigate', function () { syncThemePages(); });
   if (typeof MutationObserver === 'function') {
     var themeObserver = new MutationObserver(function () { syncThemePages(); });
     themeObserver.observe(doc.documentElement || doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-theme-home', 'data-theme-fragments'] });

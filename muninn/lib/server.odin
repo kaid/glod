@@ -1295,7 +1295,7 @@ fts_match_query :: proc(raw: string) -> string {
 }
 
 // Feed query with optional tag filter, full-text LIKE search and pagination.
-feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "") -> (out: []Story, total: int, effective_page: int) {
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "", tags: []string = nil, tag_mode := "") -> (out: []Story, total: int, effective_page: int) {
 	span := telemetry.begin_child_named("db.feed_query")
 	defer telemetry.span_end(span)
 	psize := page_size
@@ -1308,9 +1308,33 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", autho
 	tag_trim := strings.trim_space(tag_slug)
 	q_trim := strings.trim_space(query)
 	author_trim := strings.trim_space(author)
-	if len(tag_trim) > 0 {
-		strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
-		append(&binds, tag_trim)
+	tag_list := make([dynamic]string, 0, len(tags) + 1)
+	if len(tag_trim) > 0 do append(&tag_list, tag_trim)
+	for item in tags {
+		slug := strings.trim_space(item)
+		if len(slug) == 0 do continue
+		dup := false
+		for existing in tag_list {
+			if existing == slug do dup = true
+		}
+		if !dup do append(&tag_list, slug)
+	}
+	if len(tag_list) > 0 {
+		mode := strings.to_lower(strings.trim_space(tag_mode), context.allocator)
+		if mode == "and" {
+			for slug in tag_list {
+				strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
+				append(&binds, slug)
+			}
+		} else {
+			strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug IN (")
+			for slug, i in tag_list {
+				if i > 0 do strings.write_string(&where_b, ", ")
+				strings.write_byte(&where_b, '?')
+				append(&binds, slug)
+			}
+			strings.write_string(&where_b, "))")
+		}
 	}
 	if len(author_trim) > 0 {
 		strings.write_string(&where_b, " AND u.username = ? COLLATE NOCASE")
@@ -4538,13 +4562,22 @@ list_media_query :: proc(query := "", sort := "newest", page := 1, page_size := 
 	}
 	switch sort {
 	case "oldest":
-		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.modified_at < b.modified_at })
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool {
+			if a.modified_at != b.modified_at do return a.modified_at < b.modified_at
+			return a.name < b.name
+		})
 	case "name":
 		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.name < b.name })
 	case "size":
-		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.size > b.size })
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool {
+			if a.size != b.size do return a.size > b.size
+			return a.name < b.name
+		})
 	case:
-		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool { return a.modified_at > b.modified_at })
+		slice.sort_by(filtered[:], proc(a, b: Media_File) -> bool {
+			if a.modified_at != b.modified_at do return a.modified_at > b.modified_at
+			return a.name < b.name
+		})
 	}
 	total = len(filtered)
 	psize := page_size

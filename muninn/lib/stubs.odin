@@ -39,7 +39,7 @@ create_draft :: proc(author_id: i64, title, body: string) -> (i64, string) { _ =
 update_story_content :: proc(id, author_id: i64, title, body: string) -> string { _ = id; _ = author_id; _ = title; _ = body; return "unavailable in wasm" }
 publish_story :: proc(id, author_id: i64, title, body: string) -> (i64, string) { _ = id; _ = author_id; _ = title; _ = body; return 0, "unavailable in wasm" }
 unpublish_story :: proc(id, author_id: i64) -> string { _ = id; _ = author_id; return "unavailable in wasm" }
-feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "") -> (stories: []Story, total: int, effective_page: int) { _ = page; _ = page_size; _ = tag_slug; _ = query; _ = author; _ = sort; return nil, 0, 1 }
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "", tags: []string = nil, tag_mode := "") -> (stories: []Story, total: int, effective_page: int) { _ = page; _ = page_size; _ = tag_slug; _ = query; _ = author; _ = sort; _ = tags; _ = tag_mode; return nil, 0, 1 }
 list_tags_with_counts :: proc() -> []Tag_Info { return nil }
 set_story_tags :: proc(id, author_id: i64, raw: string) -> string { _ = id; _ = author_id; _ = raw; return "unavailable in wasm" }
 update_story_subtitle :: proc(id, author_id: i64, subtitle: string) -> string { _ = id; _ = author_id; _ = subtitle; return "unavailable in wasm" }

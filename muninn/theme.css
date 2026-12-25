@@ -1347,6 +1347,7 @@ font-family: var(--serif);
   font: 700 10px var(--mono);
   letter-spacing: .08em;
   text-transform: uppercase;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   transition: background .18s ease, color .18s ease;
@@ -1475,6 +1476,9 @@ font-family: var(--serif);
   letter-spacing: .08em;
   text-transform: uppercase;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .tag-clear:hover { background: var(--ochre); color: #0D0D0B; }
@@ -1502,6 +1506,7 @@ font-family: var(--serif);
   letter-spacing: .03em;
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
   transition: background .16s ease, color .16s ease, box-shadow .16s ease;
 }
 
@@ -1566,6 +1571,7 @@ font-family: var(--serif);
   font: 700 8.5px var(--mono);
   letter-spacing: .04em;
   cursor: pointer;
+  text-decoration: none;
 }
 
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .tag-mode-opt:hover { background: var(--paper-2); color: var(--ink); }

@@ -59,7 +59,7 @@
 	</section>
 	{/if}
 
-	<div class="ticker" aria-hidden="true" data-tagline="{ctx.site.tagline}" data-site-name="{ctx.site.name}">
+	<div class="ticker" aria-hidden="true" data-tagline="{ctx.site.tagline}" data-site-name="{ctx.site.name}" data-tags="{ctx.home.ticker_tags}">
 		<div class="ticker-track" data-ticker-track="1">
 			<div class="ticker-group">
 				{#each ctx.home.ticker_items as item}
@@ -81,7 +81,44 @@
 				<h2 class="latest-title" id="latest-title"><span>新章</span><span class="count-badge" data-total-count="1">{ctx.home.count_label}</span></h2>
 				{#if ctx.home.show_heading}<p class="latest-heading">{ctx.home.heading}</p>{/if}
 			</div>
-			<div class="tag-filter" data-tag-filter="1"></div>
+			<div class="tag-filter" data-tag-filter="1" data-tags="{ctx.home.tags_param}" data-tag-mode="{ctx.home.tag_mode}" data-selected-count="{ctx.home.tags_selected_count}">
+				<div class="tag-bar" data-tag-bar role="group" aria-label="按标签筛选">
+					<a class="{ctx.home.tag_all_class}" href="{ctx.home.tag_all_href}" data-tag-all aria-pressed="{ctx.home.tag_all_pressed}">全部 <span class="n">{ctx.home.count_label}</span></a>
+					{#each ctx.home.top_tags as tag}
+						<a class="{tag.button_class}" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}">{tag.name} <span class="n">{tag.count_label}</span></a>
+					{/each}
+					{#each ctx.home.extra_tags as tag}
+						<a class="{tag.button_class}" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}">{tag.name} <span class="n">{tag.count_label}</span></a>
+					{/each}
+					{#if ctx.home.show_tag_mode_toggle}
+						<a class="tag-btn tag-mode" href="{ctx.home.tag_mode_toggle_href}" data-tag-mode-toggle="1" aria-label="Toggle tag match mode" title="{ctx.home.tag_mode_title}">{ctx.home.tag_mode_label}</a>
+					{/if}
+					<button class="tag-btn tag-more" type="button" data-tag-more aria-expanded="false" aria-controls="all-tags-panel">所有标签 <span class="n">{ctx.home.all_tag_count_label}</span> <span class="caret" aria-hidden="true">▾</span></button>
+				</div>
+				<div class="tag-panel" id="all-tags-panel" data-tag-panel hidden role="dialog" aria-label="所有标签">
+					<div class="tag-panel-head">
+						<div class="tag-search-wrap">
+							<input class="tag-search" data-tag-search type="search" placeholder="搜索标签…" aria-label="搜索标签" autocomplete="off">
+							<button class="tag-search-clear" type="button" data-tag-search-clear aria-label="清空搜索" hidden>×</button>
+						</div>
+						<a class="tag-clear" href="{ctx.home.tag_all_href}" data-tag-all>清空</a>
+					</div>
+					<div class="tag-panel-list" data-tag-panel-list>
+						{#each ctx.home.tags as tag}
+							<a class="tag-choice" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}"><span class="tag-choice-name"><span class="tag-tick" aria-hidden="true">✓</span>{tag.name}</span><span class="tag-choice-count">{tag.count_label}</span></a>
+						{/each}
+						<div class="tag-empty" data-tag-search-empty hidden>没有匹配的标签</div>
+					</div>
+					<div class="tag-panel-foot">
+						<div class="tag-mode-group" role="group" aria-label="标签匹配逻辑">
+							<span class="tag-foot-label">匹配</span>
+							<a class="tag-mode-opt" href="{ctx.home.tag_mode_or_href}" data-tag-mode="or" aria-pressed="{ctx.home.tag_mode_or_pressed}">任一 OR</a>
+							<a class="tag-mode-opt" href="{ctx.home.tag_mode_and_href}" data-tag-mode="and" aria-pressed="{ctx.home.tag_mode_and_pressed}">全部 AND</a>
+						</div>
+						<span data-tag-selected>{ctx.home.tag_selected_text}</span>
+					</div>
+				</div>
+			</div>
 		</div>
 
 		{#if ctx.home.empty}
@@ -124,7 +161,7 @@
 
 		<div class="rows-empty" data-rows-empty="1" hidden="hidden">
 			<p data-rows-empty-text="1">没有匹配所选标签的文章。</p>
-			<button class="btn btn-square" type="button" data-tag-all="1">清空标签</button>
+			<a class="btn btn-square" href="{ctx.home.tag_all_href}" data-tag-all="1">清空标签</a>
 		</div>
 
 		{#if ctx.home.has_prev || ctx.home.has_next}

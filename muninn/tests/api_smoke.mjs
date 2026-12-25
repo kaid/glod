@@ -792,6 +792,18 @@ try {
 	assert(searchNone.includes('No matching stories.'));
 	let combined = await (await fetch(base + '/?tag=security&q=Safe')).text();
 	assert(stripMarks(combined).includes('Safe Title'));
+	// Multi-tag home filter: comma-separated slugs + tag_mode=or|and, no JSON API.
+	let tagOr = await (await fetch(base + '/?tags=security,life')).text();
+	assert(tagOr.includes('Safe Title') && tagOr.includes('Search Needle Story'), 'OR tag filter should include stories matching either tag');
+	assert(tagOr.includes('data-tag="security"') && tagOr.includes('data-tag="life"'), 'tag filter should render server-side tag links');
+	let tagAndMatch = await (await fetch(base + '/?tags=security,web-dev&tag_mode=and')).text();
+	assert(tagAndMatch.includes('Safe Title'), 'AND tag filter should include stories matching all tags');
+	let tagAndMiss = await (await fetch(base + '/?tags=security,life&tag_mode=and')).text();
+	assert(!tagAndMiss.includes('Safe Title') && !tagAndMiss.includes('Search Needle Story'), 'AND tag filter should exclude stories missing one tag');
+	assert(tagAndMiss.includes('No matching stories.'), 'empty AND result should render the empty state');
+	let tagFrag = await (await fetch(base + '/?tags=security', { headers: { 'X-Huginn-Fragment': '1' } })).text();
+	assert(tagFrag.includes('<template data-huginn-head>') && tagFrag.includes('huginn-theme-fragments'), 'home tag filter should be available as a theme fragment');
+	assert(tagFrag.includes('data-tag="security"') && tagFrag.includes('Safe Title'), 'home tag fragment should carry the filtered state');
 	let authorFilter = await (await fetch(base + '/?author=ada')).text();
 	assert(authorFilter.includes('Search Needle Story'));
 	let authorPage2 = await (await fetch(base + '/?author=ada&page=2')).text();

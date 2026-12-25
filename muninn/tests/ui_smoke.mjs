@@ -695,6 +695,8 @@ try {
 	const imgNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-image-input]' });
 	await send('DOM.setFileInputFiles', { nodeId: imgNode.nodeId, files: [tiny] });
 	await wait(`!!document.querySelector('[data-editor-content] figure img')`);
+	// Keep upload mtimes on distinct seconds so media ordering is deterministic.
+	await sleep(1100);
 	// Image selection toolbar: alt text edit.
 	await ev(`document.querySelector('[data-editor-content] figure img').click()`); await sleep(160);
 	assert(await ev(`!document.querySelector('[data-image-toolbar]').classList.contains('is-hidden')`), 'image toolbar not visible');
@@ -712,6 +714,7 @@ try {
 		c.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 40, clientY: r.top + 40 }));
 	})()`);
 	await wait(`!!document.querySelector('[data-editor-content] figure img[alt="drop"]')`, 9000);
+	await sleep(1100);
 
 	const coverNode = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-cover-input]' });
 	await send('DOM.setFileInputFiles', { nodeId: coverNode.nodeId, files: [tiny] });
@@ -1529,21 +1532,37 @@ try {
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(60);
 	assert(await ev(`document.querySelector('[data-tag-panel]')?.hidden === true`), 'Escape should close the tag panel');
 	const tagFilterWorks = await ev(`(async () => {
-		const rows = Array.from(document.querySelectorAll('.row[data-tags]'));
-		const btns = Array.from(document.querySelectorAll('[data-tag-filter] [data-tag]'));
+		window.__tagNavMarker = 'alive';
+		const waitFor = async (fn, ms = 4000) => {
+			const start = Date.now();
+			while (Date.now() - start < ms) {
+				try { if (fn()) return true; } catch (e) {}
+				await new Promise(r => setTimeout(r, 40));
+			}
+			return false;
+		};
 		const splitTags = r => (r.getAttribute('data-tags') || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
-		const btn = btns.find(b => { const n = b.getAttribute('data-tag'); return n && rows.some(r => splitTags(r).includes(n)) && rows.some(r => !splitTags(r).includes(n)); });
-		if (!btn) return true;
-		btn.click();
-		await new Promise(r => setTimeout(r, 40));
-		const hidden = rows.filter(r => r.hidden && getComputedStyle(r).display === 'none').length;
-		const visible = rows.filter(r => !r.hidden && getComputedStyle(r).display !== 'none').length;
-		const cleared = document.querySelector('[data-tag-filter] [data-tag-all]');
-		if (cleared) cleared.click();
-		await new Promise(r => setTimeout(r, 20));
-		return hidden > 0 && visible > 0;
+		const rowsInfo = () => Array.from(document.querySelectorAll('.row[data-tags]')).map(r => ({ tags: splitTags(r), hidden: r.hidden }));
+		const first = document.querySelector('[data-tag-filter] [data-tag-name="Writing"]');
+		if (!first) return 'missing-first-tag';
+		first.click();
+		if (!await waitFor(() => new URLSearchParams(location.search).get('tags') === 'writing' && !!document.querySelector('[data-tag-filter] .tag-btn.is-active[data-tag="writing"]'))) return 'first-filter-not-applied';
+		const afterOne = rowsInfo();
+		if (!afterOne.length || !afterOne.every(r => !r.hidden && r.tags.includes('Writing'))) return 'one:' + JSON.stringify(afterOne);
+		document.querySelector('[data-tag-filter] [data-tag-more]').click();
+		const second = document.querySelector('[data-tag-panel] [data-tag="huginn"]');
+		if (!second || second.hidden) return 'missing-second-tag';
+		second.click();
+		if (!await waitFor(() => new URLSearchParams(location.search).get('tags') === 'writing,huginn' && document.querySelectorAll('[data-tag-filter] .tag-btn.is-active[data-tag]').length === 2 && !!document.querySelector('[data-tag-filter] [data-tag-mode-toggle]'))) return 'second-filter-not-applied';
+		document.querySelector('[data-tag-filter] [data-tag-mode-toggle]').click();
+		if (!await waitFor(() => new URLSearchParams(location.search).get('tag_mode') === 'and' && document.querySelector('[data-tag-filter] [data-tag-mode-toggle]')?.textContent.trim() === 'AND')) return 'mode-not-applied';
+		const afterAnd = rowsInfo();
+		if (!afterAnd.length || !afterAnd.every(r => !r.hidden && r.tags.includes('Writing') && r.tags.includes('Huginn'))) return 'and:' + JSON.stringify(afterAnd);
+		document.querySelector('[data-tag-filter] [data-tag-all]').click();
+		if (!await waitFor(() => !new URLSearchParams(location.search).has('tags') && !!document.querySelector('[data-tag-filter] .tag-btn.tag-all.is-active'))) return 'clear-not-applied';
+		return window.__tagNavMarker === 'alive' ? true : 'full-reload';
 	})()`);
-	assert.equal(tagFilterWorks, true, 'selecting a home tag filter should hide non-matching rows');
+	assert.equal(tagFilterWorks, true, 'home tag filter should update URL query and swap the home fragment');
 	await shot('home');
 	// Public header: account dropdown, tooltip, and command trigger work on public pages.
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#settings$/.test(document.querySelector('.nav-link[href="/workspace/account"] use')?.getAttribute('href') || '')`), 'account dropdown icon should use a versioned sprite URL');
