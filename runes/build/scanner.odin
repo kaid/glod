@@ -122,7 +122,13 @@ scan_ext_supported :: proc(path: string) -> bool {
 	return strings.has_suffix(path, ".hg") ||
 		strings.has_suffix(path, ".odin") ||
 		strings.has_suffix(path, ".html") ||
-		strings.has_suffix(path, ".htm")
+		strings.has_suffix(path, ".htm") ||
+		strings.has_suffix(path, ".js") ||
+		strings.has_suffix(path, ".mjs") ||
+		strings.has_suffix(path, ".cjs") ||
+		strings.has_suffix(path, ".jsx") ||
+		strings.has_suffix(path, ".ts") ||
+		strings.has_suffix(path, ".tsx")
 }
 
 should_skip_dir :: proc(name: string) -> bool {

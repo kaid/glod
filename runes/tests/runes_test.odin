@@ -317,3 +317,13 @@ test_css_first_custom_utilities :: proc(t: ^testing.T) {
 	testing.expect(t, !strings.contains(res.css, "@utility"))
 	testing.expect(t, !strings.contains(res.css, "unused-custom"))
 }
+
+@(test)
+test_scanner_supports_js_ts_sources :: proc(t: ^testing.T) {
+	testing.expect(t, rbuild.scan_ext_supported("app.js"))
+	testing.expect(t, rbuild.scan_ext_supported("app.mjs"))
+	testing.expect(t, rbuild.scan_ext_supported("app.tsx"))
+	testing.expect(t, rbuild.scan_ext_supported("component.hg"))
+	testing.expect(t, !rbuild.scan_ext_supported("styles.css"))
+	testing.expect(t, !rbuild.scan_ext_supported("payload.json"))
+}

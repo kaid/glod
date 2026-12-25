@@ -1,6 +1,19 @@
 /* Muninn shared public styles: base tokens, header/footer, page fallbacks,
  * editorial home/story/TOC and extension placement slots. Theme-specific rules
  * live in themes/<slug>/theme.css and load only for the active theme. */
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
+  --color-page: var(--page);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-hover: var(--hover);
+  --color-brand: var(--brand);
+  --color-accent-dark: var(--accent-dark);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+}
 /* App base and shared styles (formerly src/public/app.css). Delivered in the
  * document head via /runes.css so first paint is styled (no FOUC). */
 :root {
@@ -87,7 +100,7 @@ h1, h2, h3 { color: var(--ink); }
 .story-body blockquote p { margin: 0; }
 
 
-.is-hidden { display: none !important; }
+
 
 
 /* footer */
@@ -148,16 +161,23 @@ h1, h2, h3 { color: var(--ink); }
 
 
 
-/* Inline sprite icons (andvari/icons/andvari.svg served at /icons.svg) */
-.icon { width: 1em; height: 1em; display: inline-block; vertical-align: -0.14em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-
-.icon-sm { width: .9em; height: .9em; }
-
-.icon-lg { width: 1.25em; height: 1.25em; }
-
-.icon-button { display: inline-flex; align-items: center; gap: 6px; }
-
-
+/* Inline sprite icon primitives are Runes @utility definitions below. */
+@utility icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.14em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+@utility icon-sm { width: .9em; height: .9em; }
+@utility icon-lg { width: 1.25em; height: 1.25em; }
+@utility icon-button { display: inline-flex; align-items: center; gap: 6px; }
+@utility is-hidden { display: none !important; }
 /* story claps (global so fragment-rendered controls match scoped story styles) */
 .clap-controls { display: inline-flex; align-items: center; gap: 14px; }
 
