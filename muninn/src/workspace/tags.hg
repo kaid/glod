@@ -143,9 +143,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class}>
 					<div class="tag-main">
-						<h2 class="tag-name">#<span>{item.name}</span></h2>
+						<h2 class="admin-tag-name">#<span>{item.name}</span></h2>
 						<span class="tag-slug">{item.slug}</span>
-						<span class="tag-count">{item.count_text}</span>
+						<span class="admin-tag-count">{item.count_text}</span>
 						<a class="tag-view-link" href={item.view_href}>View →</a>
 					</div>
 					<div class="tag-actions">
@@ -153,20 +153,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="rename" />
-							<InputGroup name="new_name" value={item.name} aria_label="New tag name" required="true" button_label="Rename" input_class="tag-input" button_class="tag-btn" />
+							<InputGroup name="new_name" value={item.name} aria_label="New tag name" required="true" button_label="Rename" input_class="tag-input" button_class="admin-tag-btn" />
 						</form>
 						<form class="tag-inline tag-merge-form" method="POST" action="/workspace/tags">
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="merge" />
-							<InputGroup name="target_slug" placeholder="Merge into slug…" aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="tag-btn" />
+							<InputGroup name="target_slug" placeholder="Merge into slug…" aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="admin-tag-btn" />
 						</form>
 						{#if !item.in_use}
 							<form class="tag-inline" method="POST" action="/workspace/tags">
 								<input type="hidden" name="tag_id" value={item.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
 								<input type="hidden" name="intent" value="delete" />
-								<button class="tag-btn tag-btn-danger" type="submit">Delete</button>
+								<button class="admin-tag-btn tag-btn-danger" type="submit">Delete</button>
 							</form>
 						{/if}
 					</div>
@@ -174,7 +174,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<input type="hidden" name="tag_id" value={item.id_raw} />
 						<input type="hidden" name="return_href" value={ctx.current_href} />
 						<input type="hidden" name="intent" value="describe" />
-						<InputGroup name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="tag-btn" />
+						<InputGroup name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="admin-tag-btn" />
 					</form>
 				</article>
 			{/each}
@@ -193,8 +193,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .tag-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 16px 0; }
 .tag-row.is-unused { opacity: .78; }
 
-.tag-name { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: -0.02em; }
-.tag-name span { color: var(--ink); }
+.admin-tag-name { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: -0.02em; }
+.admin-tag-name span { color: var(--ink); }
 .tag-slug::before { content: "/"; }
 .tag-slug { font-size: 12px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
@@ -207,8 +207,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .tag-desc-input { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
 .tag-inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 
-.tag-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
-.tag-btn:hover { background: var(--hover); }
+.admin-tag-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+.admin-tag-btn:hover { background: var(--hover); }
 
 @media (max-width: 640px) {
 	.tag-row { align-items: flex-start; flex-direction: column; }

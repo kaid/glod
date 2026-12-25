@@ -225,7 +225,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<span class="story-date">{p.updated}</span>
 								</div>
 								<a class="story-title-link" href={p.edit_href}>
-									<h2 class="story-title">{p.title}</h2>
+									<h2 class="admin-story-title">{p.title}</h2>
 								</a>
 								{#if len(p.excerpt) > 0}
 									<p class="stories-excerpt story-excerpt">{p.excerpt}</p>

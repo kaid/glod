@@ -153,10 +153,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.count_text = props.count_text
 	ctx.storage_text = props.storage_text
 	ctx.delete_class = app.button_classes_by_name("destructive", "sm", "")
-	ctx.newest_class = props.sort == "newest" ? "sort-link is-active" : "sort-link"
-	ctx.oldest_class = props.sort == "oldest" ? "sort-link is-active" : "sort-link"
-	ctx.name_class = props.sort == "name" ? "sort-link is-active" : "sort-link"
-	ctx.size_class = props.sort == "size" ? "sort-link is-active" : "sort-link"
+	ctx.newest_class = props.sort == "newest" ? "admin-sort-link is-active" : "admin-sort-link"
+	ctx.oldest_class = props.sort == "oldest" ? "admin-sort-link is-active" : "admin-sort-link"
+	ctx.name_class = props.sort == "name" ? "admin-sort-link is-active" : "admin-sort-link"
+	ctx.size_class = props.sort == "size" ? "admin-sort-link is-active" : "admin-sort-link"
 	ctx.newest_href = props.newest_href
 	ctx.oldest_href = props.oldest_href
 	ctx.name_href = props.name_href
@@ -303,9 +303,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 .media-sort { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .media-sort { background: var(--muted, var(--hover)); padding: 3px; border-radius: 8px; gap: 2px; }
-.media-sort .sort-link { font-size: 13px; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 0; }
-.media-sort .sort-link:hover { background: var(--hover); color: var(--ink); }
-.media-sort .sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.media-sort .admin-sort-link { font-size: 13px; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 0; }
+.media-sort .admin-sort-link:hover { background: var(--hover); color: var(--ink); }
+.media-sort .admin-sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 
 
 .media-thumb { aspect-ratio: 4 / 3; background: var(--hover); overflow: hidden; border-radius: 12px 12px 0 0; }

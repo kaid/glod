@@ -88,7 +88,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class="text-muted-foreground">·</span>
 							<span class="text-meta">{item.date}</span>
 						</div>
-						<a class="bookmark-link" href={item.href}><h2 class="bookmark-title">{item.title}</h2></a>
+						<a class="admin-bookmark-link" href={item.href}><h2 class="bookmark-title">{item.title}</h2></a>
 						<p class="bookmark-excerpt">{item.excerpt}</p>
 						{#if len(item.tags_text) > 0}
 							<p class="bookmark-tags">{item.tags_text}</p>
@@ -106,8 +106,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 .bookmark-title { font-family: var(--serif); font-size: 25px; margin: 4px 0 6px; letter-spacing: -0.02em; }
-.bookmark-link { text-decoration: none; color: inherit; }
-.bookmark-link:hover .bookmark-title { color: var(--accent-dark); }
+.admin-bookmark-link { text-decoration: none; color: inherit; }
+.admin-bookmark-link:hover .bookmark-title { color: var(--accent-dark); }
 
 
 </style>

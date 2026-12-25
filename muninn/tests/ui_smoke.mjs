@@ -1271,7 +1271,7 @@ try {
 	assert(await ev(`!!document.querySelector('.invite-link-row .invite-copy-btn')`), 'invite row should expose copy link action');
 	assert(await ev(`!!document.querySelector('.email-settings-form input[name="smtp_host"]') && !!document.querySelector('#smtp-tls')?.closest('[data-andvari-select]') && document.querySelector('.email-card')?.textContent.includes('Local outbox')`), 'collaboration page should expose email delivery settings and custom TLS Select');
 	await goto(base + '/workspace/stories');
-	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`);
+	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');
 	await ev(`document.querySelector('.stories-scope a[href="/workspace/stories?scope=mine"]').click()`);
 	await wait(`location.search.includes('scope=mine') && !!document.querySelector('.me-status-filter') && !!document.querySelector('.my-story')`, 5000);
@@ -1300,7 +1300,7 @@ try {
 	await wait(`location.search.includes('status=published') && !!document.querySelector('.story-row') && document.querySelector('.stories-title')?.textContent === 'Stories'`, 5000);
 	assert(await ev(`document.querySelector('.admin-status-filter [data-combobox-value]')?.value === 'published'`), 'status filter should preserve the selected value');
 	assert(await ev(`document.querySelector('.admin-status-filter [data-combobox-label]')?.textContent === 'Published'`), 'status filter should show the selected label');
-	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published filter should retain published story');
+	assert(await ev(`Array.from(document.querySelectorAll('.admin-story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'published filter should retain published story');
 	await ev(`document.querySelector('.admin-status-filter summary').click()`);
 	await wait(`document.querySelector('.admin-status-filter')?.open === true`, 2000);
 	await ev(`document.querySelector('.admin-status-filter [data-combobox-item][data-value="published"]').click()`);
@@ -1321,7 +1321,7 @@ try {
 	await wait(`location.search.includes('q=Rich') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 2`, 5000);
 	assert.equal(await ev(`Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length`), 2, 'combined filters should render two visible chips');
 	assert(await ev(`(() => { const v = Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0); return v.some(a => a.textContent.includes('Search:')) && v.some(a => a.textContent.includes('Tag:')); })()`), 'filter chips should name search and tag');
-	assert(await ev(`Array.from(document.querySelectorAll('.story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'combined search and tag filter should keep match');
+	assert(await ev(`Array.from(document.querySelectorAll('.admin-story-title')).some(e => e.textContent === 'Rich Story With Images')`), 'combined search and tag filter should keep match');
 	await shot('admin_stories_filters');
 	await ev(`Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).find(a => a.textContent.includes('Search:')).click()`);
 	await wait(`!location.search.includes('q=') && location.search.includes('tag=writing') && Array.from(document.querySelectorAll('.admin-filter-chip')).filter(a => a.getClientRects().length > 0).length === 1`, 5000);

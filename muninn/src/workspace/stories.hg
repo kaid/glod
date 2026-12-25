@@ -1139,7 +1139,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<span class="story-assigned">{item.assigned_label}</span>
 							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
-						<a class="story-title-link" href={item.view_href}><h2 class="story-title">{item.title}</h2></a>
+						<a class="story-title-link" href={item.view_href}><h2 class="admin-story-title">{item.title}</h2></a>
 						<p class="stories-excerpt story-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="story-actions">
@@ -1245,9 +1245,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 .stories-title-link { text-decoration: none; color: inherit; }
-.my-title, .story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+.my-title, .admin-story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .my-title.is-muted { color: var(--text-muted); }
-.my-title-link:hover .my-title, .stories-title-link:hover .story-title { color: var(--accent-dark); }
+.my-title-link:hover .my-title, .stories-title-link:hover .admin-story-title { color: var(--accent-dark); }
 
 
 

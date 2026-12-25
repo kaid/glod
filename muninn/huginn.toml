@@ -14,7 +14,7 @@ app_path = "."
 [runes]
 content = "lib,themes"
 theme = "theme.css"
-theme_packages = "themes"
+theme_packages = "themes,packages"
 
 [assets]
 "/andvari.js" = "andvari:ui/andvari.js"

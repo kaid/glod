@@ -327,14 +327,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<article class={item.row_class}>
 					<label class="comment-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select comment" /></label>
 					<div class="comment-main">
-						<div class="comment-meta flex items-center gap-2 flex-wrap">
+						<div class="admin-comment-meta flex items-center gap-2 flex-wrap">
 							<Badge label={item.status} variant={item.badge_variant} extra_class="status-badge" />
-							<a class="comment-author" href={item.author_href}>{item.author_name}</a>
+							<a class="admin-comment-author" href={item.author_href}>{item.author_name}</a>
 							<span class="comment-on text-muted-foreground">on</span>
 							<a class="comment-story" href={item.story_href}>{item.story_title}</a>
-							<span class="comment-date text-muted-foreground">{item.date}</span>
+							<span class="admin-comment-date text-muted-foreground">{item.date}</span>
 						</div>
-						<p class="comment-body">{item.body}</p>
+						<p class="admin-comment-body">{item.body}</p>
 					</div>
 					<form method="POST" action="/workspace/comments" class="inline-flex m-0 shrink-0">
 						<input type="hidden" name="comment_id" value={item.id_raw} />
@@ -373,8 +373,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .comment-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
-.comment-author { font-weight: 700; color: var(--ink); text-decoration: none; }
-.comment-author:hover { color: var(--accent-dark); }
+.admin-comment-author { font-weight: 700; color: var(--ink); text-decoration: none; }
+.admin-comment-author:hover { color: var(--accent-dark); }
 
 .comment-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
 .comment-story:hover { color: var(--accent-dark); }
