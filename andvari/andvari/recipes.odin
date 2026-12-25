@@ -222,7 +222,7 @@ dropdown_trigger_class :: proc(extra := "") -> string {
 }
 
 dropdown_menu_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-dropdown-menu hidden group-open:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md [&>a]:w-full [&>a]:text-left [&>button]:w-full [&>button]:text-left [&>form>button]:w-full [&>form>button]:text-left", extra)
+	return rune.cx("andvari-dropdown-menu hidden group-open:block group-data-[state=open]:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md [&>a]:w-full [&>a]:text-left [&>button]:w-full [&>button]:text-left [&>form>button]:w-full [&>form>button]:text-left", extra)
 }
 
 toast_region_class :: proc(extra := "") -> string {
@@ -276,7 +276,7 @@ select_class :: proc(extra := "") -> string {
 }
 
 select_root_class :: proc(extra := "") -> string {
-	return rune.cx("relative w-full text-left [&>summary::-webkit-details-marker]:hidden [&_[data-select-list]>*]:block [&_[data-select-list]>*]:w-full", extra)
+	return rune.cx("group relative w-full text-left [&>summary::-webkit-details-marker]:hidden [&_[data-select-list]>*]:block [&_[data-select-list]>*]:w-full", extra)
 }
 
 select_content_class :: proc(extra := "") -> string {
@@ -294,7 +294,7 @@ select_check_class :: proc(extra := "", selected := false) -> string {
 }
 
 checkbox_root_class :: proc(extra := "") -> string {
-	return rune.cx("inline-flex items-center gap-2", extra)
+	return rune.cx("group inline-flex items-center gap-2", extra)
 }
 
 checkbox_box_class :: proc(extra := "") -> string {
@@ -302,15 +302,15 @@ checkbox_box_class :: proc(extra := "") -> string {
 }
 
 switch_root_class :: proc(extra := "") -> string {
-	return rune.cx("inline-flex items-center gap-2", extra)
+	return rune.cx("group inline-flex items-center gap-2", extra)
 }
 
 switch_track_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-switch-track peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input shadow-sm transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
+	return rune.cx("andvari-switch-track peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input shadow-sm transition-colors peer-checked:bg-primary group-data-[state=checked]:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50", extra)
 }
 
 switch_thumb_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform [input:checked_+_.andvari-switch-track_&]:translate-x-4", extra)
+	return rune.cx("andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform [input:checked_+_.andvari-switch-track_&]:translate-x-4 group-data-[state=checked]:translate-x-4", extra)
 }
 
 table_class :: proc(extra := "") -> string {
@@ -322,7 +322,7 @@ pagination_class :: proc(extra := "") -> string {
 }
 
 popover_class :: proc(extra := "") -> string {
-	return rune.cx("relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
+	return rune.cx("group relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
 }
 
 popover_trigger_class :: proc(extra := "") -> string {
@@ -361,7 +361,7 @@ command_group_class :: proc(extra := "") -> string {
 }
 
 combobox_class :: proc(extra := "") -> string {
-	return rune.cx("relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
+	return rune.cx("group relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
 }
 
 combobox_trigger_class :: proc(extra := "") -> string {

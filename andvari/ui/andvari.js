@@ -13,6 +13,35 @@
     });
   }
 
+  function syncDialogState(dialog) {
+    if (!dialog) return;
+    dialog.setAttribute('data-state', dialog.open || dialog.hasAttribute('open') ? 'open' : 'closed');
+  }
+
+  function syncDetailsState(el) {
+    if (!el) return;
+    el.setAttribute('data-state', el.open || el.hasAttribute('open') ? 'open' : 'closed');
+  }
+
+  function initDetailsState(el) {
+    if (!el || el.dataset.andvariStateBound === '1') return;
+    el.dataset.andvariStateBound = '1';
+    el.addEventListener('toggle', function () { syncDetailsState(el); });
+    var summary = el.querySelector('summary');
+    if (summary) summary.addEventListener('click', function () { setTimeout(function () { syncDetailsState(el); }, 0); });
+    syncDetailsState(el);
+  }
+
+  function initSwitchState(root) {
+    if (!root || root.dataset.andvariStateBound === '1') return;
+    var input = root.querySelector('input[type="checkbox"]');
+    if (!input) return;
+    root.dataset.andvariStateBound = '1';
+    function sync() { root.setAttribute('data-state', input.checked ? 'checked' : 'unchecked'); }
+    input.addEventListener('change', sync);
+    sync();
+  }
+
   function lockDialogScroll(dialog) {
     if (!dialog || dialog.__andvariScrollLocked) return;
     dialog.__andvariScrollLocked = true;
@@ -62,7 +91,9 @@
   function initDialogFocus(dialog) {
     if (!dialog || dialog.dataset.andvariFocusBound === '1') return;
     dialog.dataset.andvariFocusBound = '1';
+    syncDialogState(dialog);
     dialog.addEventListener('close', function () {
+      syncDialogState(dialog);
       if (dialog.open || dialog.hasAttribute('open')) return;
       var trigger = dialog.__andvariTrigger;
       dialog.__andvariTrigger = null;
@@ -124,6 +155,7 @@
       }
       lockDialogScroll(dialog);
     }
+    syncDialogState(dialog);
     focusDialogInitial(dialog);
     return dialog;
   }
@@ -146,6 +178,7 @@
       dialog.removeAttribute('open');
       try { dialog.dispatchEvent(new Event('close')); } catch (e) {}
     }
+    syncDialogState(dialog);
   }
 
   function toast(message, tone) {
@@ -798,6 +831,7 @@
     }
     function setOpen(open) {
       panel.hidden = !open;
+      root.setAttribute('data-state', open ? 'open' : 'closed');
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open) {
         closeOtherPickers(root);
@@ -872,6 +906,7 @@
     });
     render();
     sync(false);
+    root.setAttribute('data-state', panel.hidden ? 'closed' : 'open');
   }
 
   function initDateTimePicker(root) {
@@ -959,6 +994,7 @@
     }
     function setOpen(open) {
       panel.hidden = !open;
+      root.setAttribute('data-state', open ? 'open' : 'closed');
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open) {
         closeOtherPickers(root);
@@ -1016,6 +1052,7 @@
     });
     render();
     sync(false);
+    root.setAttribute('data-state', panel.hidden ? 'closed' : 'open');
   }
 
   function scanEnhancements() {
@@ -1028,6 +1065,8 @@
     document.querySelectorAll('[data-andvari-datetime-range]').forEach(initDateTimeRangePicker);
     document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
     document.querySelectorAll('[data-andvari-dialog]').forEach(initDialogFocus);
+    document.querySelectorAll('details[data-andvari-combobox], details[data-andvari-select], details[data-andvari-dropdown], details[data-andvari-popover]').forEach(initDetailsState);
+    document.querySelectorAll('[data-slot="switch"]').forEach(initSwitchState);
   }
 
   window.Andvari = window.Andvari || {};
