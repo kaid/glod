@@ -14,6 +14,7 @@ app_path = "."
 [runes]
 content = "lib,themes"
 theme = "theme.css"
+theme_packages = "themes"
 
 [deps]
 # Monorepo sibling packages. Keep these paths relative to muninn/ so the same

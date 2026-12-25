@@ -110,6 +110,10 @@ try {
 	assert.equal(cssRes.status, 200);
 	assert.match(cssRes.headers.get('content-type') || '', /text\/css/);
 	assert.match(cssRes.headers.get('cache-control') || '', /immutable/);
+	const cssEtag = cssRes.headers.get('etag');
+	assert(cssEtag, 'theme stylesheet should emit an ETag');
+	const cssCached = await fetch(base + cssMatch[0], { headers: { 'If-None-Match': cssEtag } });
+	assert.equal(cssCached.status, 304, 'unchanged theme stylesheet should revalidate with 304');
 	const css = await cssRes.text();
 	assert(css.includes('.theme-atlas'), 'tokens should be scoped to the theme class');
 	assert(css.includes('.theme-atlas .t-page'), 'layout styles should be scoped to the theme');
@@ -157,7 +161,7 @@ try {
 	await sleep(1200);
 	const back = await (await fetch(base + '/')).text();
 	assert(back.includes('theme-neobrutalism'), 'built-in theme should render again');
-	const builtinCss = /<link[^>]*href="(\/themes\/neobrutalism\/[0-9a-f]+\/theme\.css)"/.exec(back);
+	const builtinCss = /<link[^>]*href="(\/theme-packages\/neobrutalism\.css\?v=[0-9a-f]+|\/themes\/neobrutalism\/[0-9a-f]+\/theme\.css)"/.exec(back);
 	assert(builtinCss, 'built-in theme should link its package stylesheet');
 	const builtinCssRes = await fetch(base + builtinCss[1], { headers: { 'Accept-Encoding': 'gzip' } });
 	assert.equal(builtinCssRes.status, 200);
@@ -170,7 +174,7 @@ try {
 	cli('activate', 'marathon');
 	await sleep(1200);
 	const marathonHome = await (await fetch(base + '/')).text();
-	const marathonCss = /<link[^>]*href="(\/themes\/marathon\/[0-9a-f]+\/theme\.css)"/.exec(marathonHome);
+	const marathonCss = /<link[^>]*href="(\/theme-packages\/marathon\.css\?v=[0-9a-f]+|\/themes\/marathon\/[0-9a-f]+\/theme\.css)"/.exec(marathonHome);
 	assert(marathonCss, 'switching built-in theme should link that theme package stylesheet');
 	const marathonCssRes = await fetch(base + marathonCss[1]);
 	assert.equal(marathonCssRes.status, 200);

@@ -98,7 +98,7 @@ start_server :: proc(bin, port: string) -> (os.Process, bool) {
 }
 
 run_dev_loop :: proc(
-	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string, runes_safelist := "", extensions: []Extension_Spec = nil,
+	src_dir, out_dir, out_bin, port, core_import, dom_import, driver_js_import, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme: string, runes_safelist := "", runes_theme_packages := "", extensions: []Extension_Spec = nil,
 ) {
 	seq := 1
 	g_minify = false
@@ -110,7 +110,7 @@ run_dev_loop :: proc(
 	has_server := false
 
 	fmt.printfln("huginc dev: watching %s (build %s)", src_dir, token)
-	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, extensions) {
+	if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, runes_theme_packages, extensions) {
 		fmt.eprintln("huginc dev: initial build failed; waiting for changes")
 	} else {
 		server, has_server = start_server(out_bin, port)
@@ -128,7 +128,7 @@ run_dev_loop :: proc(
 		_ = os.set_env("HUGINN_BUILD_ID", token)
 		_ = os.set_env("HUGINN_DEV_MODE", mode)
 		fmt.printfln("huginc dev: source changed, rebuilding (%s, mode=%s)", token, mode)
-		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, extensions) {
+		if !build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, true, sdk_dir, collection_name, app_collection, app_dir, runes_bin, runes_content, component_paths, extra_collections, runes_theme, runes_safelist, runes_theme_packages, extensions) {
 			fmt.eprintln("huginc dev: build failed; keeping previous server")
 			continue
 		}
@@ -167,7 +167,7 @@ run_dev :: proc(args: []string) {
 			app_path := len(cfg.app_path) > 0 ? cfg.app_path : "."
 			app_dir = path_under(cfg.dir, app_path)
 		}
-		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), cfg.extensions[:cfg.extension_count])
+		run_dev_loop(src_dir, out_dir, out_bin, fmt.aprintf("%d", port), core_import, dom_import, driver_js_import, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), resolve_path_list(cfg, cfg.runes_theme_packages), cfg.extensions[:cfg.extension_count])
 		return
 	}
 	if len(args) < 8 || len(args) > 9 {

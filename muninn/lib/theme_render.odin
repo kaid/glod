@@ -1214,6 +1214,12 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	builtin := cache.record.builtin
 	css_url := builtin ? asset_url("/runes.css") : fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.hash)
 	theme_css_asset := fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.hash)
+	if builtin {
+		pkg_path := fmt.aprintf("/theme-packages/%s.css", slug)
+		if _, registered := server.asset_version(pkg_path); registered {
+			theme_css_asset = asset_url(pkg_path)
+		}
+	}
 	xml_title := html_escape_text(title)
 	xml_desc := html_escape_text(desc)
 	xml_canonical := html_escape_text(canonical)
@@ -1335,8 +1341,16 @@ theme_serve_asset :: proc(req: ^server.Request, res: ^server.Response, slug, has
 			server.respond_text(res, 404, "theme stylesheet not found")
 			return true
 		}
+		etag := fmt.aprintf("\"%s\"", hash)
 		server.set_header(res, "Content-Type", "text/css; charset=utf-8")
 		server.set_header(res, "Cache-Control", "public, max-age=31536000, immutable")
+		server.set_header(res, "ETag", etag)
+		server.set_header(res, "Vary", "Accept-Encoding")
+		if inm, iok := server.header_get(req.headers, "If-None-Match"); iok && (inm == etag || inm == "*") {
+			res.status = 304
+			res.body = nil
+			return true
+		}
 		res.status = 200
 		res.body = transmute([]u8)css
 		return true

@@ -40,6 +40,7 @@ Project_Config :: struct {
 	runes_content:  string,
 	runes_theme:    string,
 	runes_safelist: string,
+	runes_theme_packages: string,
 	component_paths: string,
 	collections:    string,
 	sdk:            string,
@@ -293,6 +294,7 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		runes_content   = "",
 		runes_theme     = "",
 		runes_safelist  = "",
+		runes_theme_packages = "",
 		component_paths = "",
 		collections     = "",
 		port           = 8085,
@@ -383,6 +385,10 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 		case "safelist":
 			if section == "runes" {
 				cfg.runes_safelist = strings.clone(val, context.allocator)
+			}
+		case "theme_packages":
+			if section == "runes" {
+				cfg.runes_theme_packages = strings.clone(val, context.allocator)
 			}
 		case "component_paths":
 			cfg.component_paths = strings.clone(val, context.allocator)

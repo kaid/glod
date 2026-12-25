@@ -5,9 +5,10 @@ package main
 import sfc "../sfc"
 import "core:fmt"
 import "core:os"
+import "core:slice"
 import "core:strings"
 
-run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: string, safelist_paths := "") -> bool {
+run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: string, safelist_paths := "", theme_packages := "") -> bool {
 	if !os.exists(out_dir) {
 		if err := os.make_directory_all(out_dir); err != nil {
 			fmt.eprintfln("huginc: cannot create %s: %v", out_dir, err)
@@ -32,7 +33,42 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: 
 			if len(f) > 0 do append(&cmd, "--safelist", f)
 		}
 	}
-	return run_cmd(cmd[:])
+	if !run_cmd(cmd[:]) do return false
+	if len(theme_packages) > 0 {
+		pkg_out_dir := join_path(out_dir, "theme-packages")
+		if !os.exists(pkg_out_dir) {
+			if mkerr := os.make_directory_all(pkg_out_dir); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", pkg_out_dir, mkerr)
+				return false
+			}
+		}
+		for root in strings.split(theme_packages, ",", context.allocator) {
+			dir := strings.trim_space(root)
+			if len(dir) == 0 || !os.exists(dir) do continue
+			entries, derr := os.read_all_directory_by_path(dir, context.allocator)
+			if derr != nil do continue
+			defer os.file_info_slice_delete(entries, context.allocator)
+			slice.sort_by(entries, proc(a, b: os.File_Info) -> bool { return a.name < b.name })
+			for e in entries {
+				if e.type != .Directory do continue
+				in_css := join_path(e.fullpath, "theme.css")
+				if !os.exists(in_css) do continue
+				pcmd := make([dynamic]string, context.allocator)
+				append(&pcmd, runes_bin, "build", "--content", src_dir)
+				if len(extra_content) > 0 {
+					for part in strings.split(extra_content, ",", context.allocator) {
+						cdir := strings.trim_space(part)
+						if len(cdir) > 0 do append(&pcmd, "--content", cdir)
+					}
+				}
+				append(&pcmd, "--theme-package", "--theme", in_css, "--out", join_path(pkg_out_dir, strings.concatenate([]string{e.name, ".css"}, context.allocator)))
+				okp := run_cmd(pcmd[:])
+				delete(pcmd)
+				if !okp do return false
+			}
+		}
+	}
+	return true
 }
 
 config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> bool {
@@ -48,7 +84,7 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_dir = path_under(cfg.dir, app_path)
 	}
 	exts := cfg.extensions
-	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), exts[:cfg.extension_count])
+	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), resolve_path_list(cfg, cfg.runes_theme_packages), exts[:cfg.extension_count])
 }
 
 // A component needs wasm hydration only if it uses reactive state, two-way
@@ -143,15 +179,21 @@ run_project :: proc(args: []string) -> bool {
 	assets := make([dynamic]Project_Asset, context.allocator)
 	defer delete(assets)
 	public_dir := join_path(src_dir, "public")
-	if os.exists(public_dir) {
-		out_assets := join_path(out_dir, "assets")
+	theme_pkg_dir := join_path(out_dir, "theme-packages")
+	out_assets := join_path(out_dir, "assets")
+	if os.exists(public_dir) || os.exists(theme_pkg_dir) {
 		if !os.exists(out_assets) {
 			if mkerr := os.make_directory_all(out_assets); mkerr != nil {
 				fmt.eprintfln("huginc: cannot create %s: %v", out_assets, mkerr)
 				return false
 			}
 		}
+	}
+	if os.exists(public_dir) {
 		collect_public_assets(public_dir, out_assets, "", &assets, context.allocator)
+	}
+	if os.exists(theme_pkg_dir) {
+		collect_public_assets(theme_pkg_dir, out_assets, "theme-packages", &assets, context.allocator)
 	}
 	icon_hashed_url := ""
 	for a in assets {
@@ -419,10 +461,11 @@ build_project :: proc(
 	extra_collections := "",
 	runes_theme := "",
 	runes_safelist := "",
+	runes_theme_packages := "",
 	extensions: []Extension_Spec = nil,
 ) -> bool {
 	if len(runes_bin) > 0 {
-		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content, runes_theme, runes_safelist) do return false
+		if !run_runes_build(runes_bin, src_dir, out_dir, runes_content, runes_theme, runes_safelist, runes_theme_packages) do return false
 	}
 	p_args := make([dynamic]string, context.allocator)
 	append(&p_args, "huginc", "project", src_dir, out_dir, core_import, dom_import)
