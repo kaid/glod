@@ -188,7 +188,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{/each}
 					</Select>
 				</div>
-				<button class="diff-apply" type="submit">Update diff</button>
+				<Button label="Update diff" variant="ghost" size="sm" extra_class="diff-apply" type="submit" />
 			</form>
 			{#each ctx.sections as section (section.label)}
 				<section class="diff-section">

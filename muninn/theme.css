@@ -1710,13 +1710,6 @@ font-family: var(--serif);
   margin-top: 24px;
 }
 
-:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .latest-note {
-  font: 700 9px var(--mono);
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--ink-60);
-}
-
 :is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .btn {
   display: inline-flex;
   align-items: center;

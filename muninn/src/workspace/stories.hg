@@ -889,7 +889,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
 				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
 			</Combobox>
-			<button class="stories-filter-submit me-filter-submit" type="submit">Filter</button>
+			<Button label="Filter" variant="ghost" size="sm" extra_class="stories-filter-submit me-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="stories-filter-clear me-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}
@@ -921,7 +921,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<button class="stories-saved-view-delete-btn me-saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+								<Button label="×" variant="ghost" size="sm" extra_class="stories-saved-view-delete-btn me-saved-view-delete-btn" type="submit" aria_label="Delete saved view" />
 							</form>
 						</div>
 					{/each}
@@ -942,9 +942,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review">Submit for review</button>
-				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash">Trash selected</button>
-				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_restore">Restore selected</button>
+				<Button label="Submit for review" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review" />
+				<Button label="Trash selected" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash" />
+				<Button label="Restore selected" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_restore" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -1062,7 +1062,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div data-combobox-item="1" data-value="oldest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Oldest first</div>
 				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
 			</Combobox>
-			<button class="stories-filter-submit admin-filter-submit" type="submit">Filter</button>
+			<Button label="Filter" variant="ghost" size="sm" extra_class="stories-filter-submit admin-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="stories-filter-clear admin-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}
@@ -1097,7 +1097,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="intent" value="delete_view" />
 								<input type="hidden" name="view_id" value={v.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<button class="stories-saved-view-delete-btn saved-view-delete-btn" type="submit" aria-label="Delete saved view">×</button>
+								<Button label="×" variant="ghost" size="sm" extra_class="stories-saved-view-delete-btn saved-view-delete-btn" type="submit" aria_label="Delete saved view" />
 							</form>
 						</div>
 					{/each}
@@ -1118,9 +1118,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve">Approve selected</button>
-				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes">Request changes</button>
-				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me">Assign to me</button>
+				<Button label="Approve selected" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve" />
+				<Button label="Request changes" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes" />
+				<Button label="Assign to me" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me" />
 			</div>
 		</form>
 		{#if ctx.empty}

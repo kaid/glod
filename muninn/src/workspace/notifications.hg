@@ -270,7 +270,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<form method="POST" action="/workspace/notifications" class="inline-flex m-0">
 					<input type="hidden" name="intent" value="read_all" />
 					<input type="hidden" name="return_href" value={ctx.current_href} />
-					<button class={ctx.read_all_class} type="submit">Mark all read</button>
+					<Button label="Mark all read" variant="default" size="sm" type="submit" />
 				</form>
 			{/if}
 		</div>
@@ -302,7 +302,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="notif-bulk-btn" type="submit" name="intent" value="bulk_read">Mark selected read</button>
+				<Button label="Mark selected read" variant="ghost" size="sm" extra_class="notif-bulk-btn" type="submit" name="intent" value="bulk_read" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -328,7 +328,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="intent" value="read" />
 								<input type="hidden" name="notification_id" value={item.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<button class={ctx.read_class} type="submit">Mark read</button>
+								<Button label="Mark read" variant="ghost" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>

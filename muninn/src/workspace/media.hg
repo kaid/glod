@@ -261,7 +261,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="intent" value="update_meta" />
 								<Input extra_class="media-meta-input" name="alt" value={item.alt} placeholder="Alt text" />
 								<Input extra_class="media-meta-input" name="caption" value={item.caption} placeholder="Caption" />
-								<button class="media-meta-save" type="submit">Save details</button>
+								<Button label="Save details" variant="ghost" size="sm" extra_class="media-meta-save" type="submit" />
 							</form>
 						</Popover>
 						<Tooltip text="Replace with the same image format" extra_class="media-replace-tooltip">

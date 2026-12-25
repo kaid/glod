@@ -144,7 +144,6 @@
 		{/if}
 
 		<div class="latest-foot">
-			<span class="latest-note" data-latest-note="1">{ctx.home.latest_note}</span>
 			<a class="btn btn-square" href="#top">回到顶部 <span aria-hidden="true">↑</span></a>
 		</div>
 	</section>

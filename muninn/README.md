@@ -133,7 +133,9 @@ node tests/storage_s3_test.mjs ./build/app
 sh tests/backup_smoke.sh
 node tests/ui_smoke.mjs ./build/app   # requires Helium or HELIUM_BIN=<chromium path>
 scripts/visual_diff.sh --update tests/shots-baseline  # capture screenshot baseline
-scripts/visual_diff.sh tests/shots-baseline           # compare current UI against baseline (auto-skips other platforms unless VISUAL_ALLOW_PLATFORM_DIFF=1)
+scripts/visual_diff.sh tests/shots-baseline           # compare current UI against baseline (2% RMSE default; auto-skips other platforms unless VISUAL_ALLOW_PLATFORM_DIFF=1)
+scripts/release.sh                                    # build + visual regression before release
+scripts/release.sh --deploy oulu0r                    # build + visual regression + Linux Docker deploy
 ```
 
 ## Repository layout

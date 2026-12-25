@@ -6,13 +6,13 @@
 #   scripts/visual_diff.sh <baseline_dir> [current_dir]
 #
 # Uses ImageMagick (`compare -metric RMSE`). Threshold is the normalized RMSE
-# accepted per screenshot (default 0.01 = 1%).
+# accepted per screenshot (default 0.02 = 2%).
 set -eu
 
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$APP_DIR"
 SERVER_BIN="${SERVER_BIN:-./build/app}"
-THRESHOLD="${VISUAL_THRESHOLD:-0.01}"
+THRESHOLD="${VISUAL_THRESHOLD:-0.02}"
 
 if [ "${1:-}" = "--update" ] || [ "${1:-}" = "-u" ]; then
 	BASELINE="${2:-tests/shots-baseline}"

@@ -82,7 +82,6 @@
   .audit-table tbody tr { height: auto; }
 }
 
-.audit-filter-form .audit-filter-input { width: 150px; }
 .audit-filter-form .audit-filter-q { width: 170px; }
 .audit-filter-form .audit-actor-wrap, .audit-filter-form [data-slot="combobox"] { min-width: 0; }
 
@@ -194,7 +193,7 @@
 .admin-content .bookmarks-wrap,
 .admin-content .admin-settings-page,
 .admin-content .settings-wrap { max-width: 920px; margin: 0; }
-.admin-content .editor-page { max-width: 1100px; margin: 0; }
+.admin-content .editor-page { max-width: 1100px; margin: 0; padding-left: 36px; }
 .admin-content img { border-radius: 0; }
 
 /* page headers */
@@ -499,14 +498,22 @@
 	background: var(--admin-panel);
 	padding: 0;
 	gap: 0;
+	height: 36px;
+	box-sizing: border-box;
+	align-items: stretch;
 }
 .admin-content .stories-scope-link {
+	display: inline-flex;
+	align-items: center;
+	height: 100%;
 	border-radius: 0;
 	font-family: var(--admin-sans);
-	font-size: 11.5px;
+	font-size: 12.5px;
 	font-weight: 500;
 	color: var(--admin-ink-70);
-	padding: 5px 10px;
+	padding: 0 12px;
+	line-height: 1;
+	outline: none;
 }
 .admin-content .stories-scope-link + .stories-scope-link { border-left: 1.5px solid var(--admin-ink); }
 .admin-content .stories-scope-link.is-active {
@@ -869,6 +876,7 @@
 	text-transform: uppercase;
 	color: var(--admin-ink-50);
 	padding: 9px 12px;
+	vertical-align: middle;
 	text-align: left;
 }
 .admin-content .audit-table td {
@@ -878,7 +886,6 @@
 	color: var(--admin-ink-70);
 	vertical-align: middle;
 }
-.admin-content .audit-table th { vertical-align: middle; }
 .admin-content .audit-table tbody tr:last-child td { border-bottom: 0; }
 .admin-content .audit-table tbody tr:hover { background: rgba(247, 196, 26, .14); }
 .admin-content .audit-table code {
@@ -1425,7 +1432,6 @@
 	box-shadow: none;
 	min-height: 34px;
 }
-.admin-content [data-slot="tag-input"]:focus-within { border-color: var(--admin-ink); box-shadow: none; outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
 .admin-content [data-slot="tag"] {
 	display: inline-flex;
 	align-items: center;
@@ -1558,20 +1564,6 @@
 	font-size: 12.5px;
 	line-height: 1;
 }
-.admin-content .stories-scope {
-	height: 36px;
-	box-sizing: border-box;
-	align-items: stretch;
-}
-.admin-content .stories-scope-link {
-	display: inline-flex;
-	align-items: center;
-	height: 100%;
-	padding: 0 12px;
-	font-size: 12.5px;
-	line-height: 1;
-	outline: none;
-}
 .admin-content .stories-scope-link:focus { outline: none; box-shadow: none; }
 .admin-content .stories-scope-link:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
 
@@ -1664,7 +1656,6 @@
 }
 .admin-root #command-dialog [data-andvari-command-empty] { padding: 22px 14px; font-family: 'Inter', Arial, sans-serif; font-size: 12px; color: rgba(13, 13, 11, .52); }
 
-.admin-content .editor-page { padding-left: 36px; }
 @media (max-width: 900px) {
 	.admin-content .editor-page { padding-left: 28px; }
 }
@@ -1691,7 +1682,6 @@
 	border-color: var(--admin-ink);
 	box-shadow: inset 0 0 0 1px var(--admin-ink);
 }
-.admin-content [data-slot="tag-input"]:focus-within { box-shadow: inset 0 0 0 1px var(--admin-ink); }
 .admin-content .stories-scope-link:focus,
 .admin-content .stories-scope-link:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
 .admin-content a:focus-visible,
@@ -2011,6 +2001,7 @@
 	height: 150px;
 	padding: 12px 2px 0;
 	overflow-x: auto;
+	overflow-y: hidden;
 	background-image: linear-gradient(to bottom, var(--admin-ink-15) 1px, transparent 1px);
 	background-size: 100% 25%;
 }
@@ -4951,6 +4942,7 @@
 }
 @utility editor-subtitle {
   width: 100%;
+  height: auto;
   border: 0;
   outline: 0;
   background: transparent;
@@ -4972,6 +4964,7 @@
 }
 @utility editor-title {
   width: 100%;
+  height: auto;
   border: 0;
   outline: 0;
   background: transparent;
@@ -5318,7 +5311,6 @@
 .stories-filter-submit:hover { background: var(--hover); }
 .stories-filter-chip:hover { background: var(--hover); color: var(--ink); }
 .stories-saved-view-save:hover { background: var(--hover); }
-.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
 .stories-bulk-btn:hover { background: var(--hover); }
 .my-title.is-muted { color: var(--text-muted); }
 @media (max-width: 640px) {

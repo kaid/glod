@@ -320,7 +320,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<Input id="report-filter-reporter" name="reporter" value={ctx.reporter_value} placeholder="Reporter username" extra_class="report-filter-input" />
 			<Label text="Comment author" for_id="report-filter-author" extra_class="sr-only" />
 			<Input id="report-filter-author" name="author" value={ctx.author_value} placeholder="Comment author" extra_class="report-filter-input" />
-			<button class="report-filter-submit" type="submit">Filter</button>
+			<Button label="Filter" variant="ghost" size="sm" extra_class="report-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="report-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}
@@ -344,8 +344,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label="Select all open" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide & resolve selected</button>
-				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss">Dismiss selected</button>
+				<Button label="Hide & resolve selected" variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_hide" />
+				<Button label="Dismiss selected" variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss" />
 			</div>
 		</form>
 		{#if ctx.empty}

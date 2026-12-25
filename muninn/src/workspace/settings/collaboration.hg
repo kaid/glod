@@ -293,7 +293,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<p class="user-meta">{item.meta_text}</p>
 						</div>
 						<span class={item.role_class}>{item.role}</span>
-						<button class="user-manage-btn" type="button" data-dialog-open={item.sheet_id}>Manage</button>
+						<Button label="Manage" variant="ghost" size="sm" extra_class="user-manage-btn" type="button" data-dialog-open={item.sheet_id} />
 					</article>
 					<Sheet id={item.sheet_id} title={item.display_name} close_label="Close staff details">
 						<div class="user-sheet-profile">
@@ -309,9 +309,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<p class="user-sheet-desc">{item.role_desc}</p>
 							<form class="role-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
-								<button class="role-btn" type="submit" name="role" value="author">Author</button>
-								<button class="role-btn" type="submit" name="role" value="editor">Editor</button>
-								<button class="role-btn" type="submit" name="role" value="admin">Admin</button>
+								<Button label="Author" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="author" />
+								<Button label="Editor" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="editor" />
+								<Button label="Admin" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="admin" />
 							</form>
 							<p class="user-sheet-hint">The last remaining admin cannot be demoted.</p>
 						</section>
@@ -322,7 +322,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
 								<Input extra_class="reset-input" type="password" name="new_password" placeholder="New password (min 8)" autocomplete="new-password" required="true" />
-								<button class="role-btn" type="submit">Reset password</button>
+								<Button label="Reset password" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 							</form>
 						</section>
 					</Sheet>
@@ -372,7 +372,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if len(inv.link) > 0 && inv.active}
 								<div class="invite-link-row">
 									<Input extra_class="invite-link" type="text" readonly="readonly" value={inv.link} aria_label="Invite link" />
-									<button class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1">Copy link</button>
+									<Button label="Copy link" variant="ghost" size="sm" extra_class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1" />
 								</div>
 							{/if}
 							{#if inv.active}
@@ -380,12 +380,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<form class="invite-resend-form" method="POST" action="/workspace/settings/collaboration">
 										<input type="hidden" name="intent" value="resend_invite" />
 										<input type="hidden" name="invite_id" value={inv.id_raw} />
-										<button class="role-btn" type="submit">Resend</button>
+										<Button label="Resend" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 									</form>
 									<form class="invite-revoke-form" method="POST" action="/workspace/settings/collaboration">
 										<input type="hidden" name="intent" value="revoke_invite" />
 										<input type="hidden" name="invite_id" value={inv.id_raw} />
-										<button class="role-btn" type="submit">Revoke</button>
+										<Button label="Revoke" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 									</form>
 								</div>
 							{/if}
@@ -435,7 +435,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</Select>
 				</div>
 				<div class="email-actions">
-					<button class="role-btn" type="submit">Save email settings</button>
+					<Button label="Save email settings" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 					<span class="email-mode">{ctx.email_configured ? "SMTP delivery configured" : "Local outbox mode"}</span>
 				</div>
 			</form>

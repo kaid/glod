@@ -291,7 +291,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<Input id="comment-filter-q" name="q" value={ctx.q_value} placeholder="Search comment text…" extra_class="comment-filter-input comment-filter-q" />
 			<Label text="Author" for_id="comment-filter-author" extra_class="sr-only" />
 			<Input id="comment-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="comment-filter-input" />
-			<button class="comment-filter-submit" type="submit">Filter</button>
+			<Button label="Filter" variant="ghost" size="sm" extra_class="comment-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="comment-filter-clear" href="/workspace/comments">Clear</a>
 			{/if}
@@ -315,8 +315,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide selected</button>
-				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide">Unhide selected</button>
+				<Button label="Hide selected" variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide" />
+				<Button label="Unhide selected" variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -340,7 +340,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<input type="hidden" name="comment_id" value={item.id_raw} />
 						<input type="hidden" name="intent" value={item.intent} />
 						<input type="hidden" name="return_href" value={ctx.current_href} />
-						<button class={ctx.action_class} type="submit">{item.action_label}</button>
+						<Button label={item.action_label} variant="ghost" size="sm" type="submit" />
 					</form>
 				</article>
 			{/each}

@@ -282,7 +282,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</Combobox>
 			<Label text="Date and time range" for_id="audit-filter-range" extra_class="sr-only" />
 			<DateTimeRangePicker id="audit-filter-range" name="from" end_name="to" value={ctx.from_value} end_value={ctx.to_value} placeholder="Any time" extra_class="audit-range-filter" />
-			<button class="audit-filter-submit" type="submit">Filter</button>
+			<Button label="Filter" variant="ghost" size="sm" extra_class="audit-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="audit-filter-clear" href={ctx.clear_all_href}>Clear</a>
 			{/if}

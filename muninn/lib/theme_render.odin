@@ -602,7 +602,6 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"featured_count", v_int(i64(len(featured)))},
 		Pair{"ticker_items", v_list(ticker_items)},
 		Pair{"stats_text", v_str(stats_text)},
-		Pair{"latest_note", v_str(fmt.tprintf("本期共 %02d 篇 · 慢慢读完", len(stories)))},
 		Pair{"count_label", v_str(fmt.tprintf("%02d", len(stories)))},
 		Pair{"poster_profile", v_str(poster_profile)},
 		Pair{"pinned_stories", v_list(pinned_cards)},

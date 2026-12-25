@@ -299,7 +299,7 @@
     function updateLatestNote(matched) {
       if (!latestNote || !alive()) return;
       if (selectedTags.size === 0) {
-        latestNote.textContent = defaultLatestNote || ('本期共 ' + pad(rows.length) + ' 篇 · 慢慢读完');
+        latestNote.textContent = defaultLatestNote;
       } else {
         var modeLabel = selectedTags.size >= 2 ? (matchMode === 'and' ? ' AND · ' : ' OR · ') : ' · ';
         latestNote.textContent = '已选 ' + Array.from(selectedTags).join(' + ') + modeLabel + matched + ' 篇';

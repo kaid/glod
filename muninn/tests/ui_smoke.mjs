@@ -135,7 +135,35 @@ const select = async word => {
 };
 const shot = async name => {
 	if (!shotDir) return;
+	await ev(`(() => {
+		if (!document.getElementById('__shot_freeze')) {
+			const st = document.createElement('style');
+			st.id = '__shot_freeze';
+			st.textContent = '*,*::before,*::after,*::backdrop{animation:none!important;transition:none!important;caret-color:transparent!important}';
+			document.head.appendChild(st);
+		}
+		if (!window.__shotRestore) {
+			const pats = [
+				[/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},\s+\d{4}(?:\s*·\s*\d{1,2}:\d{2})?/g, 'Jan 1, 2026'],
+				[/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/g, 'January 2026'],
+				[/\b\d{1,2}:\d{2}\b/g, '00:00'],
+				[/[0-9a-fA-F]{4,}…[0-9a-fA-F]+\.png/g, 'image.png'],
+			];
+			const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+			const rest = [];
+			let n;
+			while ((n = w.nextNode())) {
+				const orig = n.nodeValue;
+				if (!orig) continue;
+				let out = orig;
+				for (const [re, rep] of pats) out = out.replace(re, rep);
+				if (out !== orig) { rest.push([n, orig]); n.nodeValue = out; }
+			}
+			window.__shotRestore = rest;
+		}
+	})()`);
 	const r = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
+	await ev(`(() => { if (window.__shotRestore) { for (const [n, s] of window.__shotRestore) { try { n.nodeValue = s; } catch (e) {} } window.__shotRestore = null; } })()`);
 	fs.writeFileSync(path.join(shotDir, name + '.png'), Buffer.from(r.data, 'base64'));
 };
 try {
