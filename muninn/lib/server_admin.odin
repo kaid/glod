@@ -109,7 +109,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	if len(name) == 0 do return 0, "Site name is required."
 	if len(name) > 80 do return 0, "Site name is too long (max 80 characters)."
 	backend := strings.to_lower(strings.trim_space(cfg.storage_backend), context.allocator)
-	if backend != "filesystem" && backend != "s3" do return 0, "Choose a storage backend (filesystem or s3)."
+	if backend != "filesystem" && backend != "s3" && backend != "qingstor" do return 0, "Choose a storage backend (filesystem, s3 or qingstor)."
 	init_cfg := cfg
 	init_cfg.site_name = name
 	init_cfg.storage_backend = backend

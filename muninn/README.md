@@ -48,8 +48,9 @@ Open `http://127.0.0.1:8090/` and complete `/setup` to create the admin account 
 
 - `db` — SQLite database path (default `muninn.db`)
 - `uploads` — upload directory (default `uploads`)
-- `storage_backend` — `filesystem` or `s3`
+- `storage_backend` — `filesystem`, `s3` or `qingstor`
 - S3 credentials/endpoint/bucket/region/prefix/public base
+- QingStor: set `storage_backend = "qingstor"` (or `MUNINN_STORAGE_BACKEND=qingstor`, or exporting `QINGSTOR_ACCESS_KEY` auto-selects it). Legacy Exound env vars are supported directly: `QINGSTOR_ACCESS_KEY`, `QINGSTOR_SECRET_KEY`, `QINGSTOR_BUCKET`, `QINGSTOR_ZONE` (default `pek3b`), `QINGSTOR_HOST` (public CDN base), optional `QINGSTOR_ENDPOINT` / `QINGSTOR_PREFIX`. The default endpoint is `https://s3.<zone>.qsstor.com` with path-style SigV4 and the zone as the signing region; standard `MUNINN_S3_*` env vars override those values.
 
 Site settings (site name, tagline, description, base URL, comments, prefetch, registration mode, public theme, SMTP credentials) live in the SQLite `settings` table and are managed from the workspace UI. Environment variables override both, for example:
 

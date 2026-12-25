@@ -1,4 +1,4 @@
-/* First-run setup: show S3 settings only when the S3 backend is selected. */
+/* First-run setup: show object-storage settings for S3 / QingStor backends. */
 (function () {
   'use strict';
   function fieldValue(form) {
@@ -8,7 +8,8 @@
   function sync(form) {
     var panel = form.querySelector('[data-setup-s3]');
     if (!panel) return;
-    panel.hidden = fieldValue(form).toLowerCase() !== 's3';
+    var backend = fieldValue(form).toLowerCase();
+    panel.hidden = backend !== 's3' && backend !== 'qingstor';
   }
   function init() {
     document.querySelectorAll('.setup-form').forEach(function (form) {

@@ -84,7 +84,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<h2 class="admin-settings-card-title">Runtime & storage</h2>
 				<p class="admin-settings-card-desc">Database, uploads, media backend and health checks.</p>
 				<dl class="admin-settings-facts">
-					<div><dt>Media storage</dt><dd>Filesystem or S3-compatible</dd></div>
+					<div><dt>Media storage</dt><dd>Filesystem, S3-compatible or QingStor</dd></div>
 					<div><dt>Health</dt><dd>/healthz</dd></div>
 				</dl>
 				<span class="admin-settings-card-link">View runtime →</span>

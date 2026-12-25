@@ -81,7 +81,7 @@ s3_current :: proc() -> S3_Config {
 // base is configured, media is served directly from the object storage/CDN
 // origin instead of proxying through the Muninn binary.
 upload_public_url :: proc(name: string) -> string {
-	if strings.equal_fold(storage_backend(), "s3") {
+	if storage_is_object() {
 		base := strings.trim_right(strings.trim_space(s3_current().public_base), "/")
 		if len(base) > 0 {
 			return fmt.aprintf("%s/%s", base, name)
@@ -260,7 +260,7 @@ s3_delete :: proc(name: string) -> bool {
 // ---------------------------------------------------------------------------
 
 storage_list :: proc() -> []Storage_Object {
-	if strings.equal_fold(storage_backend(), "s3") {
+	if storage_is_object() {
 		objs, ok := s3_list_objects()
 		if ok do return objs
 		return nil
@@ -284,12 +284,12 @@ storage_list :: proc() -> []Storage_Object {
 }
 
 storage_exists :: proc(name: string) -> bool {
-	if strings.equal_fold(storage_backend(), "s3") do return s3_object_exists(name)
+	if storage_is_object() do return s3_object_exists(name)
 	return os.exists(upload_join(uploads_dir(), name))
 }
 
 storage_read :: proc(name: string) -> ([]u8, bool) {
-	if strings.equal_fold(storage_backend(), "s3") do return s3_read(name)
+	if storage_is_object() do return s3_read(name)
 	path := upload_join(uploads_dir(), name)
 	data, err := os.read_entire_file(path, context.allocator)
 	if err != nil do return nil, false
@@ -297,7 +297,7 @@ storage_read :: proc(name: string) -> ([]u8, bool) {
 }
 
 storage_write :: proc(name: string, data: []u8) -> bool {
-	if strings.equal_fold(storage_backend(), "s3") do return s3_write(name, data)
+	if storage_is_object() do return s3_write(name, data)
 	dir := uploads_dir()
 	if !os.exists(dir) {
 		if mk := os.make_directory_all(dir); mk != nil do return false
@@ -309,7 +309,7 @@ storage_write :: proc(name: string, data: []u8) -> bool {
 }
 
 storage_delete :: proc(name: string) -> bool {
-	if strings.equal_fold(storage_backend(), "s3") do return s3_delete(name)
+	if storage_is_object() do return s3_delete(name)
 	path := upload_join(uploads_dir(), name)
 	if !os.exists(path) do return false
 	rerr := os.remove(path)
@@ -318,13 +318,13 @@ storage_delete :: proc(name: string) -> bool {
 }
 
 storage_test_current :: proc() -> string {
-	if strings.equal_fold(storage_backend(), "s3") {
+	if storage_is_object() {
 		cfg := s3_current()
 		if len(cfg.endpoint) == 0 || len(cfg.bucket) == 0 || len(cfg.access_key) == 0 || len(cfg.secret_key) == 0 {
-			return "S3 endpoint, bucket, access key, and secret key are required."
+			return "Object storage endpoint, bucket, access key, and secret key are required."
 		}
 		_, ok := s3_list_objects()
-		if !ok do return "Could not connect to S3-compatible storage (check endpoint, bucket, and credentials)."
+		if !ok do return "Could not connect to object storage (check endpoint, bucket, region/zone, and credentials)."
 		return ""
 	}
 	dir := uploads_dir()

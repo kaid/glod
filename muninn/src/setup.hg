@@ -12,6 +12,7 @@ State :: struct {
 	backend_is_s3: bool,
 	fs_selected:   bool,
 	s3_selected:   bool,
+	qingstor_selected: bool,
 	s3_hidden:     bool,
 	s3_endpoint:   string,
 	s3_bucket:     string,
@@ -63,10 +64,12 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.base_url = props.base_url
 	ctx.db_path = props.db_path
 	ctx.storage_backend = props.storage_backend
-	ctx.backend_is_s3 = strings.equal_fold(strings.trim_space(props.storage_backend), "s3")
-	ctx.backend_label = ctx.backend_is_s3 ? "S3-compatible object storage" : "Local filesystem"
+	backend := strings.to_lower(strings.trim_space(props.storage_backend), context.allocator)
+	ctx.backend_is_s3 = backend == "s3" || backend == "qingstor"
+	ctx.backend_label = backend == "qingstor" ? "QingCloud QingStor (S3-compatible)" : (backend == "s3" ? "S3-compatible object storage" : "Local filesystem")
 	ctx.fs_selected = !ctx.backend_is_s3
-	ctx.s3_selected = ctx.backend_is_s3
+	ctx.s3_selected = backend == "s3"
+	ctx.qingstor_selected = backend == "qingstor"
 	ctx.s3_hidden = !ctx.backend_is_s3
 	ctx.s3_endpoint = props.s3_endpoint
 	ctx.s3_bucket = props.s3_bucket
@@ -152,11 +155,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Select id="setup-backend" name="storage_backend" value={ctx.storage_backend} label={ctx.backend_label} placeholder="Choose a storage backend">
 						<SelectItem value="filesystem" selected={ctx.fs_selected}>Local filesystem</SelectItem>
 						<SelectItem value="s3" selected={ctx.s3_selected}>S3-compatible object storage</SelectItem>
+						<SelectItem value="qingstor" selected={ctx.qingstor_selected}>QingCloud QingStor (S3-compatible)</SelectItem>
 					</Select>
 					<div class="setup-s3" data-setup-s3="1" hidden={ctx.s3_hidden}>
-						<h3 class="setup-s3-title">S3-compatible settings</h3>
+						<h3 class="setup-s3-title">Object storage settings</h3>
 						<Label text="S3 endpoint" for_id="setup-s3-endpoint" />
-						<Input id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="http://127.0.0.1:9000" />
+						<Input id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="https://s3.<zone>.qsstor.com or http://127.0.0.1:9000" />
 						<Label text="Bucket" for_id="setup-s3-bucket" />
 						<Input id="setup-s3-bucket" name="s3_bucket" value={ctx.s3_bucket} />
 						<Label text="Region" for_id="setup-s3-region" />

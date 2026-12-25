@@ -317,9 +317,25 @@ uploads_dir :: proc() -> string {
 storage_backend :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_STORAGE_BACKEND", context.allocator))
 	if len(env) > 0 do return strings.to_lower(env, context.allocator)
+	// Legacy Exound deployments configure QingStor only through QINGSTOR_*.
+	if len(strings.trim_space(os.get_env("QINGSTOR_ACCESS_KEY", context.allocator))) > 0 {
+		return "qingstor"
+	}
 	cfg := runtime_config()
 	if len(cfg.storage_backend) > 0 do return strings.to_lower(cfg.storage_backend, context.allocator)
 	return "filesystem"
+}
+
+storage_is_object :: proc() -> bool {
+	b := storage_backend()
+	return b == "s3" || b == "qingstor"
+}
+
+storage_with_scheme :: proc(url: string) -> string {
+	u := strings.trim_space(url)
+	if len(u) == 0 || strings.contains(u, "://") do return u
+	if strings.has_prefix(u, "//") do return strings.concatenate([]string{"https:", u}, context.allocator)
+	return strings.concatenate([]string{"https://", u}, context.allocator)
 }
 
 s3_config :: proc() -> (endpoint, bucket, region, access_key, secret_key, prefix, public_base: string) {
@@ -328,6 +344,20 @@ s3_config :: proc() -> (endpoint, bucket, region, access_key, secret_key, prefix
 		v := strings.trim_space(os.get_env(name, context.allocator))
 		if len(v) > 0 do return v
 		return fallback
+	}
+	backend := storage_backend()
+	if backend == "qingstor" {
+		zone_fallback := len(strings.trim_space(cfg.s3_region)) > 0 ? strings.trim_space(cfg.s3_region) : "pek3b"
+		zone := env_env("MUNINN_S3_REGION", env_env("QINGSTOR_ZONE", zone_fallback))
+		default_endpoint := fmt.aprintf("https://s3.%s.qsstor.com", zone)
+		endpoint = storage_with_scheme(env_env("MUNINN_S3_ENDPOINT", env_env("QINGSTOR_ENDPOINT", len(strings.trim_space(cfg.s3_endpoint)) > 0 ? cfg.s3_endpoint : default_endpoint)))
+		bucket = env_env("MUNINN_S3_BUCKET", env_env("QINGSTOR_BUCKET", cfg.s3_bucket))
+		region = zone
+		access_key = env_env("MUNINN_S3_ACCESS_KEY", env_env("QINGSTOR_ACCESS_KEY", cfg.s3_access_key))
+		secret_key = env_env("MUNINN_S3_SECRET_KEY", env_env("QINGSTOR_SECRET_KEY", cfg.s3_secret_key))
+		prefix = env_env("MUNINN_S3_PREFIX", env_env("QINGSTOR_PREFIX", cfg.s3_prefix))
+		public_base = storage_with_scheme(env_env("MUNINN_S3_PUBLIC_BASE", env_env("QINGSTOR_HOST", cfg.s3_public_base)))
+		return
 	}
 	return env_env("MUNINN_S3_ENDPOINT", cfg.s3_endpoint),
 		env_env("MUNINN_S3_BUCKET", cfg.s3_bucket),
