@@ -124,10 +124,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.admin-wrap { max-width: 1000px; margin: 0; padding: 0; }
+
 
 .admin-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 42px); margin: 6px 0 6px; letter-spacing: -0.02em; }
-.admin-sub { margin: 0; color: var(--text-muted); }
+
 
 
 

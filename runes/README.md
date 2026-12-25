@@ -8,7 +8,7 @@ Runes is a small atomic CSS engine written in Odin for the Huginn ecosystem. It 
 - Theme token presets (default shadcn-style tokens + `themes/shadcn.css`)
 - Recipe system for composing variant-based component classes (`rune.Recipe`, `rune.cx`)
 - Safe candidate scanning that ignores comments and handles HTML/attribute fragments
-- CSS-first `@theme` / `@theme inline` / `@theme <selector>` tokens (color/radius/shadow/font/spacing families), `@utility <name> { ... }` (including `@apply`), `@custom-variant <name> <selector>;`, and `supports-[...]` variants
+- CSS-first `@theme` / `@theme inline` / `@theme <selector>` tokens (color / radius / shadow / font / spacing / breakpoint / ease / animate / leading families), `@utility <name> { ... }` (including `@apply`), `@custom-variant <name> <selector>;`, and `supports-[...]` variants
 - Arbitrary values, arbitrary selector variants (`[&>svg]:size-4`, `[&_svg]:size-4`), `has-[...]`/`group-has-[...]`/`peer-has-[...]`, `not-*`, arbitrary `min-[...]`/`max-[...]` breakpoints, responsive prefixes and layered output
 - No runtime dependency; the output is a plain CSS file
 

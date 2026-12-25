@@ -92,7 +92,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-settings-page { max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
 .admin-settings-head { margin-bottom: 2px; }
 
-.admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 36px); margin: 6px 0 6px; letter-spacing: -0.02em; }
+
 .admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; font-size: 14px; }
 .admin-settings-card { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 20px; }
