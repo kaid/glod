@@ -279,3 +279,41 @@ test_more_shadcn_variants :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, "@media (min-width: 600px)"))
 	testing.expect(t, strings.contains(res.css, "@media (max-width: 900px)"))
 }
+
+@(test)
+test_css_first_theme_tokens :: proc(t: ^testing.T) {
+	theme := `@theme inline {
+		--color-brand: #123456;
+		--color-surface: var(--surface);
+		--radius-md: 0.75rem;
+	}
+	@theme {
+		--color-plain: #abcdef;
+	}`
+	res := rbuild.generate_css([]string{"bg-brand", "text-surface/50", "border-brand", "bg-plain"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ":root {"))
+	testing.expect(t, strings.contains(res.css, "--color-brand: #123456;"))
+	testing.expect(t, strings.contains(res.css, "--radius-md: 0.75rem;"))
+	testing.expect(t, strings.contains(res.css, "background-color: #123456"))
+	testing.expect(t, strings.contains(res.css, "color: color-mix(in srgb, var(--surface) 50%, transparent)"))
+	testing.expect(t, strings.contains(res.css, "border-color: #123456"))
+	testing.expect(t, strings.contains(res.css, "background-color: var(--color-plain)"))
+}
+
+@(test)
+test_css_first_custom_utilities :: proc(t: ^testing.T) {
+	theme := `@utility custom-scrollbar {
+		scrollbar-width: thin;
+		scrollbar-color: var(--border) transparent;
+	}
+	@utility quiet {
+		opacity: 0.5;
+	}`
+	res := rbuild.generate_css([]string{"custom-scrollbar", "hover:quiet", "md:custom-scrollbar", "unused-custom"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ".custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }"))
+	testing.expect(t, strings.contains(res.css, ".hover\\:quiet:hover { opacity: 0.5; }"))
+	testing.expect(t, strings.contains(res.css, "@media (min-width: 48rem)"))
+	testing.expect(t, strings.contains(res.css, "scrollbar-width: thin"))
+	testing.expect(t, !strings.contains(res.css, "@utility"))
+	testing.expect(t, !strings.contains(res.css, "unused-custom"))
+}

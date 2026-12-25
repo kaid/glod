@@ -182,7 +182,7 @@ valid_opacity_suffix :: proc(s: string) -> bool {
 	return true
 }
 
-color_css :: proc(value: string) -> (string, bool) {
+color_css :: proc(value: string, custom_colors: ^map[string]string = nil) -> (string, bool) {
 	color_part := value
 	opacity_part := ""
 	if slash := find_top_level_slash(value); slash > 0 {
@@ -191,7 +191,12 @@ color_css :: proc(value: string) -> (string, bool) {
 		if !valid_opacity_suffix(opacity_part) do return "", false
 	}
 	css := ""
-	if color_part == "transparent" || color_part == "current" || color_part == "white" || color_part == "black" || color_part == "inherit" {
+	if custom_colors != nil {
+		if v, ok := custom_colors^[color_part]; ok do css = v
+	}
+	if len(css) > 0 {
+		// registered @theme color token
+	} else if color_part == "transparent" || color_part == "current" || color_part == "white" || color_part == "black" || color_part == "inherit" {
 		css, _ = semantic_color(color_part)
 	} else if inner, aok := arbitrary_inner(color_part); aok {
 		v := strings.trim_prefix(inner, "color:")
@@ -376,10 +381,15 @@ blur_value :: proc(value: string) -> (string, bool) {
 	return "", false
 }
 
-apply_utility :: proc(base: string) -> Rule_Decl {
+apply_utility :: proc(base: string, custom_colors: ^map[string]string = nil, custom_utilities: ^map[string]string = nil) -> Rule_Decl {
 	important := len(base) > 0 && base[0] == '!'
 	b := important ? base[1:] : base
 	if len(b) == 0 do return {}
+	if custom_utilities != nil {
+		if decls, ok := custom_utilities^[b]; ok && len(decls) > 0 {
+			return Rule_Decl{decls = decls, priority = 100, ok = true}
+		}
+	}
 
 	// A shortcut for common arbitrary property syntax: [property:value].
 	if b[0] == '[' && b[len(b) - 1] == ']' {
@@ -585,7 +595,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 				return Rule_Decl{decls = strings.to_string(bldr), priority = 16, ok = true, selector_suffix = const_suffix}
 			}
 		}
-		if css, ok := color_css(rest); ok {
+		if css, ok := color_css(rest, custom_colors); ok {
 			emit_decl(&bldr, "border-color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 17, ok = true, selector_suffix = const_suffix}
 		}
@@ -778,7 +788,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 			}
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 45, ok = true}
 		}
-		if css, ok := color_css(val); ok {
+		if css, ok := color_css(val, custom_colors); ok {
 			bldr := strings.builder_make(); emit_decl(&bldr, "background-color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 45, ok = true}
 		}
@@ -799,7 +809,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 	// Text colors.
 	if starts_with(b, "text-") {
 		val := after_prefix(b, "text-")
-		if css, ok := color_css(val); ok {
+		if css, ok := color_css(val, custom_colors); ok {
 			bldr := strings.builder_make(); emit_decl(&bldr, "color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 46, ok = true}
 		}
@@ -821,7 +831,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 			bldr := strings.builder_make(); emit_decl(&bldr, "border-width", inner, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 47, ok = true}
 		}
-		if css, ok := color_css(val); ok {
+		if css, ok := color_css(val, custom_colors); ok {
 			bldr := strings.builder_make(); emit_decl(&bldr, "border-color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 48, ok = true}
 		}
@@ -842,7 +852,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 					bldr := strings.builder_make(); emit_decl(&bldr, prop, fmt.aprintf("%spx", rest), important)
 					return Rule_Decl{decls = strings.to_string(bldr), priority = 47, ok = true}
 				}
-				if css, ok := color_css(rest); ok {
+				if css, ok := color_css(rest, custom_colors); ok {
 					if s == "t" {
 						prop = "border-top-color"
 					} else if s == "r" {
@@ -908,7 +918,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 		bldr := strings.builder_make()
 		if is_num_str(val) || val == "px" {
 			emit_decl(&bldr, "--rune-ring-offset", val == "px" ? "1px" : fmt.aprintf("%spx", val), important)
-		} else if css, ok := color_css(val); ok {
+		} else if css, ok := color_css(val, custom_colors); ok {
 			emit_decl(&bldr, "--rune-ring-offset-color", css, important)
 		} else {
 			return {}
@@ -928,7 +938,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 			emit_decl(&bldr, "box-shadow", "0 0 0 calc(var(--rune-ring-w) + var(--rune-ring-offset, 0px)) var(--rune-ring-offset-color, transparent), 0 0 0 var(--rune-ring-w) var(--rune-ring-color, var(--ring))", important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 52, ok = true}
 		}
-		if css, ok := color_css(val); ok {
+		if css, ok := color_css(val, custom_colors); ok {
 			emit_decl(&bldr, "--rune-ring-color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 52, ok = true}
 		}
@@ -943,7 +953,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 				bldr := strings.builder_make(); emit_decl(&bldr, "box-shadow", css, important)
 				return Rule_Decl{decls = strings.to_string(bldr), priority = 53, ok = true}
 			}
-		} else if css, ok := color_css(val); ok {
+		} else if css, ok := color_css(val, custom_colors); ok {
 			bldr := strings.builder_make(); emit_decl(&bldr, "--rune-shadow-color", css, important)
 			return Rule_Decl{decls = strings.to_string(bldr), priority = 53, ok = true}
 		}
@@ -1086,7 +1096,7 @@ apply_utility :: proc(base: string) -> Rule_Decl {
 	for prefix in ([]string{"fill-", "stroke-"}) {
 		if starts_with(b, prefix) {
 			val := after_prefix(b, prefix)
-			if css, ok := color_css(val); ok {
+			if css, ok := color_css(val, custom_colors); ok {
 				bldr := strings.builder_make(); emit_decl(&bldr, prefix == "fill-" ? "fill" : "stroke", css, important)
 				return Rule_Decl{decls = strings.to_string(bldr), priority = 56, ok = true}
 			}

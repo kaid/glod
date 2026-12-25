@@ -342,6 +342,19 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	rules := make([dynamic]Generated_Rule)
 	defer delete(rules)
 	needs_animations := false
+	cleaned_theme_css, custom_colors, custom_utilities := extract_theme_css(opts.theme_css)
+	defer {
+		for k, v in custom_colors {
+			delete(k)
+			delete(v)
+		}
+		for k, v in custom_utilities {
+			delete(k)
+			delete(v)
+		}
+		delete(custom_colors)
+		delete(custom_utilities)
+	}
 
 	for raw_token in candidates {
 		token := strings.trim_space(raw_token)
@@ -350,7 +363,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		seen[strings.clone(token, context.temp_allocator)] = true
 		mods, base, vok := parse_variants(token)
 		if !vok do continue
-		decl := apply_utility(base)
+		decl := apply_utility(base, &custom_colors, &custom_utilities)
 		if !decl.ok do continue
 
 		prefix_b := strings.builder_make()
@@ -406,8 +419,8 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	}
 	strings.write_string(&out, THEME_DEFAULT)
 	strings.write_byte(&out, '\n')
-	if len(opts.theme_css) > 0 {
-		strings.write_string(&out, opts.theme_css)
+	if len(cleaned_theme_css) > 0 {
+		strings.write_string(&out, cleaned_theme_css)
 		strings.write_byte(&out, '\n')
 	}
 	if opts.preflight {
