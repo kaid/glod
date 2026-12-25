@@ -397,3 +397,20 @@ test_custom_variants_apply_and_supports :: proc(t: ^testing.T) {
 	testing.expect(t, !strings.contains(res.css, "@custom-variant"))
 	testing.expect(t, !strings.contains(res.css, "@apply"))
 }
+
+@(test)
+test_theme_breakpoint_ease_animate_leading_tokens :: proc(t: ^testing.T) {
+	theme := `@theme inline {
+		--breakpoint-xs: 30rem;
+		--ease-snappy: cubic-bezier(.2, .8, .2, 1);
+		--animate-fade-up: fade-up .25s ease-out;
+		--leading-tightish: 1.35;
+	}
+	@keyframes fade-up { from { opacity: 0; } to { opacity: 1; } }`
+	res := rbuild.generate_css([]string{"xs:flex", "ease-snappy", "animate-fade-up", "leading-tightish"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "@media (min-width: 30rem)"))
+	testing.expect(t, strings.contains(res.css, "transition-timing-function: cubic-bezier(.2, .8, .2, 1)"))
+	testing.expect(t, strings.contains(res.css, "animation: fade-up .25s ease-out"))
+	testing.expect(t, strings.contains(res.css, "line-height: 1.35"))
+	testing.expect(t, strings.contains(res.css, "@keyframes fade-up"))
+}

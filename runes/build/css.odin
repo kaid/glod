@@ -139,15 +139,7 @@ apply_selector_variant :: proc(selector: string, prefix: ^strings.Builder, suffi
 	return true
 }
 
-apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil) -> bool {
-	if custom_variants != nil {
-		if sel, ok := custom_variants^[mod]; ok {
-			if apply_selector_variant(sel, prefix, suffix) {
-				state_rank^ = max(state_rank^, 1)
-				return true
-			}
-		}
-	}
+apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil, custom_breakpoints: ^map[string]string = nil) -> bool {
 	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
 		media_level^ = max(media_level^, level)
 		if len(media_query^) == 0 {
@@ -155,6 +147,21 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		} else if !strings.contains(media_query^, query) {
 			q := strings.trim_prefix(media_query^, "@media ")
 			media_query^ = strings.concatenate([]string{"@media ", q, " and ", strings.trim_prefix(query, "@media ")}, context.allocator)
+		}
+	}
+	if custom_breakpoints != nil {
+		if bp, ok := custom_breakpoints^[mod]; ok {
+			q := fmt.aprintf("@media (min-width: %s)", bp)
+			set_media(6, q, media_level, media_query)
+			return true
+		}
+	}
+	if custom_variants != nil {
+		if sel, ok := custom_variants^[mod]; ok {
+			if apply_selector_variant(sel, prefix, suffix) {
+				state_rank^ = max(state_rank^, 1)
+				return true
+			}
 		}
 	}
 	switch mod {
@@ -418,7 +425,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		state_rank := 0
 		mods_ok := true
 		for mod in mods {
-			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants) {
+			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants, &theme_tokens.breakpoints) {
 				mods_ok = false
 				break
 			}

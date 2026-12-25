@@ -399,12 +399,18 @@ apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilitie
 	custom_shadows: ^map[string]string = nil
 	custom_fonts: ^map[string]string = nil
 	custom_spacings: ^map[string]string = nil
+	custom_easings: ^map[string]string = nil
+	custom_animations: ^map[string]string = nil
+	custom_leadings: ^map[string]string = nil
 	if tokens != nil {
 		custom_colors = &tokens.colors
 		custom_radii = &tokens.radii
 		custom_shadows = &tokens.shadows
 		custom_fonts = &tokens.fonts
 		custom_spacings = &tokens.spacings
+		custom_easings = &tokens.easings
+		custom_animations = &tokens.animations
+		custom_leadings = &tokens.leadings
 	}
 	if custom_utilities != nil {
 		if decls, ok := custom_utilities^[b]; ok && len(decls) > 0 {
@@ -777,6 +783,12 @@ apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilitie
 	}
 	if starts_with(b, "leading-") {
 		val := after_prefix(b, "leading-")
+		if custom_leadings != nil {
+			if css, ok := custom_leadings^[val]; ok {
+				bldr := strings.builder_make(); emit_decl(&bldr, "line-height", css, important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 42, ok = true}
+			}
+		}
 		if is_num_str(val) do val = fmt.aprintf("calc(var(--spacing) * %s)", val)
 		bldr := strings.builder_make(); emit_decl(&bldr, "line-height", val, important)
 		return Rule_Decl{decls = strings.to_string(bldr), priority = 42, ok = true}
@@ -1019,6 +1031,12 @@ apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilitie
 	}
 	if starts_with(b, "ease-") {
 		val := after_prefix(b, "ease-")
+		if custom_easings != nil {
+			if css, ok := custom_easings^[val]; ok {
+				bldr := strings.builder_make(); emit_decl(&bldr, "transition-timing-function", css, important)
+				return Rule_Decl{decls = strings.to_string(bldr), priority = 55, ok = true}
+			}
+		}
 		if val == "in" {
 			val = "cubic-bezier(0.4, 0, 1, 1)"
 		} else if val == "out" {
@@ -1032,11 +1050,16 @@ apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilitie
 	if starts_with(b, "animate-") {
 		val := after_prefix(b, "animate-")
 		name := ""
-		switch val {
-		case "spin": name = "rune-spin 1s linear infinite"
-		case "ping": name = "rune-ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"
-		case "pulse": name = "rune-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite"
-		case "bounce": name = "rune-bounce 1s infinite"
+		if custom_animations != nil {
+			if css, ok := custom_animations^[val]; ok do name = css
+		}
+		if len(name) == 0 {
+			switch val {
+			case "spin": name = "rune-spin 1s linear infinite"
+			case "ping": name = "rune-ping 1s cubic-bezier(0, 0, 0.2, 1) infinite"
+			case "pulse": name = "rune-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite"
+			case "bounce": name = "rune-bounce 1s infinite"
+			}
 		}
 		if len(name) > 0 {
 			bldr := strings.builder_make(); emit_decl(&bldr, "animation", name, important)

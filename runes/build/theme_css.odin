@@ -117,8 +117,12 @@ Theme_Tokens :: struct {
 	radii:    map[string]string,
 	shadows:  map[string]string,
 	fonts:    map[string]string,
-	spacings: map[string]string,
-	variants: map[string]string,
+	spacings:    map[string]string,
+	breakpoints: map[string]string,
+	easings:     map[string]string,
+	animations:  map[string]string,
+	leadings:    map[string]string,
+	variants:    map[string]string,
 }
 
 Theme_Decl_Context :: struct {
@@ -151,6 +155,10 @@ theme_add_theme_decl :: proc(decl: string, user: rawptr) {
 	register_family("--shadow-", prop, val, ctx.inline_flag, &ctx.tokens.shadows)
 	register_family("--font-", prop, val, ctx.inline_flag, &ctx.tokens.fonts)
 	register_family("--spacing-", prop, val, ctx.inline_flag, &ctx.tokens.spacings)
+	register_family("--breakpoint-", prop, val, true, &ctx.tokens.breakpoints)
+	register_family("--ease-", prop, val, ctx.inline_flag, &ctx.tokens.easings)
+	register_family("--animate-", prop, val, ctx.inline_flag, &ctx.tokens.animations)
+	register_family("--leading-", prop, val, ctx.inline_flag, &ctx.tokens.leadings)
 }
 
 Utility_Decl_Context :: struct {
@@ -232,6 +240,10 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 	tokens.fonts = make(map[string]string)
 	tokens.spacings = make(map[string]string)
 	tokens.variants = make(map[string]string)
+	tokens.breakpoints = make(map[string]string)
+	tokens.easings = make(map[string]string)
+	tokens.animations = make(map[string]string)
+	tokens.leadings = make(map[string]string)
 	utilities = make(map[string]string)
 	b := strings.builder_make()
 	i := 0
