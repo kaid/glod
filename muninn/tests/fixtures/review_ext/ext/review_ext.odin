@@ -97,40 +97,10 @@ test_legacy_verify :: proc(payload, password: string) -> bool {
 	return payload == "magic" && password == "legacypass"
 }
 
-test_oauth_authorize :: proc(state, redirect_uri: string) -> (string, string) {
-	return fmt.tprintf("https://oauth.example/authorize?state=%s&redirect_uri=%s", state, redirect_uri), ""
-}
-
-test_oauth_exchange :: proc(code, redirect_uri, state: string) -> (ext.OAuth_Identity, string) {
-	_ = redirect_uri
-	_ = state
-	return ext.OAuth_Identity{subject = code, nickname = "OAuth User"}, ""
-}
-
-test_sms_send :: proc(mobile, code, kind: string) -> (bool, string) {
-	_ = mobile
-	_ = code
-	_ = kind
-	return true, ""
-}
-
-ext_route_identity_login :: proc(ctx: ^ext.Middleware_Context, params: []ext.Route_Param) {
+ext_route_session_login :: proc(ctx: ^ext.Middleware_Context, params: []ext.Route_Param) {
 	_ = params
-	id, err := app.create_identity_user("test.oauth", "subj-xyz", "Ext User")
-	if len(err) > 0 {
-		server.respond_text(ctx.res, 500, err)
-		return
-	}
-	app.login_user_session(ctx.req, ctx.res, id, "oauth_login")
+	app.login_user_session(ctx.req, ctx.res, 1, "ext_login")
 	server.respond_redirect(ctx.res, "/", 303)
-}
-
-ext_route_auth_contract :: proc(ctx: ^ext.Middleware_Context, params: []ext.Route_Param) {
-	_ = params
-	ok, err := ext.send_sms("13800000000", "123456", "signin")
-	providers := len(ext.list_oauth_providers())
-	_, found := ext.find_oauth_provider("test.oauth_provider")
-	server.respond_text(ctx.res, 200, fmt.tprintf("sms=%v err=%s providers=%d found=%v", ok, err, providers, found))
 }
 
 DEMO_THEME_MANIFEST :: #load("../themes/demo/theme.toml")
@@ -163,10 +133,7 @@ register :: proc() {
 		render = locked_note_render,
 	})
 	ext.register_password_verifier(ext.Password_Verifier_Def{id = "test_legacy", order = 10, verify = test_legacy_verify})
-	ext.register_oauth_provider(ext.OAuth_Provider_Def{id = "test.oauth_provider", label = "Test OAuth", authorize = test_oauth_authorize, exchange = test_oauth_exchange})
-	ext.register_sms_sender(ext.SMS_Sender_Def{id = "test.sms", order = 10, send = test_sms_send})
-	ext.register_route(ext.Route_Def{id = "test.route.identity_login", method = .GET, pattern = "/ext-test/identity-login", order = 10, run = ext_route_identity_login})
-	ext.register_route(ext.Route_Def{id = "test.route.auth_contract", method = .GET, pattern = "/ext-test/auth-contract", order = 10, run = ext_route_auth_contract})
+	ext.register_route(ext.Route_Def{id = "test.route.session_login", method = .GET, pattern = "/ext-test/session-login", order = 10, run = ext_route_session_login})
 	ext.register_middleware(ext.Middleware_Def{
 		id = "test.after_session",
 		phase = .After_Session,

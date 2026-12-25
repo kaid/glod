@@ -487,9 +487,8 @@ permalink_url :: proc(target_type: string, target_id: i64, slug, default_url: st
 }
 
 // ---------------------------------------------------------------------------
-// Auth extension contracts: legacy password verification, OAuth providers and
-// SMS senders. Core owns sessions, users and roles; extensions only provide
-// credentials/identity adapters and call core login/identity helpers.
+// Auth extension hook: legacy password verification. Core owns sessions, users
+// and roles; an auth extension can register a verifier for prefixed records.
 // ---------------------------------------------------------------------------
 
 Password_Verify_Run :: #type proc(payload, password: string) -> bool
@@ -500,38 +499,8 @@ Password_Verifier_Def :: struct {
 	verify: Password_Verify_Run,
 }
 
-OAuth_Identity :: struct {
-	subject:    string,
-	nickname:   string,
-	avatar_url: string,
-	email:      string,
-	extra_json: string,
-}
-
-OAuth_Authorize_Run :: #type proc(state, redirect_uri: string) -> (url: string, err: string)
-OAuth_Exchange_Run :: #type proc(code, redirect_uri, state: string) -> (identity: OAuth_Identity, err: string)
-
-OAuth_Provider_Def :: struct {
-	id:        string, // e.g. "exound.weibo"
-	label:     string,
-	authorize: OAuth_Authorize_Run,
-	exchange:  OAuth_Exchange_Run,
-}
-
-SMS_Send_Run :: #type proc(mobile, code, kind: string) -> (ok: bool, err: string)
-
-SMS_Sender_Def :: struct {
-	id:    string,
-	order: int,
-	send:  SMS_Send_Run,
-}
-
 @(private = "file")
 g_password_verifiers: [dynamic]Password_Verifier_Def
-@(private = "file")
-g_oauth_providers: [dynamic]OAuth_Provider_Def
-@(private = "file")
-g_sms_senders: [dynamic]SMS_Sender_Def
 
 register_password_verifier :: proc(def: Password_Verifier_Def) {
 	if len(def.id) == 0 || def.verify == nil do return
@@ -563,55 +532,6 @@ verify_legacy_password :: proc(record, password: string) -> (bool, string) {
 		}
 	}
 	return false, ""
-}
-
-register_oauth_provider :: proc(def: OAuth_Provider_Def) {
-	if len(def.id) == 0 || def.authorize == nil || def.exchange == nil do return
-	for existing in g_oauth_providers {
-		if existing.id == def.id do return
-	}
-	d := def
-	d.id = strings.clone(def.id)
-	d.label = strings.clone(def.label)
-	append(&g_oauth_providers, d)
-}
-
-find_oauth_provider :: proc(id: string) -> (OAuth_Provider_Def, bool) {
-	for def in g_oauth_providers {
-		if def.id == id do return def, true
-	}
-	return {}, false
-}
-
-list_oauth_providers :: proc() -> []OAuth_Provider_Def {
-	return g_oauth_providers[:]
-}
-
-register_sms_sender :: proc(def: SMS_Sender_Def) {
-	if len(def.id) == 0 || def.send == nil do return
-	for existing in g_sms_senders {
-		if existing.id == def.id do return
-	}
-	d := def
-	d.id = strings.clone(def.id)
-	append(&g_sms_senders, d)
-	slice.sort_by(g_sms_senders[:], proc(a, b: SMS_Sender_Def) -> bool {
-		if a.order != b.order do return a.order < b.order
-		return a.id < b.id
-	})
-}
-
-// Sends an SMS through the first registered sender that succeeds.
-send_sms :: proc(mobile, code, kind: string) -> (bool, string) {
-	if len(g_sms_senders) == 0 do return false, "SMS sender not configured"
-	last_err := ""
-	for def in g_sms_senders {
-		ok, err := def.send(mobile, code, kind)
-		if ok do return true, ""
-		if len(err) > 0 do last_err = err
-	}
-	if len(last_err) == 0 do last_err = "SMS delivery failed"
-	return false, last_err
 }
 
 // ---------------------------------------------------------------------------

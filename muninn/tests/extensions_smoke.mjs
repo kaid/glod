@@ -84,10 +84,7 @@ try {
 	const pagePermalink = await fetch(base + '/pages/about');
 	assert.equal(pagePermalink.status, 200, 'page path resolver rewrites /pages/:name to /p/:name');
 	assert((await pagePermalink.text()).includes('Custom page body'));
-	// Auth contracts: OAuth/SMS registries, legacy password verifier with
-	// transparent Argon2id upgrade, identity table and extension login helper.
-	const authContract = await fetch(base + '/ext-test/auth-contract');
-	assert.equal(await authContract.text(), 'sms=true err= providers=1 found=true');
+	// Password verifier hook with transparent Argon2id upgrade + extension login helper.
 	assert.equal(queryDb("SELECT password_hash FROM users WHERE username='ada'").startsWith('argon2id$'), true);
 	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "UPDATE users SET password_hash = 'legacy$test_legacy$magic' WHERE username = 'ada';"]);
 	const legacyLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
@@ -97,22 +94,13 @@ try {
 	assert.equal(queryDb("SELECT COUNT(*) FROM audit_log WHERE action='password_upgrade' AND detail='test_legacy'"), '1');
 	const upgradedLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
 	assert.equal(upgradedLogin.status, 303, 'upgraded password still signs in');
-	const idLogin = await fetch(base + '/ext-test/identity-login', { redirect: 'manual' });
-	assert.equal(idLogin.status, 303, 'extension login helper redirects');
-	assert(idLogin.headers.get('set-cookie')?.includes('muninn_session='), 'extension login helper sets session cookie');
-	const idRow = queryDb("SELECT user_id || '|' || provider || '|' || subject FROM user_identities WHERE provider='test.oauth' AND subject='subj-xyz'");
-	assert.match(idRow, /^\d+\|test.oauth\|subj-xyz$/);
-	const idUser = Number(idRow.split('|')[0]);
-	assert.equal(queryDb(`SELECT username FROM users WHERE id = ${idUser}`), 'extuser', 'OAuth identity auto-registers user');
-	const idLoginAgain = await fetch(base + '/ext-test/identity-login', { redirect: 'manual' });
-	assert.equal(idLoginAgain.status, 303);
-	assert.equal(queryDb("SELECT COUNT(*) FROM user_identities WHERE provider='test.oauth' AND subject='subj-xyz'"), '1', 'identity login reuses binding');
-	assert.equal(queryDb("SELECT COUNT(*) FROM users WHERE username LIKE 'extuser%'"), '1', 'no duplicate user created');
-	const idCookie = (idLogin.headers.get('set-cookie') || '').split(';')[0];
-	const idWorkspace = await fetch(base + '/workspace/write', { headers: { Cookie: idCookie } });
-	assert.equal(idWorkspace.status, 200, 'extension-issued session can access workspace');
-	const idConflict = await postForm('/api/story-modules', { intent: 'save', story_id: '1', module_type: 'test.review_radar', host: 'content', placement: 'content', data_json: '{}' }, idCookie);
-	assert.notEqual(idConflict.status, 401, 'extension-issued session is recognized by middleware');
+	const sessionLogin = await fetch(base + '/ext-test/session-login', { redirect: 'manual' });
+	assert.equal(sessionLogin.status, 303, 'extension login helper redirects');
+	assert(sessionLogin.headers.get('set-cookie')?.includes('muninn_session='), 'extension login helper sets session cookie');
+	const extCookie = (sessionLogin.headers.get('set-cookie') || '').split(';')[0];
+	const extWorkspace = await fetch(base + '/workspace/write', { headers: { Cookie: extCookie } });
+	assert.equal(extWorkspace.status, 200, 'extension-issued session can access workspace');
+	assert.equal(queryDb("SELECT COUNT(*) FROM audit_log WHERE action='ext_login' AND target_id=1"), '1');
 
 	// Embedded theme registration through the extension hook.
 	const settingsBase = { site_name: 'Muninn', base_url: '', site_tagline: '', site_description: '', comments_enabled: '0', comments_enabled: '1', claps_enabled: '0', claps_enabled: '1', registration_mode: 'open', prefetch_enabled: '0', prefetch_enabled: '1' };

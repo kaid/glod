@@ -373,16 +373,6 @@ CREATE TABLE IF NOT EXISTS account_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_account_tokens_hash ON account_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, kind, id DESC);
-CREATE TABLE IF NOT EXISTS user_identities (
-  user_id INTEGER NOT NULL,
-  provider TEXT NOT NULL,
-  subject TEXT NOT NULL,
-  profile_json TEXT NOT NULL DEFAULT '{}',
-  created_at INTEGER NOT NULL,
-  last_used_at INTEGER NOT NULL,
-  PRIMARY KEY (provider, subject)
-);
-CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id, provider);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
