@@ -300,6 +300,20 @@
 			} else if (oldStyle && oldStyle.parentNode) {
 				oldStyle.parentNode.removeChild(oldStyle);
 			}
+			// Plain inline <style> blocks (e.g. extension/plugin full pages) are
+			// also part of the document stylesheet and must travel with full
+			// soft navigations, not only data-huginn-styles SFC blocks.
+			const collectPlainStyles = (root) => Array.from(root.querySelectorAll("style"))
+				.filter((el) => !el.hasAttribute("data-huginn-styles") && !el.hasAttribute("data-huginn-head"));
+			const oldPlainStyles = collectPlainStyles(documentRef.head);
+			const newPlainStyles = collectPlainStyles(newDoc.head);
+			for (const st of oldPlainStyles) {
+				if (st.parentNode) st.parentNode.removeChild(st);
+			}
+			for (const st of newPlainStyles) {
+				const node = typeof documentRef.importNode === "function" ? documentRef.importNode(st, true) : st.cloneNode(true);
+				documentRef.head.appendChild(node);
+			}
 			const collectLinks = (root) => Array.from(root.querySelectorAll("link[rel=stylesheet]"))
 				.filter((l) => !l.hasAttribute("data-huginn-head"));
 			const oldLinks = collectLinks(documentRef.head);
