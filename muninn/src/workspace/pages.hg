@@ -329,8 +329,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
 						<input type="hidden" name="id" value={ctx.id_raw} data-confirm-id="1" />
 						<input type="hidden" name="intent" value="delete" />
-						<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
-						<button class={ctx.danger_class} type="submit">Delete page</button>
+						<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
+						<Button label="Delete page" variant="destructive" size="sm" type="submit" />
 					</form>
 				</Dialog>
 			</div>

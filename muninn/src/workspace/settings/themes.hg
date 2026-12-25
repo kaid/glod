@@ -109,14 +109,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form method="POST" action="/workspace/settings/themes" data-ui-id="theme.activate" data-ui-context="slug={t.slug}">
 								<input type="hidden" name="intent" value="activate" />
 								<input type="hidden" name="slug" value={t.slug} />
-								<button class={ctx.button_class} type="submit">Activate</button>
+								<Button label="Activate" variant="default" size="sm" type="submit" />
 							</form>
 						{/if}
 						{#if !t.builtin && !t.dev}
 							<form method="POST" action="/workspace/settings/themes" data-ui-id="theme.remove" data-ui-context="slug={t.slug}">
 								<input type="hidden" name="intent" value="delete" />
 								<input type="hidden" name="slug" value={t.slug} />
-								<button class={ctx.delete_class} type="submit">Remove</button>
+								<Button label="Remove" variant="outline" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>
@@ -131,7 +131,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<form class="admin-theme-upload-form" method="POST" action="/workspace/settings/themes" enctype="multipart/form-data" data-ui-id="theme.install">
 				<input type="hidden" name="intent" value="install" />
 				<Input extra_class="admin-theme-file" type="file" name="package" accept=".gz,.tgz,.tar.gz" required="required" />
-				<button class={ctx.button_class} type="submit">Install package</button>
+				<Button label="Install package" variant="default" size="sm" type="submit" />
 			</form>
 		</section>
 	</div>

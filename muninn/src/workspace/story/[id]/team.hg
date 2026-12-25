@@ -182,7 +182,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="intent" value="remove_collab" />
 								<input type="hidden" name="user_id" value={c.user_id_raw} />
-								<button class={ctx.danger_class} type="submit">Remove</button>
+								<Button label="Remove" variant="destructive" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>
@@ -214,7 +214,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<form method="POST" action={ctx.form_action} class="m-0">
 							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 							<input type="hidden" name="intent" value="unassign_editor" />
-							<button class={ctx.ghost_class} type="submit">Unassign</button>
+							<Button label="Unassign" variant="ghost" size="sm" type="submit" />
 						</form>
 					{/if}
 				</div>

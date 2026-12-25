@@ -165,8 +165,27 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 			container_name = name[:slash]
 			key = name[slash+1:]
 		}
-		if cv, ok := custom_containers^[key]; ok {
-			q := container_name == "" ? fmt.aprintf("@container (min-width: %s)", cv) : fmt.aprintf("@container %s (min-width: %s)", container_name, cv)
+		container_value := ""
+		is_max := false
+		rest := key
+		if strings.has_prefix(key, "max-") {
+			is_max = true
+			rest = key[len("max-"):]
+		} else if strings.has_prefix(key, "min-") {
+			rest = key[len("min-"):]
+		}
+		if inner, oka := arbitrary_selector_inner(rest); oka && len(inner) > 0 {
+			container_value = inner
+		} else if cv, okc := custom_containers^[rest]; okc {
+			container_value = cv
+		}
+		if len(container_value) > 0 {
+			q := ""
+			if container_name != "" {
+				q = is_max ? fmt.aprintf("@container %s (max-width: %s)", container_name, container_value) : fmt.aprintf("@container %s (min-width: %s)", container_name, container_value)
+			} else {
+				q = is_max ? fmt.aprintf("@container (max-width: %s)", container_value) : fmt.aprintf("@container (min-width: %s)", container_value)
+			}
 			set_media(30, q, media_level, media_query)
 			return true
 		}
