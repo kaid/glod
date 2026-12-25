@@ -105,8 +105,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.bookmark-title { font-family: var(--serif); font-size: 25px; margin: 4px 0 6px; letter-spacing: -0.02em; }
-.admin-bookmark-link { text-decoration: none; color: inherit; }
+
+
 .admin-bookmark-link:hover .bookmark-title { color: var(--accent-dark); }
 
 

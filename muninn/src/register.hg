@@ -214,7 +214,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); }
 .auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
 .auth-sub { color: var(--text-muted); margin: 0 0 22px; }
-.auth-form { display: flex; flex-direction: column; gap: 8px; }
+
 
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }

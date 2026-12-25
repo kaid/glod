@@ -114,7 +114,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.admin-settings-facts { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 12px; }
+
 .admin-settings-facts div { display: flex; justify-content: space-between; gap: 10px; }
 .admin-settings-facts dt { color: var(--text-muted); }
 .admin-settings-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }

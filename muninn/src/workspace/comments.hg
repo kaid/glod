@@ -356,27 +356,27 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-comments-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 13px; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
 
-.comment-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+
+
 .comment-filter-submit:hover { background: var(--hover); }
 
 
-.comment-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+
 .comment-filter-chip:hover { background: var(--hover); color: var(--ink); }
 .comment-filter-chip strong { font-weight: 600; color: var(--ink); }
-.comment-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+
 .comment-bulk-btn:hover { background: var(--hover); }
-.comment-row { display: flex; align-items: flex-start; gap: 14px; border-bottom: 1px solid var(--line); padding: 18px 0; }
+
 .comment-row.is-hidden-comment { opacity: .68; }
-.comment-select { display: inline-flex; align-items: center; padding-top: 3px; flex-shrink: 0; }
+
 .comment-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
-.admin-comment-author { font-weight: 700; color: var(--ink); text-decoration: none; }
+
 .admin-comment-author:hover { color: var(--accent-dark); }
 
-.comment-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+
 .comment-story:hover { color: var(--accent-dark); }
 
 

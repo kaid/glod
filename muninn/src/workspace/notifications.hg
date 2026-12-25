@@ -348,23 +348,23 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 14px; }
 
 .lib-tabs { margin-bottom: 10px; }
-.notif-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+
 .notif-filter-form .notif-status-tabs { margin: 0; }
 
 
 
-.notif-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+
 .notif-bulk-btn:hover { background: var(--hover); }
-.notif-row { display: flex; gap: 14px; align-items: flex-start; border-bottom: 1px solid var(--line); padding: 18px 0; }
+
 .notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
-.notif-select { display: inline-flex; align-items: center; padding-top: 3px; flex-shrink: 0; }
+
 .notif-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
-.notif-actor { font-weight: 700; color: var(--ink); text-decoration: none; }
+
 .notif-actor:hover { color: var(--accent-dark); }
 
-.notif-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
+
 .notif-story:hover { color: var(--accent-dark); }
 
 

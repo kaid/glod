@@ -3109,3 +3109,42 @@ html:has(.story-toc) { scroll-behavior: smooth; }
   margin: 0 auto;
   padding: 44px 24px 80px;
 }
+
+/* Simple SFC rules migrated to Runes utilities. */
+@utility auth-forgot {
+  color: var(--accent-dark);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+@utility auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@utility auth-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+@utility setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@utility setup-s3 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+@utility setup-section {
+  font-family: var(--serif);
+  font-size: 20px;
+  margin: 18px 0 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}

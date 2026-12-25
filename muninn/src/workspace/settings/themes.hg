@@ -144,11 +144,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.admin-theme-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 5px; border: 1px solid var(--admin-ink, var(--line-strong)); border-radius: 0; background: transparent; color: var(--admin-ink-70, var(--text-muted)); font-family: var(--admin-mono, var(--mono)); font-size: 8.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+
 .admin-theme-badge.is-active { background: var(--admin-ink, var(--ink)); color: var(--admin-panel, var(--paper)); }
 .admin-theme-badge.is-dev { background: var(--admin-ochre, var(--accent-soft)); color: var(--admin-ink, var(--accent-dark)); }
 
-.admin-theme-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
 .admin-theme-actions form { margin: 0; }
 
 

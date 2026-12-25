@@ -223,7 +223,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.diff-apply { height: 34px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); color: var(--ink); font: 600 13px var(--sans); cursor: pointer; }
+
 .diff-apply:hover { background: var(--hover); }
 
 

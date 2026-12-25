@@ -351,35 +351,35 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.email-status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px; }
+
 .email-status.is-verified { background: #e8f5ec; color: #1d6b3b; }
 .email-status.is-unverified { background: #fff7e6; color: #9a5b00; }
 
-.settings-resend-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
 .settings-resend-row .settings-section { margin-bottom: 4px; }
 .settings-resend-row .settings-section-note { margin: 0; }
 
 
-.pref-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+
 .pref-row:last-child { border-bottom: 0; }
 .pref-row input { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--accent-dark); cursor: pointer; }
-.pref-text { display: flex; flex-direction: column; gap: 2px; }
+
 .pref-text strong { font-size: 14px; font-weight: 600; color: var(--ink); }
 
-.settings-form { display: flex; flex-direction: column; gap: 18px; }
+
 .settings-form + .settings-form { margin-top: 22px; }
 
-.settings-section { margin: 0 0 6px; font-family: var(--serif); font-size: 22px; letter-spacing: -0.01em; }
-.settings-section-note { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 
 
 
 
 
-.settings-note { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; }
+
+
+
 .settings-note strong { color: var(--ink-soft); margin-left: 4px; }
 
 
-.settings-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+
 @media (max-width: 640px) { .settings-actions { flex-direction: column; align-items: stretch; } }
 </style>
