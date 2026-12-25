@@ -215,8 +215,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
 .auth-sub { color: var(--text-muted); margin: 0 0 22px; }
 .auth-form { display: flex; flex-direction: column; gap: 8px; }
-.auth-invite { margin: -10px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink-soft); font-size: 13px; }
+
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
-.auth-hint { margin: -4px 0 4px; color: var(--text-muted); font-size: 12px; }
+
 </style>

@@ -119,9 +119,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .auth-sub { color: var(--text-muted); margin: 0 0 22px; }
 .auth-form { display: flex; flex-direction: column; gap: 8px; }
 .auth-foot { margin: 18px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
-.auth-foot-note { font-weight: 500; }
+
 .auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
 .auth-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .auth-forgot { color: var(--accent-dark); text-decoration: none; font-size: 13px; font-weight: 600; }
-.auth-notice { border: 1px solid #b9dcc4; background: #eef8f1; color: #1d6b3b; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
+
 </style>

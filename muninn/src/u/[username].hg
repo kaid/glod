@@ -139,21 +139,3 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 	</div>
 </template>
-<style>
-.profile-wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 80px; }
-.profile-head { display: flex; gap: 22px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 30px; }
-.profile-name { font-family: var(--serif); font-size: 34px; margin: 0; letter-spacing: -0.02em; }
-.profile-handle { margin: 5px 0 8px; color: var(--text-muted); font-size: 14px; }
-.profile-bio { margin: 0 0 6px; font-family: var(--serif); font-size: 17px; }
-.profile-joined { margin: 0; color: var(--text-muted); font-size: 13px; }
-.profile-stories { padding-top: 30px; }
-.profile-story { border-bottom: 1px solid var(--line); padding: 22px 0; }
-.profile-story-link { text-decoration: none; color: inherit; display: block; }
-.profile-story h2 { font-family: var(--serif); font-size: 25px; margin: 0 0 6px; letter-spacing: -0.02em; }
-.profile-story-link:hover h2 { color: var(--accent-dark); }
-.profile-story p { margin: 0 0 10px; color: var(--text-muted); font-family: var(--serif); line-height: 1.55; }
-.profile-empty { padding: 18px 0; }
-.not-found { text-align: center; padding: 60px 0; }
-.not-found h1 { font-family: var(--serif); font-size: 36px; margin: 8px 0; }
-.not-found p { color: var(--text-muted); }
-</style>

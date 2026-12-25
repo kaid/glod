@@ -339,10 +339,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 .pages-slug::before { content: "/p/"; }
-.editor-page-slug-wrap { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 220px; flex-wrap: wrap; }
+
 .editor-page-slug { flex: 1 1 160px; min-width: 120px; height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font: 500 13px var(--sans); border-radius: 6px; }
 .editor-page-slug:focus { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
-.editor-page-url { display: inline-flex; align-items: center; color: var(--text-muted); font: 500 12px var(--mono); white-space: nowrap; }
-.page-delete-trigger { color: var(--danger) !important; }
+
+
 .pages-editor-page .admin-error, .pages-editor-page .admin-flash { margin-bottom: 14px; }
 </style>

@@ -241,6 +241,7 @@ try {
 	await ev(`document.querySelector('.editor-meta-row').scrollIntoView({ block: 'center' })`);
 	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
 	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false && document.querySelectorAll('[data-dtp-day]').length >= 28`, 3000);
+	assert.equal(await ev(`document.querySelector('[data-andvari-datetime-picker]')?.getAttribute('data-state')`), 'open', 'date-time picker should expose data-state=open');
 	assert(await ev(`!!document.querySelector('[data-dtp-month]')?.textContent.trim()`), 'calendar should render the current month');
 	assert(await ev(`(() => { const p = document.querySelector('[data-dtp-panel]'); const cs = getComputedStyle(p); const day = document.querySelector('[data-dtp-day]'); const nav = document.querySelector('[data-dtp-prev]'); const link = document.querySelector('[data-dtp-today]'); return cs.borderRadius === '0px' && parseFloat(cs.borderTopWidth) >= 2 && getComputedStyle(day).borderRadius === '0px' && getComputedStyle(nav).borderRadius === '0px' && getComputedStyle(link).borderRadius === '0px'; })()`), 'workspace date-time picker should use the square Neobrutalism Admin style');
 	await ev(`(() => {
@@ -254,6 +255,7 @@ try {
 	await shot('editor_schedule');
 	await ev(`document.querySelector('[data-dtp-clear]').click()`);
 	await wait(`document.querySelector('input[name="scheduled_at"]')?.value === '' && document.querySelector('[data-dtp-panel]')?.hidden === true`, 3000);
+	assert.equal(await ev(`document.querySelector('[data-andvari-datetime-picker]')?.getAttribute('data-state')`), 'closed', 'date-time picker should expose data-state=closed');
 	await ev(`document.querySelector('[data-dtp-trigger]').click()`);
 	await wait(`document.querySelector('[data-dtp-panel]')?.hidden === false`, 3000);
 	await ev(`document.querySelector('[data-dtp-today]').click()`);
@@ -1500,9 +1502,11 @@ try {
 	assert(await ev(`document.querySelectorAll('details[data-andvari-dropdown]').length === 1`), 'account dropdown should render');
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(60);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), true, 'account dropdown should open');
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]')?.getAttribute('data-state')`), 'open', 'account dropdown should expose data-state=open');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'block', 'open dropdown menu should be visible via Runes group-open');
 	await ev(`document.querySelector('details[data-andvari-dropdown] summary').click()`); await sleep(40);
 	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]').open`), false, 'account dropdown should close');
+	assert.equal(await ev(`document.querySelector('details[data-andvari-dropdown]')?.getAttribute('data-state')`), 'closed', 'account dropdown should expose data-state=closed');
 	assert.equal(await ev(`getComputedStyle(document.querySelector('.andvari-dropdown-menu')).display`), 'none', 'closed dropdown menu should be hidden');
 	assert(await ev(`!!document.querySelector('.nav-command-trigger[data-dialog-open="search-dialog"]')`), 'header search trigger should open the story search dialog');
 	await ev(`document.querySelector('.nav-command-trigger').click()`);

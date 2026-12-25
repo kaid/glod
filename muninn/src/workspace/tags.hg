@@ -187,29 +187,29 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-sub { margin: 0; color: var(--text-muted); line-height: 1.5; }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 14px; }
 .admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.tag-search-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
-.tag-search-field { width: 260px; max-width: 100%; }
+
+
 .tag-search-clear { font-size: 13px; color: var(--text-muted); }
 .tag-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 16px 0; }
 .tag-row.is-unused { opacity: .78; }
-.tag-main { flex: 1; min-width: 180px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+
 .tag-name { margin: 0; font-family: var(--serif); font-size: 22px; letter-spacing: -0.02em; }
 .tag-name span { color: var(--ink); }
 .tag-slug::before { content: "/"; }
 .tag-slug { font-size: 12px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.tag-count { font-size: 12px; color: var(--text-muted); }
+
 .tag-view-link { font-size: 12px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
 .tag-view-link:hover { text-decoration: underline; }
 .tag-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tag-desc-form { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; margin: 0; }
-.tag-rename-form { width: 218px; }
-.tag-merge-form { width: 238px; }
+
+
 .tag-desc-input { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
 .tag-inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
-.tag-input { height: 30px; width: 150px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 0 8px; font: 12px var(--sans); background: var(--paper); color: var(--ink); }
+
 .tag-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
 .tag-btn:hover { background: var(--hover); }
-.tag-btn-danger { color: var(--danger); border-color: #f0b4ae; }
+
 @media (max-width: 640px) {
 	.tag-row { align-items: flex-start; flex-direction: column; }
 	.tag-search-input { width: 100%; }

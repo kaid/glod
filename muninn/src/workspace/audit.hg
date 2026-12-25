@@ -350,15 +350,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 38px); margin: 10px 0 6px; letter-spacing: -0.02em; }
 .admin-sub { margin: 0; color: var(--text-muted); }
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
-.audit-filter-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); margin: 0 0 12px; }
+
 .audit-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border, var(--line-strong)); background: var(--background, var(--paper)); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
 .audit-filter-submit:hover { background: var(--hover); }
-.audit-filter-clear { font-size: 13px; color: var(--text-muted); }
-.audit-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+
+
 .audit-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
 .audit-filter-chip:hover { background: var(--hover); color: var(--ink); }
 .audit-filter-chip strong { font-weight: 600; color: var(--ink); }
-.audit-target-type { display: block; font-size: 12px; color: var(--text-muted); }
-.audit-detail { display: block; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+
 .audit-table tbody tr:last-child { border-bottom: 0; }
 </style>

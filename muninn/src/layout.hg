@@ -216,8 +216,3 @@ setup :: proc(ctx: ^State, props: Props) {
 		<Toast />
 	</div>
 </template>
-<style>
-.site { min-height: 100vh; display: flex; flex-direction: column; }
-.site-main { flex: 1; }
-.admin-main { flex: 1; min-width: 0; }
-</style>

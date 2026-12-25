@@ -91,7 +91,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <style>
 .admin-settings-page { max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
 .admin-settings-head { margin-bottom: 2px; }
-.admin-settings-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+
 .admin-settings-title { font-family: var(--serif); font-size: clamp(28px, 4vw, 36px); margin: 6px 0 6px; letter-spacing: -0.02em; }
 .admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; font-size: 14px; }
 .admin-settings-card { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
@@ -102,7 +102,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-runtime-list dt { color: var(--text-muted); }
 .admin-runtime-list dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .admin-settings-hint { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
-.admin-settings-links { display: flex; gap: 10px; flex-wrap: wrap; }
+
 .admin-ops-link { display: inline-flex; align-items: center; height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; text-decoration: none; }
 .admin-ops-link:hover { background: var(--hover); }
 </style>
