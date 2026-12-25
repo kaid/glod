@@ -298,6 +298,7 @@ run_project :: proc(args: []string) -> bool {
 		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
 		stem = strip_leading_underscore(stem)
 		if len(stem) == 0 do stem = "component"
+		display_stem := stem
 		stem = safe_odin_stem(stem, context.allocator)
 		route_path := ""
 		if is_route {
@@ -317,7 +318,7 @@ run_project :: proc(args: []string) -> bool {
 		}
 		append(&comps, Project_Comp{
 			stem       = stem,
-			name       = make_component_name(stem),
+			name       = make_component_name(display_stem),
 			file       = src.file,
 			rel_dir    = src.rel_dir,
 			is_route   = is_route,

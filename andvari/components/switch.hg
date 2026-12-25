@@ -10,6 +10,9 @@ State :: struct {
 	value:       string,
 	label:       string,
 	has_label:   bool,
+	description: string,
+	has_description: bool,
+	aria_label:  string,
 	checked:     bool,
 	disabled:    bool,
 }
@@ -19,6 +22,8 @@ Props :: struct {
 	name:        string,
 	value:       string,
 	label:       string,
+	description: string,
+	aria_label:  string,
 	checked:     string,
 	disabled:    string,
 	extra_class: string,
@@ -39,10 +44,13 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<label class={ctx.class} data-slot="switch">
-		<input class="peer sr-only" type="checkbox" role="switch" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} />
+		<input class="peer sr-only" type="checkbox" role="switch" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} aria-label={ctx.aria_label} />
 		<span class={ctx.track_class}><span class={ctx.thumb_class}></span></span>
 		{#if ctx.has_label}
-			<span class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{ctx.label}</span>
+			<span class="flex flex-col gap-0.5">
+				<span class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{ctx.label}</span>
+				{#if ctx.has_description}<span class="text-xs leading-snug text-muted-foreground">{ctx.description}</span>{/if}
+			</span>
 		{/if}
 	</label>
 </template>

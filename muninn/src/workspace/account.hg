@@ -344,15 +344,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .email-status.is-unverified { background: #fff7e6; color: #9a5b00; }
 
 
-.settings-resend-row .settings-section { margin-bottom: 4px; }
-.settings-resend-row .settings-section-note { margin: 0; }
 
 
 
-.pref-row:last-child { border-bottom: 0; }
-.pref-row input { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--accent-dark); cursor: pointer; }
 
-.pref-text strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+
+
+
+
+
 
 
 .settings-form + .settings-form { margin-top: 22px; }
@@ -365,7 +365,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.settings-note strong { color: var(--ink-soft); margin-left: 4px; }
+
 
 
 
