@@ -232,6 +232,44 @@ theme_scope_valid :: proc(sel: string) -> bool {
 	return true
 }
 
+
+// Convert Tailwind-style comma selector lists on @custom-variant into a single
+// :is() selector when every branch is a pseudo attached to `&`:
+//   @custom-variant hocus (&:hover, &:focus)
+//   -> &:is(:hover, :focus)
+@(private = "file")
+theme_normalize_custom_variant_selector :: proc(sel: string) -> string {
+	if strings.index_byte(sel, ',') < 0 do return sel
+	parts := make([dynamic]string)
+	defer delete(parts)
+	start := 0
+	depth := 0
+	for i in 0..<len(sel) {
+		ch := sel[i]
+		if ch == '(' || ch == '[' do depth += 1
+		else if ch == ')' || ch == ']' {
+			if depth > 0 do depth -= 1
+		} else if ch == ',' && depth == 0 {
+			append(&parts, strings.trim_space(sel[start:i]))
+			start = i + 1
+		}
+	}
+	append(&parts, strings.trim_space(sel[start:]))
+	if len(parts) < 2 do return sel
+	for part in parts {
+		if len(part) < 2 || part[0] != '&' || part[1] != ':' do return sel
+		if strings.index_byte(part[1:], '&') >= 0 do return sel
+	}
+	b := strings.builder_make()
+	strings.write_string(&b, "&:is(")
+	for part, i in parts {
+		if i > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, part[1:])
+	}
+	strings.write_byte(&b, ')')
+	return strings.to_string(b)
+}
+
 // Parse @theme / @theme inline / @utility blocks from theme CSS. Returns the
 // remaining CSS (with @theme blocks replaced by :root custom properties and
 // @utility blocks removed) plus registered color tokens and custom utilities.
@@ -343,7 +381,7 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 				if ch == '_' do strings.write_byte(&norm_b, ' ')
 				else do strings.write_byte(&norm_b, ch)
 			}
-			norm_sel := strings.to_string(norm_b)
+			norm_sel := theme_normalize_custom_variant_selector(strings.to_string(norm_b))
 			if strings.index_byte(norm_sel, '&') >= 0 {
 				variants_prev, had := tokens.variants[name]
 				_ = variants_prev

@@ -428,3 +428,13 @@ test_container_queries_and_tokens :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, "@container (min-width: 32rem)"))
 	testing.expect(t, strings.contains(res.css, "@container sidebar (min-width: 24rem)"))
 }
+
+@(test)
+test_custom_variant_selector_lists :: proc(t: ^testing.T) {
+	theme := `@custom-variant hocus (&:hover, &:focus);
+@custom-variant interactive (&:hover, &:focus-visible, &:active);`
+	res := rbuild.generate_css([]string{"hocus:bg-primary", "interactive:opacity-80"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ":is(:hover, :focus)"))
+	testing.expect(t, strings.contains(res.css, ":is(:hover, :focus-visible, :active)"))
+	testing.expect(t, !strings.contains(res.css, "@custom-variant"))
+}
