@@ -343,18 +343,6 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	defer delete(rules)
 	needs_animations := false
 	cleaned_theme_css, custom_colors, custom_utilities := extract_theme_css(opts.theme_css)
-	defer {
-		for k, v in custom_colors {
-			delete(k)
-			delete(v)
-		}
-		for k, v in custom_utilities {
-			delete(k)
-			delete(v)
-		}
-		delete(custom_colors)
-		delete(custom_utilities)
-	}
 
 	for raw_token in candidates {
 		token := strings.trim_space(raw_token)
