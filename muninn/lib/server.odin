@@ -3,7 +3,6 @@ package app
 
 import "core:c"
 import "core:crypto"
-import "core:crypto/pbkdf2"
 import argon2id "core:crypto/argon2id"
 import "core:crypto/hash"
 import "core:fmt"
@@ -491,7 +490,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	csql_theme_rename, _ := strings.clone_to_cstring("UPDATE settings SET value = 'neobrutalism' WHERE key = 'public_theme' AND value IN ('blogware', 'blogware-admin', 'blogware-front', 'neo', 'neo-brutalism', 'neobrutal', '')", context.allocator)
 	_ = sqlite3_exec(g_db, csql_theme_rename, nil, nil, nil)
 	_ = record_schema_migration(CURRENT_SCHEMA_VERSION)
-	settings_seed_legacy_raw()
+	settings_seed_defaults_raw()
 	if !g_fts_ready {
 		g_fts_ready = true
 		fc := 0
@@ -590,7 +589,7 @@ now_unix :: proc() -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// Password hashing (PBKDF2-HMAC-SHA256)
+// Password hashing (Argon2id)
 // ---------------------------------------------------------------------------
 
 hex_encode :: proc(data: []u8) -> string {
@@ -636,22 +635,11 @@ story_fields_error :: proc(title, subtitle, body, cover: string) -> string {
 }
 
 PASSWORD_MIN_LENGTH :: 8
-PASSWORD_ITERATIONS :: 600_000
 ARGON2_MEMORY_KIB :: 19 * 1024
 ARGON2_PASSES :: 2
 ARGON2_PARALLELISM :: 1
 ARGON2_SALT_SIZE :: 16
 ARGON2_TAG_SIZE :: 32
-
-hash_password_iter :: proc(password: string, salt: []u8, iterations: int) -> string {
-	key: [32]u8
-	pbkdf2.derive(.SHA256, transmute([]u8)password, salt, u32(iterations), key[:])
-	return hex_encode(key[:])
-}
-
-hash_password :: proc(password: string, salt: []u8) -> string {
-	return hash_password_iter(password, salt, PASSWORD_ITERATIONS)
-}
 
 constant_time_equal :: proc(a, b: string) -> bool {
 	if len(a) != len(b) do return false
@@ -685,41 +673,22 @@ make_password_record :: proc(password: string) -> string {
 }
 
 verify_password :: proc(password, record: string) -> bool {
-	if strings.has_prefix(record, "argon2id$") {
-		parts := strings.split(record, "$", context.temp_allocator)
-		if len(parts) != 6 do return false
-		memory, mok := parse_i64(parts[1])
-		passes, pok := parse_i64(parts[2])
-		parallelism, parok := parse_i64(parts[3])
-		if !mok || !pok || !parok || memory <= 0 || passes <= 0 || parallelism <= 0 do return false
-		if memory > 1024 * 1024 || passes > 64 || parallelism > 16 do return false
-		salt, sok := hex_decode(parts[4])
-		if !sok do return false
-		expected, eok := hex_decode(parts[5])
-		if !eok || len(expected) < 16 || len(expected) > 128 do return false
-		actual, aok := argon2_derive(password, salt, int(memory), int(passes), int(parallelism), len(expected))
-		if !aok do return false
-		defer delete(actual)
-		return constant_time_equal(string(actual), string(expected))
-	}
-	if strings.has_prefix(record, "pbkdf2-sha256$") {
-		parts := strings.split(record, "$", context.temp_allocator)
-		if len(parts) != 4 do return false
-		iters, iok := parse_i64(parts[1])
-		if !iok || iters <= 0 || iters > 10_000_000 do return false
-		salt, sok := hex_decode(parts[2])
-		if !sok do return false
-		actual := hash_password_iter(password, salt, int(iters))
-		return constant_time_equal(actual, parts[3])
-	}
-	// Legacy salt:digest records (60k PBKDF2 iterations).
-	colon := strings.index_byte(record, ':')
-	if colon <= 0 do return false
-	salt, sok := hex_decode(record[:colon])
+	if !strings.has_prefix(record, "argon2id$") do return false
+	parts := strings.split(record, "$", context.temp_allocator)
+	if len(parts) != 6 do return false
+	memory, mok := parse_i64(parts[1])
+	passes, pok := parse_i64(parts[2])
+	parallelism, parok := parse_i64(parts[3])
+	if !mok || !pok || !parok || memory <= 0 || passes <= 0 || parallelism <= 0 do return false
+	if memory > 1024 * 1024 || passes > 64 || parallelism > 16 do return false
+	salt, sok := hex_decode(parts[4])
 	if !sok do return false
-	expected := record[colon + 1:]
-	actual := hash_password_iter(password, salt, 60_000)
-	return constant_time_equal(actual, expected)
+	expected, eok := hex_decode(parts[5])
+	if !eok || len(expected) < 16 || len(expected) > 128 do return false
+	actual, aok := argon2_derive(password, salt, int(memory), int(passes), int(parallelism), len(expected))
+	if !aok do return false
+	defer delete(actual)
+	return constant_time_equal(string(actual), string(expected))
 }
 
 password_needs_rehash :: proc(record: string) -> bool {
@@ -866,24 +835,14 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	stmt_bind_text(stmt, 1, uname)
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
 	record := stmt_col_text(stmt, 7)
-	legacy_verifier := ""
-	verified := verify_password(password, record)
-	if !verified {
-		if legacy_ok, verifier_id := legacy_verify_password(record, password); legacy_ok {
-			verified = true
-			legacy_verifier = verifier_id
-		}
-	}
-	if !verified do return {}, false
-	user_id_for_rehash := sqlite3_column_int64(stmt, 0)
+	if !verify_password(password, record) do return {}, false
 	if password_needs_rehash(record) {
 		if up := db_prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2"); up != nil {
 			stmt_bind_text(up, 1, make_password_record(password))
-			_ = sqlite3_bind_int64(up, 2, user_id_for_rehash)
+			_ = sqlite3_bind_int64(up, 2, sqlite3_column_int64(stmt, 0))
 			_ = sqlite3_step(up)
 			_ = sqlite3_finalize(up)
 		}
-		if len(legacy_verifier) > 0 do record_audit(user_id_for_rehash, "password_upgrade", "user", user_id_for_rehash, legacy_verifier)
 	}
 	return User{
 		id = sqlite3_column_int64(stmt, 0),

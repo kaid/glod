@@ -200,11 +200,5 @@ permalink_url_for :: proc(target_type: string, target_id: i64, slug, default_url
 	return default_url
 }
 
-legacy_verify_password :: proc(record, password: string) -> (bool, string) {
-	_ = record
-	_ = password
-	return false, ""
-}
-
 content_document_is_locked :: proc(raw: string) -> bool { _ = raw; return false }
 content_document_to_html :: proc(raw: string, story_id: i64) -> (string, bool) { _ = raw; _ = story_id; return "", false }

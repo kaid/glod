@@ -44,7 +44,7 @@
 	--font-serif: "Helvetica Neue", Arial, sans-serif;
 	--font-mono: "Courier New", Courier, monospace;
 
-	/* Application-level legacy tokens used by scoped styles */
+	/* Application-level token aliases used by scoped styles */
 	--ink: #090909;
 	--ink-soft: #141414;
 	--text-muted: #2a2a2a;

@@ -487,54 +487,6 @@ permalink_url :: proc(target_type: string, target_id: i64, slug, default_url: st
 }
 
 // ---------------------------------------------------------------------------
-// Auth extension hook: legacy password verification. Core owns sessions, users
-// and roles; an auth extension can register a verifier for prefixed records.
-// ---------------------------------------------------------------------------
-
-Password_Verify_Run :: #type proc(payload, password: string) -> bool
-
-Password_Verifier_Def :: struct {
-	id:     string, // matches legacy$<id>$<payload>
-	order:  int,
-	verify: Password_Verify_Run,
-}
-
-@(private = "file")
-g_password_verifiers: [dynamic]Password_Verifier_Def
-
-register_password_verifier :: proc(def: Password_Verifier_Def) {
-	if len(def.id) == 0 || def.verify == nil do return
-	for existing in g_password_verifiers {
-		if existing.id == def.id do return
-	}
-	d := def
-	d.id = strings.clone(def.id)
-	append(&g_password_verifiers, d)
-	slice.sort_by(g_password_verifiers[:], proc(a, b: Password_Verifier_Def) -> bool {
-		if a.order != b.order do return a.order < b.order
-		return a.id < b.id
-	})
-}
-
-// Parses the legacy envelope `legacy$<verifier>$<payload>` and dispatches to
-// the matching registered verifier. Returns false for unknown envelopes.
-verify_legacy_password :: proc(record, password: string) -> (bool, string) {
-	if !strings.has_prefix(record, "legacy$") do return false, ""
-	rest := record[len("legacy$"):]
-	sep := strings.index_byte(rest, '$')
-	if sep <= 0 do return false, ""
-	verifier_id := rest[:sep]
-	payload := rest[sep + 1:]
-	for def in g_password_verifiers {
-		if def.id == verifier_id {
-			if def.verify(payload, password) do return true, verifier_id
-			return false, verifier_id
-		}
-	}
-	return false, ""
-}
-
-// ---------------------------------------------------------------------------
 // Extension content blocks inside `stories.content_json`.
 // Block JSON shape:
 //   {"id":"...","type":"extension","block_type":"<registered id>",

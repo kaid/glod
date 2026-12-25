@@ -1133,7 +1133,7 @@ json_escape :: proc(s: string) -> string {
 
 
 // ---------------------------------------------------------------------------
-// Rich-text (WYSIWYG) helpers: safe HTML + legacy Markdown compatibility
+// Rich-text (WYSIWYG) helpers: safe HTML + Markdown support
 // ---------------------------------------------------------------------------
 
 body_has_content :: proc(body: string) -> bool {
@@ -1420,7 +1420,7 @@ strip_html_tags :: proc(html: string) -> string {
 	return strings.to_string(out)
 }
 
-// Convert legacy Markdown or already-rich HTML into sanitized rich HTML for the
+// Convert Markdown or already-rich HTML into sanitized rich HTML for the
 // WYSIWYG editor / article renderer.
 editor_html :: proc(body: string) -> string {
 	if looks_like_html(body) do return sanitize_html(body)

@@ -93,10 +93,6 @@ ext_permalink :: proc(ctx: ^ext.Link_Context) -> string {
 	return ""
 }
 
-test_legacy_verify :: proc(payload, password: string) -> bool {
-	return payload == "magic" && password == "legacypass"
-}
-
 ext_route_session_login :: proc(ctx: ^ext.Middleware_Context, params: []ext.Route_Param) {
 	_ = params
 	app.login_user_session(ctx.req, ctx.res, 1, "ext_login")
@@ -132,7 +128,6 @@ register :: proc() {
 		validate = locked_note_validate,
 		render = locked_note_render,
 	})
-	ext.register_password_verifier(ext.Password_Verifier_Def{id = "test_legacy", order = 10, verify = test_legacy_verify})
 	ext.register_route(ext.Route_Def{id = "test.route.session_login", method = .GET, pattern = "/ext-test/session-login", order = 10, run = ext_route_session_login})
 	ext.register_middleware(ext.Middleware_Def{
 		id = "test.after_session",

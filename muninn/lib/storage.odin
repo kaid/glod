@@ -90,7 +90,7 @@ upload_public_url :: proc(name: string) -> string {
 	return strings.concatenate([]string{"/uploads/", name}, context.allocator)
 }
 
-// Resolve either a legacy /uploads/<name> URL or a configured public-base URL
+// Resolve either a local /uploads/<name> URL or a configured public-base URL
 // back to the stored object filename.
 upload_url_name :: proc(url: string) -> (string, bool) {
 	base := strings.trim_right(strings.trim_space(s3_current().public_base), "/")

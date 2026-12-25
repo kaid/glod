@@ -378,7 +378,7 @@ normalize_smtp_tls :: proc(raw: string) -> string {
 	return "starttls"
 }
 
-// Stored SMTP settings (DB settings with legacy muninn.toml fallback).
+// Stored SMTP settings (DB settings with muninn.toml fallback).
 smtp_stored_config :: proc() -> (host, port, user, password, from_addr, tls_mode: string) {
 	cfg := runtime_config()
 	host = app_setting("smtp_host", cfg.smtp_host)

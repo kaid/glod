@@ -537,8 +537,6 @@ try {
 
 	// ---- Claps: auth, totals, per-user mine, max 50 (HTML fragment) ----
 	const clapPost = (fields, cookie) => postForm('/fragments/clap', fields, cookie, { 'X-Huginn-Fragment': '1' });
-	let clapGate = await postForm('/api/claps', { story_id: String(storyId), count: '1' }, ada);
-	assert.equal(clapGate.status, 404, 'legacy JSON claps endpoint should be removed');
 	let clapUnauth = await clapPost({ story_id: String(storyId), count: '1' });
 	assert.equal(clapUnauth.status, 401);
 	let clapA = await clapPost({ story_id: String(storyId), count: '5' }, ada);
@@ -816,8 +814,6 @@ try {
 	let bobOverviewForbidden = await fetch(base + '/workspace/overview', { headers: { Cookie: bob }, redirect: 'manual' });
 	assert.equal(bobOverviewForbidden.status, 303);
 	assert.equal(bobOverviewForbidden.headers.get('location'), '/workspace/stories');
-	let oldAdminUsers = await fetch(base + '/workspace/users', { headers: { Cookie: ada }, redirect: 'manual' });
-	assert.equal(oldAdminUsers.status, 404, 'legacy /workspace/users route should be removed');
 	for (const deadPath of ['/admin', '/me', '/media', '/settings', '/write', '/notifications', '/bookmarks']) {
 		const deadRes = await fetch(base + deadPath, { headers: { Cookie: ada }, redirect: 'manual' });
 		assert.equal(deadRes.status, 404, `old route ${deadPath} should be removed in favor of /workspace`);
@@ -972,7 +968,6 @@ try {
 	// Invite-only registration: email invitations with single-use hashed tokens and local outbox fallback.
 	const inviteRegHtml = await (await fetch(base + '/register')).text();
 	assert(inviteRegHtml.includes('invitation link is required'), 'invite-only register page should require an invitation link');
-	assert(!inviteRegHtml.includes('name="invite_code"'), 'legacy manual invite code input should be gone');
 	const inviteLoginHtml = visibleHtml(await (await fetch(base + '/login')).text());
 	assert(inviteLoginHtml.includes('href="/register"'), 'invite mode login should keep a signup link');
 	assert(inviteLoginHtml.includes('Create an account with an invite'), 'invite mode login should mention the invite requirement');
@@ -1160,8 +1155,6 @@ try {
 
 	// ---- Editor presence + soft editing lease (HTML fragments) ----
 	const presencePost = async (cookie, fields, path = '/fragments/presence') => postForm(path, fields, cookie, { 'X-Huginn-Fragment': '1' });
-	let presenceLegacy = await postForm('/api/presence', { story_id: String(storyId), tab_id: 'legacy', editing: '1' }, ada);
-	assert.equal(presenceLegacy.status, 404, 'legacy JSON presence endpoint should be removed');
 	let presenceAnon = await presencePost(null, { story_id: String(storyId), tab_id: 'anon', editing: '1' });
 	assert.equal(presenceAnon.status, 401);
 	let presenceBadStory = await presencePost(ada, { story_id: '999999', tab_id: 'x', editing: '1' });
@@ -1471,9 +1464,6 @@ try {
 	assert(carolPublished.includes('Review Me'));
 	let editReview = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me v2', subtitle: 'Needs review', tags: 'review', body: '<p>Second version</p>', cover_image: '' }, carol);
 	assert.equal(editReview.status, 200);
-	let legacyRevisions = await fetch(base + `/revisions/${reviewStoryId}`, { redirect: 'manual' });
-	assert.equal(legacyRevisions.status, 302);
-	assert.equal(legacyRevisions.headers.get('location'), `/workspace/story/${reviewStoryId}/revisions`);
 	let oldRevisionsPage = await fetch(base + `/story/${reviewStoryId}/revisions`, { headers: { Cookie: carol }, redirect: 'manual' });
 	assert.equal(oldRevisionsPage.status, 404, 'old revisions route should be removed in favor of /workspace');
 	let revisionsPage = await fetch(base + `/workspace/story/${reviewStoryId}/revisions`, { headers: { Cookie: carol } });

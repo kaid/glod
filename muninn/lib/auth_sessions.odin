@@ -5,7 +5,7 @@ package app
 import server "huginn:server"
 
 // Issue a standard Muninn session cookie after an extension authenticates a
-// user (OAuth callback, SMS code verification, legacy password upgrade, ...).
+// user (OAuth callback, SMS code verification, password upgrade, ...).
 login_user_session :: proc(req: ^server.Request, res: ^server.Response, user_id: i64, audit_action := "login") {
 	if user_id <= 0 || res == nil do return
 	if len(audit_action) > 0 do record_audit(user_id, audit_action, "user", user_id)

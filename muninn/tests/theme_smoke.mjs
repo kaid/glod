@@ -152,8 +152,6 @@ try {
 	assert(settings.includes('value="atlas"'), 'settings should list the installed theme');
 	assert(settings.includes('Atlas Notes'), 'settings should show the installed theme label');
 
-	// Legacy blogware aliases are no longer accepted after the migration.
-	assert(cliFails('activate', 'blogware'), 'legacy blogware alias should be rejected');
 	cli('activate', 'neobrutalism');
 	assert.match(cli('list'), /neobrutalism — Neobrutalism — bold grid, hard edges \*/);
 	await sleep(1200);

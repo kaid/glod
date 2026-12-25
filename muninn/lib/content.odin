@@ -725,7 +725,7 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 }
 
 // Canonical save input: a client-supplied content document wins; otherwise
-// legacy body HTML/markdown is converted (import/migration path). Returns
+// plain body HTML/markdown is converted when a document is not supplied. Returns
 // (canonical content_json, sanitized body HTML, error).
 story_content_canonical :: proc(body_raw, content_json_raw: string, existing_content_json := "") -> (string, string, string) {
 	existing_locked := content_document_is_locked(existing_content_json)
@@ -755,7 +755,7 @@ story_content_canonical :: proc(body_raw, content_json_raw: string, existing_con
 }
 
 // Rendered HTML for a story body: prefers the structured content document and
-// falls back to sanitized legacy body HTML when no document is stored.
+// falls back to sanitized body HTML when no document is stored.
 story_content_html :: proc(st: Story) -> string {
 	if len(strings.trim_space(st.content_json)) > 0 {
 		if html, ok := content_document_to_html(st.content_json, st.id); ok {

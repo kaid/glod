@@ -84,16 +84,7 @@ try {
 	const pagePermalink = await fetch(base + '/pages/about');
 	assert.equal(pagePermalink.status, 200, 'page path resolver rewrites /pages/:name to /p/:name');
 	assert((await pagePermalink.text()).includes('Custom page body'));
-	// Password verifier hook with transparent Argon2id upgrade + extension login helper.
-	assert.equal(queryDb("SELECT password_hash FROM users WHERE username='ada'").startsWith('argon2id$'), true);
-	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), "UPDATE users SET password_hash = 'legacy$test_legacy$magic' WHERE username = 'ada';"]);
-	const legacyLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
-	assert.equal(legacyLogin.status, 303, 'legacy password verifier signs in');
-	assert(legacyLogin.cookie);
-	assert.equal(queryDb("SELECT password_hash FROM users WHERE username='ada'").startsWith('argon2id$'), true, 'legacy hash upgraded to argon2id');
-	assert.equal(queryDb("SELECT COUNT(*) FROM audit_log WHERE action='password_upgrade' AND detail='test_legacy'"), '1');
-	const upgradedLogin = await postForm('/login', { username: 'ada', password: 'legacypass' });
-	assert.equal(upgradedLogin.status, 303, 'upgraded password still signs in');
+	// Extension session helper issues a standard Muninn session cookie.
 	const sessionLogin = await fetch(base + '/ext-test/session-login', { redirect: 'manual' });
 	assert.equal(sessionLogin.status, 303, 'extension login helper redirects');
 	assert(sessionLogin.headers.get('set-cookie')?.includes('muninn_session='), 'extension login helper sets session cookie');
@@ -190,10 +181,10 @@ try {
 	assert(!plainHtml.includes('data-mb-placement="sidebar"'), 'plain story has no sidebar slot');
 	// Permalink provider renders canonical links as /articles/:id; inbound path resolver serves it.
 	assert(reviewHtml.includes(`/articles/${reviewId}`), 'permalink provider used for story links/canonical');
-	const legacyPath = await fetch(base + `/articles/${reviewId}`);
-	assert.equal(legacyPath.status, 200, 'path resolver rewrites /articles/:id to /story/:id');
-	const legacyHtml = await legacyPath.text();
-	assert(legacyHtml.includes('review-radar'), 'rewritten path renders the story');
+	const aliasedPath = await fetch(base + `/articles/${reviewId}`);
+	assert.equal(aliasedPath.status, 200, 'path resolver rewrites /articles/:id to /story/:id');
+	const aliasedHtml = await aliasedPath.text();
+	assert(aliasedHtml.includes('review-radar'), 'rewritten path renders the story');
 	const oldPath = await fetch(base + `/old-article/${reviewId}`, { redirect: 'manual' });
 	assert.equal(oldPath.status, 301, 'old permalink returns permanent redirect');
 	assert.equal(oldPath.headers.get('location'), `/articles/${reviewId}`);

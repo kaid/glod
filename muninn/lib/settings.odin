@@ -106,7 +106,7 @@ setting_put :: proc(key, value: string) -> bool {
 	return ok
 }
 
-settings_seed_legacy_raw :: proc() {
+settings_seed_defaults_raw :: proc() {
 	if g_db == nil do return
 	raw := runtime_config_raw()
 	now := time.time_to_unix(time.now())
@@ -139,8 +139,8 @@ settings_seed_legacy_raw :: proc() {
 	seed("smtp_tls", normalize_smtp_tls(raw.smtp_tls), now)
 }
 
-settings_seed_legacy :: proc() {
-	settings_seed_legacy_raw()
+settings_seed_defaults :: proc() {
+	settings_seed_defaults_raw()
 	settings_cache_invalidate()
 }
 
