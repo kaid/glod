@@ -139,7 +139,7 @@ apply_selector_variant :: proc(selector: string, prefix: ^strings.Builder, suffi
 	return true
 }
 
-apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil, custom_breakpoints: ^map[string]string = nil) -> bool {
+apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil, custom_breakpoints: ^map[string]string = nil, custom_containers: ^map[string]string = nil) -> bool {
 	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
 		media_level^ = max(media_level^, level)
 		if len(media_query^) == 0 {
@@ -153,6 +153,21 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		if bp, ok := custom_breakpoints^[mod]; ok {
 			q := fmt.aprintf("@media (min-width: %s)", bp)
 			set_media(6, q, media_level, media_query)
+			return true
+		}
+	}
+	if custom_containers != nil && len(mod) > 1 && mod[0] == '@' {
+		name := mod[1:]
+		// allow @container-name/breakpoint syntax like @main/sm
+		container_name := ""
+		key := name
+		if slash := strings.index_byte(name, '/'); slash > 0 {
+			container_name = name[:slash]
+			key = name[slash+1:]
+		}
+		if cv, ok := custom_containers^[key]; ok {
+			q := container_name == "" ? fmt.aprintf("@container (min-width: %s)", cv) : fmt.aprintf("@container %s (min-width: %s)", container_name, cv)
+			set_media(30, q, media_level, media_query)
 			return true
 		}
 	}
@@ -425,7 +440,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		state_rank := 0
 		mods_ok := true
 		for mod in mods {
-			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants, &theme_tokens.breakpoints) {
+			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants, &theme_tokens.breakpoints, &theme_tokens.containers) {
 				mods_ok = false
 				break
 			}

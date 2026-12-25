@@ -414,3 +414,17 @@ test_theme_breakpoint_ease_animate_leading_tokens :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, "line-height: 1.35"))
 	testing.expect(t, strings.contains(res.css, "@keyframes fade-up"))
 }
+
+@(test)
+test_container_queries_and_tokens :: proc(t: ^testing.T) {
+	theme := `@theme {
+		--container-sm: 24rem;
+		--container-card: 32rem;
+	}`
+	res := rbuild.generate_css([]string{"@container", "@container/sidebar", "@sm:flex", "@card:block", "@sidebar/sm:grid"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "container-type: inline-size"))
+	testing.expect(t, strings.contains(res.css, "container: sidebar / inline-size"))
+	testing.expect(t, strings.contains(res.css, "@container (min-width: 24rem)"))
+	testing.expect(t, strings.contains(res.css, "@container (min-width: 32rem)"))
+	testing.expect(t, strings.contains(res.css, "@container sidebar (min-width: 24rem)"))
+}

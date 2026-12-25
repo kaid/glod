@@ -434,6 +434,20 @@ apply_utility :: proc(base: string, tokens: ^Theme_Tokens = nil, custom_utilitie
 		return {}
 	}
 
+	if starts_with(b, "@container") {
+		bldr := strings.builder_make()
+		rest := after_prefix(b, "@container")
+		if len(rest) == 0 {
+			emit_decl(&bldr, "container-type", "inline-size", important)
+		} else if rest[0] == '/' && len(rest) > 1 {
+			name := rest[1:]
+			emit_decl(&bldr, "container", fmt.aprintf("%s / inline-size", name), important)
+		} else {
+			return {}
+		}
+		return Rule_Decl{decls = strings.to_string(bldr), priority = 20, ok = true}
+	}
+
 	// exact keywords
 	{
 		bldr := strings.builder_make()

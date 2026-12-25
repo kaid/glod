@@ -122,6 +122,7 @@ Theme_Tokens :: struct {
 	easings:     map[string]string,
 	animations:  map[string]string,
 	leadings:    map[string]string,
+	containers:  map[string]string,
 	variants:    map[string]string,
 }
 
@@ -159,6 +160,7 @@ theme_add_theme_decl :: proc(decl: string, user: rawptr) {
 	register_family("--ease-", prop, val, ctx.inline_flag, &ctx.tokens.easings)
 	register_family("--animate-", prop, val, ctx.inline_flag, &ctx.tokens.animations)
 	register_family("--leading-", prop, val, ctx.inline_flag, &ctx.tokens.leadings)
+	register_family("--container-", prop, val, true, &ctx.tokens.containers)
 }
 
 Utility_Decl_Context :: struct {
@@ -244,6 +246,7 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 	tokens.easings = make(map[string]string)
 	tokens.animations = make(map[string]string)
 	tokens.leadings = make(map[string]string)
+	tokens.containers = make(map[string]string)
 	utilities = make(map[string]string)
 	b := strings.builder_make()
 	i := 0
