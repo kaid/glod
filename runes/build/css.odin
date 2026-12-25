@@ -96,6 +96,36 @@ attr_query_selector :: proc(prefix: string, raw: string) -> (string, bool) {
 	return fmt.aprintf("[%s%s]", prefix, inner), true
 }
 
+
+// Tailwind-style arbitrary selector variants: [&>svg]:size-4, [&_svg]:size-4,
+// [.parent_&]:block, [&>summary::-webkit-details-marker]:hidden. Underscores
+// become spaces (escape with \_); exactly one & marks where the utility class
+// selector is inserted.
+arbitrary_selector_inner :: proc(raw: string) -> (string, bool) {
+	if len(raw) < 2 || raw[0] != '[' || raw[len(raw)-1] != ']' do return "", false
+	inner := raw[1:len(raw)-1]
+	b := strings.builder_make()
+	for i := 0; i < len(inner); i += 1 {
+		ch := inner[i]
+		if ch == '\\' && i + 1 < len(inner) && inner[i+1] == '_' {
+			strings.write_byte(&b, '_')
+			i += 1
+			continue
+		}
+		if ch == '_' {
+			strings.write_byte(&b, ' ')
+			continue
+		}
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+			ch == '-' || ch == ' ' || ch == '>' || ch == '+' || ch == '~' || ch == '.' || ch == '#' ||
+			ch == '[' || ch == ']' || ch == '=' || ch == '"' || ch == '\'' || ch == ':' || ch == '*' ||
+			ch == '(' || ch == ')' || ch == '&' || ch == '%' || ch == '/'
+		if !ok do return "", false
+		strings.write_byte(&b, ch)
+	}
+	return strings.to_string(b), true
+}
+
 apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int) -> bool {
 	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
 		media_level^ = max(media_level^, level)
@@ -195,6 +225,26 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		strings.write_string(prefix, ".peer:disabled ~ "); state_rank^ = max(state_rank^, 2); return true
 	case "peer-open":
 		strings.write_string(prefix, ".peer[open] ~ "); state_rank^ = max(state_rank^, 2); return true
+	}
+	if len(mod) >= 2 && mod[0] == '[' && mod[len(mod)-1] == ']' {
+		inner, ok := arbitrary_selector_inner(mod)
+		if !ok do return false
+		amp := strings.index_byte(inner, '&')
+		if amp < 0 do return false
+		after := inner[amp+1:]
+		if strings.index_byte(after, '&') >= 0 do return false
+		before := inner[:amp]
+		if len(before) > 0 do strings.write_string(prefix, before)
+		if len(after) > 0 do strings.write_string(suffix, after)
+		state_rank^ = max(state_rank^, 1)
+		return true
+	}
+	if strings.has_prefix(mod, "has-") {
+		inner, ok := arbitrary_selector_inner(mod[len("has-"):])
+		if !ok do return false
+		strings.write_string(suffix, fmt.aprintf(":has(%s)", inner))
+		state_rank^ = max(state_rank^, 1)
+		return true
 	}
 	if strings.has_prefix(mod, "data-") {
 		sel, ok := attr_query_selector("data-", mod[len("data-"):])

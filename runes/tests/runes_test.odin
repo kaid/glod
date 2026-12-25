@@ -232,3 +232,30 @@ test_extra_variants_and_safelist :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, found50)
 }
+
+@(test)
+test_arbitrary_selector_variants :: proc(t: ^testing.T) {
+	cands := []string{
+		"[&>svg]:size-4",
+		"[&_svg]:size-4",
+		"[&>summary::-webkit-details-marker]:hidden",
+		"[&_[data-select-list]>*]:block",
+		"[.parent_&]:block",
+		"has-[>img]:block",
+	}
+	res := rbuild.generate_css(cands, rbuild.Generate_Options{unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ">svg"))
+	testing.expect(t, strings.contains(res.css, " svg"))
+	testing.expect(t, strings.contains(res.css, ">summary::-webkit-details-marker"))
+	testing.expect(t, strings.contains(res.css, " [data-select-list]>*"))
+	testing.expect(t, strings.contains(res.css, ".parent "))
+	testing.expect(t, strings.contains(res.css, ":has(>img)"))
+	testing.expect(t, strings.contains(res.css, "display: none"))
+}
+
+@(test)
+test_object_fit_utilities :: proc(t: ^testing.T) {
+	res := rbuild.generate_css([]string{"object-cover", "object-center"}, rbuild.Generate_Options{unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, "object-fit: cover"))
+	testing.expect(t, strings.contains(res.css, "object-position: center"))
+}
