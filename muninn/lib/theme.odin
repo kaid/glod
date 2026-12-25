@@ -319,7 +319,7 @@ theme_validate_styles :: proc(tpl: Compiled_Template) -> string {
 	return ""
 }
 
-theme_compile_css :: proc(slug, manifest_text, template_source: string) -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
+theme_compile_css :: proc(slug, manifest_text, template_source: string, extra_css := "") -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
 	manifest, tpl, err = theme_resolve_effective(slug, manifest_text, template_source)
 	if len(err) > 0 do return "", manifest, tpl, err
 	if rerr := theme_required_fragments_ok(tpl); len(rerr) > 0 do return "", manifest, tpl, rerr
@@ -334,6 +334,7 @@ theme_compile_css :: proc(slug, manifest_text, template_source: string) -> (css:
 		}
 		css_scope_into(&b, style.css, prefix)
 	}
+	if len(extra_css) > 0 do strings.write_string(&b, extra_css)
 	return strings.to_string(b), manifest, tpl, ""
 }
 
@@ -772,6 +773,7 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 	defer context.allocator = prev_alloc
 	manifest_text := ""
 	template_source := ""
+	extra_css := ""
 	hash := ""
 	rec := Theme_Record{slug = slug}
 	ok := false
@@ -785,7 +787,9 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 		if m, t, bok := theme_builtin_source(normalize_public_theme(slug)); bok {
 			manifest_text = m
 			template_source = t
-			hb := strings.concatenate([]string{m, "\n", t}, context.allocator)
+			css_source, _ := theme_builtin_css(normalize_public_theme(slug))
+			extra_css = css_source
+			hb := strings.concatenate([]string{m, "\n", t, "\n", css_source}, context.allocator)
 			hash = sha256_hex(transmute([]u8)hb)
 			rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", manifest = m, template_source = t, template_hash = hash, builtin = true}
 			ok = true
@@ -811,7 +815,7 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 		return &g_theme_cache
 	}
 	if g_theme_cache.valid && g_theme_cache.slug == slug && g_theme_cache.hash == hash do return &g_theme_cache
-	css, manifest, tpl, err := theme_compile_css(slug, manifest_text, template_source)
+	css, manifest, tpl, err := theme_compile_css(slug, manifest_text, template_source, extra_css)
 	if len(err) == 0 {
 		if len(rec.name) == 0 || rec.name == slug do rec.name = manifest.name
 		if len(manifest.version) > 0 do rec.version = manifest.version

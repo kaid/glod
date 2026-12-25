@@ -142,7 +142,7 @@ node tests/ui_smoke.mjs ./build/app   # requires Helium or HELIUM_BIN=<chromium 
 | `src/` | `.hg` routes: public pages, auth, workspace, API endpoints, fragments |
 | `src/public/` | Client JS helpers (editor, interactions, media, presence, bootstrap) |
 | `themes/` | Built-in embedded template theme packages |
-| `theme.css` | Muninn's public/admin CSS theme layer compiled by Runes |
+| `theme.css` | Shared public/base/editorial CSS compiled by Runes; built-in theme CSS lives under `themes/<slug>/theme.css` |
 | `deploy/`, `Dockerfile`, `docker-compose.yml` | Deployment artifacts |
 | `scripts/` | Bootstrap, backup and restore scripts |
 | `tests/` | API, theme, storage, backup and UI smoke tests |

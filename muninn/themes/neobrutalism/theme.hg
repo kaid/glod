@@ -1,6 +1,7 @@
-<!-- Built-in public template. Visual styling lives in Muninn theme.css
-     (.theme-neobrutalism / .theme-swiss / .theme-marathon); swiss and marathon
-     extend this template and only change the theme class and CSS. -->
+<!-- Built-in public template. Theme styling lives in each package's
+     themes/<slug>/theme.css; swiss and marathon extend this template and only
+     change the theme class and CSS. Shared public/editorial CSS stays in
+     Muninn's root theme.css. -->
 
 <template name="layout">
 <div class="{ctx.theme.class}" id="top" data-huginn-prefetch="{ctx.site.prefetch}">

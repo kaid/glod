@@ -157,6 +157,26 @@ try {
 	await sleep(1200);
 	const back = await (await fetch(base + '/')).text();
 	assert(back.includes('theme-neobrutalism'), 'built-in theme should render again');
+	const builtinCss = /<link[^>]*href="(\/themes\/neobrutalism\/[0-9a-f]+\/theme\.css)"/.exec(back);
+	assert(builtinCss, 'built-in theme should link its package stylesheet');
+	const builtinCssRes = await fetch(base + builtinCss[1], { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(builtinCssRes.status, 200);
+	assert.match(builtinCssRes.headers.get('content-type') || '', /text\/css/);
+	assert.match(builtinCssRes.headers.get('cache-control') || '', /immutable/);
+	assert.match(builtinCssRes.headers.get('content-encoding') || '', /gzip/);
+	const builtinCssText = await builtinCssRes.text();
+	assert(builtinCssText.includes('.theme-neobrutalism'), 'active theme CSS should contain its theme rules');
+	assert(!builtinCssText.includes('.theme-swiss') && !builtinCssText.includes('.theme-marathon'), 'active theme CSS should not bundle inactive themes');
+	cli('activate', 'marathon');
+	await sleep(1200);
+	const marathonHome = await (await fetch(base + '/')).text();
+	const marathonCss = /<link[^>]*href="(\/themes\/marathon\/[0-9a-f]+\/theme\.css)"/.exec(marathonHome);
+	assert(marathonCss, 'switching built-in theme should link that theme package stylesheet');
+	const marathonCssRes = await fetch(base + marathonCss[1]);
+	assert.equal(marathonCssRes.status, 200);
+	assert((await marathonCssRes.text()).includes('.theme-marathon'), 'active marathon CSS should contain marathon rules');
+	cli('activate', 'neobrutalism');
+	await sleep(1200);
 
 	// ---- Admin themes page: list, upload install, activate, remove ----
 	cli('init', 'studio', '--name', 'Studio Notes');

@@ -1284,6 +1284,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	}
 	if builtin {
 		strings.write_string(&b, "<link rel=\"stylesheet\" href=\"")
+		strings.write_string(&b, theme_css_asset)
+		strings.write_string(&b, "\" />")
+		strings.write_string(&b, "<link rel=\"stylesheet\" href=\"")
 		strings.write_string(&b, css_url)
 		strings.write_string(&b, "\" />")
 	} else {
