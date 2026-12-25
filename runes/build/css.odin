@@ -21,6 +21,7 @@ Generated_Rule :: struct {
 	rule:        string,
 	media_level: int,
 	media_query: string,
+	containers:  [dynamic]string,
 	state_rank:  int,
 	priority:    int,
 }
@@ -139,7 +140,7 @@ apply_selector_variant :: proc(selector: string, prefix: ^strings.Builder, suffi
 	return true
 }
 
-apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil, custom_breakpoints: ^map[string]string = nil, custom_containers: ^map[string]string = nil) -> bool {
+apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil, custom_breakpoints: ^map[string]string = nil, custom_containers: ^map[string]string = nil, containers: ^[dynamic]string = nil) -> bool {
 	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
 		media_level^ = max(media_level^, level)
 		if len(media_query^) == 0 {
@@ -183,23 +184,24 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 			cond := is_max ? fmt.aprintf("(max-width: %s)", container_value) : fmt.aprintf("(min-width: %s)", container_value)
 			head := container_name != "" ? fmt.aprintf("@container %s", container_name) : "@container"
 			q := fmt.aprintf("%s %s", head, cond)
-			if len(media_query^) == 0 {
-				media_query^ = q
-				media_level^ = max(media_level^, 30)
-				return true
+			media_level^ = max(media_level^, 30)
+			if containers == nil {
+				if len(media_query^) == 0 { media_query^ = q; return true }
+				return false
 			}
-			// Combine nested container variants that target the same container
-			// (or both target the unnamed nearest container).
-			if strings.has_prefix(media_query^, "@container") {
-				open := strings.index_byte(media_query^, '(')
-				existing_head := open > 0 ? strings.trim_space(media_query^[:open]) : ""
+			// Same named/unnamed container conditions combine with `and`.
+			if len(containers^) > 0 {
+				last := containers^[len(containers^)-1]
+				open := strings.index_byte(last, '(')
+				existing_head := open > 0 ? strings.trim_space(last[:open]) : ""
 				if existing_head == head {
-					media_query^ = strings.concatenate([]string{media_query^, " and ", cond}, context.allocator)
-					media_level^ = max(media_level^, 30)
+					containers^[len(containers^)-1] = strings.concatenate([]string{last, " and ", cond}, context.allocator)
 					return true
 				}
 			}
-			return false
+			// Different named containers become nested @container wrappers.
+			append(containers, q)
+			return true
 		}
 	}
 	if custom_variants != nil {
@@ -468,15 +470,16 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		suffix_b := strings.builder_make()
 		media_level := 0
 		media_query := ""
+		containers := make([dynamic]string)
 		state_rank := 0
 		mods_ok := true
 		for mod in mods {
-			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants, &theme_tokens.breakpoints, &theme_tokens.containers) {
+			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants, &theme_tokens.breakpoints, &theme_tokens.containers, &containers) {
 				mods_ok = false
 				break
 			}
 		}
-		if !mods_ok do continue
+		if !mods_ok { delete(containers); continue }
 		if strings.has_prefix(base, "animate-") do needs_animations = true
 
 		selector := strings.builder_make()
@@ -497,6 +500,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 			rule = rule,
 			media_level = media_level,
 			media_query = media_query,
+			containers = containers,
 			state_rank = state_rank,
 			priority = decl.priority,
 		})
@@ -530,20 +534,40 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	if !opts.unlayered_utilities && !opts.theme_package do strings.write_string(&out, "@layer rune.utilities {\n")
 	indent := (opts.unlayered_utilities || opts.theme_package) ? "" : "  "
 	if len(rules) > 0 {
-		current_media := ""
-		for r in rules {
-			if r.media_query != current_media {
-				if len(current_media) > 0 do strings.write_string(&out, "}\n")
-				current_media = r.media_query
-				if len(current_media) > 0 {
-					strings.write_string(&out, current_media)
+		prev_idx := -1
+		for r, ri in rules {
+			prev_media := prev_idx >= 0 ? rules[prev_idx].media_query : ""
+			prev_containers := prev_idx >= 0 ? rules[prev_idx].containers[:] : nil
+			same_wrappers := r.media_query == prev_media && len(r.containers) == len(prev_containers)
+			if same_wrappers {
+				for ci in 0..<len(r.containers) {
+					if r.containers[ci] != prev_containers[ci] { same_wrappers = false; break }
+				}
+			}
+			if !same_wrappers {
+				// Close previous wrappers (innermost container first, then media).
+				if prev_idx >= 0 {
+					for ci := len(prev_containers); ci > 0; ci -= 1 do strings.write_string(&out, "}\n")
+					if len(prev_media) > 0 do strings.write_string(&out, "}\n")
+				}
+				if len(r.media_query) > 0 {
+					strings.write_string(&out, r.media_query)
+					strings.write_string(&out, " {\n")
+				}
+				for c in r.containers {
+					strings.write_string(&out, c)
 					strings.write_string(&out, " {\n")
 				}
 			}
-			if len(current_media) > 0 do strings.write_string(&out, indent)
+			depth := len(r.containers) + (len(r.media_query) > 0 ? 1 : 0)
+			for di in 0..<depth do strings.write_string(&out, indent)
 			strings.write_string(&out, r.rule)
+			prev_idx = ri
 		}
-		if len(current_media) > 0 do strings.write_string(&out, "}\n")
+		if prev_idx >= 0 {
+			for ci := len(rules[prev_idx].containers); ci > 0; ci -= 1 do strings.write_string(&out, "}\n")
+			if len(rules[prev_idx].media_query) > 0 do strings.write_string(&out, "}\n")
+		}
 	}
 	if needs_animations {
 		strings.write_string(&out, "@keyframes rune-spin { to { transform: rotate(360deg); } }\n")
@@ -556,6 +580,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 	for r in rules {
 		delete(r.token)
 		delete(r.rule)
+		delete(r.containers)
 	}
 	return Generate_Result{css = strings.to_string(out), rules = len(rules)}
 }
