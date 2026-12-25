@@ -278,12 +278,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{/if}
 						</div>
 					</div>
-					<input class="editor-title" name="title" placeholder="Title" autocomplete="off" value={ctx.title} />
-					<input class="editor-subtitle" name="excerpt" placeholder="Short summary or dek" autocomplete="off" value={ctx.excerpt} />
+					<Input extra_class="editor-title" name="title" placeholder="Title" autocomplete="off" value={ctx.title} />
+					<Input extra_class="editor-subtitle" name="excerpt" placeholder="Short summary or dek" autocomplete="off" value={ctx.excerpt} />
 					<div class="editor-meta-row">
 						<label class="editor-tags-label" for="page-slug">Slug</label>
 						<div class="editor-page-slug-wrap">
-							<input class="editor-page-slug" id="page-slug" name="slug" value={ctx.slug} placeholder="manifest" required="required" autocomplete="off" />
+							<Input extra_class="editor-page-slug" id="page-slug" name="slug" value={ctx.slug} placeholder="manifest" required="required" autocomplete="off" />
 							<span class="editor-page-url"><span>/p/</span><span data-slug-preview="1">{ctx.slug_preview}</span></span>
 						</div>
 						<div class="editor-history-actions">

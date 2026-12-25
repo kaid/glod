@@ -1003,7 +1003,7 @@ try {
 	assert(collabAfterCreate.includes('Invitation sent.'), 'created invite should show email flash');
 	assert(collabAfterCreate.includes('invitee@example.com'), 'invite row should show invited email');
 	assert(collabAfterCreate.includes('>Sent<'), 'local outbox should mark invitation sent');
-	const inviteLink = /class="invite-link"[^>]*value="([^"]+)"/.exec(collabAfterCreate)?.[1];
+	const inviteLink = /class="[^"]*\binvite-link\b[^"]*"[^>]*value="([^"]+)"/.exec(collabAfterCreate)?.[1];
 	assert(inviteLink && inviteLink.startsWith('https://settings.example/register?invite='), 'invite link should use saved base URL');
 	const inviteToken = inviteTokenFromLink(inviteLink);
 	const outboxRow = queryDb("SELECT to_email || '|' || status || '|' || body || '|' || invite_url FROM email_outbox ORDER BY id DESC LIMIT 1");
@@ -1041,7 +1041,7 @@ try {
 	assert.equal(resendAction.res.headers.get('location'), '/workspace/settings/collaboration?invite_resent=1');
 	const collabResent = await (await fetch(base + '/workspace/settings/collaboration?invite_resent=1', { headers: { Cookie: ada } })).text();
 	assert(collabResent.includes('Invitation resent with a fresh single-use link.'), 'resend should show flash');
-	const resendLinkNew = new RegExp('resend@example\\.com[\\s\\S]{0,1200}?class="invite-link"[^>]*value="([^"]+)"').exec(collabResent)?.[1];
+	const resendLinkNew = new RegExp('resend@example\\.com[\\s\\S]{0,1200}?class="[^"]*\\binvite-link\\b[^"]*"[^>]*value="([^"]+)"').exec(collabResent)?.[1];
 	const resendTokenNew = inviteTokenFromLink(resendLinkNew);
 	assert.notEqual(resendTokenNew, resendTokenOld, 'resend should rotate token');
 	const oldResendPage = await (await fetch(base + '/register?invite=' + resendTokenOld)).text();

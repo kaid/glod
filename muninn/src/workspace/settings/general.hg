@@ -269,7 +269,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 				</div>
 				<div class="admin-settings-actions">
-					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<Button label="Save changes" variant="default" size="default" type="submit" />
 					<a class="admin-settings-cancel" href="/workspace/settings">Back to settings</a>
 				</div>
 			</section>

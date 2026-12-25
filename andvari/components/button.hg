@@ -2,9 +2,16 @@
 import andvari "andvari:andvari"
 
 State :: struct {
-	label: string,
-	href:  string,
-	class: string,
+	label:       string,
+	href:        string,
+	class:       string,
+	button_type: string,
+	name:        string,
+	value:       string,
+	disabled:    bool,
+	title:       string,
+	aria_label:  string,
+	has_label:   bool,
 }
 
 Props :: struct {
@@ -13,20 +20,33 @@ Props :: struct {
 	variant:     string,
 	size:        string,
 	extra_class: string,
+	type:        string,
+	name:        string,
+	value:       string,
+	disabled:    string,
+	title:       string,
+	aria_label:  string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.label = props.label
 	ctx.href = props.href
 	ctx.class = andvari.button_classes_by_name(props.variant, props.size, props.extra_class)
+	ctx.button_type = len(props.type) > 0 ? props.type : "button"
+	ctx.name = props.name
+	ctx.value = props.value
+	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
+	ctx.title = props.title
+	ctx.aria_label = props.aria_label
+	ctx.has_label = len(props.label) > 0
 }
 </script>
 <template>
 	<span class="button-root" style="display:contents">
 		{#if len(ctx.href) > 0}
-			<a class={ctx.class} href={ctx.href} data-slot="button">{ctx.label}</a>
+			<a class={ctx.class} href={ctx.href} title={ctx.title} aria-label={ctx.aria_label} data-slot="button">{ctx.label}</a>
 		{:else}
-			<button class={ctx.class} type="button" data-slot="button">{ctx.label}</button>
+			<button class={ctx.class} type={ctx.button_type} name={ctx.name} value={ctx.value} disabled={ctx.disabled} title={ctx.title} aria-label={ctx.aria_label} data-slot="button">{ctx.label}</button>
 		{/if}
 	</span>
 </template>

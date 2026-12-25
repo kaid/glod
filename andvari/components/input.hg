@@ -12,6 +12,7 @@ State :: struct {
 	required:     bool,
 	disabled:     bool,
 	readonly:     bool,
+	aria_label:   string,
 }
 
 Props :: struct {
@@ -25,6 +26,7 @@ Props :: struct {
 	required:     string,
 	disabled:     string,
 	readonly:     string,
+	aria_label:   string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -38,10 +40,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.required = props.required == "true" || props.required == "required" || props.required == "1"
 	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
 	ctx.readonly = props.readonly == "true" || props.readonly == "readonly" || props.readonly == "1"
+	ctx.aria_label = props.aria_label
 }
 </script>
 <template>
-	<input class={ctx.class} id={ctx.id} name={ctx.name} type={ctx.type} value={ctx.value} placeholder={ctx.placeholder} autocomplete={ctx.autocomplete} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} data-slot="input" />
+	<input class={ctx.class} id={ctx.id} name={ctx.name} type={ctx.type} value={ctx.value} placeholder={ctx.placeholder} autocomplete={ctx.autocomplete} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} aria-label={ctx.aria_label} data-slot="input" />
 </template>
 <style>
 </style>

@@ -321,7 +321,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form class="reset-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
-								<input class="reset-input" type="password" name="new_password" placeholder="New password (min 8)" autocomplete="new-password" required="true" />
+								<Input extra_class="reset-input" type="password" name="new_password" placeholder="New password (min 8)" autocomplete="new-password" required="true" />
 								<button class="role-btn" type="submit">Reset password</button>
 							</form>
 						</section>
@@ -371,7 +371,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</div>
 							{#if len(inv.link) > 0 && inv.active}
 								<div class="invite-link-row">
-									<input class="invite-link" type="text" readonly="readonly" value={inv.link} aria-label="Invite link" />
+									<Input extra_class="invite-link" type="text" readonly="readonly" value={inv.link} aria_label="Invite link" />
 									<button class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1">Copy link</button>
 								</div>
 							{/if}
@@ -420,7 +420,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				<div class="email-field">
 					<Label text="Password" for_id="smtp-password" />
-					<input class="email-input email-password" id="smtp-password" name="smtp_password" type="password" autocomplete="new-password" placeholder={ctx.password_placeholder} />
+					<Input extra_class="email-input email-password" id="smtp-password" name="smtp_password" type="password" autocomplete="new-password" placeholder={ctx.password_placeholder} />
 				</div>
 				<div class="email-field">
 					<Label text="From address" for_id="smtp-from" />

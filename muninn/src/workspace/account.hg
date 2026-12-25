@@ -244,12 +244,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<h2 class="settings-section">Public profile</h2>
 				<p class="settings-section-note">This is how readers see you on stories and your profile page.</p>
 				<label class={ctx.label_class} for="settings-display">Display name</label>
-				<input class={ctx.input_class} id="settings-display" name="display_name" autocomplete="name" value={ctx.display_name} />
+				<Input id="settings-display" name="display_name" autocomplete="name" value={ctx.display_name} />
 				<label class={ctx.label_class} for="settings-bio">Short bio</label>
-				<textarea class={ctx.textarea_class} id="settings-bio" name="bio" rows="4" placeholder="Write a sentence or two about yourself." value={ctx.bio}></textarea>
+				<Textarea id="settings-bio" name="bio" rows="4" placeholder="Write a sentence or two about yourself." value={ctx.bio} />
 				<p class="settings-note"><span>Username</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">·</span><span>{ctx.joined_meta}</span></p>
 				<div class="settings-actions">
-					<button class={ctx.submit_class} type="submit">Save changes</button>
+					<Button label="Save changes" variant="default" size="sm" type="submit" />
 					<a class={ctx.ghost_class} href={ctx.profile_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
 				</div>
 			</section>
@@ -269,9 +269,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				<p class="settings-section-note">Used for password recovery and important account notices. We will send a verification link when you change it.</p>
 				<label class={ctx.label_class} for="settings-email">Email</label>
-				<input class={ctx.input_class} id="settings-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value={ctx.email} />
+				<Input id="settings-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value={ctx.email} />
 				<div class="settings-actions">
-					<button class={ctx.submit_class} type="submit">Save email</button>
+					<Button label="Save email" variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -284,7 +284,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<h2 class="settings-section">Verify your email</h2>
 						<p class="settings-section-note">We sent a verification link to your inbox. Did not get it?</p>
 					</div>
-					<button class={ctx.ghost_class} type="submit">Resend verification</button>
+					<Button label="Resend verification" variant="ghost" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -320,7 +320,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</label>
 				</div>
 				<div class="settings-actions">
-					<button class={ctx.submit_class} type="submit">Save notification preferences</button>
+					<Button label="Save notification preferences" variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -334,11 +334,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</Popover>
 				</div>
 				<label class={ctx.label_class} for="settings-current">Current password</label>
-				<input class={ctx.input_class} id="settings-current" name="current_password" type="password" autocomplete="current-password" />
+				<Input id="settings-current" name="current_password" type="password" autocomplete="current-password" />
 				<label class={ctx.label_class} for="settings-new">New password</label>
-				<input class={ctx.input_class} id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+				<Input id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
 				<div class="settings-actions">
-					<button class={ctx.submit_class} type="submit">Update password</button>
+					<Button label="Update password" variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>

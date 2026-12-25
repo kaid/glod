@@ -259,8 +259,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form method="POST" action="/workspace/media" class="media-edit-form">
 								<input type="hidden" name="name" value={item.name} />
 								<input type="hidden" name="intent" value="update_meta" />
-								<input class="media-meta-input" name="alt" value={item.alt} placeholder="Alt text" />
-								<input class="media-meta-input" name="caption" value={item.caption} placeholder="Caption" />
+								<Input extra_class="media-meta-input" name="alt" value={item.alt} placeholder="Alt text" />
+								<Input extra_class="media-meta-input" name="caption" value={item.caption} placeholder="Caption" />
 								<button class="media-meta-save" type="submit">Save details</button>
 							</form>
 						</Popover>
