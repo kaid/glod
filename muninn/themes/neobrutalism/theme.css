@@ -6,7 +6,7 @@
  * Bone paper, 1.5px ink structure, 3px hard edge, four inks and a Swiss
  * 12-column grid. Space Grotesk display, Inter body, JetBrains Mono labels.
  * ========================================================================== */
-.theme-neobrutalism {
+@theme .theme-neobrutalism {
 	--background: #F3F0E7;
 	--foreground: #0D0D0B;
 	--card: #F3F0E7;
@@ -74,9 +74,6 @@
 	--nb-hair: 1px solid var(--nb-ink-15);
 	--nb-shadow: 3px 3px 0 var(--nb-ink);
 	--nb-shadow-hover: 5px 5px 0 var(--nb-ink);
-	background: var(--nb-paper);
-	color: var(--nb-ink);
-
 	--blue: #1E3AE0;
 	--ochre: #F7C41A;
 	--grid-line: rgba(13, 13, 11, .045);
@@ -89,6 +86,10 @@
 	--ease-io: cubic-bezier(.76, 0, .24, 1);
 	--arrow-ease: cubic-bezier(.34, 1.56, .64, 1);
 	--ink-70: var(--nb-ink-60);
+}
+.theme-neobrutalism {
+	background: var(--nb-paper);
+	color: var(--nb-ink);
 }
 
 

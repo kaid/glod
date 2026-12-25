@@ -118,6 +118,7 @@ Theme_Tokens :: struct {
 	shadows:  map[string]string,
 	fonts:    map[string]string,
 	spacings: map[string]string,
+	variants: map[string]string,
 }
 
 Theme_Decl_Context :: struct {
@@ -152,16 +153,35 @@ theme_add_theme_decl :: proc(decl: string, user: rawptr) {
 	register_family("--spacing-", prop, val, ctx.inline_flag, &ctx.tokens.spacings)
 }
 
+Utility_Decl_Context :: struct {
+	out:       ^strings.Builder,
+	tokens:    ^Theme_Tokens,
+	utilities: ^map[string]string,
+}
+
 @(private = "file")
 theme_add_utility_decl :: proc(decl: string, user: rawptr) {
-	out := cast(^strings.Builder)user
-	prop, val, ok := theme_split_decl(decl)
+	ctx := cast(^Utility_Decl_Context)user
+	raw := strings.trim_space(decl)
+	if strings.has_prefix(raw, "@apply ") || strings.has_prefix(raw, "@apply\t") || strings.has_prefix(raw, "@apply\n") {
+		rest := raw[len("@apply"):]
+		for tok in strings.split(rest, " ", context.temp_allocator) {
+			name := strings.trim_space(tok)
+			if len(name) == 0 do continue
+			if strings.index_byte(name, ':') >= 0 do continue
+			rd := apply_utility(name, ctx.tokens, ctx.utilities)
+			if !rd.ok || len(rd.selector_suffix) > 0 do continue
+			strings.write_string(ctx.out, rd.decls)
+		}
+		return
+	}
+	prop, val, ok := theme_split_decl(raw)
 	if !ok do return
 	if !theme_property_valid(prop) do return
-	strings.write_string(out, prop)
-	strings.write_string(out, ": ")
-	strings.write_string(out, val)
-	strings.write_string(out, "; ")
+	strings.write_string(ctx.out, prop)
+	strings.write_string(ctx.out, ": ")
+	strings.write_string(ctx.out, val)
+	strings.write_string(ctx.out, "; ")
 }
 
 @(private = "file")
@@ -189,6 +209,19 @@ theme_find_block_end :: proc(css: string, open_brace: int) -> int {
 	return -1
 }
 
+
+@(private = "file")
+theme_scope_valid :: proc(sel: string) -> bool {
+	if len(sel) == 0 do return false
+	for i in 0..<len(sel) {
+		ch := sel[i]
+		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+			ch == '.' || ch == '#' || ch == '-' || ch == '_' || ch == '[' || ch == ']' || ch == '=' || ch == '"' || ch == ':' || ch == '*'
+		if !ok do return false
+	}
+	return true
+}
+
 // Parse @theme / @theme inline / @utility blocks from theme CSS. Returns the
 // remaining CSS (with @theme blocks replaced by :root custom properties and
 // @utility blocks removed) plus registered color tokens and custom utilities.
@@ -198,6 +231,7 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 	tokens.shadows = make(map[string]string)
 	tokens.fonts = make(map[string]string)
 	tokens.spacings = make(map[string]string)
+	tokens.variants = make(map[string]string)
 	utilities = make(map[string]string)
 	b := strings.builder_make()
 	i := 0
@@ -233,6 +267,14 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 						kind = 2
 						break
 					}
+				} else if strings.has_prefix(css[j:], "@custom-variant") {
+					after := j + len("@custom-variant")
+					next_ok := after >= n || theme_is_space(css[after])
+					if prev_ok && next_ok {
+						at = j
+						kind = 3
+						break
+					}
 				}
 			}
 			j += 1
@@ -242,6 +284,60 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 			break
 		}
 		strings.write_string(&b, css[i:at])
+		if kind == 3 {
+			k := at + len("@custom-variant")
+			for k < n && theme_is_space(css[k]) do k += 1
+			name_start := k
+			for k < n && !theme_is_space(css[k]) do k += 1
+			name := css[name_start:k]
+			for k < n && theme_is_space(css[k]) do k += 1
+			sel_start := k
+			paren := 0
+			found_end := -1
+			for k < n {
+				ch := css[k]
+				if ch == '/' && k + 1 < n && css[k + 1] == '*' {
+					k = theme_skip_comment(css, k)
+					continue
+				}
+				if ch == '"' || ch == '\'' {
+					k = theme_skip_string(css, k)
+					continue
+				}
+				if ch == '(' do paren += 1
+				else if ch == ')' && paren > 0 do paren -= 1
+				if ch == ';' && paren == 0 {
+					found_end = k
+					break
+				}
+				k += 1
+			}
+			if found_end < 0 || !theme_token_name_valid(name) {
+				strings.write_string(&b, "@custom-variant")
+				i = at + len("@custom-variant")
+				continue
+			}
+			sel := strings.trim_space(css[sel_start:found_end])
+			if len(sel) >= 2 && sel[0] == '(' && sel[len(sel) - 1] == ')' {
+				sel = strings.trim_space(sel[1:len(sel) - 1])
+			}
+			// Normalize Tailwind-style underscores to spaces in the selector.
+			norm_b := strings.builder_make()
+			for pos in 0..<len(sel) {
+				ch := sel[pos]
+				if ch == '_' do strings.write_byte(&norm_b, ' ')
+				else do strings.write_byte(&norm_b, ch)
+			}
+			norm_sel := strings.to_string(norm_b)
+			if strings.index_byte(norm_sel, '&') >= 0 {
+				variants_prev, had := tokens.variants[name]
+				_ = variants_prev
+				_ = had
+				tokens.variants[strings.clone(name, context.allocator)] = strings.clone(norm_sel, context.allocator)
+			}
+			i = found_end + 1
+			continue
+		}
 		if kind == 2 {
 			k := at + len("@utility")
 			for k < n && theme_is_space(css[k]) do k += 1
@@ -260,7 +356,8 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 				break
 			}
 			decl_b := strings.builder_make()
-			theme_split_top_level(css[k + 1:end], theme_add_utility_decl, &decl_b)
+			uctx := Utility_Decl_Context{out = &decl_b, tokens = &tokens, utilities = &utilities}
+			theme_split_top_level(css[k + 1:end], theme_add_utility_decl, &uctx)
 			decls := strings.trim_space(strings.to_string(decl_b))
 			if len(decls) > 0 {
 				if prev, exists := utilities[name]; exists do delete(prev)
@@ -271,16 +368,24 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 			continue
 		}
 		k := at + len("@theme")
-		for k < n && theme_is_space(css[k]) do k += 1
 		inline_flag := false
-		if strings.has_prefix(css[k:], "inline") {
-			after_inline := k + len("inline")
-			if after_inline >= n || theme_is_space(css[after_inline]) || css[after_inline] == '{' {
-				inline_flag = true
-				k = after_inline
-			}
-		}
+		scope := ""
 		for k < n && theme_is_space(css[k]) do k += 1
+		for k < n && css[k] != '{' {
+			tok_start := k
+			for k < n && !theme_is_space(css[k]) && css[k] != '{' do k += 1
+			tok := css[tok_start:k]
+			if tok == "inline" {
+				inline_flag = true
+			} else if len(scope) == 0 && theme_scope_valid(tok) {
+				scope = tok
+			} else {
+				scope = ""
+				inline_flag = false
+				break
+			}
+			for k < n && theme_is_space(css[k]) do k += 1
+		}
 		if k >= n || css[k] != '{' {
 			strings.write_string(&b, "@theme")
 			i = at + len("@theme")
@@ -295,7 +400,8 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 		ctx := Theme_Decl_Context{inline_flag = inline_flag, out = &decl_b, tokens = &tokens}
 		theme_split_top_level(css[k + 1:end], theme_add_theme_decl, &ctx)
 		if strings.builder_len(decl_b) > 0 {
-			strings.write_string(&b, ":root {\n")
+			strings.write_string(&b, len(scope) > 0 ? scope : ":root")
+			strings.write_string(&b, " {\n")
 			strings.write_string(&b, strings.to_string(decl_b))
 			strings.write_string(&b, "}\n")
 		}

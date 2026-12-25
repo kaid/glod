@@ -6,7 +6,7 @@
  * Warm uncoated paper, Helvetica bold typography, strict grid rules, black
  * structural borders and crisp primary geometry: red, blue, yellow.
  * ========================================================================== */
-.theme-swiss {
+@theme .theme-swiss {
 	--background: #f1ead8;
 	--foreground: #141414;
 	--card: #faf6ec;
@@ -63,6 +63,8 @@
 	--swiss-paper: #faf6ec;
 	--swiss-page: #f1ead8;
 	--swiss-ink: #141414;
+}
+.theme-swiss {
 	background: var(--page);
 	color: var(--ink);
 }

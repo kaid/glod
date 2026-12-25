@@ -1,5 +1,4 @@
-.theme-marathon {
-	/* Semantic Runes tokens */
+@theme .theme-marathon {
 	--background: #f3f0e6;
 	--foreground: #090909;
 	--card: #fbf9f2;
@@ -36,8 +35,6 @@
 	--font-sans: "Arial Black", "Helvetica Neue", Arial, sans-serif;
 	--font-serif: "Helvetica Neue", Arial, sans-serif;
 	--font-mono: "Courier New", Courier, monospace;
-
-	/* Application-level token aliases used by scoped styles */
 	--ink: #090909;
 	--ink-soft: #141414;
 	--text-muted: #2a2a2a;
@@ -52,6 +49,8 @@
 	--danger: #ff3b30;
 	--sans: "Arial Black", "Helvetica Neue", Arial, sans-serif;
 	--serif: "Helvetica Neue", Arial, sans-serif;
+}
+.theme-marathon {
 	background: var(--page);
 	color: var(--ink);
 }

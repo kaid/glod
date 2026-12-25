@@ -364,3 +364,36 @@ test_theme_package_mode :: proc(t: ^testing.T) {
 	testing.expect(t, !strings.contains(res.css, ".flex {"))
 	testing.expect(t, !strings.contains(res.css, "@utility"))
 }
+
+@(test)
+test_scoped_theme_blocks :: proc(t: ^testing.T) {
+	theme := `@theme .theme-demo {
+		--background: #101010;
+		--color-accent: #ff6600;
+	}
+	@theme inline .theme-dark {
+		--color-brand: #00ff88;
+	}`
+	res := rbuild.generate_css([]string{"bg-accent", "bg-brand"}, rbuild.Generate_Options{theme_css = theme, theme_package = true, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ".theme-demo {"))
+	testing.expect(t, strings.contains(res.css, "--background: #101010;"))
+	testing.expect(t, strings.contains(res.css, ".theme-dark {"))
+	testing.expect(t, strings.contains(res.css, "--color-brand: #00ff88;"))
+	testing.expect(t, strings.contains(res.css, "background-color: var(--color-accent)"))
+	testing.expect(t, strings.contains(res.css, "background-color: #00ff88"))
+}
+
+@(test)
+test_custom_variants_apply_and_supports :: proc(t: ^testing.T) {
+	theme := `@custom-variant hocus (&:is(:hover, :focus));
+@custom-variant darkish (&:is(.dark *, [data-theme="ink"] *));
+@utility demo-card { @apply rounded-md p-4; }`
+	res := rbuild.generate_css([]string{"hocus:bg-primary", "darkish:text-foreground", "demo-card", "supports-[display:grid]:grid"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ":is(:hover, :focus)"))
+	testing.expect(t, strings.contains(res.css, ":is(.dark *, [data-theme=\"ink\"] *)"))
+	testing.expect(t, strings.contains(res.css, "border-radius: var(--radius-md, 0.375rem)"))
+	testing.expect(t, strings.contains(res.css, "padding: calc(var(--spacing) * 4)"))
+	testing.expect(t, strings.contains(res.css, "@supports (display:grid)"))
+	testing.expect(t, !strings.contains(res.css, "@custom-variant"))
+	testing.expect(t, !strings.contains(res.css, "@apply"))
+}

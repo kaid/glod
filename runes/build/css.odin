@@ -120,14 +120,34 @@ arbitrary_selector_inner :: proc(raw: string) -> (string, bool) {
 		ok := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
 			ch == '-' || ch == ' ' || ch == '>' || ch == '+' || ch == '~' || ch == '.' || ch == '#' ||
 			ch == '[' || ch == ']' || ch == '=' || ch == '"' || ch == '\'' || ch == ':' || ch == '*' ||
-			ch == '(' || ch == ')' || ch == '&' || ch == '%' || ch == '/'
+			ch == '(' || ch == ')' || ch == '&' || ch == '%' || ch == '/' || ch == ','
 		if !ok do return "", false
 		strings.write_byte(&b, ch)
 	}
 	return strings.to_string(b), true
 }
 
-apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int) -> bool {
+
+apply_selector_variant :: proc(selector: string, prefix: ^strings.Builder, suffix: ^strings.Builder) -> bool {
+	amp := strings.index_byte(selector, '&')
+	if amp < 0 do return false
+	after := selector[amp+1:]
+	if strings.index_byte(after, '&') >= 0 do return false
+	before := selector[:amp]
+	if len(before) > 0 do strings.write_string(prefix, before)
+	if len(after) > 0 do strings.write_string(suffix, after)
+	return true
+}
+
+apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.Builder, media_level: ^int, media_query: ^string, state_rank: ^int, custom_variants: ^map[string]string = nil) -> bool {
+	if custom_variants != nil {
+		if sel, ok := custom_variants^[mod]; ok {
+			if apply_selector_variant(sel, prefix, suffix) {
+				state_rank^ = max(state_rank^, 1)
+				return true
+			}
+		}
+	}
 	set_media :: proc(level: int, query: string, media_level: ^int, media_query: ^string) {
 		media_level^ = max(media_level^, level)
 		if len(media_query^) == 0 {
@@ -232,11 +252,7 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		if !ok do return false
 		amp := strings.index_byte(inner, '&')
 		if amp < 0 do return false
-		after := inner[amp+1:]
-		if strings.index_byte(after, '&') >= 0 do return false
-		before := inner[:amp]
-		if len(before) > 0 do strings.write_string(prefix, before)
-		if len(after) > 0 do strings.write_string(suffix, after)
+		if !apply_selector_variant(inner, prefix, suffix) do return false
 		state_rank^ = max(state_rank^, 1)
 		return true
 	}
@@ -308,6 +324,14 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		set_media(is_min ? 6 : 15, q, media_level, media_query)
 		return true
 	}
+	if strings.has_prefix(mod, "supports-") {
+		inner, ok := arbitrary_selector_inner(mod[len("supports-"):])
+		if !ok do return false
+		if media_level^ != 0 do return false
+		media_level^ = 25
+		media_query^ = fmt.aprintf("@supports (%s)", inner)
+		return true
+	}
 	if strings.has_prefix(mod, "data-") {
 		sel, ok := attr_query_selector("data-", mod[len("data-"):])
 		if !ok do return false
@@ -337,6 +361,35 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 	return false
 }
 
+
+theme_package_utility_allowed :: proc(base: string, tokens: ^Theme_Tokens, custom_utilities: ^map[string]string) -> bool {
+	if custom_utilities != nil {
+		if _, ok := custom_utilities^[base]; ok do return true
+	}
+	if tokens == nil do return false
+	for prefix in ([]string{"bg-", "text-", "border-", "ring-", "ring-offset-", "fill-", "stroke-", "outline-", "divide-", "placeholder-", "accent-", "caret-", "decoration-", "from-", "via-", "to-"}) {
+		if !strings.has_prefix(base, prefix) do continue
+		name := base[len(prefix):]
+		if slash := strings.index_byte(name, '/'); slash > 0 do name = name[:slash]
+		if name in tokens.colors do return true
+	}
+	if strings.has_prefix(base, "rounded") {
+		rest := strings.trim_prefix(base[len("rounded"):], "-")
+		if rest in tokens.radii do return true
+	}
+	if strings.has_prefix(base, "shadow") {
+		rest := strings.trim_prefix(base[len("shadow"):], "-")
+		if rest in tokens.shadows do return true
+	}
+	if strings.has_prefix(base, "font-") {
+		if base[len("font-"):] in tokens.fonts do return true
+	}
+	for prefix in ([]string{"p-", "px-", "py-", "pt-", "pr-", "pb-", "pl-", "m-", "mx-", "my-", "mt-", "mr-", "mb-", "ml-", "gap-", "gap-x-", "gap-y-", "space-x-", "space-y-"}) {
+		if strings.has_prefix(base, prefix) && base[len(prefix):] in tokens.spacings do return true
+	}
+	return false
+}
+
 generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Generate_Result {
 	seen := make(map[string]bool)
 	defer delete(seen)
@@ -355,8 +408,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		decl := apply_utility(base, &theme_tokens, &custom_utilities)
 		if !decl.ok do continue
 		if opts.theme_package {
-			_, is_custom := custom_utilities[base]
-			if !is_custom do continue
+			if !theme_package_utility_allowed(base, &theme_tokens, &custom_utilities) do continue
 		}
 
 		prefix_b := strings.builder_make()
@@ -366,7 +418,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 		state_rank := 0
 		mods_ok := true
 		for mod in mods {
-			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank) {
+			if !apply_modifier(mod, &prefix_b, &suffix_b, &media_level, &media_query, &state_rank, &theme_tokens.variants) {
 				mods_ok = false
 				break
 			}

@@ -16,7 +16,7 @@
 }
 /* App base and shared styles (formerly src/public/app.css). Delivered in the
  * document head via /runes.css so first paint is styled (no FOUC). */
-:root {
+@theme {
   --ink: #1f2328;
   --ink-soft: #343b43;
   --text-muted: #6b7280;
