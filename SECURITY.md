@@ -30,9 +30,8 @@ contact the maintainer directly if that is unavailable. Include:
   `setup_initialize` refuses to run again.
 - Passwords: minimum 8 characters, Argon2id with OWASP parameters
   (`m=19456 KiB, t=2, p=1`, 16-byte salt, 32-byte tag; versioned
-  `argon2id$memory$passes$parallelism$salt$digest` records). Legacy
-  `pbkdf2-sha256$...` / 60k records are accepted and transparently rehashed on login;
-  constant-time digest comparison.
+  `argon2id$memory$passes$parallelism$salt$digest` records). Constant-time
+  digest comparison; non-conforming or unknown records are rejected.
   Password changes/resets revoke all sessions for the user.
 - Sessions: opaque 32-byte random IDs, HttpOnly + SameSite=Lax cookies, Secure
   when `base_url` is HTTPS, rotation on login/register/setup.
