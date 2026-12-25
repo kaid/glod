@@ -6,6 +6,7 @@ State :: struct {
 	check_class:   string,
 	value:         string,
 	selected_attr: string,
+	state_attr:    string,
 }
 
 Props :: struct {
@@ -19,10 +20,11 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.check_class = andvari.select_check_class("", props.selected)
 	ctx.value = props.value
 	ctx.selected_attr = props.selected ? "true" : "false"
+	ctx.state_attr = props.selected ? "selected" : "unselected"
 }
 </script>
 <template>
-	<div class={ctx.class} data-slot="select-item" data-select-item="1" data-value={ctx.value} role="option" tabindex="-1" aria-selected={ctx.selected_attr}>
+	<div class={ctx.class} data-slot="select-item" data-select-item="1" data-state={ctx.state_attr} data-value={ctx.value} role="option" tabindex="-1" aria-selected={ctx.selected_attr}>
 		<span class={ctx.check_class} aria-hidden="true">
 			<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>
 		</span>

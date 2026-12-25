@@ -15,7 +15,10 @@
 
   function syncDialogState(dialog) {
     if (!dialog) return;
-    dialog.setAttribute('data-state', dialog.open || dialog.hasAttribute('open') ? 'open' : 'closed');
+    var state = dialog.open || dialog.hasAttribute('open') ? 'open' : 'closed';
+    dialog.setAttribute('data-state', state);
+    var panel = dialog.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]');
+    if (panel) panel.setAttribute('data-state', state);
   }
 
   function syncDetailsState(el) {
@@ -447,8 +450,15 @@
       return v === null ? itemLabel(el) : v;
     }
     function markSelected(el) {
-      items.forEach(function (it) { it.setAttribute('aria-selected', it === el ? 'true' : 'false'); });
+      items.forEach(function (it) {
+        var on = it === el;
+        it.setAttribute('aria-selected', on ? 'true' : 'false');
+        it.setAttribute('data-state', on ? 'selected' : 'unselected');
+      });
     }
+    items.forEach(function (it) {
+      it.setAttribute('data-state', it.getAttribute('aria-selected') === 'true' ? 'selected' : 'unselected');
+    });
     function setActive(index) {
       active = index;
       items.forEach(function (it, i) {
@@ -535,9 +545,12 @@
     var activeIdx = tabs.findIndex(function (el) { return el.classList.contains('is-active') || el.getAttribute('aria-selected') === 'true'; });
     if (activeIdx < 0) activeIdx = 0;
     tabs.forEach(function (el, i) {
+      var active = i === activeIdx;
       if (!el.hasAttribute('role')) el.setAttribute('role', 'tab');
-      el.setAttribute('aria-selected', i === activeIdx ? 'true' : 'false');
-      el.setAttribute('tabindex', i === activeIdx ? '0' : '-1');
+      if (!el.hasAttribute('data-slot')) el.setAttribute('data-slot', 'tabs-trigger');
+      el.setAttribute('aria-selected', active ? 'true' : 'false');
+      el.setAttribute('data-state', active ? 'active' : 'inactive');
+      el.setAttribute('tabindex', active ? '0' : '-1');
     });
     root.dataset.tabsBound = '1';
   }
