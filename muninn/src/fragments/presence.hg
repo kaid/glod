@@ -193,4 +193,3 @@ presence_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		{/if}
 	</div>
 </template>
-<style></style>

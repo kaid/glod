@@ -85,4 +85,3 @@ clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		{/if}
 	</div>
 </template>
-<style></style>

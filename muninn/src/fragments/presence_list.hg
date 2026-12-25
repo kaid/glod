@@ -150,4 +150,3 @@ presence_list_action :: proc(req: ^server.Request, res: ^server.Response) -> ser
 		{/each}
 	</div>
 </template>
-<style></style>

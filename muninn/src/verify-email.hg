@@ -42,27 +42,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="auth-wrap">
-		<div class="auth-card">
+		<div class="auth-card auth-card-verify">
 			{#if ctx.verified}
-				<h1 class="auth-title">Email verified</h1>
+				<h1 class="auth-title auth-title-verify">Email verified</h1>
 				<p class="auth-sub">{ctx.message}</p>
 				<p class="auth-sub">You can now use this address for password recovery.</p>
 			{:else}
-				<h1 class="auth-title">Verification link problem</h1>
+				<h1 class="auth-title auth-title-verify">Verification link problem</h1>
 				<p class="auth-sub">{ctx.message}</p>
 				<p class="auth-sub">If you still need to verify your email, sign in and request a new link from account settings.</p>
 			{/if}
 			<a class={ctx.button_class} href={ctx.target_href}>{ctx.target_label}</a>
-			<p class="auth-foot"><a href="/">Back to home</a></p>
+			<p class="auth-foot auth-foot-verify"><a href="/">Back to home</a></p>
 		</div>
 	</div>
 </template>
-<style>
-
-.auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 12px; }
-.auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 4px; }
-
-
-.auth-foot { margin: 4px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
-
-</style>

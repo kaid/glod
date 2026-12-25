@@ -13,6 +13,7 @@ State :: struct {
 	has_description: bool,
 	aria_label:  string,
 	checked:     bool,
+	state_attr:  string,
 	disabled:    bool,
 	data_select_all: string,
 	data_bulk_select: string,
@@ -43,6 +44,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.label = props.label
 	ctx.has_label = len(props.label) > 0
 	ctx.checked = props.checked == "true" || props.checked == "checked" || props.checked == "1"
+	ctx.state_attr = ctx.checked ? "checked" : "unchecked"
 	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
 	ctx.data_select_all = len(props.data_select_all) > 0 ? props.data_select_all : "__HUGINN_OMIT__"
 	ctx.data_bulk_select = len(props.data_bulk_select) > 0 ? props.data_bulk_select : "__HUGINN_OMIT__"
@@ -50,7 +52,7 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<label class={ctx.class} data-slot="checkbox">
+	<label class={ctx.class} data-slot="checkbox" data-state={ctx.state_attr}>
 		<input class="peer sr-only" type="checkbox" id={ctx.id} name={ctx.name} value={ctx.value} checked={ctx.checked} disabled={ctx.disabled} aria-label={ctx.aria_label} data-select-all={ctx.data_select_all} data-bulk-select={ctx.data_bulk_select} data-story-select={ctx.data_story_select} />
 		<span class={ctx.box_class}><span class="andvari-checkbox-mark text-current transition-colors">✓</span></span>
 		{#if ctx.has_label}

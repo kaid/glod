@@ -85,7 +85,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="auth-wrap">
-		<div class="auth-card">
+		<div class="auth-card auth-card-login">
 			<h1 class="auth-title">Welcome back</h1>
 			<p class="auth-sub">Sign in to write and manage your stories.</p>
 			{#if len(ctx.notice) > 0}
@@ -112,16 +112,3 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</div>
 	</div>
 </template>
-<style>
-
-.auth-card { width: 100%; max-width: 400px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); }
-
-
-
-
-
-
-
-
-
-</style>

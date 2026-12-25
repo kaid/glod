@@ -222,25 +222,3 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</section>
 	</div>
 </template>
-<style>
-.admin-wrap { max-width: 820px; margin: 0; padding: 0; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</style>

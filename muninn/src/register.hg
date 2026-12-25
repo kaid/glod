@@ -161,7 +161,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 }
 </script>
 <template>
-	<div class="auth-wrap">
+	<div class="auth-wrap auth-wrap-register">
 		<div class="auth-card">
 			{#if ctx.closed}
 			<h1 class="auth-title">Registration is closed</h1>
@@ -209,14 +209,3 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</div>
 	</div>
 </template>
-<style>
-.auth-wrap { display: flex; justify-content: center; padding: 56px 20px; }
-
-
-
-
-
-
-
-
-</style>
