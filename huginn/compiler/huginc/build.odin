@@ -71,6 +71,50 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: 
 	return true
 }
 
+
+// Stage dependency/extra assets declared in [assets] into gen/project-assets so
+// the project generator embeds them like src/public files with their own URL.
+stage_project_assets :: proc(cfg: Project_Config) -> bool {
+	if cfg.asset_count == 0 do return true
+	out_dir := path_under(cfg.dir, cfg.gen)
+	base := join_path(out_dir, "project-assets")
+	for i in 0..<cfg.asset_count {
+		spec := cfg.assets[i]
+		src := ""
+		if colon := strings.index_byte(spec.source, ':'); colon > 0 {
+			dep_name := spec.source[:colon]
+			if root, ok := cfg.dep_roots[dep_name]; ok {
+				src = path_under(root, spec.source[colon+1:])
+			}
+		}
+		if len(src) == 0 do src = path_under(cfg.dir, spec.source)
+		if !os.exists(src) {
+			fmt.eprintfln("huginc: [assets] source does not exist for %s: %s", spec.url, src)
+			return false
+		}
+		rel := strings.trim_left(spec.url, "/")
+		dst := join_path(base, rel)
+		parent := parent_dir_path(dst)
+		if len(parent) > 0 && !os.exists(parent) {
+			if mkerr := os.make_directory_all(parent); mkerr != nil {
+				fmt.eprintfln("huginc: cannot create %s: %v", parent, mkerr)
+				return false
+			}
+		}
+		data, rerr := os.read_entire_file(src, context.allocator)
+		if rerr != nil {
+			fmt.eprintfln("huginc: cannot read [assets] source %s: %v", src, rerr)
+			return false
+		}
+		defer delete(data, context.allocator)
+		if werr := os.write_entire_file(dst, data); werr != nil {
+			fmt.eprintfln("huginc: cannot write [assets] target %s: %v", dst, werr)
+			return false
+		}
+	}
+	return true
+}
+
 config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> bool {
 	src_dir := path_under(cfg.dir, cfg.src)
 	out_dir := path_under(cfg.dir, cfg.gen)
@@ -84,6 +128,7 @@ config_build_project :: proc(cfg: Project_Config, sdk: string, dev: bool) -> boo
 		app_dir = path_under(cfg.dir, app_path)
 	}
 	exts := cfg.extensions
+	if !stage_project_assets(cfg) do return false
 	return build_project(src_dir, out_dir, out_bin, core_import, dom_import, driver_js_import, dev, sdk, cfg.collection, cfg.app_collection, app_dir, resolve_runes_bin(cfg), resolve_runes_content(cfg), resolve_path_list(cfg, cfg.component_paths), resolve_extra_collections(cfg), resolve_runes_theme(cfg), resolve_runes_safelist(cfg), resolve_path_list(cfg, cfg.runes_theme_packages), exts[:cfg.extension_count])
 }
 
@@ -180,8 +225,9 @@ run_project :: proc(args: []string) -> bool {
 	defer delete(assets)
 	public_dir := join_path(src_dir, "public")
 	theme_pkg_dir := join_path(out_dir, "theme-packages")
+	project_assets_dir := join_path(out_dir, "project-assets")
 	out_assets := join_path(out_dir, "assets")
-	if os.exists(public_dir) || os.exists(theme_pkg_dir) {
+	if os.exists(public_dir) || os.exists(theme_pkg_dir) || os.exists(project_assets_dir) {
 		if !os.exists(out_assets) {
 			if mkerr := os.make_directory_all(out_assets); mkerr != nil {
 				fmt.eprintfln("huginc: cannot create %s: %v", out_assets, mkerr)
@@ -194,6 +240,9 @@ run_project :: proc(args: []string) -> bool {
 	}
 	if os.exists(theme_pkg_dir) {
 		collect_public_assets(theme_pkg_dir, out_assets, "theme-packages", &assets, context.allocator)
+	}
+	if os.exists(project_assets_dir) {
+		collect_public_assets(project_assets_dir, out_assets, "", &assets, context.allocator)
 	}
 	icon_hashed_url := ""
 	for a in assets {

@@ -78,7 +78,7 @@
   function focusDialogInitial(dialog) {
     setTimeout(function () {
       if (!dialog.open) return;
-      var target = dialog.querySelector('[data-andvari-command-input]') || dialog.querySelector('[autofocus]');
+      var target = dialog.querySelector('[data-andvari-command-input], [data-site-search-input]') || dialog.querySelector('[autofocus]');
       if (!target) {
         var list = dialogFocusable(dialog);
         target = list.length > 0 ? list[0] : dialog;

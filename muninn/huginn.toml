@@ -16,6 +16,10 @@ content = "lib,themes"
 theme = "theme.css"
 theme_packages = "themes"
 
+[assets]
+"/andvari.js" = "andvari:ui/andvari.js"
+"/icons.svg" = "andvari:icons/andvari.svg"
+
 [deps]
 # Monorepo sibling packages. Keep these paths relative to muninn/ so the same
 # manifest works in the monorepo and in a sibling-checkout workspace.

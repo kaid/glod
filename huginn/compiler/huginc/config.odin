@@ -27,6 +27,11 @@ Extension_Spec :: struct {
 	pkg:     string,
 }
 
+Asset_Spec :: struct {
+	url:    string,
+	source: string,
+}
+
 Project_Config :: struct {
 	dir:        string,
 	name:       string,
@@ -51,6 +56,9 @@ Project_Config :: struct {
 	override_count: int,
 	extensions:     [16]Extension_Spec,
 	extension_count: int,
+	assets:         [32]Asset_Spec,
+	asset_count:    int,
+	dep_roots:      map[string]string,
 }
 
 absolute_path :: proc(p: string) -> string {
@@ -327,6 +335,17 @@ load_project_config :: proc(project_dir: string) -> (cfg: Project_Config, ok: bo
 				dep.name = strings.clone(key, context.allocator)
 				dep_add(&cfg, dep)
 			}
+			continue
+		}
+		if section == "assets" {
+			url := config_unquote(key)
+			src := config_unquote(raw_val)
+			if !strings.has_prefix(url, "/") || len(src) == 0 || cfg.asset_count >= len(cfg.assets) {
+				fmt.eprintfln("huginc: %s: invalid [assets] entry %q = %q", path, key, raw_val)
+				return cfg, false
+			}
+			cfg.assets[cfg.asset_count] = Asset_Spec{url = strings.clone(url, context.allocator), source = strings.clone(src, context.allocator)}
+			cfg.asset_count += 1
 			continue
 		}
 		if section == "extensions" {

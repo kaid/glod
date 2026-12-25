@@ -268,6 +268,8 @@ apply_dep_root :: proc(cfg: ^Project_Config, name, root: string) -> bool {
 		fmt.eprintfln("huginc: dependency %q path does not exist: %s", name, root)
 		return false
 	}
+	if cfg.dep_roots == nil do cfg.dep_roots = make(map[string]string)
+	cfg.dep_roots[name] = root
 	switch name {
 	case "huginn":
 		if !os.exists(join_path(root, "core")) || !os.exists(join_path(root, "dom")) {
