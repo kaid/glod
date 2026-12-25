@@ -61,8 +61,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 .auth-card { width: 100%; max-width: 420px; border: 1px solid var(--line); border-radius: 18px; padding: 34px; background: var(--paper); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 12px; }
 .auth-title { font-family: var(--serif); font-size: 32px; margin: 0 0 4px; }
-.auth-sub { color: var(--text-muted); margin: 0; }
-.auth-card > a { justify-content: center; text-decoration: none; }
+
+
 .auth-foot { margin: 4px 0 0; text-align: center; color: var(--text-muted); font-size: 14px; }
 
 </style>

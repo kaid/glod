@@ -337,12 +337,4 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 	</div>
 </template>
-<style>
-.pages-slug::before { content: "/p/"; }
 
-
-.editor-page-slug:focus { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
-
-
-.pages-editor-page .admin-error, .pages-editor-page .admin-flash { margin-bottom: 14px; }
-</style>

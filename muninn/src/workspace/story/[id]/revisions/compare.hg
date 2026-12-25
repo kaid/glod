@@ -224,7 +224,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.diff-apply:hover { background: var(--hover); }
+
 
 
 

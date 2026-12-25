@@ -313,7 +313,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="comment_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
 				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide selected</button>
 				<button class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide">Unhide selected</button>
@@ -325,7 +325,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="comment-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class}>
-					<label class="comment-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select comment" /></label>
+					<Checkbox extra_class="comment-select" value={item.id_raw} data-bulk-select="1" aria_label="Select comment" />
 					<div class="comment-main">
 						<div class="admin-comment-meta flex items-center gap-2 flex-wrap">
 							<Badge label={item.status} variant={item.badge_variant} extra_class="status-badge" />
@@ -364,20 +364,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 .comment-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.comment-filter-chip strong { font-weight: 600; color: var(--ink); }
+
 
 .comment-bulk-btn:hover { background: var(--hover); }
 
-.comment-row.is-hidden-comment { opacity: .68; }
-
-.comment-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
 
-.admin-comment-author:hover { color: var(--accent-dark); }
 
 
-.comment-story:hover { color: var(--accent-dark); }
+
+
+
+
+
 
 
 @media (max-width: 640px) {

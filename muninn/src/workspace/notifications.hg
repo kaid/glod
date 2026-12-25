@@ -300,7 +300,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="notification_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
 				<button class="notif-bulk-btn" type="submit" name="intent" value="bulk_read">Mark selected read</button>
 			</div>
@@ -311,7 +311,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="notif-list">
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class} id={item.anchor}>
-					<label class="notif-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select notification" /></label>
+					<Checkbox extra_class="notif-select" value={item.id_raw} data-bulk-select="1" aria_label="Select notification" />
 					<div class="notif-main">
 						<p class="notif-lead">
 							<a class="notif-actor" href={item.actor_href}>{item.actor_name}</a>
@@ -349,7 +349,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 .lib-tabs { margin-bottom: 10px; }
 
-.notif-filter-form .notif-status-tabs { margin: 0; }
+
 
 
 
@@ -358,14 +358,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 .notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
 
-.notif-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
 
-.notif-actor:hover { color: var(--accent-dark); }
 
 
-.notif-story:hover { color: var(--accent-dark); }
+
+
+
 
 
 @media (max-width: 640px) {

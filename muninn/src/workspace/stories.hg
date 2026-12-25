@@ -940,7 +940,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
 				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review">Submit for review</button>
 				<button class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash">Trash selected</button>
@@ -953,7 +953,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="stories-list story-list">
 			{#each ctx.my_items as item (item.id)}
 				<article class="stories-row my-story">
-					<label class="stories-select my-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select story" /></label>
+					<Checkbox extra_class="stories-select my-select" value={item.id_raw} data-bulk-select="1" aria_label="Select story" />
 					<div class="stories-main my-main">
 						<div class="stories-meta my-meta">
 							<span class={item.badge_class}>{item.status}</span>
@@ -1116,7 +1116,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all</span></label>
+				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
 				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve">Approve selected</button>
 				<button class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes">Request changes</button>
@@ -1129,7 +1129,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="stories-list story-list">
 			{#each ctx.all_items as item (item.id_raw)}
 				<article class="stories-row story-row">
-					<label class="stories-select story-select"><input type="checkbox" value={item.id_raw} data-story-select="1" data-bulk-select="1" aria-label="Select story" /></label>
+					<Checkbox extra_class="stories-select story-select" value={item.id_raw} data-story-select="1" data-bulk-select="1" aria_label="Select story" />
 					<div class="stories-main story-main">
 						<div class="stories-meta story-meta">
 							<span class={item.status_class}>{item.status}</span>
@@ -1194,7 +1194,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.stories-scope-link:hover { color: var(--ink); }
+
 .stories-scope-link.is-active { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
@@ -1208,7 +1208,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 .stories-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.stories-filter-chip strong { font-weight: 600; color: var(--ink); }
 
 
 
@@ -1216,10 +1215,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.stories-saved-view-link:hover { color: var(--accent-dark); }
 
 
-.stories-saved-view-delete-btn:hover { color: var(--danger); }
+
+
+
 
 
 
@@ -1227,7 +1227,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.bulk-select-all input, .stories-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+
 
 .bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
 
@@ -1245,21 +1245,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.my-title, .admin-story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
+
 .my-title.is-muted { color: var(--text-muted); }
-.my-title-link:hover .my-title, .stories-title-link:hover .admin-story-title { color: var(--accent-dark); }
 
 
 
 
-.my-actions, .story-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
-.my-actions-menu, .story-actions-menu { position: relative; }
-.my-actions-trigger, .story-actions-trigger { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.my-actions-trigger:hover, .story-actions-trigger:hover { background: var(--hover); }
-.my-actions-dropdown, .story-actions-dropdown { width: 190px; padding: 4px; }
-.my-menu-form, .story-menu-form { margin: 0; }
-.my-menu-item, .story-menu-item { display: flex; align-items: center; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); font: 500 13px var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
-.my-menu-item:hover, .story-menu-item:hover { background: var(--hover); }
+
+
+
+
+
+
+
+
+
 
 
 

@@ -357,7 +357,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 .audit-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.audit-filter-chip strong { font-weight: 600; color: var(--ink); }
+
 
 
 .audit-table tbody tr:last-child { border-bottom: 0; }

@@ -191,15 +191,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.tag-row.is-unused { opacity: .78; }
-
-
-.admin-tag-name span { color: var(--ink); }
-.tag-slug::before { content: "/"; }
 
 
 
-.tag-view-link:hover { text-decoration: underline; }
+
+
+
+
+
+
 
 
 

@@ -3148,3 +3148,9 @@ html:has(.story-toc) { scroll-behavior: smooth; }
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+
+/* Public page rules lifted out of SFC style blocks. */
+.setup-form .setup-section:first-of-type { border-top: 0; padding-top: 0; }
+.setup-s3[hidden] { display: none; }
+.auth-sub { color: var(--text-muted); margin: 0; }
+.auth-card > a { justify-content: center; text-decoration: none; }

@@ -231,16 +231,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.team-member-name:hover { color: var(--accent-dark); }
-
-
-
-
-.team-collab-row form { margin-left: auto; }
 
 
 
 
 
-.team-assign-row .team-add-form { margin: 0; }
+
+
+
+
+
+
+
 </style>

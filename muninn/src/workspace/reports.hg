@@ -342,7 +342,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="report_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<label class="bulk-select-all"><input type="checkbox" data-select-all="1" /><span>Select all open</span></label>
+				<Checkbox extra_class="bulk-select-all" label="Select all open" data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
 				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_hide">Hide & resolve selected</button>
 				<button class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss">Dismiss selected</button>
@@ -355,7 +355,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#each ctx.items as item (item.id_raw)}
 				<article class={item.row_class}>
 					{#if item.is_open}
-						<label class="report-select"><input type="checkbox" value={item.id_raw} data-bulk-select="1" aria-label="Select report" /></label>
+						<Checkbox extra_class="report-select" value={item.id_raw} data-bulk-select="1" aria_label="Select report" />
 					{:else}
 						<span class="report-select-spacer"></span>
 					{/if}
@@ -402,20 +402,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.report-filter-form .report-status-tabs { margin: 0; }
+
 
 .report-filter-submit:hover { background: var(--hover); }
 
 
 
 .report-filter-chip:hover { background: var(--hover); color: var(--ink); }
-.report-filter-chip strong { font-weight: 600; color: var(--ink); }
+
 
 .report-bulk-btn:hover { background: var(--hover); }
 
-.report-row.is-resolved { opacity: .68; }
-
-.report-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
 
 
 
@@ -424,19 +421,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.report-author, .report-story { color: var(--ink-soft); text-decoration: none; font-weight: 600; }
-.report-author:hover, .report-story:hover { color: var(--accent-dark); }
 
 
 
 
 
 
-.report-actions-trigger:hover { background: var(--hover); }
 
 
 
-.report-menu-item:hover { background: var(--hover); }
+
+
+
+
+
+
+
 
 @media (max-width: 640px) {
 	.report-row { flex-direction: column; gap: 8px; }

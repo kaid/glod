@@ -391,8 +391,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if len(ctx.error) > 0}
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
-			<input class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
-			<input class="editor-subtitle" name="subtitle" placeholder="Subtitle or short dek" autocomplete="off" bind:value={ctx.subtitle} />
+			<Input extra_class="editor-title" name="title" placeholder="Title" autocomplete="off" bind:value={ctx.title} />
+			<Input extra_class="editor-subtitle" name="subtitle" placeholder="Subtitle or short dek" autocomplete="off" bind:value={ctx.subtitle} />
 			<div class="editor-meta-row">
 				<label class="editor-tags-label" for="editor-tags">Tags</label>
 				<div class="editor-tags-wrap">

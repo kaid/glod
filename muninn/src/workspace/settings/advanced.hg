@@ -98,7 +98,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 20px; }
 
 .admin-runtime-list div { display: flex; gap: 16px; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.admin-runtime-list div:last-child { border-bottom: 0; }
+
 .admin-runtime-list dt { color: var(--text-muted); }
 .admin-runtime-list dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .admin-settings-hint { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }

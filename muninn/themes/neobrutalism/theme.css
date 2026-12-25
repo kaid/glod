@@ -1497,11 +1497,11 @@
 	box-shadow: 5px 5px 0 0 var(--nb-ink);
 }
 
-.theme-neobrutalism.site .clap-btn.is-clapped { background: var(--nb-ochre); color: var(--nb-ink); }
 
-.theme-neobrutalism.site .clap-btn.is-clapped:hover { background: var(--nb-ochre); }
 
-.theme-neobrutalism.site .clap-btn.is-maxed { opacity: .75; }
+
+
+
 
 .theme-neobrutalism.site .bookmark-form { display: inline-flex; margin: 0 0 0 auto; }
 
