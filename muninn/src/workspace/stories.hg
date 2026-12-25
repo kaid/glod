@@ -975,45 +975,45 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="my-actions">
 						<Dropdown label="Actions" extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
 							{#if item.is_trash}
-								<form class="my-menu-form" method="POST" action="/workspace/stories">
+								<form class="admin-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value="trash" />
 									<input type="hidden" name="intent" value="restore" />
-									<button class="my-menu-item" type="submit">Restore</button>
+									<Button label="Restore" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 								</form>
-								<button class="my-menu-item my-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw}>Delete forever</button>
+								<Button label="Delete forever" variant="menu-danger" size="menu" extra_class="admin-menu-item admin-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw} />
 							{:else}
 								{#if item.is_draft}
-									<form class="my-menu-form" method="POST" action="/workspace/stories">
+									<form class="admin-menu-form" method="POST" action="/workspace/stories">
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="submit_review" />
-										<button class="my-menu-item" type="submit">Submit for review</button>
+										<Button label="Submit for review" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
 								{#if item.can_preview}
-									<form class="my-menu-form" method="POST" action="/workspace/stories">
+									<form class="admin-menu-form" method="POST" action="/workspace/stories">
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="preview_link" />
-										<button class="my-menu-item" type="submit">Preview link</button>
+										<Button label="Preview link" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
 								{#if item.can_pin}
-									<form class="my-menu-form" method="POST" action="/workspace/stories">
+									<form class="admin-menu-form" method="POST" action="/workspace/stories">
 										<input type="hidden" name="story_id" value={item.id_raw} />
 										<input type="hidden" name="return_href" value={ctx.current_href} />
 										<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
-										<button class="my-menu-item" type="submit">{item.is_pinned ? "Unpin from home" : "Pin to home"}</button>
+										<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
-								<a class="my-menu-item" href={item.edit_href}>Edit</a>
-								<a class="my-menu-item" href={item.view_href}>Preview</a>
-								<form class="my-menu-form" method="POST" action="/workspace/stories">
+								<Button label="Edit" href={item.edit_href} variant="menu" size="menu" extra_class="admin-menu-item" />
+								<Button label="Preview" href={item.view_href} variant="menu" size="menu" extra_class="admin-menu-item" />
+								<form class="admin-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value={ctx.filter} />
 									<input type="hidden" name="intent" value="trash" />
-									<button class="my-menu-item" type="submit">Trash</button>
+									<Button label="Trash" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 								</form>
 							{/if}
 						</Dropdown>
@@ -1149,13 +1149,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="approve" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<button class="story-menu-item story-menu-primary" type="submit">Approve</button>
+									<Button label="Approve" variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
 								</form>
 								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="request_changes" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<button class="story-menu-item" type="submit">Request changes</button>
+									<Button label="Request changes" variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
 							{#if !item.assigned_me}
@@ -1163,7 +1163,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="assign_me" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<button class="story-menu-item" type="submit">Assign to me</button>
+									<Button label="Assign to me" variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
 							{#if item.can_pin}
@@ -1171,11 +1171,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
-									<button class="story-menu-item" type="submit">{item.is_pinned ? "Unpin from home" : "Pin to home"}</button>
+									<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
-							<a class="story-menu-item" href={item.edit_href}>Edit</a>
-							<a class="story-menu-item" href={item.view_href}>View</a>
+							<Button label="Edit" href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
+							<Button label="View" href={item.view_href} variant="menu" size="menu" extra_class="story-menu-item" />
 						</Dropdown>
 					</div>
 				</article>

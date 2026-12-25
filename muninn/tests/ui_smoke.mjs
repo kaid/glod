@@ -934,7 +934,7 @@ try {
 		if (!row) return false;
 		const menu = row.querySelector('.my-actions-menu');
 		if (!menu.open) row.querySelector('.my-actions-trigger').click();
-		const items = Array.from(menu.querySelectorAll('.my-menu-item')).map(b => b.textContent.trim());
+		const items = Array.from(menu.querySelectorAll('.admin-menu-item')).map(b => b.textContent.trim());
 		return items.includes('Preview link') && items.includes('Trash') && items.includes('Submit for review');
 	})()`);
 	assert.equal(draftMenu, true, 'draft row menu should expose preview link, trash and submit review actions');
@@ -943,7 +943,7 @@ try {
 		if (!row) return false;
 		const menu = row.querySelector('.my-actions-menu');
 		if (!menu.open) row.querySelector('.my-actions-trigger').click();
-		const btn = Array.from(menu.querySelectorAll('.my-menu-item')).find(b => b.textContent.trim() === 'Trash');
+		const btn = Array.from(menu.querySelectorAll('.admin-menu-item')).find(b => b.textContent.trim() === 'Trash');
 		if (!btn) return false;
 		btn.click();
 		return true;
@@ -955,7 +955,7 @@ try {
 		if (!row) return false;
 		row.querySelector('.my-actions-trigger').click();
 		const menu = row.querySelector('.my-actions-menu');
-		return menu.open && Array.from(menu.querySelectorAll('.my-menu-item')).some(b => b.textContent.trim() === 'Restore') && Array.from(menu.querySelectorAll('.my-menu-item')).some(b => b.textContent.trim() === 'Delete forever');
+		return menu.open && Array.from(menu.querySelectorAll('.admin-menu-item')).some(b => b.textContent.trim() === 'Restore') && Array.from(menu.querySelectorAll('.admin-menu-item')).some(b => b.textContent.trim() === 'Delete forever');
 	})()`);
 	assert.equal(trashMenu, true, 'trash row menu should expose restore and delete forever');
 	await ev(`(() => {
@@ -972,7 +972,7 @@ try {
 	await ev(`(() => {
 		const row = Array.from(document.querySelectorAll('.my-story')).find(r => r.textContent.includes('Draft For Trash'));
 		row.querySelector('.my-actions-trigger').click();
-		Array.from(row.querySelectorAll('.my-menu-item')).find(b => b.textContent.trim() === 'Restore').click();
+		Array.from(row.querySelectorAll('.admin-menu-item')).find(b => b.textContent.trim() === 'Restore').click();
 	})()`);
 	await wait(`location.search.includes('filter=drafts')`, 10000);
 	assert(await ev(`Array.from(document.querySelectorAll('.my-story')).some(r => r.textContent.includes('Draft For Trash'))`), 'restored draft should appear in drafts filter');

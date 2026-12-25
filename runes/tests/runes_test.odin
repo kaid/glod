@@ -421,7 +421,7 @@ test_container_queries_and_tokens :: proc(t: ^testing.T) {
 		--container-sm: 24rem;
 		--container-card: 32rem;
 	}`
-	res := rbuild.generate_css([]string{"@container", "@container/sidebar", "@sm:flex", "@card:block", "@sidebar/sm:grid", "@[400px]:hidden", "@max-sm:block", "@sidebar/max-[500px]:flex"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
+	res := rbuild.generate_css([]string{"@container", "@container/sidebar", "@sm:flex", "@card:block", "@sidebar/sm:grid", "@[400px]:hidden", "@max-sm:block", "@sidebar/max-[500px]:flex", "@sm:@card:grid", "@sidebar/sm:@sidebar/max-[500px]:grid"}, rbuild.Generate_Options{theme_css = theme, unlayered_utilities = true})
 	testing.expect(t, strings.contains(res.css, "container-type: inline-size"))
 	testing.expect(t, strings.contains(res.css, "container: sidebar / inline-size"))
 	testing.expect(t, strings.contains(res.css, "@container (min-width: 24rem)"))
@@ -430,6 +430,8 @@ test_container_queries_and_tokens :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, "@container (min-width: 400px)"))
 	testing.expect(t, strings.contains(res.css, "@container (max-width: 24rem)"))
 	testing.expect(t, strings.contains(res.css, "@container sidebar (max-width: 500px)"))
+	testing.expect(t, strings.contains(res.css, "@container (min-width: 24rem) and (min-width: 32rem)"))
+	testing.expect(t, strings.contains(res.css, "@container sidebar (min-width: 24rem) and (max-width: 500px)"))
 }
 
 @(test)

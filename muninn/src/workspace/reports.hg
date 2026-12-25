@@ -377,12 +377,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<button class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide">Hide comment</button>
+									<Button label="Hide comment" variant="menu-danger" size="menu" extra_class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide" />
 								</form>
 								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<button class="report-menu-item" type="submit" name="intent" value="dismiss">Dismiss</button>
+									<Button label="Dismiss" variant="menu" size="menu" extra_class="report-menu-item" type="submit" name="intent" value="dismiss" />
 								</form>
 							</Dropdown>
 						</div>

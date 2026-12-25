@@ -42,14 +42,14 @@ button_size_key :: proc(s: Button_Size) -> string {
 
 button_variant_from_name :: proc(name: string) -> string {
 	switch name {
-	case "destructive", "outline", "secondary", "ghost", "link": return name
+	case "destructive", "outline", "secondary", "ghost", "link", "menu", "menu-danger": return name
 	case: return "default"
 	}
 }
 
 button_size_from_name :: proc(name: string) -> string {
 	switch name {
-	case "sm", "lg", "icon": return name
+	case "sm", "lg", "icon", "menu": return name
 	case: return "default"
 	}
 }
@@ -66,6 +66,8 @@ button_recipe := rune.Recipe{
 				{value = "secondary", classes = "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80"},
 				{value = "ghost", classes = "hover:bg-accent hover:text-accent-foreground"},
 				{value = "link", classes = "text-primary underline-offset-4 hover:underline"},
+				{value = "menu", classes = "w-full justify-start bg-transparent text-left hover:bg-accent hover:text-accent-foreground"},
+				{value = "menu-danger", classes = "w-full justify-start bg-transparent text-left text-destructive hover:bg-destructive/10"},
 			},
 		},
 		{
@@ -75,6 +77,7 @@ button_recipe := rune.Recipe{
 				{value = "sm", classes = "h-8 rounded-md px-3 text-xs"},
 				{value = "lg", classes = "h-10 rounded-md px-8"},
 				{value = "icon", classes = "h-9 w-9"},
+				{value = "menu", classes = "h-auto min-h-8 px-0 py-0 text-[13px]"},
 			},
 		},
 	},
@@ -222,7 +225,7 @@ dropdown_trigger_class :: proc(extra := "") -> string {
 }
 
 dropdown_menu_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-dropdown-menu hidden group-data-[state=open]:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md [&>a]:w-full [&>a]:text-left [&>button]:w-full [&>button]:text-left [&>form>button]:w-full [&>form>button]:text-left", extra)
+	return rune.cx("andvari-dropdown-menu hidden group-data-[state=open]:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md [&>a]:w-full [&>a]:text-left [&>button]:w-full [&>button]:text-left [&>form>button]:w-full [&>form>button]:text-left [&>form>span>button]:w-full [&>form>span>button]:text-left", extra)
 }
 
 toast_region_class :: proc(extra := "") -> string {

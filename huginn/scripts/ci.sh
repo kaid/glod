@@ -62,6 +62,12 @@ echo "== Muninn telemetry smoke"
 (cd "$MUNINN" && node tests/telemetry_smoke.mjs ./build/app)
 echo "== Muninn UI smoke"
 (cd "$MUNINN" && node tests/ui_smoke.mjs ./build/app)
+echo "== Muninn visual regression"
+if command -v magick >/dev/null 2>&1 || command -v compare >/dev/null 2>&1; then
+  (cd "$MUNINN" && scripts/visual_diff.sh tests/shots-baseline)
+else
+  echo "visual_diff: ImageMagick missing; skipping"
+fi
 
 if [[ -n "$artifact_dir" ]]; then
   echo "ci artifacts: $artifact_dir"

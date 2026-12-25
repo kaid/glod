@@ -180,14 +180,26 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 			container_value = cv
 		}
 		if len(container_value) > 0 {
-			q := ""
-			if container_name != "" {
-				q = is_max ? fmt.aprintf("@container %s (max-width: %s)", container_name, container_value) : fmt.aprintf("@container %s (min-width: %s)", container_name, container_value)
-			} else {
-				q = is_max ? fmt.aprintf("@container (max-width: %s)", container_value) : fmt.aprintf("@container (min-width: %s)", container_value)
+			cond := is_max ? fmt.aprintf("(max-width: %s)", container_value) : fmt.aprintf("(min-width: %s)", container_value)
+			head := container_name != "" ? fmt.aprintf("@container %s", container_name) : "@container"
+			q := fmt.aprintf("%s %s", head, cond)
+			if len(media_query^) == 0 {
+				media_query^ = q
+				media_level^ = max(media_level^, 30)
+				return true
 			}
-			set_media(30, q, media_level, media_query)
-			return true
+			// Combine nested container variants that target the same container
+			// (or both target the unnamed nearest container).
+			if strings.has_prefix(media_query^, "@container") {
+				open := strings.index_byte(media_query^, '(')
+				existing_head := open > 0 ? strings.trim_space(media_query^[:open]) : ""
+				if existing_head == head {
+					media_query^ = strings.concatenate([]string{media_query^, " and ", cond}, context.allocator)
+					media_level^ = max(media_level^, 30)
+					return true
+				}
+			}
+			return false
 		}
 	}
 	if custom_variants != nil {

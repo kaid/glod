@@ -233,11 +233,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</div>
 							<div class="story-actions">
 								<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
-									<a class="story-menu-item" href={p.edit_href}>Edit</a>
+									<Button label="Edit" href={p.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{#if p.is_published}
-										<a class="story-menu-item" href={p.public_href} target="_blank" rel="noopener">View ↗</a>
+										<Button label="View ↗" href={p.public_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{/if}
-									<button class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw}>Delete page</button>
+									<Button label="Delete page" variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw} />
 								</Dropdown>
 							</div>
 						</article>

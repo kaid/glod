@@ -19,6 +19,7 @@ if [ "${1:-}" = "--update" ] || [ "${1:-}" = "-u" ]; then
 	rm -rf "$BASELINE"
 	mkdir -p "$BASELINE"
 	node tests/ui_smoke.mjs "$SERVER_BIN" "$BASELINE"
+	uname -s -m > "$BASELINE/.platform"
 	echo "visual_diff: baseline saved to $BASELINE"
 	exit 0
 fi
@@ -29,6 +30,14 @@ CLEANUP=""
 if [ ! -d "$BASELINE" ]; then
 	echo "visual_diff: baseline dir not found: $BASELINE (run with --update first)" >&2
 	exit 2
+fi
+if [ -f "$BASELINE/.platform" ] && [ "${VISUAL_ALLOW_PLATFORM_DIFF:-0}" != "1" ]; then
+	BASE_PLATFORM="$(cat "$BASELINE/.platform")"
+	CUR_PLATFORM="$(uname -s -m)"
+	if [ "$BASE_PLATFORM" != "$CUR_PLATFORM" ]; then
+		echo "visual_diff: skipping baseline from $BASE_PLATFORM on $CUR_PLATFORM (set VISUAL_ALLOW_PLATFORM_DIFF=1 to force)"
+		exit 0
+	fi
 fi
 if [ -z "$CURRENT" ]; then
 	CURRENT="$(mktemp -d "${TMPDIR:-/tmp}/muninn-shots.XXXXXX")"
@@ -55,7 +64,7 @@ for base in "$BASELINE"/*.png; do
 		continue
 	fi
 	out="$($COMPARE -metric RMSE "$base" "$cur" null: 2>&1 || true)"
-	norm="$(printf '%s\n' "$out" | sed -n 's/.*(\([0-9.]*\)).*/\1/p')"
+	norm="$(printf '%s\n' "$out" | sed -n 's/.*(\([0-9.eE+-]*\)).*/\1/p')"
 	if [ -z "$norm" ]; then norm="1"; fi
 	# awk comparison avoids shell float issues.
 	if awk -v a="$norm" -v b="$THRESHOLD" 'BEGIN { exit !(a > b) }'; then
