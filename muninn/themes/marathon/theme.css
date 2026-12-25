@@ -224,7 +224,7 @@
 
 .theme-marathon .story-body figcaption { color: var(--ink); font-family: var(--font-mono); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
 
-.theme-marathon {
+@theme .theme-marathon {
 	--nb-ink: var(--ink);
 	--nb-paper: var(--paper);
 	--nb-paper-2: var(--muted);

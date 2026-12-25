@@ -952,7 +952,7 @@
 /* ==========================================================================
  * Swiss / Marathon integration for migrated editorial home + posters
  * ========================================================================== */
-.theme-swiss {
+@theme .theme-swiss {
 	--nb-ink: var(--ink);
 	--nb-paper: var(--paper);
 	--nb-paper-2: var(--muted);
