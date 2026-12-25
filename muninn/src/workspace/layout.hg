@@ -62,6 +62,7 @@ State :: struct {
 	is_admin:        bool,
 	brand_href:      string,
 	active_nav:      Active_Nav,
+	workspace_css:   string,
 }
 
 Props :: struct {
@@ -92,10 +93,12 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_admin = props.is_admin
 	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace/stories"
 	ctx.active_nav = active_nav_for(props.path)
+	ctx.workspace_css = app.asset_url("/admin-workspace.css")
 }
 </script>
 <template>
 	<div class="admin-shell">
+		<link rel="stylesheet" href={ctx.workspace_css} />
 		<aside class="admin-sidebar" aria-label="Workspace navigation">
 			<a class="admin-brand" href={ctx.brand_href}>
 				<span class="admin-brand-mark" aria-hidden="true"></span>

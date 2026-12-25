@@ -182,6 +182,7 @@ try {
 		const m = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\?v=[0-9a-f]+').exec(homeHtmlHead);
 		return m ? m[0] : '';
 	};
+	assert(!/<link[^>]*href="\/admin-workspace\.css/.test(homeHtmlHead), 'public pages should not load the workspace-only stylesheet');
 	assert(homeHtmlHead.includes('<script>window.__HUGINN_ASSETS={'), 'page head should inject the public asset version map');
 	assert(/"\/editor\.js":"\/editor\.js\?v=[0-9a-f]+"/.test(homeHtmlHead), 'lazy script entries should point at versioned URLs');
 	const andvariHashed = hashedAsset('/andvari.js');
@@ -916,6 +917,13 @@ try {
 	assert(settingsHubHtml.includes('Staff &amp; roles'), 'settings hub should link collaboration');
 	assert(settingsHubHtml.includes('Runtime &amp; storage'), 'settings hub should link advanced runtime');
 	assert(settingsHubHtml.includes('admin-sidebar'), 'admin pages should render the workspace sidebar');
+	const workspaceCssMatch = /<link[^>]*href="(\/admin-workspace\.css\?v=[0-9a-f]+)"/.exec(settingsHubHtml);
+	assert(workspaceCssMatch, 'workspace pages should load the workspace-only stylesheet');
+	const workspaceCssRes = await fetch(base + workspaceCssMatch[1]);
+	assert.equal(workspaceCssRes.status, 200);
+	assert.match(workspaceCssRes.headers.get('content-type') || '', /text\/css/);
+	assert.match(workspaceCssRes.headers.get('cache-control') || '', /public, max-age=31536000, immutable/);
+	await workspaceCssRes.text();
 	assert(settingsHubHtml.includes('admin-settings-shell'), 'admin settings shell should render');
 	const bobSettings = await fetch(base + '/workspace/settings/general', { headers: { Cookie: bob }, redirect: 'manual' });
 	assert.equal(bobSettings.status, 303);
