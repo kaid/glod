@@ -47,9 +47,9 @@ setup :: proc(ctx: ^State, props: Props) {
 dialog[data-andvari-dialog]::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
 @keyframes andvari-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes andvari-dialog-panel-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-dialog[data-andvari-dialog][open]::backdrop { animation: andvari-backdrop-in .16s ease-out; }
-dialog[data-andvari-dialog][open] > div { animation: andvari-dialog-panel-in .18s cubic-bezier(.16, 1, .3, 1); }
+dialog[data-andvari-dialog][data-state="open"]::backdrop { animation: andvari-backdrop-in .16s ease-out; }
+dialog[data-andvari-dialog][data-state="open"] > div { animation: andvari-dialog-panel-in .18s cubic-bezier(.16, 1, .3, 1); }
 @media (prefers-reduced-motion: reduce) {
-	dialog[data-andvari-dialog][open]::backdrop, dialog[data-andvari-dialog][open] > div { animation: none; }
+	dialog[data-andvari-dialog][data-state="open"]::backdrop, dialog[data-andvari-dialog][data-state="open"] > div { animation: none; }
 }
 </style>

@@ -1079,7 +1079,7 @@
     document.querySelectorAll('[data-andvari-dropdown]').forEach(initDropdownKeys);
     document.querySelectorAll('[data-andvari-dialog]').forEach(initDialogFocus);
     document.querySelectorAll('details[data-andvari-combobox], details[data-andvari-select], details[data-andvari-dropdown], details[data-andvari-popover]').forEach(initDetailsState);
-    document.querySelectorAll('[data-slot="switch"]').forEach(initSwitchState);
+    document.querySelectorAll('[data-slot="switch"], [data-slot="checkbox"]').forEach(initSwitchState);
   }
 
   window.Andvari = window.Andvari || {};
