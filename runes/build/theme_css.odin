@@ -360,7 +360,10 @@ extract_theme_css :: proc(css: string) -> (out_css: string, tokens: Theme_Tokens
 			theme_split_top_level(css[k + 1:end], theme_add_utility_decl, &uctx)
 			decls := strings.trim_space(strings.to_string(decl_b))
 			if len(decls) > 0 {
-				if prev, exists := utilities[name]; exists do delete(prev)
+				if prev, exists := utilities[name]; exists {
+					fmt.eprintfln("rune: warning: duplicate @utility %q (last definition wins)", name)
+					delete(prev)
+				}
 				utilities[strings.clone(name, context.allocator)] = strings.concatenate([]string{decls, " "}, context.allocator)
 			}
 			strings.builder_destroy(&decl_b)

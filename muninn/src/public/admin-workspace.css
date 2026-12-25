@@ -807,6 +807,10 @@
 	font-size: 9px !important;
 	letter-spacing: 0.04em;
 	color: var(--admin-ink-50) !important;
+	opacity: 1 !important;
+}
+.admin-shell .admin-content .comment-date {
+	font-size: 12px !important;
 }
 .admin-shell .admin-content .tag-view-link { font-family: var(--admin-mono); font-size: 9px !important; color: var(--admin-blue) !important; text-transform: uppercase; letter-spacing: .05em; }
 .admin-shell .admin-content .tag-desc-input,
