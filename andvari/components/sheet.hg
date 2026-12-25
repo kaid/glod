@@ -27,14 +27,14 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<dialog id={ctx.id} class="andvari-sheet m-0 ml-auto h-screen max-h-screen max-w-none w-[min(420px,100vw)] border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1" data-andvari-sheet="1">
-		<div class={ctx.class}>
-			<div class="flex items-center justify-between gap-4">
-				<h2 class={ctx.title_class}>{ctx.title}</h2>
-				<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
+	<dialog id={ctx.id} data-slot="sheet" class="andvari-sheet m-0 ml-auto h-screen max-h-screen max-w-none w-[min(420px,100vw)] border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1" data-andvari-sheet="1">
+		<div class={ctx.class} data-slot="sheet-content">
+			<div class="flex items-center justify-between gap-4" data-slot="sheet-header">
+				<h2 class={ctx.title_class} data-slot="sheet-title">{ctx.title}</h2>
+				<button class={ctx.close_class} data-slot="sheet-close" type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
 			</div>
-			<div class="text-sm text-muted-foreground"><slot /></div>
-			<div class="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
+			<div class="text-sm text-muted-foreground" data-slot="sheet-body"><slot /></div>
+			<div class="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end" data-slot="sheet-footer"><slot name="footer" /></div>
 		</div>
 	</dialog>
 </template>

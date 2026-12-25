@@ -51,13 +51,13 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<div class={ctx.class} data-andvari-tag-input="1" data-tag-max={ctx.max} data-tag-placeholder={ctx.placeholder}>
-		<span class="andvari-tag-chips contents" data-tag-chips="1">
+	<div class={ctx.class} data-slot="tag-input" data-andvari-tag-input="1" data-tag-max={ctx.max} data-tag-placeholder={ctx.placeholder}>
+		<span class="andvari-tag-chips contents" data-slot="tag-input-chips" data-tag-chips="1">
 			{#each ctx.chips as chip (chip.label)}
-				<span class="andvari-tag-chip inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-full bg-accent text-accent-foreground text-[12px] leading-[1.2] font-semibold" data-tag-chip="1"><span class="truncate">{chip.label}</span><button class="andvari-tag-remove border-0 bg-transparent text-inherit cursor-pointer text-[14px] leading-none px-0.5 opacity-65 hover:opacity-100" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
+				<span class="andvari-tag-chip inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-full bg-accent text-accent-foreground text-[12px] leading-[1.2] font-semibold" data-slot="tag" data-tag-chip="1"><span class="truncate">{chip.label}</span><button class="andvari-tag-remove border-0 bg-transparent text-inherit cursor-pointer text-[14px] leading-none px-0.5 opacity-65 hover:opacity-100" type="button" data-tag-remove="1" aria-label="Remove {chip.label}">×</button></span>
 			{/each}
 		</span>
-		<input class="andvari-tag-field flex-1 min-w-[110px] h-[26px] border-0 outline-none bg-transparent text-[13px] font-sans text-foreground placeholder:text-muted-foreground" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
+		<input class="andvari-tag-field flex-1 min-w-[110px] h-[26px] border-0 outline-none bg-transparent text-[13px] font-sans text-foreground placeholder:text-muted-foreground" data-slot="tag-input-field" id={ctx.id} data-tag-field="1" placeholder={ctx.placeholder} autocomplete="off" />
 		<input type="hidden" name={ctx.name} value={ctx.value} data-tag-value="1" />
 	</div>
 </template>

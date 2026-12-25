@@ -4,5 +4,5 @@ State :: struct { class: string }
 Props :: struct { extra_class: string }
 setup :: proc(ctx: ^State, props: Props) { ctx.class = andvari.table_footer_class(props.extra_class) }
 </script>
-<template><tfoot class={ctx.class}><slot /></tfoot></template>
+<template><tfoot class={ctx.class} data-slot="table-footer"><slot /></tfoot></template>
 <style></style>

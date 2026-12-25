@@ -17,7 +17,7 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<nav class={ctx.class} role="tablist" aria-label={ctx.aria_label} data-andvari-tabs="1"><slot /></nav>
+	<nav class={ctx.class} data-slot="tabs" role="tablist" aria-label={ctx.aria_label} data-andvari-tabs="1"><slot /></nav>
 </template>
 <style>
 </style>

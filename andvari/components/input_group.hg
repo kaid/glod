@@ -53,9 +53,9 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<div class={ctx.class} data-andvari-input-group="1">
-		<input class={ctx.input_class} id={ctx.id} type={ctx.type} name={ctx.name} value={ctx.value} placeholder={ctx.placeholder} aria-label={ctx.aria_label} autocomplete={ctx.autocomplete} maxlength={ctx.maxlength} required={ctx.required} />
-		<button class={ctx.button_class} type={ctx.button_type}>{ctx.button_label}</button>
+	<div class={ctx.class} data-slot="input-group" data-andvari-input-group="1">
+		<input class={ctx.input_class} data-slot="input-group-input" id={ctx.id} type={ctx.type} name={ctx.name} value={ctx.value} placeholder={ctx.placeholder} aria-label={ctx.aria_label} autocomplete={ctx.autocomplete} maxlength={ctx.maxlength} required={ctx.required} />
+		<button class={ctx.button_class} data-slot="input-group-button" type={ctx.button_type}>{ctx.button_label}</button>
 	</div>
 </template>
 

@@ -38,9 +38,9 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<div class={ctx.class} data-andvari-search-input="1">
-		<input class={ctx.input_class} id={ctx.id} type="search" name={ctx.name} value={ctx.value} placeholder={ctx.placeholder} aria-label={ctx.aria_label} />
-		<button class={ctx.button_class} type="submit">{ctx.button_label}</button>
+	<div class={ctx.class} data-slot="search-input" data-andvari-search-input="1">
+		<input class={ctx.input_class} data-slot="search-input-field" id={ctx.id} type="search" name={ctx.name} value={ctx.value} placeholder={ctx.placeholder} aria-label={ctx.aria_label} />
+		<button class={ctx.button_class} data-slot="search-input-button" type="submit">{ctx.button_label}</button>
 	</div>
 </template>
 

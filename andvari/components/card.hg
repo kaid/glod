@@ -14,7 +14,7 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<div class={ctx.class}><slot /></div>
+	<div class={ctx.class} data-slot="card"><slot /></div>
 </template>
 <style>
 </style>

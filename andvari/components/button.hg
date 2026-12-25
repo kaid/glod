@@ -24,9 +24,9 @@ setup :: proc(ctx: ^State, props: Props) {
 <template>
 	<span class="button-root" style="display:contents">
 		{#if len(ctx.href) > 0}
-			<a class={ctx.class} href={ctx.href}>{ctx.label}</a>
+			<a class={ctx.class} href={ctx.href} data-slot="button">{ctx.label}</a>
 		{:else}
-			<button class={ctx.class} type="button">{ctx.label}</button>
+			<button class={ctx.class} type="button" data-slot="button">{ctx.label}</button>
 		{/if}
 	</span>
 </template>

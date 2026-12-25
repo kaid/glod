@@ -50,5 +50,5 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<svg class={ctx.class} role={ctx.role} aria-label={ctx.aria_label} aria-hidden={ctx.aria_hidden} focusable="false"><use href={ctx.href}></use></svg>
+	<svg class={ctx.class} data-slot="icon" role={ctx.role} aria-label={ctx.aria_label} aria-hidden={ctx.aria_hidden} focusable="false"><use href={ctx.href}></use></svg>
 </template>

@@ -4,5 +4,5 @@ State :: struct { class: string }
 Props :: struct { extra_class: string }
 setup :: proc(ctx: ^State, props: Props) { ctx.class = andvari.table_header_class(props.extra_class) }
 </script>
-<template><thead class={ctx.class}><slot /></thead></template>
+<template><thead class={ctx.class} data-slot="table-header"><slot /></thead></template>
 <style></style>

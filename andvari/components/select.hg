@@ -34,13 +34,13 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<details class={ctx.class} data-andvari-select="1" data-andvari-popover="1">
-		<summary class={ctx.trigger_class} id={ctx.id} data-select-trigger="1" aria-haspopup="listbox" aria-expanded="false">
+	<details class={ctx.class} data-slot="select" data-andvari-select="1" data-andvari-popover="1">
+		<summary data-slot="select-trigger" class={ctx.trigger_class} id={ctx.id} data-select-trigger="1" aria-haspopup="listbox" aria-expanded="false">
 			<span data-select-label="1">{ctx.display_label}</span>
 			<svg class="icon icon-sm opacity-50" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
 		</summary>
-		<div class={ctx.content_class} data-select-content="1">
-			<div class="max-h-[260px] overflow-y-auto p-1" data-select-list="1" role="listbox"><slot /></div>
+		<div class={ctx.content_class} data-slot="select-content" data-select-content="1">
+			<div class="max-h-[260px] overflow-y-auto p-1" data-slot="select-list" data-select-list="1" role="listbox"><slot /></div>
 		</div>
 		<input type="hidden" name={ctx.name} value={ctx.value} data-select-value="1" />
 	</details>

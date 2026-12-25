@@ -32,14 +32,14 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<dialog id={ctx.id} class="m-auto w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1">
-		<div class={ctx.panel_class}>
-			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6">
-				<h2 class={ctx.title_class}>{ctx.title}</h2>
+	<dialog id={ctx.id} data-slot="dialog" class="m-auto w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1">
+		<div class={ctx.panel_class} data-slot="dialog-content">
+			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6" data-slot="dialog-header">
+				<h2 class={ctx.title_class} data-slot="dialog-title">{ctx.title}</h2>
 			</div>
-			<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
-			<div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><slot /></div>
-			<div class="andvari-dialog-footer empty:hidden mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
+			<button class={ctx.close_class} data-slot="dialog-close" type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
+			<div data-slot="dialog-body" class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><slot /></div>
+			<div data-slot="dialog-footer" class="andvari-dialog-footer empty:hidden mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
 		</div>
 	</dialog>
 </template>

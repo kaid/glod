@@ -29,9 +29,9 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<span class={ctx.class}>
+	<span class={ctx.class} data-slot="tooltip">
 		<slot />
-		<span class={ctx.side_class} role="tooltip">{ctx.text}</span>
+		<span class={ctx.side_class} data-slot="tooltip-content" role="tooltip">{ctx.text}</span>
 	</span>
 </template>
 

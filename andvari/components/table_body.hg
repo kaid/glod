@@ -4,5 +4,5 @@ State :: struct { class: string }
 Props :: struct { extra_class: string }
 setup :: proc(ctx: ^State, props: Props) { ctx.class = andvari.table_body_class(props.extra_class) }
 </script>
-<template><tbody class={ctx.class}><slot /></tbody></template>
+<template><tbody class={ctx.class} data-slot="table-body"><slot /></tbody></template>
 <style></style>

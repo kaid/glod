@@ -14,7 +14,7 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 </script>
 <template>
-	<div class={ctx.class} data-andvari-toast-region="1" aria-live="polite"></div>
+	<div class={ctx.class} data-slot="toast-region" data-andvari-toast-region="1" aria-live="polite"></div>
 </template>
 <style>
 </style>
