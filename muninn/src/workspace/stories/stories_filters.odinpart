@@ -1,0 +1,137 @@
+valid_filter :: proc(raw: string) -> string {
+	if len(strings.trim_space(raw)) == 0 do return "all"
+	seen: [4]bool
+	saw_trash := false
+	for part in strings.split(raw, ",", context.temp_allocator) {
+		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
+		switch t {
+		case "all": return "all"
+		case "drafts", "draft": seen[0] = true
+		case "review": seen[1] = true
+		case "scheduled": seen[2] = true
+		case "published", "published_stories": seen[3] = true
+		case "trash", "deleted": saw_trash = true
+		}
+	}
+	if saw_trash do return "trash"
+	if !seen[0] && !seen[1] && !seen[2] && !seen[3] do return "all"
+	b := strings.builder_make()
+	keys := [4]string{"drafts", "review", "scheduled", "published"}
+	for k, i in keys {
+		if !seen[i] do continue
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, k)
+	}
+	return strings.to_string(b)
+}
+
+filter_has :: proc(filter, key: string) -> bool {
+	for part in strings.split(filter, ",", context.temp_allocator) {
+		if strings.trim_space(part) == key do return true
+	}
+	return false
+}
+
+filter_count :: proc(filter: string) -> int {
+	n := 0
+	for part in strings.split(filter, ",", context.temp_allocator) {
+		if len(strings.trim_space(part)) > 0 do n += 1
+	}
+	return n
+}
+
+my_filter_label :: proc(filter: string) -> string {
+	if filter == "all" || len(filter) == 0 do return "All statuses"
+	b := strings.builder_make()
+	keys := [4]string{"drafts", "review", "scheduled", "published"}
+	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	for k, i in keys {
+		if !filter_has(filter, k) do continue
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, labels[i])
+	}
+	if filter_has(filter, "trash") {
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, "Trash")
+	}
+	return strings.builder_len(b) > 0 ? strings.to_string(b) : "All statuses"
+}
+
+valid_my_sort :: proc(raw: string) -> string {
+	switch raw {
+	case "newest": return "newest"
+	case "title": return "title"
+	}
+	return "updated"
+}
+
+my_sort_label :: proc(sort: string) -> string {
+	switch sort {
+	case "newest": return "Newest first"
+	case "title": return "Title A–Z"
+	}
+	return "Recently updated"
+}
+
+valid_admin_status :: proc(raw: string) -> string {
+	seen: [4]bool
+	order := [4]string{"draft", "review", "scheduled", "published"}
+	for part in strings.split(raw, ",", context.temp_allocator) {
+		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
+		switch t {
+		case "draft", "drafts": seen[0] = true
+		case "review": seen[1] = true
+		case "scheduled": seen[2] = true
+		case "published": seen[3] = true
+		}
+	}
+	b := strings.builder_make()
+	for k, i in order {
+		if !seen[i] do continue
+		if strings.builder_len(b) > 0 do strings.write_byte(&b, ',')
+		strings.write_string(&b, k)
+	}
+	return strings.to_string(b)
+}
+
+admin_status_label :: proc(status: string) -> string {
+	if len(status) == 0 do return "All statuses"
+	b := strings.builder_make()
+	keys := [4]string{"draft", "review", "scheduled", "published"}
+	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	for k, i in keys {
+		if !filter_has(status, k) do continue
+		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
+		strings.write_string(&b, labels[i])
+	}
+	return strings.builder_len(b) > 0 ? strings.to_string(b) : "All statuses"
+}
+
+valid_admin_sort :: proc(raw: string) -> string {
+	s := strings.trim_space(raw)
+	if s == "newest" || s == "oldest" || s == "title" || s == "updated" do return s
+	return "updated"
+}
+
+status_display_label :: proc(status: string) -> string {
+	switch status {
+	case "draft": return "Draft"
+	case "review": return "In review"
+	case "published": return "Published"
+	case "scheduled": return "Scheduled"
+	}
+	return "All statuses"
+}
+
+sort_display_label :: proc(sort: string) -> string {
+	switch sort {
+	case "newest": return "Newest first"
+	case "oldest": return "Oldest first"
+	case "title": return "Title A–Z"
+	}
+	return "Recently updated"
+}
+
+total_count :: proc(drafts, review, scheduled, published, trash: int) -> int {
+	return drafts + review + scheduled + published + trash
+}

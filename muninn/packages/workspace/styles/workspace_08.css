@@ -1,0 +1,550 @@
+@utility editor-page-slug-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 220px;
+  flex-wrap: wrap;
+}
+@utility editor-page-url {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  font: 500 12px var(--mono);
+  white-space: nowrap;
+}
+@utility email-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@utility email-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+@utility email-field-small {
+  max-width: 160px;
+}
+@utility email-input {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-sizing: border-box;
+  width: 100%;
+}
+@utility email-mode {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+@utility email-password {
+  width: 100%;
+}
+@utility invite-copy-btn {
+  height: 32px;
+}
+@utility invite-create-form {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+  flex-wrap: wrap;
+}
+@utility invite-date {
+  color: var(--text-muted);
+}
+@utility invite-email {
+  font-weight: 600;
+  color: var(--ink);
+}
+@utility invite-empty {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+@utility invite-error {
+  color: var(--danger);
+  font-size: 11px;
+}
+@utility invite-flash {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #b9dcc4;
+  background: #eef8f1;
+  color: #1d6b3b;
+  border-radius: 8px;
+  font-size: 13px;
+}
+@utility invite-link {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+  background: var(--page);
+}
+@utility invite-link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 100%;
+}
+@utility invite-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+@utility invite-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 220px;
+  flex: 1 1 320px;
+}
+@utility invite-note {
+  color: var(--ink-soft);
+}
+@utility invite-note-input {
+  height: 36px;
+}
+@utility invite-resend-form {
+  margin: 0;
+}
+@utility invite-revoke-form {
+  margin: 0 0 0 auto;
+}
+@utility lib-count {
+  font-size: 11px;
+  opacity: .65;
+}
+@utility media-alt {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+@utility media-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+@utility media-card {
+  border: 1px solid var(--border, var(--line));
+  border-radius: 12px;
+  background: var(--card, var(--paper));
+  overflow: visible;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05);
+  display: flex;
+  flex-direction: column;
+}
+@utility media-count {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+@utility media-delete-form {
+  padding: 0 14px 14px;
+  margin: 0;
+}
+@utility media-details {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility media-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+@utility media-file-input {
+  display: none;
+}
+@utility media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+@utility media-info {
+  padding: 12px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@utility media-meta-input {
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font: 12px var(--sans);
+  background: transparent;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+@utility media-meta-save {
+  align-self: flex-start;
+  height: 28px;
+  border: 1px solid var(--border, var(--line-strong));
+  border-radius: 6px;
+  padding: 0 10px;
+  background: var(--background, var(--paper));
+  color: var(--ink);
+  font: 500 12px var(--sans);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+@utility media-name {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+@utility media-replace-input {
+  display: none;
+}
+@utility media-replace-tooltip {
+  align-self: flex-start;
+}
+@utility media-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@utility media-search-field {
+  width: 300px;
+  max-width: 100%;
+}
+@utility media-status {
+  align-self: flex-start;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  font-size: 10px;
+  padding: 2px 8px;
+}
+@utility media-storage {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+@utility media-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+@utility media-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  flex-wrap: wrap;
+}
+@utility media-upload-status {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+@utility admin-menu-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+@utility note-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+@utility note-author {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+@utility note-body {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+@utility note-date {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+@utility note-reply-card {
+  border-left: 2px solid var(--line-strong);
+  margin: 8px 0 8px 22px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-radius: 0 10px 10px 0;
+}
+@utility note-reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  min-width: 260px;
+}
+@utility note-resolve-form {
+  margin: 0;
+}
+@utility note-resolved {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+@utility notes-add {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  padding: 16px;
+  margin-bottom: 22px;
+}
+@utility notes-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+@utility notif-action {
+  color: var(--text-muted);
+}
+@utility notif-body {
+  margin: 0 0 6px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@utility notif-bulk-form {
+  margin-bottom: 6px;
+}
+@utility notif-date {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility notif-flash {
+  border: 1px solid #a7d7a5;
+  background: #f0fbf0;
+  color: #146c12;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+@utility notif-lead {
+  margin: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: baseline;
+  font-size: 14px;
+}
+@utility notif-main {
+  flex: 1;
+  min-width: 0;
+}
+@utility notif-search-clear {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+@utility notif-search-field {
+  width: 270px;
+  max-width: 100%;
+}
+@utility page-delete-trigger {
+  color: var(--danger);
+}
+@utility permission-foot {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility permission-title {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-size: 20px;
+}
+@utility pref-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility pref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px;
+}
+@utility prefs-warning {
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d49a;
+  background: #fff8e8;
+  color: #7a4b00;
+  border-radius: 8px;
+  font-size: 13px;
+}
+@utility report-action-form {
+  margin: 0;
+}
+@utility report-actions {
+  flex-shrink: 0;
+}
+@utility report-actions-dropdown {
+  width: 190px;
+  padding: 4px;
+}
+@utility report-actions-menu {
+  position: relative;
+}
+@utility report-body {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+@utility report-date {
+  font-size: 12px;
+}
+@utility report-filter-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+@utility report-filter-clear {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+@utility report-main {
+  flex: 1;
+  min-width: 0;
+}
+@utility report-menu-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+@utility report-meta {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+@utility report-reason {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+@utility report-reporter {
+  font-weight: 700;
+  color: var(--ink);
+}
+@utility report-select-spacer {
+  width: 14px;
+  flex-shrink: 0;
+}
+@utility reset-input {
+  flex: 1;
+  min-width: 120px;
+  height: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--paper);
+  color: var(--ink);
+}
+@utility revision-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@utility revision-main {
+  flex: 1;
+  min-width: 0;
+}
+@utility revision-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+@utility revision-preview {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+@utility revision-subtitle {
+  margin: 0 0 6px;
+  color: var(--ink-soft);
+  font-family: var(--serif);
+}
+@utility revision-title {
+  font-family: var(--serif);
+  font-size: 24px;
+  margin: 0 0 4px;
+  letter-spacing: -0.02em;
+}
+@utility role-admin {
+  background: #fff1d6;
+  color: #7a4b00;
+}
+@utility role-author {
+  background: var(--hover);
+  color: var(--text-muted);
+}
+@utility role-badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--ink-soft);
+}
+@utility role-editor {
+  background: #e8f0ff;
+  color: #1d4ed8;
+}
+@utility saved-view-field {
+  width: 320px;
+  max-width: 100%;
+}
+@utility settings-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@utility settings-card-compact {
+  padding: 18px 24px;
+}

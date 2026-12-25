@@ -1,0 +1,137 @@
+/* Workspace layout shell styles (moved from src/workspace/layout.hg). */
+
+@theme .admin-shell {
+	--admin-canvas: #EDE8D9;
+	--admin-panel: #F8F6EF;
+	--admin-panel-2: #F1EDE0;
+	--admin-rail: #F3F0E7;
+	--admin-ink: #0D0D0B;
+	--admin-ink-70: rgba(13, 13, 11, .7);
+	--admin-ink-50: rgba(13, 13, 11, .52);
+	--admin-ink-40: rgba(13, 13, 11, .36);
+	--admin-ink-15: rgba(13, 13, 11, .16);
+	--admin-red: #E4402A;
+	--admin-blue: #1E3AE0;
+	--admin-ochre: #F7C41A;
+	--admin-b: 2px solid var(--admin-ink);
+	--admin-hair: 1px solid var(--admin-ink-15);
+	--admin-sans: 'Inter', 'Helvetica Neue', Arial, 'PingFang SC', 'Noto Sans SC', sans-serif;
+	--admin-display: 'Space Grotesk', 'Inter', 'Helvetica Neue', Arial, 'PingFang SC', 'Noto Sans SC', sans-serif;
+	--admin-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+.admin-shell {
+	display: grid;
+	grid-template-columns: 236px minmax(0, 1fr);
+	min-height: 100vh;
+	background: var(--admin-canvas);
+	color: var(--admin-ink);
+	font-family: var(--admin-sans);
+	font-size: 14px;
+	line-height: 1.6;
+	-webkit-font-smoothing: antialiased;
+}
+.admin-shell *, .admin-shell *::before, .admin-shell *::after { box-sizing: border-box; }
+.admin-shell ::selection { background: var(--admin-ochre); color: var(--admin-ink); }
+
+
+
+.admin-brand-mark::after {
+	content: "";
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	width: 8px;
+	height: 8px;
+	background: var(--admin-red);
+}
+
+.admin-brand-text strong {
+	font-family: var(--admin-display);
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 130px;
+}
+.admin-brand-text small {
+	margin-left: auto;
+	font-family: var(--admin-mono);
+	font-size: 8.5px;
+	font-weight: 500;
+	letter-spacing: .1em;
+	text-transform: uppercase;
+	color: var(--admin-ink);
+	border: 1px solid var(--admin-ink);
+	background: var(--admin-ochre);
+	padding: 2px 4px;
+	white-space: nowrap;
+}
+
+
+.admin-nav-group + .admin-nav-group { margin-top: 22px; }
+
+.admin-nav-heading span { opacity: .55; }
+
+.admin-nav-link::before {
+	content: "";
+	width: 8px;
+	height: 8px;
+	background: var(--admin-ink-40);
+	flex: none;
+	transition: background .15s ease;
+}
+.admin-nav-group:nth-child(2) .admin-nav-link::before { border-radius: 50%; }
+.admin-nav-group:nth-child(3) .admin-nav-link::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.admin-nav-link .icon { display: none; }
+.admin-nav-link:hover { border-color: var(--admin-ink); background: var(--admin-panel); color: var(--admin-ink); }
+.admin-nav-link:hover::before { background: var(--admin-ink); }
+.admin-nav-link.is-active { background: var(--admin-ink); color: var(--admin-rail); border-color: var(--admin-ink); font-weight: 475; }
+.admin-nav-link.is-active::before { background: var(--admin-ochre); }
+
+
+
+.admin-site-state-row i { width: 6px; height: 6px; border-radius: 50%; background: var(--admin-blue); flex: none; }
+.admin-site-state small { display: block; margin-top: 4px; font-family: var(--admin-mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--admin-ink-50); }
+
+
+
+.admin-account-text strong { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 115px; }
+.admin-account-text small { font-family: var(--admin-mono); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--admin-ink-50); }
+
+
+.admin-account-out:hover { border-color: var(--admin-ink); color: var(--admin-ink); }
+
+
+.admin-side-link .icon { display: none; }
+.admin-side-link:hover { border-color: var(--admin-ink); background: var(--admin-panel); color: var(--admin-ink); }
+.admin-side-link.is-active { background: var(--admin-ink); color: var(--admin-rail); border-color: var(--admin-ink); font-weight: 475; }
+
+
+
+
+
+
+
+.admin-topbar-search:hover { background: var(--admin-panel); color: var(--admin-ink); }
+.admin-topbar-search span { flex: 1; text-align: left; }
+.admin-topbar-search kbd { font-family: var(--admin-mono); font-size: 9px; font-weight: 500; letter-spacing: .06em; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--admin-ink-50); }
+
+.admin-topbar-write:hover { background: var(--admin-blue); color: #fff; }
+
+
+
+.admin-mobile-nav .admin-nav-link { min-height: 40px; font-size: 14px; }
+@media (max-width: 900px) {
+	.admin-shell { grid-template-columns: 1fr; }
+	.admin-shell .admin-sidebar { display: none; }
+	.admin-topbar .admin-mobile-trigger { display: inline-flex; }
+	.admin-workspace .admin-topbar { height: auto; padding: 10px 14px; flex-wrap: wrap; gap: 10px; }
+	.admin-topbar-right { width: 100%; margin-left: 0; }
+	.admin-topbar-search { flex: 1; min-width: 0; }
+	.admin-workspace .admin-content { padding: 14px; }
+}
+
+/* Workspace-only utilities moved out of the public theme.css bundle. */

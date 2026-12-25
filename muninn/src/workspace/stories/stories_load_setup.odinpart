@@ -1,0 +1,58 @@
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	is_staff := app.is_staff_role(role)
+	if is_staff && !strings.equal_fold(strings.trim_space(hg.load_query(req, "scope")), "mine") {
+		return load_all_stories(req)
+	}
+	return load_my_stories(req, is_staff)
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.my_items = props.my_items
+	ctx.all_items = props.all_items
+	ctx.tabs = props.tabs
+	ctx.filter = props.filter
+	ctx.scope_mine = props.scope_mine
+	ctx.is_staff = props.is_staff
+	ctx.page_sub = props.scope_mine ? "Your drafts, reviews, and published work." : "Review, assign, and publish every story across the publication."
+	ctx.scope_all_class = props.scope_mine ? "stories-scope-link" : "stories-scope-link is-active"
+	ctx.scope_mine_class = props.scope_mine ? "stories-scope-link is-active" : "stories-scope-link"
+	ctx.display_name = props.display_name
+	ctx.title = props.title
+	ctx.empty = len(props.my_items) == 0 && len(props.all_items) == 0
+	ctx.empty_message = props.has_filters ? "No stories match these filters." : "No stories yet."
+	ctx.empty_title = props.empty_title
+	ctx.empty_text = props.empty_text
+	ctx.empty_action_label = props.empty_action_label
+	ctx.empty_action_href = props.empty_action_href
+	ctx.has_items = !ctx.empty
+	ctx.error = props.error
+	ctx.flash_text = props.flash_text
+	ctx.ghost_class = app.button_classes_by_name("ghost", "sm", "")
+	ctx.danger_class = app.button_classes_by_name("destructive", "sm", "")
+	ctx.q_value = props.q_value
+	ctx.tag_value = props.tag_value
+	ctx.tag_label = props.tag_label
+	ctx.author_value = props.author_value
+	ctx.sort_value = props.sort_value
+	ctx.sort_label = props.sort_label
+	ctx.status_value = props.status_value
+	ctx.status_label = props.status_label
+	ctx.has_filters = props.has_filters
+	ctx.filtered = props.filtered
+	ctx.clear_status_href = props.clear_status_href
+	ctx.clear_author_href = props.clear_author_href
+	ctx.clear_q_href = props.clear_q_href
+	ctx.clear_tag_href = props.clear_tag_href
+	ctx.clear_sort_href = props.clear_sort_href
+	ctx.clear_all_href = props.clear_all_href
+	ctx.current_href = props.current_href
+	ctx.page_label = props.page_label
+	ctx.prev_href = props.prev_href
+	ctx.next_href = props.next_href
+	ctx.has_prev = props.has_prev
+	ctx.has_next = props.has_next
+	ctx.tags = props.tags
+	ctx.views = props.views
+	ctx.has_views = props.has_views
+}

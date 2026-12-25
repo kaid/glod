@@ -1,0 +1,504 @@
+@utility tag-search-clear {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+@utility tag-slug {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@utility tag-view-link {
+  font-size: 12px;
+  color: var(--accent-dark);
+  text-decoration: none;
+  font-weight: 600;
+}
+@utility team-add-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+}
+@utility team-assign-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@utility team-collab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@utility team-member-name {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+@utility user-manage-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 12px var(--sans);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.04);
+}
+@utility user-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+  flex-wrap: wrap;
+}
+@utility user-sheet-handle {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+@utility user-sheet-joined {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+@utility user-sheet-name {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.1;
+}
+@utility user-sheet-section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+@utility users-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Shared workspace page rules lifted out of per-page SFC style blocks. */
+
+
+
+
+
+.auth-foot a { color: var(--accent-dark); text-decoration: none; font-weight: 600; margin-left: 4px; }
+
+/* Simple workspace rules converted to tree-shaken Runes utilities. */
+@utility admin-account-out {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 4px;
+  font-family: var(--admin-mono);
+  font-size: 9px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--admin-ink-50);
+  cursor: pointer;
+}
+@utility admin-account-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+@utility admin-brand-mark {
+  position: relative;
+  width: 15px;
+  height: 15px;
+  background: var(--admin-ink);
+  flex: none;
+  font-size: 0;
+  color: transparent;
+}
+@utility admin-brand-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+@utility admin-content {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 20px 30px;
+  background: var(--admin-canvas);
+}
+@utility admin-error {
+  border: 1px solid #f0b4ae;
+  background: #fff1ef;
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+@utility admin-mobile-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+@utility admin-mobile-trigger {
+  display: none;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--admin-ink);
+  border-radius: 0;
+  background: var(--admin-panel);
+  color: var(--admin-ink);
+  cursor: pointer;
+}
+@utility admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+@utility admin-nav-heading {
+  margin: 0;
+  padding: 0 6px 8px;
+  font-family: var(--admin-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--admin-ink-50);
+}
+@utility admin-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 8px;
+  margin-bottom: 2px;
+  min-height: 0;
+  border: 1.5px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--admin-ink);
+  font-family: var(--admin-sans);
+  font-size: 13.5px;
+  font-weight: 475;
+  letter-spacing: 0;
+  text-decoration: none;
+}
+@utility admin-settings-sub {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+@utility admin-settings-title {
+  font-family: var(--serif);
+  font-size: clamp(28px, 4vw, 36px);
+  margin: 6px 0 6px;
+  letter-spacing: -0.02em;
+}
+@utility admin-side-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--admin-ink-70);
+  text-decoration: none;
+  font-family: var(--admin-sans);
+  font-size: 12px;
+  font-weight: 475;
+  cursor: pointer;
+  text-align: left;
+}
+@utility admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--admin-rail);
+  border-right: var(--admin-b);
+}
+@utility admin-site-state {
+  border: 1.5px solid var(--admin-ink);
+  background: var(--admin-panel);
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+@utility admin-site-state-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 475;
+}
+@utility admin-story-title {
+  font-family: var(--serif);
+  font-size: 24px;
+  margin: 0;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+@utility admin-sub {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+@utility admin-title {
+  font-family: var(--serif);
+  font-size: clamp(28px, 4vw, 38px);
+  margin: 10px 0 6px;
+  letter-spacing: -0.02em;
+}
+@utility admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+  background: var(--admin-rail);
+  border-bottom: var(--admin-b);
+  backdrop-filter: none;
+}
+@utility admin-topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@utility admin-topbar-search {
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1.5px solid var(--admin-ink);
+  border-radius: 0;
+  background: var(--admin-panel);
+  color: var(--admin-ink-50);
+  font-family: var(--admin-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  box-shadow: none;
+  min-width: 190px;
+}
+@utility admin-topbar-write {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1.5px solid var(--admin-ink);
+  border-radius: 0;
+  background: var(--admin-ink);
+  color: var(--admin-rail);
+  font-family: var(--admin-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+}
+@utility admin-workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+@utility admin-wrap {
+  max-width: 1000px;
+  margin: 0;
+  padding: 0;
+}
+@utility auth-card {
+  width: 100%;
+  max-width: 420px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 34px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+@utility auth-foot {
+  margin: 18px 0 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+@utility auth-sub {
+  color: var(--text-muted);
+  margin: 0 0 22px;
+}
+@utility auth-title {
+  font-family: var(--serif);
+  font-size: 32px;
+  margin: 0 0 8px;
+}
+@utility auth-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 64px 20px;
+}
+@utility clap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font: 700 13px var(--sans);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  text-decoration: none;
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+  transition: transform .08s ease, box-shadow .08s ease;
+}
+@utility editor-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@utility editor-back {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  line-height: 1;
+}
+@utility editor-cover {
+  position: relative;
+  margin: 0 0 24px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--hover);
+}
+@utility editor-cover-remove {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 1px solid rgba(0,0,0,.12);
+  border-radius: 999px;
+  background: rgba(255,255,255,.92);
+  color: #111827;
+  padding: 6px 11px;
+  font: 600 12px var(--sans);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+@utility editor-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@utility editor-form {
+  display: block;
+}
+@utility editor-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-left: auto;
+}
+@utility editor-history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+@utility editor-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+@utility editor-locked-preview {
+  white-space: normal;
+}
+@utility editor-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+@utility editor-page {
+  max-width: 960px;
+  margin: 0;
+  padding: 0;
+}
+@utility editor-readonly-banner {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--admin-ink, var(--ink));
+  background: var(--admin-ochre, var(--ochre));
+  color: var(--admin-ink, var(--ink));
+  font-family: var(--admin-mono, var(--font-mono));
+  font-size: 11px;
+  line-height: 1.5;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+@utility editor-schedule-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+@utility editor-scheduled-note {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 12px;
+}
+@utility editor-source {
+  display: none;
+}
+@utility editor-status {
+  color: var(--accent-dark);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  line-height: 1;
+}
+@utility editor-subtitle {
+  width: 100%;
+  height: auto;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 22px;
+  color: var(--text-muted);
+  padding: 0 0 12px;
+}

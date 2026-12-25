@@ -4,6 +4,7 @@ package main
 
 import minify "../minify"
 import "core:compress/deflate"
+import "base:runtime"
 import "core:fmt"
 import "core:os"
 import "core:slice"
@@ -106,10 +107,18 @@ collect_public_assets :: proc(
 		} else {
 			rel_file := len(rel_dir) == 0 ? strings.clone(e.name, allocator) : strings.concatenate([]string{rel_dir, "/", e.name}, allocator)
 			url := strings.concatenate([]string{"/", rel_file}, allocator)
-			data, rerr := os.read_entire_file(e.fullpath, allocator)
-			if rerr != nil {
-				fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
-				os.exit(1)
+			data: []u8
+			if strings.has_suffix(strings.to_lower(e.name, context.temp_allocator), ".js") || strings.has_suffix(strings.to_lower(e.name, context.temp_allocator), ".mjs") {
+				expanded, xok := expand_js_includes(e.fullpath, allocator)
+				if !xok do os.exit(1)
+				data = expanded
+			} else {
+				raw_data, rerr := os.read_entire_file(e.fullpath, allocator)
+				if rerr != nil {
+					fmt.eprintfln("huginc: cannot read %s: %v", e.fullpath, rerr)
+					os.exit(1)
+				}
+				data = raw_data
 			}
 			raw := data
 			raw_owned := false
@@ -213,3 +222,59 @@ precompress_wasm_in_place :: proc(path: string) -> bool {
 	return true
 }
 
+
+// JS build-time includes: `// @include "./partial.js"` recursively inlines
+// sibling source files so large scripts can stay modular on disk while the
+// served/minified asset remains one classic script (same scope/order).
+@(private = "file")
+js_include_target :: proc(line: string) -> (rel: string, ok: bool) {
+	trimmed := strings.trim_space(line)
+	if !strings.has_prefix(trimmed, "// @include") do return "", false
+	rest := strings.trim_space(trimmed[len("// @include"):])
+	if len(rest) < 2 do return "", false
+	quote := rest[0]
+	if quote != '"' && quote != '\'' do return "", false
+	end := strings.index_byte(rest[1:], quote)
+	if end < 0 do return "", false
+	rel = rest[1:1 + end]
+	return rel, len(rel) > 0
+}
+
+@(private = "file")
+expand_js_file :: proc(path: string, depth: int, allocator: runtime.Allocator) -> (out: []u8, ok: bool) {
+	if depth > 16 {
+		fmt.eprintfln("huginc: JS @include nesting too deep at %s", path)
+		return nil, false
+	}
+	data, rerr := os.read_entire_file(path, allocator)
+	if rerr != nil {
+		fmt.eprintfln("huginc: cannot read JS include %s: %v", path, rerr)
+		return nil, false
+	}
+	defer delete(data, allocator)
+	src := string(data)
+	b := make([dynamic]u8, 0, len(data) + 128, allocator)
+	pos := 0
+	for pos < len(src) {
+		end := strings.index_byte(src[pos:], '\n')
+		line_end := end < 0 ? len(src) : pos + end + 1
+		line := src[pos:line_end]
+		if rel, hit := js_include_target(line); hit {
+			parent := parent_dir_path(path)
+			inc_path := len(parent) > 0 ? join_path(parent, rel) : rel
+			inc, iok := expand_js_file(inc_path, depth + 1, allocator)
+			if !iok do return nil, false
+			append(&b, ..inc)
+			if len(inc) == 0 || inc[len(inc) - 1] != '\n' do append(&b, '\n')
+			delete(inc, allocator)
+		} else {
+			append(&b, ..transmute([]u8)line)
+		}
+		pos = line_end
+	}
+	return b[:], true
+}
+
+expand_js_includes :: proc(path: string, allocator := context.allocator) -> (out: []u8, ok: bool) {
+	return expand_js_file(path, 0, allocator)
+}

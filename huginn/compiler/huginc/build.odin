@@ -101,10 +101,18 @@ stage_project_assets :: proc(cfg: Project_Config) -> bool {
 				return false
 			}
 		}
-		data, rerr := os.read_entire_file(src, context.allocator)
-		if rerr != nil {
-			fmt.eprintfln("huginc: cannot read [assets] source %s: %v", src, rerr)
-			return false
+		data: []u8
+		if strings.has_suffix(strings.to_lower(src, context.temp_allocator), ".js") || strings.has_suffix(strings.to_lower(src, context.temp_allocator), ".mjs") {
+			expanded, xok := expand_js_includes(src, context.allocator)
+			if !xok do return false
+			data = expanded
+		} else {
+			raw, rerr := os.read_entire_file(src, context.allocator)
+			if rerr != nil {
+				fmt.eprintfln("huginc: cannot read [assets] source %s: %v", src, rerr)
+				return false
+			}
+			data = raw
 		}
 		defer delete(data, context.allocator)
 		if werr := os.write_entire_file(dst, data); werr != nil {
@@ -344,12 +352,10 @@ run_project :: proc(args: []string) -> bool {
 	}
 
 	for c, ci in comps {
-		data, rerr := os.read_entire_file(c.file, context.allocator)
-		if rerr == nil {
-			text := string(data)
+		if text, xok := expand_hg_includes(c.file, context.allocator); xok {
 			comps[ci].has_slot = strings.contains(text, "<slot")
 			comps[ci].interactive = component_is_interactive(text)
-			delete(data)
+			delete(text, context.allocator)
 		}
 	}
 
@@ -366,15 +372,12 @@ run_project :: proc(args: []string) -> bool {
 				interactive = other.interactive,
 			})
 		}
-		src, rerr := os.read_entire_file(c.file, context.allocator)
-		if rerr != nil {
-			fmt.eprintfln("huginc: cannot read %s: %v", c.file, rerr)
-			return false
-		}
-		src_text := string(src)
+		src_text, xok := expand_hg_includes(c.file, context.allocator)
+		if !xok do return false
 		src_replaced := false
 		if len(icon_hashed_url) > 0 && strings.contains(src_text, "/icons.svg") {
 			replaced_text, _ := strings.replace_all(src_text, "/icons.svg", icon_hashed_url)
+			delete(src_text, context.allocator)
 			src_text = replaced_text
 			src_replaced = true
 		}
@@ -405,8 +408,7 @@ run_project :: proc(args: []string) -> bool {
 			inline_static_children = !c.interactive,
 			ssr_only        = !c.interactive,
 		})
-		if src_replaced do delete(src_text)
-		delete(src)
+		delete(src_text, context.allocator)
 		for ch in children do delete(ch.import_path)
 		delete(children)
 		if len(err) > 0 {

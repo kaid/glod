@@ -560,7 +560,7 @@ generate_css :: proc(candidates: []string, opts := Generate_Options{}) -> Genera
 				}
 			}
 			depth := len(r.containers) + (len(r.media_query) > 0 ? 1 : 0)
-			for di in 0..<depth do strings.write_string(&out, indent)
+			for _ in 0..<depth do strings.write_string(&out, indent)
 			strings.write_string(&out, r.rule)
 			prev_idx = ri
 		}

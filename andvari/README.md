@@ -11,7 +11,7 @@ Andvari is a shadcn-style component library for Huginn, built with [Runes](../ru
 - Component styling expressed as Runes utility classes and recipes (`andvari/recipes.odin`)
 - Minimal component `<style>` blocks only for things utilities cannot express (dialog backdrop/keyframes, details markers, hidden panels, sibling selectors)
 - Inline SVG sprite (`icons/andvari.svg`) with a small `Icon` component
-- Progressive enhancement script `ui/andvari.js` for dialogs, sheets, selects, comboboxes, dropdowns, date pickers, command palette and tooltips
+- Progressive enhancement script `ui/andvari.js` (modular fragments under `ui/partials/`, inlined by Huginc `// @include`) for dialogs, sheets, selects, comboboxes, dropdowns, date pickers, command palette and tooltips
 - No native `<select>` elements; custom shadcn-style Select/Combobox
 
 ## Requirements

@@ -1,0 +1,140 @@
+@(form_action)
+stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	role := server.get_local(req, "role")
+	is_staff := app.is_staff_role(role)
+	fd := hg.parse_form(req.body)
+	intent := hg.form_get(&fd, "intent")
+	return_href := hg.form_get(&fd, "return_href")
+	if intent == "save_view" {
+		href := hg.form_get(&fd, "view_href")
+		verr := app.save_story_view(uid, hg.form_get(&fd, "view_name"), href)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		return server.Form_Result{redirect = app.admin_append_query(href, "view_saved=1")}
+	}
+	if intent == "delete_view" {
+		vid, vok := app.parse_i64(hg.form_get(&fd, "view_id"))
+		if !vok || vid <= 0 do return server.Form_Result{status = 400, message = "Saved view not found."}
+		verr := app.delete_story_view(uid, vid)
+		if len(verr) > 0 do return server.Form_Result{status = 400, message = verr}
+		ret := hg.form_get(&fd, "return_href")
+		return server.Form_Result{redirect = app.stories_return_redirect(ret, "/workspace/stories", "view_deleted=1")}
+	}
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		bulk_staff := intent == "bulk_approve" || intent == "bulk_request_changes" || intent == "bulk_assign_me"
+		if bulk_staff && !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
+		ids_raw := hg.form_get(&fd, "story_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one story."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) {
+			if count >= 100 do break
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				sid, sok := app.parse_i64(part)
+				if sok && sid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_trash": berr = app.trash_story(sid, uid)
+					case "bulk_restore": berr = app.restore_story(sid, uid)
+					case "bulk_submit_review": berr = app.submit_for_review(sid, uid)
+					case "bulk_approve": berr = app.approve_story(sid, uid)
+					case "bulk_request_changes": berr = app.request_changes(sid, uid)
+					case "bulk_assign_me": berr = app.assign_story_editor(sid, uid, uid)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No stories were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		fallback := bulk_staff ? "/workspace/stories" : "/workspace/stories?scope=mine"
+		return server.Form_Result{redirect = app.stories_bulk_redirect(return_href, fallback, count)}
+	}
+	if intent == "pin" || intent == "unpin" {
+		if !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
+		sid_raw := app.trim(hg.form_get(&fd, "story_id"))
+		if len(sid_raw) == 0 do sid_raw = app.trim(hg.form_get(&fd, "id"))
+		sid, sok := app.parse_i64(sid_raw)
+		if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+		err := app.set_story_pinned(sid, uid, intent == "pin")
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		query := intent == "pin" ? "pinned=1" : "unpinned=1"
+		if len(app.trim(return_href)) > 0 {
+			return server.Form_Result{redirect = app.stories_return_redirect(return_href, "/workspace/stories", query)}
+		}
+		return server.Form_Result{redirect = app.admin_append_query("/workspace/stories", query)}
+	}
+	if intent == "approve" || intent == "request_changes" || intent == "assign_me" {
+		if !is_staff do return server.Form_Result{status = 403, message = "Forbidden."}
+		sid, sok := app.parse_i64(hg.form_get(&fd, "story_id"))
+		if !sok || sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+		err := ""
+		if intent == "approve" {
+			err = app.approve_story(sid, uid)
+		} else if intent == "request_changes" {
+			err = app.request_changes(sid, uid)
+		} else {
+			err = app.assign_story_editor(sid, uid, uid)
+		}
+		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
+		if len(app.trim(return_href)) == 0 do return server.Form_Result{redirect = "/workspace/stories"}
+		return server.Form_Result{redirect = app.stories_return_redirect(return_href, "/workspace/stories", "updated=1")}
+	}
+	id, iok := app.parse_i64(hg.form_get(&fd, "id"))
+	if !iok || id <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+	filter := valid_filter(hg.form_get(&fd, "filter"))
+	err := ""
+	switch intent {
+	case "trash":
+		err = app.trash_story(id, uid)
+		filter = "trash"
+	case "restore":
+		err = app.restore_story(id, uid)
+		filter = "drafts"
+	case "purge":
+		err = app.purge_story(id, uid)
+		filter = "trash"
+	case "submit_review":
+		err = app.submit_for_review(id, uid)
+		filter = "review"
+	case "preview_link":
+		token, perr := app.ensure_preview_token(id, uid)
+		if len(perr) > 0 {
+			err = perr
+		} else {
+			return server.Form_Result{redirect = app.preview_path(id, token)}
+		}
+	}
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 2)
+		values[0] = server.Form_Value{name = "id", value = app.i64_string(id)}
+		values[1] = server.Form_Value{name = "filter", value = filter}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	if intent == "purge" && len(app.trim(return_href)) > 0 {
+		return server.Form_Result{redirect = app.stories_return_redirect(return_href, app.me_filter_href(filter), "updated=1")}
+	}
+	return server.Form_Result{redirect = app.me_filter_href(filter)}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Stories — Workspace — Muninn"}
+}

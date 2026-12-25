@@ -10,6 +10,7 @@ Runes is a small atomic CSS engine written in Odin for the Huginn ecosystem. It 
 - Safe candidate scanning that ignores comments and handles HTML/attribute fragments
 - CSS-first `@theme` / `@theme inline` / `@theme <selector>` tokens (color / radius / shadow / font / spacing / breakpoint / ease / animate / leading / container families), `@utility <name> { ... }` (including `@apply`), `@custom-variant <name> <selector>;`, and `supports-[...]` variants and container query variants (`@container`, `@sm:flex`)
 - Arbitrary values, arbitrary selector variants (`[&>svg]:size-4`, `[&_svg]:size-4`), `has-[...]`/`group-has-[...]`/`peer-has-[...]`, `not-*`, arbitrary `min-[...]`/`max-[...]` breakpoints, responsive prefixes and layered output
+- CSS source stitching: local `@import "./partial.css";` is expanded relative to the theme file before token/utility extraction (missing/cyclic/malformed imports fail the build)
 - No runtime dependency; the output is a plain CSS file
 
 ## Requirements
@@ -39,6 +40,7 @@ Options:
 ```text
 rune build [--content <dir>]... [--safelist <file>]... [--out <file>]
            [--theme <css>] [--no-preflight] [--unlayered-utilities]
+           [--theme-package]
 ```
 
 - `--content` / `-c` — directory to scan for class candidates (repeatable; defaults to `.`)
@@ -47,6 +49,7 @@ rune build [--content <dir>]... [--safelist <file>]... [--out <file>]
 - `--theme` — append/override theme tokens from a CSS file
 - `--no-preflight` — omit base preflight
 - `--unlayered-utilities` — emit utilities outside the CSS layer
+- `--theme-package` — compile a theme package stylesheet (no preflight/THEME_DEFAULT/core utilities)
 
 ## Odin API
 
@@ -65,7 +68,7 @@ See `rune/` for `cx`, recipes and merge helpers, and `build/` for the scanner an
 | Path | Purpose |
 | --- | --- |
 | `rune/` | Runtime merge/recipe API |
-| `build/` | Scanner, rule generator, theme and CSS emitter |
+| `build/` | Scanner, rule generator, theme imports, theme tokens and CSS emitter |
 | `cli/` | `rune` command-line tool |
 | `themes/` | Theme token presets |
 | `tests/` | Odin unit tests |

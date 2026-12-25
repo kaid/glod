@@ -66,8 +66,7 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	js_v := ""
 	js_gz_etag := ""
 	js_raw_etag := ""
-	if js_data, js_err := os.read_entire_file(js_source_path, context.allocator); js_err != nil {
-		fmt.eprintfln("huginc: cannot read %s: %v", js_source_path, js_err)
+	if js_data, js_ok := expand_js_includes(js_source_path, context.allocator); !js_ok {
 		os.exit(1)
 	} else {
 		js_raw := js_data

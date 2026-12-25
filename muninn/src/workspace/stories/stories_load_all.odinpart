@@ -1,0 +1,147 @@
+load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_staff_role(role) do return {}, "Forbidden."
+	uid, _ := app.parse_i64(hg.load_local(req, "uid"))
+	status_filter := valid_admin_status(hg.load_query(req, "status"))
+	author := app.trim(hg.load_query(req, "author"))
+	raw_tag := app.trim(hg.load_query(req, "tag"))
+	tag := ""
+	tag_label := "All tags"
+	if len(raw_tag) > 0 {
+		name, slug := app.normalize_tag(raw_tag)
+		if len(slug) > 0 {
+			tag = slug
+			tag_label = name
+		}
+	}
+	q := app.trim(hg.load_query(req, "q"))
+	sort := valid_admin_sort(hg.load_query(req, "sort"))
+	stories := app.list_all_stories_query(app.Admin_Story_Filter{
+		status = status_filter,
+		author = author,
+		tag = tag,
+		q = q,
+		sort = sort,
+	})
+	items := make([]Story_Item, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = "Untitled story"
+		label := "Draft"
+		cls := "status-badge status-draft"
+		if s.status == "published" {
+			label = "Published"
+			cls = "status-badge status-published"
+		} else if s.status == "review" {
+			label = "In review"
+			cls = "status-badge status-review"
+		} else if s.status == "scheduled" {
+			label = "Scheduled"
+			cls = "status-badge status-scheduled"
+		}
+		assigned := app.assigned_editor_name(s.id)
+		assigned_label := "Unassigned"
+		if len(assigned) > 0 do assigned_label = fmt.tprintf("Assigned to %s", assigned)
+		items[i] = Story_Item{
+			id_raw = app.i64_string(s.id),
+			title = title,
+			excerpt = app.excerpt(s.body, 140),
+			status = label,
+			status_class = cls,
+			author_name = s.author_name,
+			author_href = fmt.tprintf("/u/%s", s.author_username),
+			date = app.format_date(s.updated_at),
+			edit_href = app.write_path(s.id),
+			view_href = app.story_path(s.id),
+			is_review = s.status == "review",
+			is_pinned = s.pinned_at > 0,
+			can_pin = s.status == "published",
+			assigned_label = assigned_label,
+			assigned_me = s.assigned_editor_id == uid && uid > 0,
+			unassigned = s.assigned_editor_id == 0,
+		}
+	}
+	all_count, draft_count, review_count, scheduled_count, published_count := app.admin_story_counts()
+	tabs := make([]Tab, 4)
+	Tab_Def :: struct {
+		label: string,
+		key:   string,
+		count: int,
+	}
+	tab_defs := [4]Tab_Def{
+		{label = "Drafts", key = "draft", count = draft_count},
+		{label = "Review", key = "review", count = review_count},
+		{label = "Scheduled", key = "scheduled", count = scheduled_count},
+		{label = "Published", key = "published", count = published_count},
+	}
+	for d, i in tab_defs {
+		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(filter_has(status_filter, d.key)))
+		if filter_has(status_filter, d.key) do cls = fmt.tprintf("%s is-active", cls)
+		tabs[i] = Tab{
+			label = d.label,
+			value = d.key,
+			href = app.admin_stories_href(d.key, author, tag, q, sort),
+			class = cls,
+			count_text = fmt.tprintf("%d", d.count),
+		}
+	}
+	all_tags := app.list_tags_with_counts()
+	tags := make([]Tag_Option, len(all_tags))
+	for t, i in all_tags do tags[i] = Tag_Option{value = t.slug, label = fmt.tprintf("%s (%d)", t.name, t.count)}
+	has_filters := len(author) > 0 || len(tag) > 0 || len(q) > 0 || sort != "updated"
+	views_raw := app.list_story_views(uid)
+	views := make([]View_Item, len(views_raw))
+	for v, i in views_raw {
+		views[i] = View_Item{id_raw = app.i64_string(v.id), name = v.name, href = v.href}
+	}
+	current_href := app.admin_stories_href(status_filter, author, tag, q, sort)
+	clear_all_href := app.admin_stories_href(status_filter, "", "", "", "updated")
+	flash := ""
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf("Updated %d selected %s.", n, n == 1 ? "story" : "stories")
+	} else if hg.load_query(req, "updated") == "1" {
+		flash = "Story updated."
+	} else if hg.load_query(req, "pinned") == "1" {
+		flash = "Story pinned to home."
+	} else if hg.load_query(req, "unpinned") == "1" {
+		flash = "Story unpinned from home."
+	} else if hg.load_query(req, "view_deleted") == "1" {
+		flash = "Saved view removed."
+	} else if hg.load_query(req, "view_saved") == "1" {
+		flash = "Filter view saved."
+	}
+	return Props{
+		scope_mine = false,
+		is_staff = true,
+		all_items = items,
+		status_value = status_filter,
+		status_label = admin_status_label(status_filter),
+		sort_value = sort,
+		sort_label = sort_display_label(sort),
+		author_value = author,
+		tag_value = tag,
+		q_value = q,
+		has_filters = has_filters,
+		filtered = has_filters,
+		clear_status_href = app.admin_stories_href("", author, tag, q, sort),
+		clear_author_href = app.admin_stories_href(status_filter, "", tag, q, sort),
+		clear_tag_href = app.admin_stories_href(status_filter, author, "", q, sort),
+		clear_q_href = app.admin_stories_href(status_filter, author, tag, "", sort),
+		clear_sort_href = app.admin_stories_href(status_filter, author, tag, q, "updated"),
+		clear_all_href = clear_all_href,
+		empty_action_label = has_filters ? "Clear filters" : "",
+		empty_action_href = has_filters ? clear_all_href : "",
+		empty_title = has_filters ? "No matching stories." : (status_filter == "draft" && filter_count(status_filter) == 1 ? "No drafts." : (status_filter == "review" && filter_count(status_filter) == 1 ? "Nothing in review." : (status_filter == "scheduled" && filter_count(status_filter) == 1 ? "Nothing scheduled." : (status_filter == "published" && filter_count(status_filter) == 1 ? "Nothing published yet." : (len(status_filter) > 0 ? "No matching stories." : "No stories yet."))))),
+		empty_text = has_filters ? "No stories match these filters. Try a different status, search, author, tag, or sort." : (status_filter == "draft" && filter_count(status_filter) == 1 ? "Draft stories will appear here once authors start writing." : (status_filter == "review" && filter_count(status_filter) == 1 ? "Submit a story for review and it will appear here." : (status_filter == "scheduled" && filter_count(status_filter) == 1 ? "Scheduled stories will appear here." : (status_filter == "published" && filter_count(status_filter) == 1 ? "Publish a story and it will appear here." : (len(status_filter) > 0 ? "Try selecting different statuses." : "Stories will appear here once authors create them."))))),
+		flash_text = flash,
+		tabs = tabs,
+		tag_label = tag_label,
+		tags = tags,
+		filter = status_filter,
+		error = hg.load_form_error(req),
+		views = views,
+		has_views = len(views) > 0,
+		current_href = current_href,
+	}, ""
+}

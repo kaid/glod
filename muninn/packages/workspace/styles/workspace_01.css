@@ -1,0 +1,110 @@
+/* Workspace-only styles compiled by Runes as the workspace theme package.
+ * Contains admin shell overrides plus workspace-only @utility definitions. */
+
+/* Workspace-only styles, split out of theme.css so public pages never download
+ * the admin/editor/filter/analytics UI. Loaded from the workspace layout. */
+
+/* Dynamic rich-editor nodes created by JS do not carry Huginn scope attrs, so
+ * content styles live globally while the editor wrapper itself stays scoped. */
+.editor-wysiwyg p { margin: 0 0 18px; }
+.editor-wysiwyg h2 { font-family: var(--serif); font-size: 34px; line-height: 1.15; letter-spacing: -0.03em; margin: 26px 0 12px; font-weight: 700; }
+.editor-wysiwyg h3 { font-family: var(--serif); font-size: 27px; line-height: 1.2; margin: 22px 0 10px; font-weight: 700; }
+.editor-wysiwyg blockquote { margin: 20px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--ink); font-style: italic; color: var(--ink-soft); }
+.editor-wysiwyg pre { background: #1e242b; color: #f3f4f6; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.55; white-space: pre-wrap; margin: 18px 0; }
+.editor-wysiwyg ul, .editor-wysiwyg ol { padding-left: 28px; margin: 0 0 18px; }
+.editor-wysiwyg ul { list-style: disc; }
+.editor-wysiwyg ol { list-style: decimal; }
+.editor-wysiwyg li { margin-bottom: 6px; }
+.editor-wysiwyg a { color: var(--accent-dark); background: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; padding: 0 2px; border-radius: 2px; }
+.editor-wysiwyg hr { border: 0; border-top: 2px solid var(--line-strong); margin: 28px 0; }
+.editor-wysiwyg figure { margin: 24px 0; position: relative; }
+.editor-wysiwyg figure img { display: block; width: 100%; max-height: 520px; object-fit: cover; border-radius: 10px; }
+.editor-wysiwyg figcaption { text-align: center; color: var(--text-muted); font-size: 14px; margin-top: 8px; min-height: 20px; outline: none; }
+.editor-wysiwyg figcaption:empty::before { content: "Write a caption…"; color: #a8abb0; }
+.editor-wysiwyg figure.is-selected img { outline: 3px solid var(--brand); outline-offset: 3px; }
+.editor-cover img { display: block; width: 100%; max-height: 340px; object-fit: cover; }
+
+
+/* shared bulk selection toolbar */
+.bulk-form { margin: 0 0 8px; }
+.bulk-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+.bulk-select-all input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
+.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+.bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
+
+/* Workspace stories filters: size Andvari Input/Combobox roots globally because
+   their elements carry component scope attrs rather than the page scope. */
+.stories-filter-form .stories-filter-input { width: 150px; }
+.stories-filter-form .stories-filter-input.me-filter-q,
+.stories-filter-form .stories-filter-input.admin-filter-q { width: 210px; }
+.stories-filter-form .stories-tag-filter { width: 160px; }
+.stories-filter-form .stories-status-filter { width: 170px; }
+.stories-filter-form .me-sort-filter,
+.stories-filter-form .admin-sort-filter { width: 175px; }
+.stories-saved-view-form .stories-saved-view-input { width: 220px; height: 32px; font-size: 12px; }
+@media (max-width: 760px) {
+  .stories-filter-form .stories-filter-input,
+  .stories-filter-form .stories-filter-input.me-filter-q,
+  .stories-filter-form .stories-filter-input.admin-filter-q,
+  .stories-filter-form .stories-tag-filter,
+  .stories-filter-form .stories-status-filter,
+  .stories-filter-form .me-sort-filter,
+  .stories-filter-form .admin-sort-filter { width: 100%; }
+}
+
+/* Workspace filter controls rendered by Andvari components (their elements carry
+   component scope attributes, so page-scoped width rules cannot reach them).
+   Selectors are intentionally two-class so they beat Rune's .w-full utility,
+   which is emitted after theme.css in the generated stylesheet. */
+.report-filter-form .report-filter-input { width: 170px; }
+.report-filter-form .report-filter-input.report-filter-q { width: 230px; }
+.comment-filter-form .comment-status-filter { width: 170px; }
+.comment-filter-form .comment-filter-input { width: 180px; }
+.comment-filter-form .comment-filter-input.comment-filter-q { width: 230px; }
+.notes-add .notes-add-input, .note-reply-form .notes-add-input { width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; font: 15px/1.5 var(--sans); color: var(--ink); background: #fff; resize: vertical; }
+@media (max-width: 760px) {
+  .report-filter-form .report-filter-input, .report-filter-form .report-filter-input.report-filter-q,
+  .comment-filter-form .comment-status-filter, .comment-filter-form .comment-filter-input, .comment-filter-form .comment-filter-input.comment-filter-q,
+  .audit-filter-form .audit-filter-input, .audit-filter-form .audit-filter-input.audit-filter-q,
+  .audit-filter-form .audit-action-filter, .audit-filter-form .audit-target-filter, .audit-filter-form .audit-period-filter { width: 100%; }
+}
+
+/* Editor toolbar row: keep tag input, date picker, schedule and icon buttons the same height. */
+.editor-schedule-inline .editor-schedule-btn { height: 36px; }
+
+/* Audit log: keep row heights uniform even when only some entries have detail. */
+.audit-table tbody tr { height: 64px; }
+.audit-table tbody td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+.audit-target-type, .audit-detail { line-height: 1.45; }
+.audit-filter-form [data-slot="date-time-range-picker-trigger"] { height: 36px; max-width: 300px; }
+@media (max-width: 640px) {
+  .audit-table tbody tr { height: auto; }
+}
+
+.audit-filter-form .audit-filter-q { width: 170px; }
+.audit-filter-form .audit-actor-wrap, .audit-filter-form [data-slot="combobox"] { min-width: 0; }
+
+/* Compact audit log filter row so every control stays on one line on desktop. */
+.audit-filter-form { gap: 6px; padding: 10px 10px; }
+.audit-filter-form .audit-filter-input { width: 120px; }
+.audit-filter-form .audit-filter-input.audit-filter-q { width: 140px; }
+.audit-filter-form .audit-action-filter { width: 130px; }
+.audit-filter-form .audit-target-filter { width: 105px; }
+.audit-filter-form .audit-period-filter { width: 115px; }
+.audit-filter-form .audit-range-filter { width: 215px; }
+.audit-filter-form .audit-range-filter [data-slot="date-time-range-picker-trigger"] { width: 100%; max-width: none; }
+.audit-filter-form .audit-range-filter [data-dtr-label] { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .audit-filter-form .audit-filter-input,
+  .audit-filter-form .audit-filter-input.audit-filter-q,
+  .audit-filter-form .audit-action-filter,
+  .audit-filter-form .audit-target-filter,
+  .audit-filter-form .audit-period-filter,
+  .audit-filter-form .audit-range-filter { width: 100%; }
+}
+
+/* Cross-component spacing: scoped parent CSS cannot reach Andvari Alert roots. */
+.admin-settings-page .admin-settings-saved,
+.admin-settings-page .admin-settings-error { margin-bottom: 16px; }
+

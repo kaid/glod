@@ -2,6 +2,7 @@
 
 package main
 
+import "base:runtime"
 import "core:fmt"
 import "core:os"
 import "core:slice"
@@ -258,3 +259,69 @@ embed_import_path :: proc(p, rel: string) -> string {
 	return strings.concatenate([]string{"../", p, "/", rel}, context.allocator)
 }
 
+
+// .hg source includes: `// @include "relative.odinpart"` inside <script> or
+// `<!-- @include "relative.hgpart" -->` inside <template>. Fragments are
+// ordinary project files (not .hg routes) expanded before SFC compilation.
+@(private = "file")
+hg_include_target :: proc(line: string) -> (rel: string, ok: bool) {
+	trimmed := strings.trim_space(line)
+	rest := ""
+	if strings.has_prefix(trimmed, "// @include") {
+		rest = strings.trim_space(trimmed[len("// @include"):])
+	} else if strings.has_prefix(trimmed, "<!-- @include") {
+		rest = strings.trim_space(trimmed[len("<!-- @include"):])
+		end_comment := strings.index(rest, "-->")
+		if end_comment >= 0 do rest = strings.trim_space(rest[:end_comment])
+		// A comment include completes the whole statement; signal via sentinel
+		// handled by caller when line starts with '<!--'.
+	} else {
+		return "", false
+	}
+	if len(rest) < 2 do return "", false
+	quote := rest[0]
+	if quote != '"' && quote != '\'' do return "", false
+	end := strings.index_byte(rest[1:], quote)
+	if end < 0 do return "", false
+	rel = rest[1:1 + end]
+	return rel, len(rel) > 0
+}
+
+@(private = "file")
+expand_hg_file :: proc(path: string, depth: int, allocator: runtime.Allocator) -> (out: string, ok: bool) {
+	if depth > 16 {
+		fmt.eprintfln("huginc: .hg @include nesting too deep at %s", path)
+		return "", false
+	}
+	data, rerr := os.read_entire_file(path, allocator)
+	if rerr != nil {
+		fmt.eprintfln("huginc: cannot read .hg include %s: %v", path, rerr)
+		return "", false
+	}
+	defer delete(data, allocator)
+	src := string(data)
+	b := strings.builder_make(allocator)
+	pos := 0
+	for pos < len(src) {
+		end := strings.index_byte(src[pos:], '\n')
+		line_end := end < 0 ? len(src) : pos + end + 1
+		line := src[pos:line_end]
+		if rel, hit := hg_include_target(line); hit {
+			parent := parent_dir_path(path)
+			inc_path := len(parent) > 0 ? join_path(parent, rel) : rel
+			inc, iok := expand_hg_file(inc_path, depth + 1, allocator)
+			if !iok do return "", false
+			strings.write_string(&b, inc)
+			if len(inc) == 0 || inc[len(inc) - 1] != '\n' do strings.write_byte(&b, '\n')
+			delete(inc, allocator)
+		} else {
+			strings.write_string(&b, line)
+		}
+		pos = line_end
+	}
+	return strings.to_string(b), true
+}
+
+expand_hg_includes :: proc(path: string, allocator := context.allocator) -> (out: string, ok: bool) {
+	return expand_hg_file(path, 0, allocator)
+}

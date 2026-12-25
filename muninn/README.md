@@ -7,6 +7,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 - Multi-user accounts, roles (admin / editor / author), invites, email verification, password reset and SMTP outbox
 - Story editor with rich WYSIWYG, autosave, revisions, editorial workflow, scheduling, co-authors, notes, cover uploads and media library (filesystem or S3-compatible)
 - Public front end: feed, stories, tags, profiles, search, claps, bookmarks, nested comments, reports, RSS and sitemap
+- Server-rendered home tag filter: `tags`/`tag_mode` query state + `X-Huginn-Fragment` home updates (OR/AND, preserved URL/share state, `#latest` scroll anchor)
 - Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
 - Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus installable template-only theme packages stored in SQLite
 - Theme CLI: `muninn theme init|check|pack|install|list|activate|preview`
@@ -70,7 +71,7 @@ If you forget the local admin password, reset it from the CLI:
 ./build/app user reset-password <username> <new-password>
 ```
 
-The command updates the PBKDF2 password hash and revokes that user's sessions.
+The command updates the Argon2id password hash and revokes that user's sessions.
 
 ### In-process telemetry
 
@@ -131,6 +132,9 @@ node tests/api_smoke.mjs ./build/app
 node tests/theme_smoke.mjs ./build/app
 node tests/storage_s3_test.mjs ./build/app
 sh tests/backup_smoke.sh
+node tests/telemetry_smoke.mjs ./build/app
+node tests/analytics_smoke.mjs ./build/app
+node tests/extensions_smoke.mjs ./build/app
 node tests/ui_smoke.mjs ./build/app   # requires Helium or HELIUM_BIN=<chromium path>
 scripts/visual_diff.sh --update tests/shots-baseline  # capture screenshot baseline
 scripts/visual_diff.sh tests/shots-baseline           # compare current UI against baseline (2% RMSE default; auto-skips other platforms unless VISUAL_ALLOW_PLATFORM_DIFF=1)
@@ -144,9 +148,11 @@ scripts/release.sh --deploy oulu0r                    # build + visual regressio
 | --- | --- |
 | `lib/` | Server-side app logic: SQLite schema, auth, stories, settings, themes, email, storage |
 | `src/` | `.hg` routes: public pages, auth, workspace, API endpoints, fragments |
-| `src/public/` | Client JS helpers (editor, interactions, media, presence, bootstrap) |
+| `src/public/` | Client JS entrypoints; modular source fragments live under `src/js/` and are inlined at build time via `// @include` |
+| `src/workspace/stories/` | `stories.hg` script fragments inlined via `// @include` |
 | `themes/` | Built-in embedded template theme packages |
-| `theme.css` | Shared public/base/editorial CSS compiled by Runes; built-in theme CSS lives under `themes/<slug>/theme.css` |
+| `theme.css`, `styles/` | Shared public/base/editorial CSS compiled by Runes (`theme.css` stitches `styles/*.css` with `@import`); built-in theme CSS lives under `themes/<slug>/theme.css` |
+| `packages/workspace/` | Workspace-only Runes theme package (CSS split under `styles/*.css`) |
 | `deploy/`, `Dockerfile`, `docker-compose.yml` | Deployment artifacts |
 | `scripts/` | Bootstrap, backup and restore scripts |
 | `tests/` | API, theme, storage, backup and UI smoke tests |

@@ -1,0 +1,44 @@
+/* Page transition curtain (article <-> index), ported from the editorial demo. */
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .curtain {
+	position: fixed;
+	inset: 0;
+	z-index: 500;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	background: var(--ochre);
+	background-image:
+		linear-gradient(to right, rgba(13, 13, 11, .12) 1px, transparent 1px),
+		linear-gradient(to bottom, rgba(13, 13, 11, .12) 1px, transparent 1px);
+	background-size: 48px 48px;
+	color: #0D0D0B;
+	clip-path: inset(100% 0 0 0);
+	pointer-events: none;
+	will-change: clip-path;
+}
+
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .curtain-label {
+	max-width: 12ch;
+	font-family: var(--font-serif);
+	font-size: clamp(36px, 7.8vw, 112px);
+	font-weight: 900;
+	line-height: .86;
+	letter-spacing: -.03em;
+	text-align: center;
+	text-transform: uppercase;
+	text-wrap: balance;
+	text-shadow: 5px 5px 0 var(--paper);
+}
+
+/* story attachment modules (extension-provided placement slots) */
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin-top: 18px; min-width: 0; }
+
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot > * { margin-bottom: 14px; }
+
+:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot > *:last-child { margin-bottom: 0; }
+
+@media (max-width: 1000px) {
+
+	:is(.theme-neobrutalism, .theme-swiss, .theme-marathon).site .story-module-slot { margin: 0 0 28px; }
+}
+

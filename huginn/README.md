@@ -12,6 +12,7 @@ Huginn is a pure-Odin full-stack reactive web framework. It combines a fine-grai
 - **GET route fragments**: soft navigation with opt-in layout refresh and layout-chain validation
 - **Forms, CSRF, sessions, RPC, SSE HMR**, gzip, ETag/fingerprinted assets and link prefetch
 - **Project CLI** (`huginc`): `init`, `build`, `dev`, `lsp`, `vendor`, dependency manifest/lock/local overrides
+- **Build-time source includes**: JS assets support `// @include "./partial.js"` (kept as one classic script, inlined before minify/gzip); `.hg` files support `// @include` in `<script>` and `<!-- @include -->` in `<template>`
 - **Runes + Andvari integration** for utility CSS and shadcn-style components
 - **In-process telemetry** (`huginn:telemetry` + optional `telemetry/middleware`): fixed IDs, span ring, edge histograms, traceparent-ready request middleware
 
@@ -75,7 +76,7 @@ See `examples/` for complete example projects and `docs/` for design notes (the 
 | Path | Purpose |
 | --- | --- |
 | `core/` | Signals, resources, binary/env helpers, form parsing, SFC-facing runtime API |
-| `dom/` | Client runtime (`huginn.js`), hydration, morphing, forms, navigation |
+| `dom/` | Client runtime (`huginn.js` entrypoint + `dom/js/` source fragments), hydration, morphing, forms, navigation |
 | `telemetry/` | Fixed-size in-process telemetry core and optional HTTP middleware |
 | `runtime/` | Sans-I/O runtime loop and drivers |
 | `server/` | HTTP, router, middleware, SSR, assets, sessions, RPC, form actions |

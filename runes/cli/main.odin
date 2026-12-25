@@ -72,11 +72,11 @@ main :: proc() {
 
 	theme_css := ""
 	if len(theme_path) > 0 {
-		data, err := os.read_entire_file(theme_path, context.allocator)
-		if err != nil {
-			fail(fmt.tprintf("cannot read theme %s: %v", theme_path, err))
+		expanded, ok, err := rbuild.expand_theme_imports(theme_path)
+		if !ok {
+			fail(fmt.tprintf("cannot read theme %s: %s", theme_path, err))
 		}
-		theme_css = string(data)
+		theme_css = expanded
 	}
 
 	scan, ok := rbuild.scan_content_dirs(content[:])

@@ -52,7 +52,10 @@ source_fingerprint_dir :: proc(dir: string, fp: ^Fingerprint, in_public := false
 			data, rerr := os.read_entire_file(e.fullpath, context.allocator)
 			if rerr != nil do continue
 			if is_hg {
-				comp, serr := sfc.split_component(string(data))
+				expanded, xok := expand_hg_includes(e.fullpath, context.allocator)
+				text := xok ? expanded : string(data)
+				if xok do defer delete(expanded, context.allocator)
+				comp, serr := sfc.split_component(text)
 				if len(serr) == 0 {
 					fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
 					fp.code = fnv_mix(fp.code, transmute([]u8)comp.script)
@@ -61,7 +64,7 @@ source_fingerprint_dir :: proc(dir: string, fp: ^Fingerprint, in_public := false
 					fp.css = fnv_mix(fp.css, transmute([]u8)comp.style)
 				} else {
 					fp.code = fnv_mix(fp.code, transmute([]u8)e.name)
-					fp.code = fnv_mix(fp.code, data)
+					fp.code = fnv_mix(fp.code, transmute([]u8)text)
 				}
 			} else if is_css_file {
 				fp.css = fnv_mix(fp.css, transmute([]u8)e.name)

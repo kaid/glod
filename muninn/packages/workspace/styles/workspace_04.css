@@ -1,0 +1,586 @@
+/* shared editor layout (write stories and Pages) */
+
+
+
+
+
+
+
+.editor-actions button[disabled] { opacity: .4; cursor: default; }
+
+.editor-title::placeholder { color: #c6c8ca; }
+
+.editor-subtitle::placeholder { color: #c6c8ca; }
+
+
+
+
+
+
+.editor-icon-btn:hover:not(:disabled) { background: var(--hover); }
+.editor-icon-btn:disabled { opacity: .38; cursor: default; }
+
+
+
+.editor-wysiwyg:empty::before { content: attr(data-placeholder); color: #c6c8ca; pointer-events: none; }
+
+
+
+.slash-item .icon { width: 18px; height: 18px; color: var(--text-muted); }
+.slash-item:hover, .slash-item.is-active { background: var(--hover); }
+
+.selection-toolbar button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
+.selection-toolbar button:hover, .selection-toolbar button.is-active { background: rgba(255,255,255,.26); color: #fff; }
+.selection-toolbar button.is-mixed { background: rgba(255,255,255,.14); color: #fff; }
+
+
+.link-input::placeholder { color: rgba(255,255,255,.55); }
+.link-popover button { border: 0; border-radius: 6px; background: rgba(255,255,255,.14); color: #fff; font: 600 12px var(--sans); padding: 7px 9px; cursor: pointer; }
+.link-popover button:hover { background: rgba(255,255,255,.24); }
+
+.image-toolbar button { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: 600 12px var(--sans); padding: 6px 9px; cursor: pointer; }
+.image-toolbar button:hover { background: rgba(255,255,255,.16); }
+
+
+@media (max-width: 640px) { .editor-actions { margin-left: 0; width: 100%; } }
+
+/* shared workspace list header/row structure (Stories, Pages) */
+.stories-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.stories-kicker { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+.stories-title { font-family: var(--serif); font-size: clamp(30px, 4vw, 40px); margin: 4px 0 6px; letter-spacing: -0.02em; }
+.stories-sub { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.stories-head-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.stories-list { margin: 0; }
+.stories-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
+.stories-main { flex: 1; min-width: 200px; }
+.stories-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.stories-title-link { text-decoration: none; color: inherit; }
+.stories-excerpt { color: var(--text-muted); margin: 0; font-family: var(--serif); font-size: 16px; line-height: 1.5; }
+
+.story-date { font-size: 13px; color: var(--text-muted); }
+
+
+
+.story-actions-trigger:hover { background: var(--hover); }
+
+
+
+.story-menu-item:hover { background: var(--hover); }
+
+.confirm-copy { margin: 0; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; margin: 0; }
+.status-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
+.status-draft { background: var(--hover); color: var(--ink-soft); }
+.status-published { background: var(--accent-soft); color: var(--accent-dark); }
+.status-pinned { background: #e8f0ff; color: #1d4ed8; }
+@media (max-width: 640px) { .stories-row { flex-direction: column; align-items: flex-start; } .stories-head { flex-direction: column; align-items: flex-start; } .story-actions { width: 100%; } }
+
+/* editor */
+.admin-content .editor-topbar { border-bottom: var(--admin-b); margin-bottom: 18px; padding-bottom: 12px; }
+.admin-content .editor-title {
+	font-family: var(--admin-display);
+	font-weight: 665;
+	font-size: clamp(30px, 4vw, 42px);
+	letter-spacing: -0.04em;
+	line-height: 1.08;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.admin-content .editor-subtitle {
+	font-family: var(--admin-sans);
+	font-size: 18px;
+	color: var(--admin-ink-50);
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.admin-content .editor-title::placeholder,
+.admin-content .editor-subtitle::placeholder { color: rgba(13, 13, 11, .28); }
+.admin-content .editor-meta-row { border-bottom: 1.5px solid var(--admin-ink); padding-bottom: 12px; }
+.admin-content .editor-status,
+.admin-content .editor-words { font-family: var(--admin-mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.admin-content .editor-status { color: var(--admin-blue); }
+.admin-content .editor-tags-label { font-family: var(--admin-mono); font-size: 9px; letter-spacing: .1em; color: var(--admin-ink-50); }
+.admin-content .editor-icon-btn { border-radius: 0; }
+.admin-content .editor-cover { border: var(--admin-b); border-radius: 0; background: var(--admin-panel-2); }
+.admin-content .editor-wysiwyg {
+	font-family: var(--admin-sans);
+	font-size: 17px;
+	line-height: 1.7;
+	color: var(--admin-ink);
+}
+.admin-content .editor-wysiwyg h2 { font-family: var(--admin-sans); font-weight: 665; letter-spacing: -.03em; }
+.admin-content .editor-wysiwyg h3 { font-family: var(--admin-sans); font-weight: 650; letter-spacing: -.02em; }
+.admin-content .slash-menu,
+.admin-content [data-editor-slash-menu] {
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel);
+	box-shadow: none;
+}
+.admin-content .editor-presence,
+.admin-content .presence-lease {
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel-2);
+	color: var(--admin-ink);
+	box-shadow: none;
+}
+
+/* dialogs, sheets, popovers in workspace */
+.admin-shell [data-slot="dialog-content"],
+.admin-shell [data-slot="sheet-content"],
+.admin-shell dialog::backdrop { box-shadow: none; }
+.admin-shell [data-slot="dialog-content"],
+.admin-shell [data-slot="sheet-content"] {
+	border: var(--admin-b);
+	border-radius: 0;
+	background: var(--admin-panel);
+	color: var(--admin-ink);
+	font-family: var(--admin-sans);
+}
+.admin-content a { color: inherit; }
+.admin-content a:not([class]) { color: var(--admin-blue); }
+
+@media (max-width: 1100px) {
+	.admin-content .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+	.admin-content .stat-grid { grid-template-columns: 1fr; }
+}
+
+/* Workspace admin follow-ups: explicit light-on-ink text, marker shapes,
+   and borderless editor title/subtitle inputs. */
+.admin-shell .admin-topbar-write,
+.admin-shell .admin-nav-link.is-active,
+.admin-shell .admin-side-link.is-active { color: #F3F0E7; }
+.admin-shell .admin-topbar-write { background: #0D0D0B; }
+.admin-shell .admin-topbar-write:hover { background: #1E3AE0; color: #FFFFFF; }
+.admin-shell .admin-nav-group:nth-child(2) .admin-nav-link::before { border-radius: 50%; }
+.admin-shell .admin-nav-group:nth-child(3) .admin-nav-link::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.admin-content .editor-title,
+.admin-content .editor-subtitle {
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	outline: none;
+}
+.admin-content .editor-title:focus,
+.admin-content .editor-subtitle:focus { outline: none; border: 0; }
+.admin-content .admin-command-wrap [data-andvari-command-list] { max-height: 210px; }
+
+/* Workspace admin refinements: page header rule for generic header wrappers,
+   overview two-column dashboard and status panel. */
+.admin-content .admin-wrap > .flex.items-end.justify-between,
+.admin-content .bookmarks-wrap > .flex.items-end.justify-between,
+.admin-content > .flex.items-end.justify-between,
+.admin-content .users-wrap > .users-head {
+	border-bottom: var(--admin-b);
+	padding-bottom: 14px;
+	margin-bottom: 16px;
+}
+.admin-content .admin-wrap > .flex.items-end.justify-between .text-sm.text-muted-foreground,
+.admin-content .bookmarks-wrap > .flex.items-end.justify-between .text-sm.text-muted-foreground {
+	font-family: var(--admin-mono);
+	font-size: 9px;
+	text-transform: uppercase;
+	letter-spacing: .06em;
+}
+.admin-content .admin-dash-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 340px;
+	gap: 14px;
+	align-items: start;
+	margin-top: 14px;
+}
+.admin-content .admin-dash-grid .admin-command-wrap { margin-top: 0; }
+.admin-content .admin-command-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 11px 14px;
+	border-bottom: var(--admin-b);
+	background: var(--admin-panel-2);
+}
+.admin-content .admin-command-head .admin-command-label { display: inline; padding: 0; border: 0; background: transparent; }
+.admin-content .admin-panel-idx {
+	font-family: var(--admin-mono);
+	font-size: 9px;
+	font-weight: 500;
+	letter-spacing: .1em;
+	color: var(--admin-ink-50);
+}
+.admin-content .admin-status-panel {
+	border: var(--admin-b);
+	background: var(--admin-panel);
+}
+.admin-content .admin-status-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 11px 14px;
+	border-bottom: var(--admin-b);
+	background: var(--admin-panel-2);
+}
+.admin-content .admin-status-head h2 {
+	margin: 0;
+	font-family: var(--admin-sans);
+	font-size: 13px;
+	font-weight: 650;
+	letter-spacing: .01em;
+	color: var(--admin-ink);
+}
+.admin-content .admin-status-body { padding: 2px 14px 4px; }
+.admin-content .admin-status-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: var(--admin-hair);
+}
+.admin-content .admin-status-row:last-child { border-bottom: 0; }
+.admin-content .admin-status-row span {
+	font-family: var(--admin-mono);
+	font-size: 9px;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: var(--admin-ink-50);
+}
+.admin-content .admin-status-row strong {
+	font-family: var(--admin-sans);
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--admin-ink);
+	text-align: right;
+}
+@media (max-width: 1000px) {
+	.admin-content .admin-dash-grid { grid-template-columns: 1fr; }
+}
+
+/* Workspace admin polish: compact editor action buttons and avoid double
+   borders when an EmptyState is followed by an empty list container. */
+.admin-content .editor-actions { gap: 6px; }
+.admin-content .editor-actions a,
+.admin-content .editor-actions button:not(.bg-primary):not(.bg-destructive) {
+	display: inline-flex;
+	align-items: center;
+	height: 32px;
+	padding: 0 10px;
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel);
+	color: var(--admin-ink);
+	box-shadow: none;
+	font-family: var(--admin-sans);
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: none;
+}
+.admin-content .editor-actions a:hover,
+.admin-content .editor-actions button:not(.bg-primary):not(.bg-destructive):hover {
+	background: var(--admin-ochre);
+	color: var(--admin-ink);
+}
+.admin-content .editor-actions button.bg-primary {
+	height: 32px;
+	padding: 0 12px;
+	font-size: 12px;
+}
+.admin-content .admin-empty + .comment-list,
+.admin-content .admin-empty + .report-list,
+.admin-content .admin-empty + .notif-list,
+.admin-content .admin-empty + .tag-list,
+.admin-content .admin-empty + .bookmark-list,
+.admin-content .admin-empty + .stories-list,
+.admin-content .admin-empty + .media-grid { display: none; }
+
+/* Workspace admin polish: square tag chips and flat editor floating toolbars. */
+.admin-content [data-slot="tag-input"] {
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel);
+	box-shadow: none;
+	min-height: 34px;
+}
+.admin-content [data-slot="tag"] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	line-height: 1;
+	border: 1px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-ochre);
+	color: var(--admin-ink);
+	font-family: var(--admin-mono);
+	font-size: 9px;
+	font-weight: 500;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	padding: 2px 4px 2px 7px;
+}
+.admin-content [data-slot="tag"] > span {
+	display: inline-flex;
+	align-items: center;
+	line-height: 1;
+}
+.admin-content [data-tag-remove] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--admin-ink);
+	font-family: var(--admin-mono);
+	font-size: 12px;
+	line-height: 1;
+	opacity: .7;
+}
+.admin-content [data-tag-remove]:hover { opacity: 1; }
+.admin-content [data-slot="tag-input-field"] { font-family: var(--admin-sans); font-size: 12px; }
+.admin-content .selection-toolbar,
+.admin-content .image-toolbar,
+.admin-content .link-popover {
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-ink);
+	color: var(--admin-rail);
+	box-shadow: none;
+	font-family: var(--admin-sans);
+}
+.admin-content .selection-toolbar button,
+.admin-content .image-toolbar button,
+.admin-content .link-popover button {
+	border-radius: 0;
+	font-family: var(--admin-sans);
+}
+.admin-content .image-toolbar button:hover,
+.admin-content .selection-toolbar button:hover { background: rgba(243, 240, 231, .18); }
+
+/* Workspace admin feedback fixes: icons instead of duplicate nav bullets,
+   flush single-border input groups/search/tag input, Neobrutalism command palette,
+   aligned header controls, audit table vertical centering and editor drag handle room. */
+.admin-shell .admin-nav-link::before,
+.admin-shell .admin-nav-link.is-active::before { content: none; display: none; }
+.admin-shell .admin-nav-link .icon,
+.admin-shell .admin-nav-link.is-active .icon { display: inline-block; width: 14px; height: 14px; opacity: .65; }
+.admin-shell .admin-nav-link.is-active .icon { opacity: .9; }
+
+.admin-content .tag-search-form {
+	border: 0;
+	background: transparent;
+	padding: 0;
+}
+.admin-content [data-slot="input-group"],
+.admin-content [data-slot="search-input"] {
+	border: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-panel);
+	box-shadow: none;
+	padding: 0;
+	gap: 0;
+	height: 36px;
+	overflow: hidden;
+}
+.admin-content [data-slot="input-group"]:focus-within,
+ border-color: var(--admin-ink); box-shadow: none; outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
+.admin-content [data-slot="input-group-input"],
+.admin-content [data-slot="search-input-field"],
+.admin-content [data-slot="tag-input-field"] {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	outline: none;
+	height: 100%;
+	padding: 0 10px;
+	width: 100%;
+	font-family: var(--admin-sans);
+	font-size: 12.5px;
+	color: var(--admin-ink);
+}
+.admin-content [data-slot="input-group-button"],
+.admin-content [data-slot="search-input-button"] {
+	height: 100%;
+	margin: 0;
+	padding: 0 12px;
+	border: 0;
+	border-left: 1.5px solid var(--admin-ink);
+	border-radius: 0;
+	background: var(--admin-ink);
+	color: var(--admin-rail);
+	box-shadow: none;
+	font-family: var(--admin-mono);
+	font-size: 9.5px;
+	font-weight: 500;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+.admin-content [data-slot="input-group-button"]:hover,
+.admin-content [data-slot="search-input-button"]:hover { background: var(--admin-blue); color: #fff; opacity: 1; }
+.admin-content [data-slot="tag-input"] { padding: 4px 8px; }
+.admin-content [data-slot="tag-input-field"] { padding: 0 2px; height: 26px; flex: 1; }
+
+.admin-content .stories-head-actions { align-items: center; gap: 10px; }
+.admin-content .stories-head-actions .bg-primary {
+	height: 36px;
+	display: inline-flex;
+	align-items: center;
+	padding: 0 14px;
+	font-size: 12.5px;
+	line-height: 1;
+}
+.admin-content .stories-scope-link:focus { outline: none; box-shadow: none; }
+.admin-content .stories-scope-link:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
+
+.admin-root #command-dialog[data-andvari-dialog] { width: min(560px, calc(100vw - 32px)); }
+.admin-root #command-dialog::backdrop { background: rgba(13, 13, 11, .42); backdrop-filter: none; }
+.admin-root #command-dialog [data-slot="dialog-content"] {
+	border: 2px solid #0D0D0B;
+	border-radius: 0;
+	background: #F8F6EF;
+	box-shadow: none;
+	padding: 0;
+	color: #0D0D0B;
+	font-family: 'Inter', 'Helvetica Neue', Arial, 'PingFang SC', 'Noto Sans SC', sans-serif;
+	animation: none;
+}
+.admin-root #command-dialog [data-slot="dialog-header"] { padding: 0; }
+.admin-root #command-dialog [data-slot="dialog-title"] {
+	margin: 0;
+	padding: 12px 14px;
+	border-bottom: 0;
+	background: #F1EDE0;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+	font-size: 14px;
+	font-weight: 650;
+	letter-spacing: 0;
+	color: #0D0D0B;
+}
+.admin-root #command-dialog [data-slot="dialog-close"] {
+	top: 10px;
+	right: 10px;
+	width: 26px;
+	height: 26px;
+	border: 1.5px solid #0D0D0B;
+	border-radius: 0;
+	background: #F8F6EF;
+	color: #0D0D0B;
+	font-size: 16px;
+	opacity: 1;
+}
+.admin-root #command-dialog [data-slot="dialog-close"]:hover { background: #F7C41A; }
+.admin-root #command-dialog [data-slot="dialog-body"] { margin: 0; padding: 0; color: #0D0D0B; font-size: 13px; line-height: 1.5; }
+.admin-root #command-dialog [data-slot="dialog-footer"] { display: none; }
+.admin-root #command-dialog [data-andvari-command] {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+}
+.admin-root #command-dialog [data-andvari-command] > div:first-child {
+	border-bottom: 0;
+	background: #F8F6EF;
+	padding: 0 12px;
+	gap: 8px;
+}
+.admin-root #command-dialog [data-andvari-command-input] {
+	height: 42px;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	outline: none;
+	box-shadow: none;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+	font-size: 13px;
+	color: #0D0D0B;
+}
+.admin-root #command-dialog [data-andvari-command-input]::placeholder { color: rgba(13, 13, 11, .5); }
+.admin-root #command-dialog [data-andvari-command-list] { padding: 0; max-height: 320px; }
+.admin-root #command-dialog [data-command-group] { padding: 0; }
+.admin-root #command-dialog [data-command-item] {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 8px 14px;
+	border-radius: 0;
+	font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+	font-size: 12.5px;
+	color: #0D0D0B;
+	outline: none;
+}
+.admin-root #command-dialog [data-command-item]:hover,
+.admin-root #command-dialog [data-command-item].bg-accent { background: #F7C41A; color: #0D0D0B; }
+.admin-root #command-dialog [data-command-item] span {
+	font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+	font-size: 9px;
+	letter-spacing: 0;
+	color: rgba(13, 13, 11, .52);
+}
+.admin-root #command-dialog [data-andvari-command-empty] { padding: 22px 14px; font-family: 'Inter', Arial, sans-serif; font-size: 12px; color: rgba(13, 13, 11, .52); }
+
+@media (max-width: 900px) {
+	.admin-content .editor-page { padding-left: 28px; }
+}
+
+/* Workspace focus treatment: no blue browser/ring outline; inputs blend with the
+   black 2px structure via an inset ink hairline, interactive controls use a
+   restrained ink focus-visible ring. */
+.admin-content [data-slot="input-group"] input:focus,
+.admin-content [data-slot="search-input"] input:focus,
+.admin-content [data-slot="tag-input-field"]:focus,
+.admin-content [data-slot="tag-input"] input:focus,
+.admin-content [data-slot="combobox-input"]:focus,
+.admin-content .editor-title:focus,
+.admin-content .editor-subtitle:focus,
+.admin-content [data-andvari-command-input]:focus {
+	outline: none;
+	box-shadow: none;
+	border: 0;
+}
+.admin-content [data-slot="tag-input"]:focus-within,
+.admin-content [data-slot="input-group"]:focus-within,
+.admin-content [data-slot="search-input"]:focus-within {
+	outline: none;
+	border-color: var(--admin-ink);
+	box-shadow: inset 0 0 0 1px var(--admin-ink);
+}
+.admin-content .stories-scope-link:focus,
+.admin-content .stories-scope-link:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--admin-ink); }
+.admin-content a:focus-visible,
+.admin-content button:focus-visible,
+.admin-content summary:focus-visible {
+	outline: 1.5px solid rgba(13, 13, 11, .38);
+	outline-offset: 2px;
+}
+.admin-root #command-dialog,
+.admin-root #command-dialog *:focus,
+.admin-root #command-dialog *:focus-visible,
+.admin-root #command-dialog *:focus-within { outline: none; box-shadow: none; }
+.admin-root #command-dialog [data-andvari-command] > div:first-child:focus-within {
+	outline: none;
+	box-shadow: none;
+}
+
+.admin-root #command-dialog [data-slot="dialog-close"] .icon { width: 14px; height: 14px; }
+.admin-shell [data-slot="dialog-close"] .icon,
+.admin-shell [data-slot="sheet-close"] .icon { width: 14px; height: 14px; }
+
+/* Keep settings General cards/alerts aligned with the page header width. */
+.admin-content .admin-settings-form { max-width: none; width: 100%; }
+
+/* Workspace empty states follow the square, hard-edged admin language. */
+.admin-content [data-slot="empty-state"],
+.admin-content .admin-empty {
+	border-radius: 0;
+}
+
