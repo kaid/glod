@@ -39,12 +39,11 @@ setup :: proc(ctx: ^State, props: Props) {
 			</div>
 			<button class={ctx.close_class} type="button" data-dialog-close="1" aria-label={ctx.close_label}><Icon name="x" size="sm" /></button>
 			<div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]"><slot /></div>
-			<div class="andvari-dialog-footer mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
+			<div class="andvari-dialog-footer empty:hidden mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><slot name="footer" /></div>
 		</div>
 	</dialog>
 </template>
 <style>
-dialog[data-andvari-dialog] { margin: auto; }
 dialog[data-andvari-dialog]::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
 @keyframes andvari-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes andvari-dialog-panel-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -53,5 +52,4 @@ dialog[data-andvari-dialog][open] > div { animation: andvari-dialog-panel-in .18
 @media (prefers-reduced-motion: reduce) {
 	dialog[data-andvari-dialog][open]::backdrop, dialog[data-andvari-dialog][open] > div { animation: none; }
 }
-.andvari-dialog-footer:empty { display: none; }
 </style>

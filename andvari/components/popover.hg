@@ -30,6 +30,3 @@ setup :: proc(ctx: ^State, props: Props) {
 		<div class={ctx.content_class}><slot /></div>
 	</details>
 </template>
-<style>
-details[data-andvari-popover] > summary::-webkit-details-marker { display: none; }
-</style>

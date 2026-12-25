@@ -12,7 +12,7 @@ app_collection = "muninn"
 app_path = "."
 
 [runes]
-content = "lib"
+content = "lib,themes"
 theme = "theme.css"
 
 [deps]

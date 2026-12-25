@@ -46,6 +46,3 @@ setup :: proc(ctx: ^State, props: Props) {
 		{/if}
 	</label>
 </template>
-<style>
-input:checked + .andvari-switch-track .andvari-switch-thumb { transform: translateX(1rem); }
-</style>

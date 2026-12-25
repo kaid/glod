@@ -214,7 +214,7 @@ tab_item_class :: proc(active := false, extra := "") -> string {
 }
 
 dropdown_class :: proc(extra := "") -> string {
-	return rune.cx("group relative inline-block text-left", extra)
+	return rune.cx("group relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
 }
 
 dropdown_trigger_class :: proc(extra := "") -> string {
@@ -222,7 +222,7 @@ dropdown_trigger_class :: proc(extra := "") -> string {
 }
 
 dropdown_menu_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-dropdown-menu hidden group-open:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md", extra)
+	return rune.cx("andvari-dropdown-menu hidden group-open:block absolute right-0 z-50 mt-2 min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md [&>a]:w-full [&>a]:text-left [&>button]:w-full [&>button]:text-left [&>form>button]:w-full [&>form>button]:text-left", extra)
 }
 
 toast_region_class :: proc(extra := "") -> string {
@@ -276,7 +276,7 @@ select_class :: proc(extra := "") -> string {
 }
 
 select_root_class :: proc(extra := "") -> string {
-	return rune.cx("relative w-full text-left", extra)
+	return rune.cx("relative w-full text-left [&>summary::-webkit-details-marker]:hidden [&_[data-select-list]>*]:block [&_[data-select-list]>*]:w-full", extra)
 }
 
 select_content_class :: proc(extra := "") -> string {
@@ -310,7 +310,7 @@ switch_track_class :: proc(extra := "") -> string {
 }
 
 switch_thumb_class :: proc(extra := "") -> string {
-	return rune.cx("andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform", extra)
+	return rune.cx("andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform [input:checked_+_.andvari-switch-track_&]:translate-x-4", extra)
 }
 
 table_class :: proc(extra := "") -> string {
@@ -322,7 +322,7 @@ pagination_class :: proc(extra := "") -> string {
 }
 
 popover_class :: proc(extra := "") -> string {
-	return rune.cx("relative inline-block text-left", extra)
+	return rune.cx("relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
 }
 
 popover_trigger_class :: proc(extra := "") -> string {
@@ -361,7 +361,7 @@ command_group_class :: proc(extra := "") -> string {
 }
 
 combobox_class :: proc(extra := "") -> string {
-	return rune.cx("relative inline-block text-left", extra)
+	return rune.cx("relative inline-block text-left [&>summary::-webkit-details-marker]:hidden", extra)
 }
 
 combobox_trigger_class :: proc(extra := "") -> string {

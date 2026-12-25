@@ -686,36 +686,20 @@ dialog[data-andvari-dialog][open] > div { animation: andvari-dialog-panel-in .18
 	dialog[data-andvari-dialog][open]::backdrop, dialog[data-andvari-dialog][open] > div { animation: none; }
 }
 
-.andvari-dialog-footer:empty { display: none; }
 
 
 /* andvari sheet.hg */
 dialog[data-andvari-sheet]::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
 
 
-/* andvari dropdown.hg */
-details[data-andvari-dropdown] > summary::-webkit-details-marker { display: none; }
-
-.andvari-dropdown-menu > a, .andvari-dropdown-menu > button, .andvari-dropdown-menu > form > button { width: 100%; text-align: left; }
 
 
-/* andvari combobox.hg */
-details[data-andvari-combobox] > summary::-webkit-details-marker { display: none; }
 
 
-/* andvari popover.hg */
-details[data-andvari-popover] > summary::-webkit-details-marker { display: none; }
 
 
-/* andvari select.hg */
-details[data-andvari-select] > summary::-webkit-details-marker { display: none; }
-
-details[data-andvari-select] [data-select-list] > huginn-island,
-details[data-andvari-select] [data-select-list] > [data-select-item] { display: block; width: 100%; }
 
 
-/* andvari switch.hg */
-input:checked + .andvari-switch-track .andvari-switch-thumb { transform: translateX(1rem); }
 
 
 /* Auth page base layout (unlayered app CSS; also robust in browsers without CSS cascade layers). */
