@@ -375,6 +375,19 @@ mark_static_children :: proc(node: ^T_Node, enabled: bool) {
 	for c in node.else_children do mark_static_children(c, enabled)
 }
 
+// Props identifiers in Odin cannot contain '-', so component attrs such as
+// data-dialog-open / aria-label map to data_dialog_open / aria_label.
+attr_prop_name :: proc(name: string) -> string {
+	if strings.index_byte(name, '-') < 0 do return name
+	b := strings.builder_make()
+	for i in 0..<len(name) {
+		ch := name[i]
+		if ch == '-' do strings.write_byte(&b, '_')
+		else do strings.write_byte(&b, ch)
+	}
+	return strings.to_string(b)
+}
+
 validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false, in_slot: bool = false, allow_slot_attr: bool = false, allow_child_in_each: bool = false) -> string {
 	if node.kind != .Slot && len(node.slot_name) > 0 && !allow_slot_attr {
 		return "slot=\"...\" is only allowed on direct children of a child component"
@@ -395,7 +408,7 @@ validate_tree :: proc(node: ^T_Node, ancestors: []string, in_each: bool = false,
 		}
 		for a in node.attrs {
 			if a.event do continue
-			if !is_ident(a.name) do return "invalid child component prop name"
+			if !is_ident(attr_prop_name(a.name)) do return "invalid child component prop name"
 		}
 		if len(node.children) > 0 {
 			if !node.child_has_slot do return "child component has children but no <slot />"
@@ -1729,7 +1742,7 @@ emit_ssr_child :: proc(sb: ^strings.Builder, node: ^T_Node, id: int) {
 		if a.event do continue
 		if !_first_attr do strings.write_string(sb, ", ")
 		_first_attr = false
-		strings.write_string(sb, a.name)
+		strings.write_string(sb, attr_prop_name(a.name))
 		strings.write_string(sb, " = ")
 		if a.is_dynamic {
 			strings.write_string(sb, a.value)
@@ -2065,6 +2078,12 @@ emit_ssr_node :: proc(sb: ^strings.Builder, node: ^T_Node, scope_attr: string, c
 				flush_chunk(sb, &chunk)
 				if is_bool_attr(a.name) {
 					strings.write_string(sb, "\t_write_bool_attr(sb, ")
+					write_odin_string(sb, a.name)
+					strings.write_string(sb, ", ")
+					strings.write_string(sb, a.value)
+					strings.write_string(sb, ")\n")
+				} else if strings.has_prefix(a.name, "data-") {
+					strings.write_string(sb, "\t_write_data_attr(sb, ")
 					write_odin_string(sb, a.name)
 					strings.write_string(sb, ", ")
 					strings.write_string(sb, a.value)
@@ -2412,6 +2431,17 @@ _write_val :: proc(sb: ^strings.Builder, v: any) {
 @(private="file")
 _write_attr_val :: proc(sb: ^strings.Builder, v: any) {
 	_esc_attr_write(sb, fmt.tprintf("%v", v))
+}
+
+@(private="file")
+_write_data_attr :: proc(sb: ^strings.Builder, name: string, v: any) {
+	_val := fmt.tprintf("%v", v)
+	if _val == "__HUGINN_OMIT__" do return
+	strings.write_byte(sb, ' ')
+	strings.write_string(sb, name)
+	strings.write_string(sb, "=\"")
+	_esc_attr_write(sb, _val)
+	strings.write_byte(sb, '"')
 }
 
 `)
@@ -3112,7 +3142,7 @@ emit_build_node :: proc(
 			if a.event do continue
 			if !first_prop do strings.write_string(sb, ", ")
 			first_prop = false
-			strings.write_string(sb, a.name)
+			strings.write_string(sb, attr_prop_name(a.name))
 			strings.write_string(sb, " = ")
 			if a.is_dynamic {
 				strings.write_string(sb, a.value)
@@ -4028,6 +4058,12 @@ _huginn_form_data :: proc(node: dom.DOM_Node) -> hg.Form_Data {
 			strings.write_string(&sb, "dom.set_html(b.node, hg.text(")
 			strings.write_string(&sb, replace_ctx(a.expr))
 			strings.write_string(&sb, "))\n}\n\n")
+		} else if strings.has_prefix(a.name, "data-") {
+			strings.write_string(&sb, "if _dv := hg.text(")
+			strings.write_string(&sb, replace_ctx(a.expr))
+			strings.write_string(&sb, "); _dv != \"__HUGINN_OMIT__\" { dom.set_attr(b.node, ")
+			write_odin_string(&sb, a.name)
+			strings.write_string(&sb, ", _dv) }\n}\n\n")
 		} else {
 			strings.write_string(&sb, "dom.set_attr(b.node, ")
 			write_odin_string(&sb, a.name)

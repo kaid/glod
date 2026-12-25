@@ -376,15 +376,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a class={ctx.story_links_class} href={ctx.history_href} data-editor-story-link="1" data-editor-history="1">History</a>
 					<a class={ctx.story_links_class} href={ctx.notes_href} data-editor-story-link="1" data-editor-notes="1">Notes</a>
 					<a class={ctx.story_links_class} href={ctx.team_href} data-editor-story-link="1" data-editor-team="1">Team</a>
-					<button class={ctx.btn_ghost} type="button" data-cover-trigger="1" data-ui-id="editor.cover">Cover</button>
-					<button class={ctx.btn_ghost} type="submit" name="intent" value="save" data-ui-id="editor.save">Save draft</button>
+					<Button label="Cover" variant="ghost" size="sm" type="button" data-cover-trigger="1" data-ui-id="editor.cover" />
+					<Button label="Save draft" variant="ghost" size="sm" type="submit" name="intent" value="save" data-ui-id="editor.save" />
 					{#if ctx.show_review}
-						<button class={ctx.btn_ghost} type="submit" name="intent" value="submit_review" data-ui-id="editor.submit_review">Submit for review</button>
+						<Button label="Submit for review" variant="ghost" size="sm" type="submit" name="intent" value="submit_review" data-ui-id="editor.submit_review" />
 					{/if}
 					{#if ctx.published}
-						<button class={ctx.btn_danger} type="submit" name="intent" value="unpublish" data-ui-id="editor.unpublish">Unpublish</button>
+						<Button label="Unpublish" variant="destructive" size="sm" type="submit" name="intent" value="unpublish" data-ui-id="editor.unpublish" />
 					{:else}
-						<button class={ctx.btn_primary} type="submit" name="intent" value="publish" data-ui-id="editor.publish">Publish</button>
+						<Button label="Publish" variant="default" size="sm" type="submit" name="intent" value="publish" data-ui-id="editor.publish" />
 					{/if}
 				</div>
 			</div>
@@ -401,9 +401,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">
 					<DateTimePicker id="editor-schedule" name="scheduled_at" value={ctx.scheduled_value} placeholder="Pick a date and time" extra_class="editor-schedule-picker" />
-					<button class={ctx.schedule_btn_class} type="submit" name="intent" value="schedule" data-ui-id="editor.schedule">Schedule</button>
+					<Button label="Schedule" variant="ghost" size="sm" extra_class="editor-schedule-btn" type="submit" name="intent" value="schedule" data-ui-id="editor.schedule" />
 					{#if ctx.is_scheduled}
-						<button class={ctx.schedule_btn_class} type="submit" name="intent" value="unschedule" data-ui-id="editor.unschedule">Unschedule</button>
+						<Button label="Unschedule" variant="ghost" size="sm" extra_class="editor-schedule-btn" type="submit" name="intent" value="unschedule" data-ui-id="editor.unschedule" />
 					{/if}
 				</div>
 				{/if}
@@ -419,9 +419,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="file" accept="image/*" data-cover-input="1" style="display:none" />
 			<input type="file" accept="image/*" data-image-input="1" style="display:none" />
 			<div class="editor-cover is-hidden" data-cover-preview="1"></div>
-			<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
-			<textarea class="editor-source" name="content_json" hidden="hidden" data-editor-content-json="1" value={ctx.content_json}></textarea>
-			<textarea class="editor-source" name="locked_preview" hidden="hidden" data-editor-locked-preview="1" value={ctx.locked_preview_html}></textarea>
+			<Textarea extra_class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body} />
+			<Textarea extra_class="editor-source" name="content_json" hidden="hidden" data-editor-content-json="1" value={ctx.content_json} />
+			<Textarea extra_class="editor-source" name="locked_preview" hidden="hidden" data-editor-locked-preview="1" value={ctx.locked_preview_html} />
 			<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Tell your story..."></div>
 			<div class="slash-menu is-hidden" data-slash-menu="1">
 				<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>
@@ -440,7 +440,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-sel="link" title="Link" aria-label="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
 			</div>
 			<div class="link-popover is-hidden" data-link-popover="1">
-				<input class="link-input" data-link-url="1" placeholder="https://…" />
+				<Input extra_class="link-input" data-link-url="1" placeholder="https://…" />
 				<button type="button" data-link-apply="1">Apply</button>
 				<button type="button" data-link-remove="1">Remove</button>
 			</div>

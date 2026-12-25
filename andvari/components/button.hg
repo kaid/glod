@@ -12,6 +12,22 @@ State :: struct {
 	title:       string,
 	aria_label:  string,
 	has_label:   bool,
+	data_dialog_open: string,
+	data_dialog_close: string,
+	data_confirm_id: string,
+	data_ui_id: string,
+	data_slash: string,
+	data_sel: string,
+	data_img_action: string,
+	data_link_apply: string,
+	data_link_remove: string,
+	data_avatar_pick: string,
+	data_avatar_remove: string,
+	data_editor_undo: string,
+	data_editor_redo: string,
+	data_cover_trigger: string,
+	data_copy_invite_link: string,
+	data_user_manage: string,
 }
 
 Props :: struct {
@@ -26,6 +42,22 @@ Props :: struct {
 	disabled:    string,
 	title:       string,
 	aria_label:  string,
+	data_dialog_open: string,
+	data_dialog_close: string,
+	data_confirm_id: string,
+	data_ui_id: string,
+	data_slash: string,
+	data_sel: string,
+	data_img_action: string,
+	data_link_apply: string,
+	data_link_remove: string,
+	data_avatar_pick: string,
+	data_avatar_remove: string,
+	data_editor_undo: string,
+	data_editor_redo: string,
+	data_cover_trigger: string,
+	data_copy_invite_link: string,
+	data_user_manage: string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -39,14 +71,30 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.title = props.title
 	ctx.aria_label = props.aria_label
 	ctx.has_label = len(props.label) > 0
+	ctx.data_dialog_open = len(props.data_dialog_open) > 0 ? props.data_dialog_open : "__HUGINN_OMIT__"
+	ctx.data_dialog_close = len(props.data_dialog_close) > 0 ? props.data_dialog_close : "__HUGINN_OMIT__"
+	ctx.data_confirm_id = len(props.data_confirm_id) > 0 ? props.data_confirm_id : "__HUGINN_OMIT__"
+	ctx.data_ui_id = len(props.data_ui_id) > 0 ? props.data_ui_id : "__HUGINN_OMIT__"
+	ctx.data_slash = len(props.data_slash) > 0 ? props.data_slash : "__HUGINN_OMIT__"
+	ctx.data_sel = len(props.data_sel) > 0 ? props.data_sel : "__HUGINN_OMIT__"
+	ctx.data_img_action = len(props.data_img_action) > 0 ? props.data_img_action : "__HUGINN_OMIT__"
+	ctx.data_link_apply = len(props.data_link_apply) > 0 ? props.data_link_apply : "__HUGINN_OMIT__"
+	ctx.data_link_remove = len(props.data_link_remove) > 0 ? props.data_link_remove : "__HUGINN_OMIT__"
+	ctx.data_avatar_pick = len(props.data_avatar_pick) > 0 ? props.data_avatar_pick : "__HUGINN_OMIT__"
+	ctx.data_avatar_remove = len(props.data_avatar_remove) > 0 ? props.data_avatar_remove : "__HUGINN_OMIT__"
+	ctx.data_editor_undo = len(props.data_editor_undo) > 0 ? props.data_editor_undo : "__HUGINN_OMIT__"
+	ctx.data_editor_redo = len(props.data_editor_redo) > 0 ? props.data_editor_redo : "__HUGINN_OMIT__"
+	ctx.data_cover_trigger = len(props.data_cover_trigger) > 0 ? props.data_cover_trigger : "__HUGINN_OMIT__"
+	ctx.data_copy_invite_link = len(props.data_copy_invite_link) > 0 ? props.data_copy_invite_link : "__HUGINN_OMIT__"
+	ctx.data_user_manage = len(props.data_user_manage) > 0 ? props.data_user_manage : "__HUGINN_OMIT__"
 }
 </script>
 <template>
 	<span class="button-root" style="display:contents">
 		{#if len(ctx.href) > 0}
-			<a class={ctx.class} href={ctx.href} title={ctx.title} aria-label={ctx.aria_label} data-slot="button">{ctx.label}</a>
+			<a class={ctx.class} href={ctx.href} title={ctx.title} aria-label={ctx.aria_label} data-slot="button" data-dialog-open={ctx.data_dialog_open} data-dialog-close={ctx.data_dialog_close} data-confirm-id={ctx.data_confirm_id} data-ui-id={ctx.data_ui_id} data-slash={ctx.data_slash} data-sel={ctx.data_sel} data-img-action={ctx.data_img_action} data-link-apply={ctx.data_link_apply} data-link-remove={ctx.data_link_remove} data-avatar-pick={ctx.data_avatar_pick} data-avatar-remove={ctx.data_avatar_remove} data-editor-undo={ctx.data_editor_undo} data-editor-redo={ctx.data_editor_redo} data-cover-trigger={ctx.data_cover_trigger} data-copy-invite-link={ctx.data_copy_invite_link}>{ctx.label}</a>
 		{:else}
-			<button class={ctx.class} type={ctx.button_type} name={ctx.name} value={ctx.value} disabled={ctx.disabled} title={ctx.title} aria-label={ctx.aria_label} data-slot="button">{ctx.label}</button>
+			<button class={ctx.class} type={ctx.button_type} name={ctx.name} value={ctx.value} disabled={ctx.disabled} title={ctx.title} aria-label={ctx.aria_label} data-slot="button" data-dialog-open={ctx.data_dialog_open} data-dialog-close={ctx.data_dialog_close} data-confirm-id={ctx.data_confirm_id} data-ui-id={ctx.data_ui_id} data-slash={ctx.data_slash} data-sel={ctx.data_sel} data-img-action={ctx.data_img_action} data-link-apply={ctx.data_link_apply} data-link-remove={ctx.data_link_remove} data-avatar-pick={ctx.data_avatar_pick} data-avatar-remove={ctx.data_avatar_remove} data-editor-undo={ctx.data_editor_undo} data-editor-redo={ctx.data_editor_redo} data-cover-trigger={ctx.data_cover_trigger} data-copy-invite-link={ctx.data_copy_invite_link}>{ctx.label}</button>
 		{/if}
 	</span>
 </template>

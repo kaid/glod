@@ -1031,8 +1031,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input type="hidden" name="filter" value="trash" />
 				<input type="hidden" name="return_href" value={ctx.current_href} />
 				<input type="hidden" name="intent" value="purge" />
-				<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
-				<button class={ctx.danger_class} type="submit">Delete forever</button>
+				<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
+				<Button label="Delete forever" variant="destructive" size="sm" type="submit" />
 			</form>
 		</Dialog>
 			</div>
@@ -1187,26 +1187,26 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </template>
 <style>
 
-.stories-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 
 
 
 
 
-.stories-scope-link { padding: 5px 11px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); text-decoration: none; }
+
+
 .stories-scope-link:hover { color: var(--ink); }
 .stories-scope-link.is-active { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
 
 .admin-error { border: 1px solid #f0b4ae; background: #fff1ef; color: var(--danger); border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
-.admin-flash { border: 1px solid #a7d7a5; background: #f0fbf0; color: #146c12; border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 14px; }
+
 .lib-tabs { margin-bottom: 14px; }
 
 
-.stories-filter-submit { height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; }
+
 .stories-filter-submit:hover { background: var(--hover); }
 
 
-.stories-filter-chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); color: var(--ink-soft); font-size: 12px; text-decoration: none; }
+
 .stories-filter-chip:hover { background: var(--hover); color: var(--ink); }
 .stories-filter-chip strong { font-weight: 600; color: var(--ink); }
 
@@ -1215,26 +1215,24 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.stories-saved-view-link { padding: 4px 4px 4px 10px; color: var(--ink); text-decoration: none; font-size: 12px; font-weight: 500; }
+
 .stories-saved-view-link:hover { color: var(--accent-dark); }
 
-.stories-saved-view-delete-btn { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 4px 8px 4px 4px; }
+
 .stories-saved-view-delete-btn:hover { color: var(--danger); }
 
 
-.stories-saved-view-save { height: 32px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
-.stories-saved-view-save:hover { background: var(--hover); }
-.bulk-form { margin: 0 0 10px; }
 
-.bulk-select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); cursor: pointer; }
+.stories-saved-view-save:hover { background: var(--hover); }
+
+
+
 .bulk-select-all input, .stories-select input { width: 14px; height: 14px; accent-color: var(--accent-dark); cursor: pointer; }
-.bulk-count { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+
 .bulk-form.has-selection .bulk-count { color: var(--ink); font-weight: 600; }
-.stories-bulk-btn { height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 12px var(--sans); cursor: pointer; }
+
 .stories-bulk-btn:hover { background: var(--hover); }
 
-.stories-row { display: flex; gap: 16px; align-items: center; border-bottom: 1px solid var(--line); padding: 20px 0; flex-wrap: wrap; }
-.stories-select { display: inline-flex; align-items: center; flex-shrink: 0; }
 
 
 
@@ -1244,7 +1242,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.stories-title-link { text-decoration: none; color: inherit; }
+
+
+
 .my-title, .admin-story-title { font-family: var(--serif); font-size: 24px; margin: 0; letter-spacing: -0.02em; }
 .my-title.is-muted { color: var(--text-muted); }
 .my-title-link:hover .my-title, .stories-title-link:hover .admin-story-title { color: var(--accent-dark); }

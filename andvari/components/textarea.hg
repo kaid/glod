@@ -11,6 +11,10 @@ State :: struct {
 	required:    bool,
 	disabled:    bool,
 	readonly:    bool,
+	hidden:      bool,
+	data_editor_source: string,
+	data_editor_content_json: string,
+	data_editor_locked_preview: string,
 }
 
 Props :: struct {
@@ -23,6 +27,10 @@ Props :: struct {
 	required:    string,
 	disabled:    string,
 	readonly:    string,
+	hidden:      string,
+	data_editor_source: string,
+	data_editor_content_json: string,
+	data_editor_locked_preview: string,
 }
 
 setup :: proc(ctx: ^State, props: Props) {
@@ -35,10 +43,14 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.required = props.required == "true" || props.required == "required" || props.required == "1"
 	ctx.disabled = props.disabled == "true" || props.disabled == "disabled" || props.disabled == "1"
 	ctx.readonly = props.readonly == "true" || props.readonly == "readonly" || props.readonly == "1"
+	ctx.hidden = props.hidden == "true" || props.hidden == "hidden" || props.hidden == "1"
+	ctx.data_editor_source = len(props.data_editor_source) > 0 ? props.data_editor_source : "__HUGINN_OMIT__"
+	ctx.data_editor_content_json = len(props.data_editor_content_json) > 0 ? props.data_editor_content_json : "__HUGINN_OMIT__"
+	ctx.data_editor_locked_preview = len(props.data_editor_locked_preview) > 0 ? props.data_editor_locked_preview : "__HUGINN_OMIT__"
 }
 </script>
 <template>
-	<textarea class={ctx.class} id={ctx.id} name={ctx.name} rows={ctx.rows} placeholder={ctx.placeholder} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} data-slot="textarea">{ctx.value}</textarea>
+	<textarea class={ctx.class} id={ctx.id} name={ctx.name} rows={ctx.rows} placeholder={ctx.placeholder} required={ctx.required} disabled={ctx.disabled} readonly={ctx.readonly} hidden={ctx.hidden} data-slot="textarea" data-editor-source={ctx.data_editor_source} data-editor-content-json={ctx.data_editor_content_json} data-editor-locked-preview={ctx.data_editor_locked_preview}>{ctx.value}</textarea>
 </template>
 <style>
 </style>

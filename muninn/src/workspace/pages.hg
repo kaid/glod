@@ -249,8 +249,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
 					<input type="hidden" name="id" value="" data-confirm-id="1" />
 					<input type="hidden" name="intent" value="delete" />
-					<button class={ctx.ghost_class} type="button" data-dialog-close="1">Cancel</button>
-					<button class={ctx.danger_class} type="submit">Delete page</button>
+					<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
+					<Button label="Delete page" variant="destructive" size="sm" type="submit" />
 				</form>
 			</Dialog>
 		{:else}
@@ -271,8 +271,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if ctx.is_published}
 								<a class={ctx.secondary_class} href={ctx.public_href} target="_blank" rel="noopener">View page ↗</a>
 							{/if}
-							<button class={ctx.secondary_class} type="submit" name="intent" value="save_draft" data-ui-id="page.editor.save">Save draft</button>
-							<button class={ctx.primary_class} type="submit" name="intent" value="publish" data-ui-id="page.editor.publish">{ctx.publish_label}</button>
+							<Button label="Save draft" variant="outline" size="default" type="submit" name="intent" value="save_draft" data-ui-id="page.editor.save" />
+							<Button label={ctx.publish_label} variant="default" size="default" type="submit" name="intent" value="publish" data-ui-id="page.editor.publish" />
 							{#if !ctx.is_new}
 								<button class="editor-icon-btn page-delete-trigger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={ctx.id_raw} title="Delete page" aria-label="Delete page"><Icon name="trash" size="sm" /></button>
 							{/if}
@@ -292,7 +292,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</div>
 					</div>
 					<input type="file" accept="image/*" data-image-input="1" style="display:none" />
-					<textarea class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body}></textarea>
+					<Textarea extra_class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body} />
 					<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Write the page..."></div>
 					<div class="slash-menu is-hidden" data-slash-menu="1">
 						<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>
@@ -311,7 +311,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<button type="button" data-sel="link" title="Link" aria-label="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
 					</div>
 					<div class="link-popover is-hidden" data-link-popover="1">
-						<input class="link-input" data-link-url="1" placeholder="https://…" />
+						<Input extra_class="link-input" data-link-url="1" placeholder="https://…" />
 						<button type="button" data-link-apply="1">Apply</button>
 						<button type="button" data-link-remove="1">Remove</button>
 					</div>
@@ -340,7 +340,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <style>
 .pages-slug::before { content: "/p/"; }
 
-.editor-page-slug { flex: 1 1 160px; min-width: 120px; height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font: 500 13px var(--sans); border-radius: 6px; }
+
 .editor-page-slug:focus { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
 
 
