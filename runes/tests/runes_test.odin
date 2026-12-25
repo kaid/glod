@@ -259,3 +259,23 @@ test_object_fit_utilities :: proc(t: ^testing.T) {
 	testing.expect(t, strings.contains(res.css, "object-fit: cover"))
 	testing.expect(t, strings.contains(res.css, "object-position: center"))
 }
+
+@(test)
+test_more_shadcn_variants :: proc(t: ^testing.T) {
+	res := rbuild.generate_css([]string{
+		"group-has-[>img]:block",
+		"peer-has-[>img]:hidden",
+		"not-last:mb-0",
+		"not-hover:opacity-70",
+		"not-data-[state=open]:hidden",
+		"min-[600px]:flex",
+		"max-[900px]:hidden",
+	}, rbuild.Generate_Options{unlayered_utilities = true})
+	testing.expect(t, strings.contains(res.css, ".group:has(>img) "))
+	testing.expect(t, strings.contains(res.css, ".peer:has(>img) ~ "))
+	testing.expect(t, strings.contains(res.css, ":not(:last-child)"))
+	testing.expect(t, strings.contains(res.css, ":not(:hover)"))
+	testing.expect(t, strings.contains(res.css, ":not([data-state=\"open\"])"))
+	testing.expect(t, strings.contains(res.css, "@media (min-width: 600px)"))
+	testing.expect(t, strings.contains(res.css, "@media (max-width: 900px)"))
+}

@@ -246,6 +246,67 @@ apply_modifier :: proc(mod: string, prefix: ^strings.Builder, suffix: ^strings.B
 		state_rank^ = max(state_rank^, 1)
 		return true
 	}
+	if strings.has_prefix(mod, "group-has-") {
+		inner, ok := arbitrary_selector_inner(mod[len("group-has-"):])
+		if !ok do return false
+		strings.write_string(prefix, fmt.aprintf(".group:has(%s) ", inner))
+		state_rank^ = max(state_rank^, 1)
+		return true
+	}
+	if strings.has_prefix(mod, "peer-has-") {
+		inner, ok := arbitrary_selector_inner(mod[len("peer-has-"):])
+		if !ok do return false
+		strings.write_string(prefix, fmt.aprintf(".peer:has(%s) ~ ", inner))
+		state_rank^ = max(state_rank^, 2)
+		return true
+	}
+	if strings.has_prefix(mod, "not-") {
+		rest := mod[len("not-"):]
+		pseudo := ""
+		ok := true
+		switch rest {
+		case "hover", "focus", "focus-visible", "focus-within", "active", "disabled", "checked",
+		     "visited", "placeholder-shown", "required", "valid", "invalid", "read-only", "empty",
+		     "enabled", "selected", "indeterminate", "autofill", "read-write", "user-valid",
+		     "user-invalid", "in-range", "out-of-range":
+			pseudo = fmt.aprintf(":not(:%s)", rest)
+		case "first": pseudo = ":not(:first-child)"
+		case "last": pseudo = ":not(:last-child)"
+		case "odd": pseudo = ":not(:nth-child(odd))"
+		case "even": pseudo = ":not(:nth-child(even))"
+		case "open": pseudo = ":not([open])"
+		case:
+			if strings.has_prefix(rest, "data-") {
+				if sel, qok := attr_query_selector("data-", rest[len("data-"):]); qok {
+					pseudo = fmt.aprintf(":not(%s)", sel)
+				} else {
+					ok = false
+				}
+			} else if strings.has_prefix(rest, "aria-") {
+				if sel, qok := attr_query_selector("aria-", rest[len("aria-"):]); qok {
+					pseudo = fmt.aprintf(":not(%s)", sel)
+				} else {
+					ok = false
+				}
+			} else {
+				ok = false
+			}
+		}
+		if !ok do return false
+		strings.write_string(suffix, pseudo)
+		state_rank^ = max(state_rank^, 1)
+		return true
+	}
+	if strings.has_prefix(mod, "min-") || strings.has_prefix(mod, "max-") {
+		is_min := strings.has_prefix(mod, "min-")
+		raw := mod[is_min ? len("min-") : len("max-"):]
+		inner, ok := arbitrary_selector_inner(raw)
+		if !ok do return false
+		if len(inner) == 0 do return false
+		q := fmt.aprintf("@media (%s-width: %s)", is_min ? "min" : "max", inner)
+		set_media(is_min ? 6 : 15, q, media_level, media_query)
+		return true
+	}
 	if strings.has_prefix(mod, "data-") {
 		sel, ok := attr_query_selector("data-", mod[len("data-"):])
 		if !ok do return false
