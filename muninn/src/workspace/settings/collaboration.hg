@@ -454,8 +454,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.permission-col h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.permission-col p { margin: 0; font-size: 12px; color: var(--text-muted); line-height: 1.55; }
 
 
 
@@ -471,7 +469,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.user-manage-btn:hover { background: var(--hover); }
+
+
+
 
 
 
@@ -522,9 +522,5 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-@media (max-width: 760px) {
-.email-settings-form { grid-template-columns: 1fr; }
-.invite-row .invite-actions { margin-left: 0; }
-	.users-wrap .permission-grid { grid-template-columns: 1fr; }
-}
+
 </style>

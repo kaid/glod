@@ -359,14 +359,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.comment-filter-submit:hover { background: var(--hover); }
-
-
-
-.comment-filter-chip:hover { background: var(--hover); color: var(--ink); }
-
-
-.comment-bulk-btn:hover { background: var(--hover); }
 
 
 
@@ -380,7 +372,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-@media (max-width: 640px) {
-	.comment-row { flex-direction: column; gap: 8px; }
-}
+
+
+
+
+
+
+
+
+
 </style>

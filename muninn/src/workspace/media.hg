@@ -295,7 +295,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.media-upload-btn:hover { background: color-mix(in srgb, var(--primary, #0f172a) 90%, transparent); }
+
 
 
 
@@ -303,9 +303,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 .media-sort { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .media-sort { background: var(--muted, var(--hover)); padding: 3px; border-radius: 8px; gap: 2px; }
-.media-sort .admin-sort-link { font-size: 13px; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 0; }
 
-.media-sort .admin-sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+
+
 
 
 

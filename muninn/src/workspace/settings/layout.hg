@@ -52,11 +52,4 @@ setup :: proc(ctx: ^State, props: Props) {
 		<div class="admin-settings-content"><slot /></div>
 	</div>
 </template>
-<style>
 
-
-
-.admin-settings-link:hover { background: var(--hover); color: var(--ink); }
-.admin-settings-link.is-active { background: var(--hover); color: var(--ink); }
-
-</style>

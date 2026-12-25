@@ -354,9 +354,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-.notif-bulk-btn:hover { background: var(--hover); }
-
-.notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
 
 
 
@@ -368,8 +365,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 
 
 
-@media (max-width: 640px) {
-	.notif-row { flex-direction: column; gap: 8px; }
-	.notif-search-input { width: 100%; }
-}
+
+
+
+
 </style>

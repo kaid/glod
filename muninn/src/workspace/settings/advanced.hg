@@ -93,16 +93,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .admin-settings-head { margin-bottom: 2px; }
 
 
-.admin-settings-sub { margin: 0; color: var(--text-muted); line-height: 1.5; font-size: 14px; }
+
 .admin-settings-card { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .admin-settings-section-title { margin: 0; font-family: var(--serif); font-size: 20px; }
 
-.admin-runtime-list div { display: flex; gap: 16px; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
 
-.admin-runtime-list dt { color: var(--text-muted); }
-.admin-runtime-list dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+
+
 .admin-settings-hint { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
 
 
-.admin-ops-link:hover { background: var(--hover); }
+
 </style>

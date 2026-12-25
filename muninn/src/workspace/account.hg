@@ -332,42 +332,4 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</form>
 	</div>
 </template>
-<style>
 
-
-
-
-
-
-
-.email-status.is-verified { background: #e8f5ec; color: #1d6b3b; }
-.email-status.is-unverified { background: #fff7e6; color: #9a5b00; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-.settings-form + .settings-form { margin-top: 22px; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-@media (max-width: 640px) { .settings-actions { flex-direction: column; align-items: stretch; } }
-</style>

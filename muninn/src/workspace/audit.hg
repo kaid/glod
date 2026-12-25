@@ -345,20 +345,4 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 	</div>
 </template>
-<style>
 
-
-
-
-
-
-.audit-filter-submit:hover { background: var(--hover); }
-
-
-
-.audit-filter-chip:hover { background: var(--hover); color: var(--ink); }
-
-
-
-.audit-table tbody tr:last-child { border-bottom: 0; }
-</style>
