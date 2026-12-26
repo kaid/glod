@@ -215,7 +215,8 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	cache := theme_runtime_get(slug)
 	if len(cache.err) > 0 || !cache.template.ok do return false
 	tpl := cache.template
-	if !(page_frag in tpl.fragments) do return false
+	sfc_def, has_sfc_page := server.theme_component_lookup(slug, page_frag)
+	if !has_sfc_page && !(page_frag in tpl.fragments) do return false
 	root_val := root
 	theme_prepare_root(&root_val, slug)
 	// Generic extension theme slots: each registered slot name is rendered once
@@ -244,7 +245,6 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	// A compile-time theme SFC component can replace a named page fragment.
 	// The legacy template layout still wraps it until the layout itself moves
 	// to SFC components.
-	sfc_def, has_sfc_page := server.theme_component_lookup(slug, page_frag)
 	sfc_style := ""
 	route_island := strings.builder_make()
 	if has_sfc_page {
@@ -273,7 +273,7 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	seen := make(map[string]bool)
 	used := make([dynamic]string)
 	theme_collect_fragments(&rc, "layout", &seen, &used)
-	theme_collect_fragments(&rc, page_frag, &seen, &used)
+	if !has_sfc_page do theme_collect_fragments(&rc, page_frag, &seen, &used)
 	for name in strings.split(extra_fragments, " ", context.allocator) {
 		n := strings.trim_space(name)
 		if len(n) > 0 && !seen[n] {
