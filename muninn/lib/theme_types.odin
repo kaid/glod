@@ -8,7 +8,7 @@ import "core:time"
 
 // ---------------------------------------------------------------------------
 // Theme packages: manifest, DB storage, validation, runtime compilation.
-// SQLite is authoritative for installed themes; built-ins live in app code.
+// Built-in and compile-time embedded themes live in app code / extension code.
 // ---------------------------------------------------------------------------
 
 Theme_Manifest :: struct {
@@ -24,29 +24,17 @@ Theme_Manifest :: struct {
 }
 
 Theme_Record :: struct {
-	id:              i64,
-	slug:            string,
-	name:            string,
-	version:         string,
-	description:     string,
-	extends:         string,
-	manifest:        string,
-	template_source: string,
-	template_hash:   string,
-	builtin:         bool,
+	slug:        string,
+	name:        string,
+	version:     string,
+	description: string,
+	extends:     string,
+	builtin:     bool,
 }
 
 Theme_Asset :: struct {
 	path:    string,
 	content: []u8,
-}
-
-Theme_Install_Data :: struct {
-	manifest:        Theme_Manifest,
-	manifest_text:   string,
-	template_source: string,
-	template_hash:   string,
-	assets:          [dynamic]Theme_Asset,
 }
 
 Theme_Cache :: struct {
@@ -232,14 +220,6 @@ atoi_simple :: proc(s: string) -> int {
 		if s[i] >= '0' && s[i] <= '9' do v = v * 10 + int(s[i] - '0')
 	}
 	return v
-}
-
-theme_path_join :: proc(dir, rel: string) -> string {
-	d := strings.trim_right(dir, "/")
-	r := strings.trim_left(rel, "/")
-	if len(d) == 0 do return strings.clone(r)
-	if len(r) == 0 do return strings.clone(d)
-	return strings.concatenate([]string{d, "/", r})
 }
 
 theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {

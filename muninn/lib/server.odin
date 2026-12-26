@@ -393,30 +393,6 @@ CREATE TABLE IF NOT EXISTS pages (
   published_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
-CREATE TABLE IF NOT EXISTS themes (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  version TEXT NOT NULL DEFAULT '0.0.0',
-  api INTEGER NOT NULL DEFAULT 1,
-  extends TEXT NOT NULL DEFAULT '',
-  description TEXT NOT NULL DEFAULT '',
-  manifest TEXT NOT NULL DEFAULT '',
-  template_source TEXT NOT NULL DEFAULT '',
-  template_hash TEXT NOT NULL DEFAULT '',
-  builtin INTEGER NOT NULL DEFAULT 0,
-  installed_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS theme_assets (
-  theme_id INTEGER NOT NULL,
-  path TEXT NOT NULL,
-  mime TEXT NOT NULL DEFAULT 'application/octet-stream',
-  content BLOB NOT NULL,
-  sha256 TEXT NOT NULL DEFAULT '',
-  size INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (theme_id, path)
-);
 `
 	csql, _ := strings.clone_to_cstring(schema, context.allocator)
 	errmsg: cstring
@@ -460,7 +436,7 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([16]string{
+	for alter_sql in ([18]string{
 		"ALTER TABLE stories ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE story_revisions ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
@@ -477,6 +453,8 @@ CREATE TABLE IF NOT EXISTS theme_assets (
 		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE media_meta ADD COLUMN uploader_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE stories ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0",
+		"DROP TABLE IF EXISTS theme_assets",
+		"DROP TABLE IF EXISTS themes",
 	}) {
 		csql_alter_invite, _ := strings.clone_to_cstring(alter_sql, context.allocator)
 		_ = sqlite3_exec(g_db, csql_alter_invite, nil, nil, nil)

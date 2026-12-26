@@ -3,16 +3,13 @@ import app "muninn:lib"
 
 State :: struct {
 	themes:       []app.Theme_Admin_Row,
-	installed:    string,
 	activated:    bool,
 	error:        string,
 	button_class: string,
-	delete_class: string,
 }
 
 Props :: struct {
 	themes:    []app.Theme_Admin_Row,
-	installed: string,
 	activated: bool,
 	error:     string,
 }
@@ -22,7 +19,6 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if !app.is_admin_role(role) do return {}, "Forbidden."
 	return Props{
 		themes = app.theme_admin_rows(),
-		installed = hg.load_query(req, "installed"),
 		activated = hg.load_query(req, "activated") == "1",
 		error = hg.load_form_error(req),
 	}, ""
@@ -30,11 +26,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.themes = props.themes
-	ctx.installed = props.installed
 	ctx.activated = props.activated
 	ctx.error = props.error
 	ctx.button_class = app.button_classes_by_name("default", "sm", "")
-	ctx.delete_class = app.button_classes_by_name("outline", "sm", "")
 }
 
 @(form_action)
@@ -53,19 +47,6 @@ themes_action :: proc(req: ^server.Request, res: ^server.Response) -> server.For
 		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
 		return server.Form_Result{redirect = "/workspace/settings/themes?activated=1"}
 	}
-	if intent == "install" {
-		file, ok := hg.form_file(&fd, "package")
-		if !ok || len(file.data) == 0 do return server.Form_Result{status = 400, message = "Choose a theme package (.tar.gz)."}
-		slug, err := app.theme_admin_install(file.data)
-		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-		return server.Form_Result{redirect = "/workspace/settings/themes?installed=1"}
-	}
-	if intent == "delete" {
-		slug := hg.form_get(&fd, "slug")
-		err := app.theme_db_delete(slug)
-		if len(err) > 0 do return server.Form_Result{status = 400, message = err}
-		return server.Form_Result{redirect = "/workspace/settings/themes"}
-	}
 	return server.Form_Result{redirect = "/workspace/settings/themes"}
 }
 
@@ -79,13 +60,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">Settings · Themes</span>
 			<h1 class="admin-settings-title">Public themes</h1>
-			<p class="admin-settings-sub">Install template packages, activate the public appearance, or preview a local theme with <code>MUNINN_THEME_DEV</code>.</p>
+			<p class="admin-settings-sub">Themes are compiled into this binary from built-in packages or compile-time extensions. Activate one for the public site.</p>
 		</header>
 		{#if ctx.activated}
 			<Alert title="Theme activated" description="The public site now uses the selected theme." extra_class="admin-settings-saved" />
-		{/if}
-		{#if len(ctx.installed) > 0}
-			<Alert title="Theme installed" description="The theme package was stored in the database and is ready to activate." extra_class="admin-settings-saved" />
 		{/if}
 		{#if len(ctx.error) > 0}
 			<Alert variant="destructive" title="Could not update themes" description={ctx.error} extra_class="admin-settings-error" />
@@ -99,8 +77,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<code class="admin-theme-slug">{t.slug}</code>
 							<span class="admin-theme-version">{t.version}</span>
 							{#if t.active}<span class="admin-theme-badge is-active">Active</span>{/if}
-							{#if t.builtin}<span class="admin-theme-badge">Built-in</span>{/if}
-							{#if t.dev}<span class="admin-theme-badge is-dev">Dev</span>{/if}
+							{#if t.builtin}<span class="admin-theme-badge">Built-in</span>{:else}<span class="admin-theme-badge">Compiled</span>{/if}
 						</div>
 						<p class="admin-theme-desc">{t.description}</p>
 					</div>
@@ -112,28 +89,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<Button label="Activate" variant="default" size="sm" type="submit" />
 							</form>
 						{/if}
-						{#if !t.builtin && !t.dev}
-							<form method="POST" action="/workspace/settings/themes" data-ui-id="theme.remove" data-ui-context="slug={t.slug}">
-								<input type="hidden" name="intent" value="delete" />
-								<input type="hidden" name="slug" value={t.slug} />
-								<Button label="Remove" variant="outline" size="sm" type="submit" />
-							</form>
-						{/if}
 					</div>
 				</article>
 			{/each}
 		</div>
-		<section class="admin-settings-card">
-			<div class="admin-settings-card-head">
-				<h2 class="admin-settings-section-title">Install a theme package</h2>
-				<p class="admin-settings-card-sub">Upload a deterministic <code>.tar.gz</code> built with <code>muninn theme pack</code>. For live development, point <code>MUNINN_THEME_DEV</code> at a theme directory or run <code>muninn theme preview &lt;dir&gt;</code>.</p>
-			</div>
-			<form class="admin-theme-upload-form" method="POST" action="/workspace/settings/themes" enctype="multipart/form-data" data-ui-id="theme.install">
-				<input type="hidden" name="intent" value="install" />
-				<Input extra_class="admin-theme-file" type="file" name="package" accept=".gz,.tgz,.tar.gz" required="required" />
-				<Button label="Install package" variant="default" size="sm" type="submit" />
-			</form>
-		</section>
 	</div>
 </template>
-

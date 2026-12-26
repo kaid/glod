@@ -422,7 +422,7 @@ theme_serve_asset :: proc(req: ^server.Request, res: ^server.Response, slug, has
 }
 
 // Entry point called from middleware. Serves theme assets and renders custom
-// (DB-installed, non-built-in) themes for home, story, profile and tag routes.
+// embedded compile-time themes for home, story, profile and tag routes.
 theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	path := req.path
 	if strings.has_prefix(path, "/themes/") {

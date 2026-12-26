@@ -89,12 +89,9 @@ Theme_Admin_Row :: struct {
 	description: string,
 	active:      bool,
 	builtin:     bool,
-	dev:         bool,
 }
 theme_admin_rows :: proc() -> []Theme_Admin_Row { return nil }
 theme_admin_activate :: proc(slug: string) -> string { _ = slug; return "unavailable in wasm" }
-theme_admin_install :: proc(data: []u8) -> (slug, err: string) { _ = data; return "", "unavailable in wasm" }
-theme_db_delete :: proc(slug: string) -> string { _ = slug; return "unavailable in wasm" }
 change_password :: proc(user_id: i64, current, new_password: string) -> string { _ = user_id; _ = current; _ = new_password; return "unavailable in wasm" }
 admin_reset_password :: proc(actor_id, target_id: i64, new_password: string) -> string { _ = actor_id; _ = target_id; _ = new_password; return "unavailable in wasm" }
 login_rate_limited :: proc(username: string) -> bool { _ = username; return false }

@@ -92,10 +92,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<a class="admin-settings-card" href="/workspace/settings/themes">
 				<span class="admin-settings-card-kicker">Themes</span>
 				<h2 class="admin-settings-card-title">Public appearance</h2>
-				<p class="admin-settings-card-desc">Install template packages, activate a theme and preview local themes.</p>
+				<p class="admin-settings-card-desc">Activate a built-in or compile-time theme.</p>
 				<dl class="admin-settings-facts">
 					<div><dt>Active theme</dt><dd>{ctx.active_theme}</dd></div>
-					<div><dt>Installed</dt><dd>{ctx.theme_count}</dd></div>
+					<div><dt>Available</dt><dd>{ctx.theme_count}</dd></div>
 				</dl>
 				<span class="admin-settings-card-link">Manage themes →</span>
 			</a>
