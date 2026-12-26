@@ -97,12 +97,12 @@ theme_script_url :: proc(slug: string) -> string {
 			if has_script {
 				cache := theme_runtime_get(current)
 				if len(cache.err) == 0 && len(cache.hash) > 0 {
-					return fmt.aprintf("/themes/%s/%s/theme.js", current, cache.hash)
+					return theme_public_asset_url(fmt.aprintf("/themes/%s/%s/theme.js", current, cache.hash))
 				}
 			}
 		}
 		pkg := fmt.aprintf("/theme-packages/%s.js", current)
-		if _, ok := server.asset_version(pkg); ok do return asset_url(pkg)
+		if version, ok := server.asset_version(pkg); ok do return theme_public_asset_url(pkg, version)
 		cache := theme_runtime_get(current)
 		parent := strings.trim_space(cache.manifest.extends)
 		if len(parent) == 0 || parent == current do break

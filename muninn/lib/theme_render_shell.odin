@@ -268,11 +268,11 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	fragments_attr := strings.to_string(frag_b)
 	builtin := cache.record.builtin
 	css_url := builtin ? asset_url("/runes.css") : fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.hash)
-	theme_css_asset := fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.hash)
+	theme_css_asset := theme_public_asset_url(fmt.aprintf("/themes/%s/%s/theme.css", slug, cache.hash))
 	if builtin {
 		pkg_path := fmt.aprintf("/theme-packages/%s.css", slug)
-		if _, registered := server.asset_version(pkg_path); registered {
-			theme_css_asset = asset_url(pkg_path)
+		if version, registered := server.asset_version(pkg_path); registered {
+			theme_css_asset = theme_public_asset_url(pkg_path, version)
 		}
 	}
 	xml_title := html_escape_text(title)

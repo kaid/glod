@@ -6,9 +6,33 @@
 // version can be cached immutably, while bare paths keep no-cache + ETag.
 package server
 
+import "core:slice"
 import "core:strings"
 
 g_asset_versions: map[string]string
+Asset_Content_Provider :: #type proc() -> (data: []u8, ok: bool)
+g_asset_providers: map[string]Asset_Content_Provider
+
+asset_register_content :: proc(path: string, provider: Asset_Content_Provider) {
+	if len(path) == 0 || provider == nil do return
+	if g_asset_providers == nil do g_asset_providers = make(map[string]Asset_Content_Provider)
+	g_asset_providers[strings.clone(path, context.allocator)] = provider
+}
+
+asset_content :: proc(path: string) -> (data: []u8, ok: bool) {
+	if g_asset_providers == nil do return nil, false
+	if provider, found := g_asset_providers[path]; found do return provider()
+	return nil, false
+}
+
+asset_paths :: proc() -> []string {
+	out := make([dynamic]string, 0, len(g_asset_versions))
+	for path in g_asset_versions {
+		append(&out, strings.clone(path, context.allocator))
+	}
+	slice.sort(out[:])
+	return out[:]
+}
 
 asset_register :: proc(path, version: string) {
 	if len(path) == 0 || len(version) == 0 do return

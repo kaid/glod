@@ -49,8 +49,26 @@ cli_user_reset_password :: proc(args: []string) -> bool {
 	return true
 }
 
+cli_assets_sync :: proc(args: []string) -> bool {
+	if len(args) < 3 || args[2] != "sync" {
+		fmt.eprintln("usage: muninn assets sync")
+		return false
+	}
+	count, err := theme_cdn_sync()
+	if len(err) > 0 {
+		fmt.eprintfln("assets sync failed: %s", err)
+		return false
+	}
+	fmt.printfln("synced %d theme assets to CDN storage", count)
+	return true
+}
+
 cli_main :: proc(args: []string) -> bool {
 	if len(args) < 2 do return false
+	if args[1] == "assets" {
+		if !cli_assets_sync(args) do os.exit(1)
+		return true
+	}
 	if args[1] == "user" {
 		if len(args) < 3 {
 			fmt.eprintln("usage: muninn user reset-password <username> <new-password>")

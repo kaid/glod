@@ -96,7 +96,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_admin = props.is_admin
 	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace/stories"
 	ctx.active_nav = active_nav_for(props.path)
-	ctx.workspace_css = app.asset_url("/theme-packages/workspace.css")
+	ctx.workspace_css = app.theme_asset_url("/theme-packages/workspace.css")
 	ctx.ext_nav = props.ext_nav
 }
 </script>

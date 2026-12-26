@@ -1166,6 +1166,19 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, ", _asset_version_")
 		strings.write_string(&ssr, fmt.tprintf("%d", i))
 		strings.write_string(&ssr, ")\n")
+		strings.write_string(&ssr, "\tserver.asset_register_content(")
+		write_odin_string(&ssr, a.url)
+		strings.write_string(&ssr, ", proc() -> (data: []u8, ok: bool) {\n")
+		if a.compressible {
+			strings.write_string(&ssr, "\t\traw, gok := server.gunzip_bytes(_asset_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, ", context.allocator)\n\t\tif !gok do return nil, false\n\t\treturn raw, true\n")
+		} else {
+			strings.write_string(&ssr, "\t\treturn _asset_")
+			strings.write_string(&ssr, fmt.tprintf("%d", i))
+			strings.write_string(&ssr, ", true\n")
+		}
+		strings.write_string(&ssr, "\t})\n")
 	}
 	strings.write_string(&ssr, "}\n")
 	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
@@ -1191,8 +1204,9 @@ parse_port :: proc(s: string) -> int {
 }
 
 main :: proc() {
-	if len(os.args) > 1 && server.cli_run(os.args) do return
 	_extensions_register()
+	_register_static_assets()
+	if len(os.args) > 1 && server.cli_run(os.args) do return
 	port := 8085
 	if env_port := strings.trim_space(os.get_env("HUGINN_PORT", context.allocator)); len(env_port) > 0 {
 		if p := parse_port(env_port); p > 0 do port = p
@@ -1212,7 +1226,6 @@ main :: proc() {
 	server.action_table_init(&app.table)
 	defer server.action_table_destroy(&app.table)
 	server.action_table_set_fallback(&app.table, nil, _app_action_fallback)
-	_register_static_assets()
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(&adapter, net.Endpoint{address = host, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
 	defer server_native.native_adapter_destroy(&adapter)

@@ -200,3 +200,4 @@ permalink_url_for :: proc(target_type: string, target_id: i64, slug, default_url
 content_document_is_locked :: proc(raw: string) -> bool { _ = raw; return false }
 content_document_to_html :: proc(raw: string, story_id: i64) -> (string, bool) { _ = raw; _ = story_id; return "", false }
 workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item { _ = role; _ = path; return nil }
+theme_asset_url :: proc(path: string) -> string { return path }
