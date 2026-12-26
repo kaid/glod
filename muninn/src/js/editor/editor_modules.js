@@ -307,11 +307,20 @@
       headTitle.appendChild(moduleEl('h3', 'editor-module-title', def.name || def.id));
       headTitle.appendChild(moduleEl('code', 'editor-module-type', def.id));
       head.appendChild(headTitle);
-      var toggleLabel = moduleEl('label', 'editor-module-toggle');
-      var toggle = moduleEl('input');
+      var toggleLabel = moduleEl('label', 'editor-module-toggle group inline-flex items-center gap-2');
+      toggleLabel.setAttribute('data-slot', 'switch');
+      toggleLabel.setAttribute('data-state', disabledState ? 'unchecked' : 'checked');
+      var toggle = moduleEl('input', 'peer sr-only');
       toggle.type = 'checkbox';
+      toggle.setAttribute('role', 'switch');
       toggle.checked = !disabledState;
       toggleLabel.appendChild(toggle);
+      var toggleTrack = moduleEl('span', 'andvari-switch-track peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input shadow-sm transition-colors group-data-[state=checked]:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50');
+      toggleTrack.setAttribute('data-slot', 'switch-track');
+      var toggleThumb = moduleEl('span', 'andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform group-data-[state=checked]:translate-x-4');
+      toggleThumb.setAttribute('data-slot', 'switch-thumb');
+      toggleTrack.appendChild(toggleThumb);
+      toggleLabel.appendChild(toggleTrack);
       var toggleText = moduleEl('span', '', disabledState ? labels.disabled : labels.enabled);
       toggleLabel.appendChild(toggleText);
       head.appendChild(toggleLabel);
@@ -346,6 +355,7 @@
 
       toggle.addEventListener('change', function () {
         var nextDisabled = !toggle.checked;
+        toggleLabel.setAttribute('data-state', nextDisabled ? 'unchecked' : 'checked');
         toggleText.textContent = nextDisabled ? labels.disabled : labels.enabled;
         card.classList.toggle('is-disabled', nextDisabled);
         disabledState = nextDisabled;
@@ -364,8 +374,9 @@
           if (!res || !res.ok) {
             disabledState = !nextDisabled;
             toggle.checked = !nextDisabled;
-            toggleText.textContent = !nextDisabled ? labels.disabled : labels.enabled;
-            card.classList.toggle('is-disabled', !nextDisabled);
+            toggleLabel.setAttribute('data-state', disabledState ? 'unchecked' : 'checked');
+            toggleText.textContent = disabledState ? labels.disabled : labels.enabled;
+            card.classList.toggle('is-disabled', disabledState);
             status.textContent = (res && res.error) || 'Error';
           } else {
             status.textContent = nextDisabled ? labels.disabled : labels.enabled;
@@ -374,8 +385,9 @@
         }).catch(function () {
           disabledState = !nextDisabled;
           toggle.checked = !nextDisabled;
-          toggleText.textContent = !nextDisabled ? labels.disabled : labels.enabled;
-          card.classList.toggle('is-disabled', !nextDisabled);
+          toggleLabel.setAttribute('data-state', disabledState ? 'unchecked' : 'checked');
+          toggleText.textContent = disabledState ? labels.disabled : labels.enabled;
+          card.classList.toggle('is-disabled', disabledState);
           status.textContent = 'Error';
         });
       });

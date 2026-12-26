@@ -223,6 +223,10 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 			strings.write_string(&cb, `" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">`)
 			strings.write_string(&cb, html_escape_text(theme_tr("Respond")))
 			strings.write_string(&cb, `</button></div></form>`)
+		} else if draft {
+			strings.write_string(&cb, `<p class="comment-signin">`)
+			strings.write_string(&cb, html_escape_text(theme_tr("Publish this story to enable responses.")))
+			strings.write_string(&cb, `</p>`)
 		} else {
 			strings.write_string(&cb, `<p class="comment-signin"><a href="/login">`)
 			strings.write_string(&cb, html_escape_text(theme_tr("Sign in")))

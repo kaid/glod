@@ -447,11 +447,7 @@
 .editor-module-card { border: 1.5px solid var(--admin-ink); background: var(--admin-panel); padding: 14px; }
 .editor-module-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--admin-ink-15); }
 .editor-module-head-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.editor-module-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--admin-ink-70); font-family: var(--admin-sans); font-size: 11px; cursor: pointer; }
-.admin-content .editor-module-toggle input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: relative; width: 34px; height: 18px; margin: 0; padding: 0; border: 1.5px solid var(--admin-ink); border-radius: 0; background: var(--admin-panel); cursor: pointer; flex-shrink: 0; box-sizing: border-box; }
-.admin-content .editor-module-toggle input[type="checkbox"]::after { content: ""; display: block; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--admin-ink); color: transparent; font-size: 0; line-height: 0; transition: transform .12s ease, background-color .12s ease; }
-.admin-content .editor-module-toggle input[type="checkbox"]:checked { background: var(--admin-ink); }
-.admin-content .editor-module-toggle input[type="checkbox"]:checked::after { content: ""; background: var(--admin-panel); transform: translateX(16px); }
+.editor-module-toggle { flex-shrink: 0; color: var(--admin-ink-70); font-family: var(--admin-sans); font-size: 11px; cursor: pointer; }
 .editor-module-card.is-disabled { opacity: .58; }
 .editor-module-title { margin: 0; font-family: var(--admin-sans); font-size: 14px; font-weight: 600; }
 .editor-module-type { color: var(--admin-ink-50); font-family: var(--admin-mono); font-size: 9.5px; }
@@ -499,9 +495,15 @@ textarea.editor-module-input { height: auto; min-height: 64px; padding: 7px 8px;
 .editor-module-picker-add:hover { background: var(--admin-ochre); }
 .editor-module-picker-add:disabled { cursor: default; opacity: .7; background: transparent; }
 
-.editor-field-popover { flex-direction: column; align-items: stretch; width: 310px; max-width: calc(100vw - 24px); gap: 8px; padding: 9px; }
+.editor-field-popover { flex-direction: column; align-items: stretch; width: auto; max-width: calc(100vw - 24px); gap: 8px; padding: 9px; }
 .editor-field-popover-fields { display: flex; flex-direction: column; gap: 7px; }
 .editor-field-popover-field { display: flex; flex-direction: column; gap: 4px; }
 .editor-field-popover-label { color: rgba(255,255,255,.72); font-family: var(--admin-mono, var(--font-mono)); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
 .editor-field-popover .link-input { width: 100%; box-sizing: border-box; }
 .editor-field-popover-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.editor-field-popover.is-single { flex-direction: row; align-items: center; gap: 6px; padding: 7px; }
+.editor-field-popover.is-single .editor-field-popover-fields { flex-direction: row; align-items: center; gap: 6px; }
+.editor-field-popover.is-single .editor-field-popover-field { flex-direction: row; align-items: center; gap: 6px; }
+.editor-field-popover.is-single .editor-field-popover-label { display: none; }
+.editor-field-popover.is-single .link-input { width: 230px; max-width: calc(100vw - 190px); }
+.editor-field-popover.is-single .editor-field-popover-actions { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; }

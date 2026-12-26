@@ -174,6 +174,9 @@
       inp.className = 'link-input';
       inp.type = (f.kind === 'number' || f.kind === 'scale') ? 'number' : 'text';
       inp.value = current && current[f.name] !== undefined && current[f.name] !== null ? String(current[f.name]) : '';
+      if (f.kind !== 'number' && f.kind !== 'scale') {
+        inp.placeholder = f.placeholder || (/url|link/i.test(f.name) || /链接|网址/.test(f.label || '') ? 'https://…' : (f.label || f.name || ''));
+      }
       if (f.required) inp.required = true;
       if (f.kind === 'number' || f.kind === 'scale') {
         if (typeof f.min === 'number' && (f.min !== 0 || f.kind === 'scale')) inp.min = String(f.min);
@@ -189,6 +192,7 @@
       var sel = window.getSelection && window.getSelection();
       if (sel && sel.rangeCount > 0) rect = sel.getRangeAt(0).getBoundingClientRect();
     } catch (e) {}
+    popover.classList.toggle('is-single', inputs.length === 1);
     popover.classList.remove('is-hidden');
     positionFloatingPopover(popover, anchor, rect);
     var first = inputs.length ? inputs[0].input : null;
