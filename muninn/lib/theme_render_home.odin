@@ -144,24 +144,24 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 	append(&ticker_dyn, v_obj(Pair{"text", v_str(ticker_site)}))
 	ticker_items := ticker_dyn[:]
 	ticker_tags := strings.to_string(ticker_tags_b)
-	stats_text := fmt.tprintf("%02d 篇文章 · %02d 个标签", total, len(tag_vals))
+	stats_text := fmt.tprintf(theme_tr("%02d stories · %02d tags"), total, len(tag_vals))
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
-	heading := "Latest stories"
+	heading := theme_tr("Latest stories")
 	if len(q) > 0 {
-		heading = fmt.tprintf("Search results for “%s”", q)
+		heading = fmt.tprintf(theme_tr("Search results for “%s”"), q)
 	} else if selected_count > 0 {
 		heading = fmt.tprintf("#%s", tag_heading)
 	} else if len(author) > 0 {
-		heading = fmt.tprintf("Stories by @%s", author)
+		heading = fmt.tprintf(theme_tr("Stories by @%s"), author)
 	} else if sort == "popular" {
-		heading = "Popular stories"
+		heading = theme_tr("Popular stories")
 	}
 	desc := strings.trim_space(site_description())
-	if len(desc) == 0 do desc = "A quiet place for thoughtful stories, written by people like you."
+	if len(desc) == 0 do desc = theme_tr("A quiet place for thoughtful stories, written by people like you.")
 	head_title := site_name()
 	if len(q) > 0 {
-		head_title = fmt.tprintf("Search: %s — %s", q, site_name())
+		head_title = fmt.tprintf(theme_tr("Search: %s — %s"), q, site_name())
 	} else if selected_count > 0 {
 		head_title = fmt.tprintf("%s — %s", tag_heading, site_name())
 	}
@@ -204,7 +204,7 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"has_selected_tags", v_bool(has_selected)},
 		Pair{"tag_mode", v_str(tag_mode)},
 		Pair{"tag_mode_label", v_str(tag_mode == "and" ? "AND" : "OR")},
-		Pair{"tag_mode_title", v_str(tag_mode == "and" ? "全部匹配 (AND)" : "任一匹配 (OR)")},
+		Pair{"tag_mode_title", v_str(theme_tr(tag_mode == "and" ? "Match all tags (AND)" : "Match any tags (OR)"))},
 		Pair{"show_tag_mode_toggle", v_bool(selected_count >= 2)},
 		Pair{"tag_mode_or_pressed", v_str(tag_mode == "or" ? "true" : "false")},
 		Pair{"tag_mode_and_pressed", v_str(tag_mode == "and" ? "true" : "false")},
@@ -214,7 +214,7 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"tag_all_href", v_str(tag_all_href)},
 		Pair{"tag_all_class", v_str(selected_count == 0 ? "tag-btn tag-all is-active" : "tag-btn tag-all")},
 		Pair{"tag_all_pressed", v_str(selected_count == 0 ? "true" : "false")},
-		Pair{"tag_selected_text", v_str(selected_count > 0 ? fmt.tprintf("已选 %d 个", selected_count) : "未选标签")},
+		Pair{"tag_selected_text", v_str(selected_count > 0 ? fmt.tprintf(theme_tr("%d selected"), selected_count) : theme_tr("No tags selected"))},
 		Pair{"all_tag_count_label", v_str(fmt.tprintf("%02d", len(tag_vals)))},
 		Pair{"empty", v_bool(total == 0)},
 		Pair{"query", v_str(q)},
@@ -230,14 +230,14 @@ theme_home_root :: proc(req: ^server.Request, uid: i64) -> Value {
 		Pair{"latest_class", v_str(sort == "" ? "sort-link is-active" : "sort-link")},
 		Pair{"popular_class", v_str(sort == "popular" ? "sort-link is-active" : "sort-link")},
 		Pair{"has_author", v_bool(len(author) > 0)},
-		Pair{"author_label", v_str(len(author) > 0 ? fmt.tprintf("Filtered to @%s", author) : "")},
-		Pair{"empty_title", v_str(has_filter ? "No matching stories." : "Nothing published yet.")},
-		Pair{"empty_text", v_str(has_filter ? "Try a different search or topic." : "Be the first to put something thoughtful into the world.")},
+		Pair{"author_label", v_str(len(author) > 0 ? fmt.tprintf(theme_tr("Filtered to @%s"), author) : "")},
+		Pair{"empty_title", v_str(theme_tr(has_filter ? "No matching stories." : "Nothing published yet."))},
+		Pair{"empty_text", v_str(theme_tr(has_filter ? "Try a different search or topic." : "Be the first to put something thoughtful into the world."))},
 		Pair{"has_prev", v_bool(cur_page > 1)},
 		Pair{"has_next", v_bool(cur_page < pages)},
 		Pair{"prev_href", v_str(prev_href)},
 		Pair{"next_href", v_str(next_href)},
-		Pair{"page_label", v_str(fmt.tprintf("Page %d of %d", cur_page, pages))},
+		Pair{"page_label", v_str(fmt.tprintf(theme_tr("Page %d of %d"), cur_page, pages))},
 	))
 	theme_attach_header(&root, "home", q, head_title, desc, "/")
 	return root

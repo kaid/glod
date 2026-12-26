@@ -292,6 +292,19 @@ ep_parse_primary :: proc(p: ^Expr_Parser) -> Value {
 	if ep_match_word(p, "false") do return v_bool(false)
 	if ep_match_word(p, "null") do return v_null()
 	ep_skip(p)
+	_tr_save := p.pos
+	if ep_match_word(p, "tr") {
+		ep_skip(p)
+		if p.pos < len(p.src) && p.src[p.pos] == '(' {
+			p.pos += 1
+			arg := ep_parse_expr(p)
+			ep_skip(p)
+			if p.pos < len(p.src) && p.src[p.pos] == ')' do p.pos += 1
+			return v_str(tr(site_locale(), value_to_string(arg)))
+		}
+		p.pos = _tr_save
+	}
+	ep_skip(p)
 	if ep_match_word(p, "len") {
 		ep_skip(p)
 		if p.pos < len(p.src) && p.src[p.pos] == '(' {

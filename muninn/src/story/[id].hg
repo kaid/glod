@@ -122,6 +122,7 @@ Props :: struct {
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
 	id_raw := hg.load_param(req, "id")
 	id, ok := app.parse_i64(id_raw)
 	if !ok do return Props{}, ""
@@ -142,7 +143,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		}
 	}
 	title := st.title
-	if len(title) == 0 do title = "Untitled"
+	if len(title) == 0 do title = app.tr(loc, "Untitled")
 	tags := make([]Tag_Item, len(st.tags))
 	for t, i in st.tags {
 		tags[i] = Tag_Item{name = t.name, href = app.tag_href(t.slug)}
@@ -160,7 +161,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	coauthor_text := ""
 	if len(coauthors) > 0 {
 		cb := strings.builder_make()
-		strings.write_string(&cb, "with ")
+		strings.write_string(&cb, app.tr(loc, "with"))
+		strings.write_byte(&cb, ' ')
 		for c, ci in coauthors {
 			if ci > 0 do strings.write_string(&cb, ", ")
 			strings.write_string(&cb, c.display_name)
@@ -171,8 +173,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	mine_count := app.clap_mine(id, uid)
 	bookmarked := uid > 0 && app.is_bookmarked(uid, id)
 	draft := st.status != "published"
-	draft_banner_text := "Draft preview — only you can see this."
-	if draft && !is_author && is_preview do draft_banner_text = "Shared draft preview — not published yet."
+	draft_banner_text := app.tr(loc, "Draft preview — only you can see this.")
+	if draft && !is_author && is_preview do draft_banner_text = app.tr(loc, "Shared draft preview — not published yet.")
 	comments_enabled := app.comments_enabled()
 	comment_draft := ""
 	if v, has := hg.load_form_value(req, "body"); has do comment_draft = v
@@ -188,7 +190,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		author_name      = st.author_name,
 		author_href      = fmt.tprintf("/u/%s", st.author_username),
 		date             = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
-		read_time        = fmt.tprintf("%d min read", app.reading_time(st.body)),
+		read_time        = fmt.tprintf(app.tr(loc, "%d min read"), app.reading_time(st.body)),
 		is_staff         = is_staff,
 		draft            = draft,
 		is_author        = is_author,
@@ -200,12 +202,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		can_clap         = uid > 0 && !draft && app.claps_enabled(),
 		can_bookmark     = uid > 0 && !draft,
 		bookmarked       = bookmarked,
-		bookmark_label   = bookmarked ? "Saved" : "Bookmark",
+		bookmark_label   = app.tr(loc, bookmarked ? "Saved" : "Bookmark"),
 		clap_total_text  = fmt.tprintf("%d", clap_total),
 		clap_mine_text   = fmt.tprintf("%d", mine_count),
 		comments         = comments,
 		comments_empty   = len(comments) == 0,
-		comments_heading = fmt.tprintf("Responses (%d)", len(comments)),
+		comments_heading = fmt.tprintf(app.tr(loc, "Responses (%d)"), len(comments)),
 		comments_enabled = comments_enabled,
 		reply_parent_raw = reply_parent,
 		draft_banner_text = draft_banner_text,
@@ -298,8 +300,8 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
-	if !ctx.found do return hg.Head{title = "Story not found — Muninn"}
-	desc := "A story on Muninn."
+	if !ctx.found do return hg.Head{title = app.tr(app.site_locale(), "Story not found — Muninn")}
+	desc := app.tr(app.site_locale(), "A story on Muninn.")
 	if len(ctx.subtitle) > 0 do desc = ctx.subtitle
 	return hg.Head{title = fmt.tprintf("%s — Muninn", ctx.title), description = desc}
 }
@@ -351,7 +353,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{/if}
 				</header>
 				{#if len(ctx.cover_image) > 0}
-					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
+					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt={tr(ctx, "Cover image")} decoding="async" fetchpriority="high" /></div>
 				{/if}
 				<div class="story-body">{@html ctx.html_body}</div>
 				{#if !ctx.draft}
@@ -424,7 +426,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 											<input type="hidden" name="comment_id" value={comment.id_raw} />
 											<input type="hidden" name="intent" value="report" />
 											<div class="comment-report-field">
-												<InputGroup name="reason" placeholder={tr(ctx, "What's wrong with this response?")} maxlength="500" aria_label="Report reason" button_label="Submit report" input_class="comment-report-reason" button_class="comment-report-submit" />
+												<InputGroup name="reason" placeholder={tr(ctx, "What's wrong with this response?")} maxlength="500" aria_label={tr(ctx, "Report reason")} button_label={tr(ctx, "Submit report")} input_class="comment-report-reason" button_class="comment-report-submit" />
 											</div>
 										</form>
 									</details>

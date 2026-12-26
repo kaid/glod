@@ -8,7 +8,7 @@ import server "huginn:server"
 
 theme_page_root :: proc(uid: i64, p: Page) -> Value {
 	root := theme_base_root(uid)
-	title := len(p.title) > 0 ? p.title : "Page"
+	title := len(p.title) > 0 ? p.title : theme_tr("Page")
 	desc := strings.trim_space(p.excerpt)
 	if len(desc) == 0 do desc = excerpt(p.body, 170)
 	body_html := enhance_img_srcset(story_html(p.body), "(min-width: 760px) 720px, 100vw")
@@ -37,15 +37,19 @@ theme_story_slots :: proc(st: Story, uid: i64, can_comment, can_clap, can_bookma
 		strings.write_string(&b, fmt.tprintf("%d", clap_total))
 		strings.write_string(&b, `" data-clap-mine="`)
 		strings.write_string(&b, fmt.tprintf("%d", mine_count))
-		strings.write_string(&b, `" aria-label="Clap for this story" aria-pressed="`)
+		strings.write_string(&b, `" aria-label="`)
+		strings.write_string(&b, html_escape_text(theme_tr("Clap for this story")))
+		strings.write_string(&b, `" aria-pressed="`)
 		strings.write_string(&b, mine_count > 0 ? "true" : "false")
 		strings.write_string(&b, `"><svg class="icon" aria-hidden="true"><use href="`)
 		strings.write_string(&b, asset_url("/icons.svg"))
-		strings.write_string(&b, `#clap"></use></svg><span class="clap-label">Clap</span></button>`)
+		strings.write_string(&b, `#clap"></use></svg><span class="clap-label">`)
+		strings.write_string(&b, html_escape_text(theme_tr("Clap")))
+		strings.write_string(&b, `</span></button>`)
 		strings.write_string(&b, `<span class="clap-count" data-clap-total="1">`)
 		strings.write_string(&b, fmt.tprintf("%d", clap_total))
 		strings.write_string(&b, `</span><span class="clap-hint">`)
-		strings.write_string(&b, html_escape_text(tr(site_locale(), "No limit")))
+		strings.write_string(&b, html_escape_text(theme_tr("No limit")))
 		strings.write_string(&b, `</span></div>`)
 		clap_html = strings.to_string(b)
 	}
@@ -59,7 +63,7 @@ theme_story_slots :: proc(st: Story, uid: i64, can_comment, can_clap, can_bookma
 		strings.write_string(&b, `" /><input type="hidden" name="intent" value="bookmark" /><button class="bookmark-btn`)
 		if bookmarked do strings.write_string(&b, " is-bookmarked")
 		strings.write_string(&b, `" type="submit">`)
-		strings.write_string(&b, bookmarked ? "Saved" : "Bookmark")
+		strings.write_string(&b, html_escape_text(theme_tr(bookmarked ? "Saved" : "Bookmark")))
 		strings.write_string(&b, `</button></form>`)
 		bookmark_html = strings.to_string(b)
 	}
@@ -92,28 +96,44 @@ theme_render_comment_thread :: proc(out: ^strings.Builder, comments: []Comment, 
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `" /><input type="hidden" name="comment_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", c.id))
-			strings.write_string(out, `" /><input type="hidden" name="intent" value="hide" /><button class="comment-hide" type="submit">Hide</button></form>`)
+			strings.write_string(out, `" /><input type="hidden" name="intent" value="hide" /><button class="comment-hide" type="submit">`)
+			strings.write_string(out, html_escape_text(theme_tr("Hide")))
+			strings.write_string(out, `</button></form>`)
 		}
 		strings.write_string(out, `</div><p class="comment-body">`)
 		strings.write_string(out, html_escape_text(c.body))
 		strings.write_string(out, `</p>`)
 		if uid > 0 && uid != c.author_id {
-			strings.write_string(out, `<details class="comment-report"><summary class="comment-report-toggle">Report</summary><form class="comment-report-form" method="POST" action="/story/`)
+			strings.write_string(out, `<details class="comment-report"><summary class="comment-report-toggle">`)
+			strings.write_string(out, html_escape_text(theme_tr("Report")))
+			strings.write_string(out, `</summary><form class="comment-report-form" method="POST" action="/story/`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `"><input type="hidden" name="story_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `" /><input type="hidden" name="comment_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", c.id))
-			strings.write_string(out, `" /><input type="hidden" name="intent" value="report" /><div class="comment-report-field"><div class="andvari-input-group flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background"><input class="andvari-input-group-field comment-report-reason" name="reason" maxlength="500" placeholder="What's wrong with this response?" aria-label="Report reason" /><button class="andvari-input-group-button comment-report-submit" type="submit">Submit report</button></div></div></form></details>`)
+			strings.write_string(out, `" /><input type="hidden" name="intent" value="report" /><div class="comment-report-field"><div class="andvari-input-group flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background"><input class="andvari-input-group-field comment-report-reason" name="reason" maxlength="500" placeholder="`)
+			strings.write_string(out, html_escape_text(theme_tr("What's wrong with this response?")))
+			strings.write_string(out, `" aria-label="`)
+			strings.write_string(out, html_escape_text(theme_tr("Report reason")))
+			strings.write_string(out, `" /><button class="andvari-input-group-button comment-report-submit" type="submit">`)
+			strings.write_string(out, html_escape_text(theme_tr("Submit report")))
+			strings.write_string(out, `</button></div></div></form></details>`)
 		}
 		if can_comment {
-			strings.write_string(out, `<details class="comment-reply"><summary class="comment-reply-toggle">Reply</summary><form class="comment-form is-reply" method="POST" data-ui-id="comment.reply" action="/story/`)
+			strings.write_string(out, `<details class="comment-reply"><summary class="comment-reply-toggle">`)
+			strings.write_string(out, html_escape_text(theme_tr("Reply")))
+			strings.write_string(out, `</summary><form class="comment-form is-reply" method="POST" data-ui-id="comment.reply" action="/story/`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `"><input type="hidden" name="story_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", story_id))
 			strings.write_string(out, `" /><input type="hidden" name="parent_id" value="`)
 			strings.write_string(out, fmt.tprintf("%d", c.id))
-			strings.write_string(out, `" /><textarea class="comment-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">Reply</button></div></form></details>`)
+			strings.write_string(out, `" /><textarea class="comment-input" name="body" rows="2" placeholder="`)
+			strings.write_string(out, html_escape_text(theme_tr("Write a reply…")))
+			strings.write_string(out, `" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">`)
+			strings.write_string(out, html_escape_text(theme_tr("Reply")))
+			strings.write_string(out, `</button></div></form></details>`)
 		}
 		strings.write_string(out, `</article>`)
 		theme_render_comment_thread(out, comments, c.id, depth + 1, story_id, uid, is_staff, can_comment)
@@ -144,7 +164,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	role := server.get_local(req, "role")
 	is_staff := is_staff_role(role)
 	title := st.title
-	if len(title) == 0 do title = "Untitled"
+	if len(title) == 0 do title = theme_tr("Untitled")
 	tags := make([]Value, len(st.tags))
 	for t, i in st.tags {
 		tags[i] = v_obj(Pair{"name", v_str(t.name)}, Pair{"href", v_str(tag_href(t.slug))})
@@ -167,7 +187,8 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	coauthor_text := ""
 	if len(coauthors) > 0 {
 		cb := strings.builder_make()
-		strings.write_string(&cb, "with ")
+		strings.write_string(&cb, theme_tr("with"))
+		strings.write_byte(&cb, ' ')
 		for c, ci in coauthors {
 			if ci > 0 do strings.write_string(&cb, ", ")
 			strings.write_string(&cb, c.display_name)
@@ -179,8 +200,8 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	bookmarked := uid > 0 && is_bookmarked(uid, id)
 	draft := st.status != "published"
 	is_author := uid > 0 && uid == st.author_id
-	draft_banner := "Draft preview — only you can see this."
-	if draft && !is_author do draft_banner = "Shared draft preview — not published yet."
+	draft_banner := theme_tr("Draft preview — only you can see this.")
+	if draft && !is_author do draft_banner = theme_tr("Shared draft preview — not published yet.")
 	can_comment := uid > 0 && !draft
 	can_clap := uid > 0 && !draft && claps_enabled()
 	can_bookmark := uid > 0 && !draft
@@ -189,20 +210,30 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	cb := strings.builder_make()
 	if comments_enabled {
 		strings.write_string(&cb, `<section class="comments" id="comments">`)
-		strings.write_string(&cb, `<h2 class="comments-heading">Responses (`)
-		strings.write_string(&cb, fmt.tprintf("%d", len(comments_raw)))
-		strings.write_string(&cb, `)</h2>`)
+		strings.write_string(&cb, `<h2 class="comments-heading">`)
+		strings.write_string(&cb, html_escape_text(fmt.tprintf(theme_tr("Responses (%d)"), len(comments_raw))))
+		strings.write_string(&cb, `</h2>`)
 		if can_comment {
 			strings.write_string(&cb, `<form class="comment-form" method="POST" data-ui-id="comment.create" action="/story/`)
 			strings.write_string(&cb, fmt.tprintf("%d", id))
 			strings.write_string(&cb, `"><input type="hidden" name="story_id" value="`)
 			strings.write_string(&cb, fmt.tprintf("%d", id))
-			strings.write_string(&cb, `" /><input type="hidden" name="parent_id" value="0" /><textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">Respond</button></div></form>`)
+			strings.write_string(&cb, `" /><input type="hidden" name="parent_id" value="0" /><textarea class="comment-input" name="body" rows="3" placeholder="`)
+			strings.write_string(&cb, html_escape_text(theme_tr("Write a response…")))
+			strings.write_string(&cb, `" required="required"></textarea><div class="comment-actions"><button class="comment-submit" type="submit">`)
+			strings.write_string(&cb, html_escape_text(theme_tr("Respond")))
+			strings.write_string(&cb, `</button></div></form>`)
 		} else {
-			strings.write_string(&cb, `<p class="comment-signin"><a href="/login">Sign in</a> to respond.</p>`)
+			strings.write_string(&cb, `<p class="comment-signin"><a href="/login">`)
+			strings.write_string(&cb, html_escape_text(theme_tr("Sign in")))
+			strings.write_string(&cb, `</a> `)
+			strings.write_string(&cb, html_escape_text(theme_tr("to respond.")))
+			strings.write_string(&cb, `</p>`)
 		}
 		if len(comments_raw) == 0 {
-			strings.write_string(&cb, `<p class="comment-empty">No responses yet. Start the conversation.</p>`)
+			strings.write_string(&cb, `<p class="comment-empty">`)
+			strings.write_string(&cb, html_escape_text(theme_tr("No responses yet. Start the conversation.")))
+			strings.write_string(&cb, `</p>`)
 		} else {
 			strings.write_string(&cb, `<div class="comment-list">`)
 			theme_render_comment_thread(&cb, comments_raw, 0, 0, id, uid, is_staff, can_comment)
@@ -245,7 +276,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		Pair{"author_href", v_str(fmt.tprintf("/u/%s", st.author_username))},
 		Pair{"coauthor_text", v_str(coauthor_text)},
 		Pair{"date", v_str(format_date(st.published_at > 0 ? st.published_at : st.updated_at))},
-		Pair{"read_time", v_str(fmt.tprintf("%d min read", reading_time(st.body)))},
+		Pair{"read_time", v_str(fmt.tprintf(theme_tr("%d min read"), reading_time(st.body)))},
 		Pair{"cover_image", v_str(st.cover_image)},
 		Pair{"cover_srcset", v_str(image_srcset(st.cover_image))},
 		Pair{"draft", v_bool(draft)},
@@ -256,7 +287,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		Pair{"can_bookmark", v_bool(can_bookmark)},
 		Pair{"can_react", v_bool(can_clap || can_bookmark)},
 		Pair{"bookmarked", v_bool(bookmarked)},
-		Pair{"bookmark_label", v_str(bookmarked ? "Saved" : "Bookmark")},
+		Pair{"bookmark_label", v_str(theme_tr(bookmarked ? "Saved" : "Bookmark"))},
 		Pair{"clap_total", v_int(i64(total_claps))},
 		Pair{"clap_total_text", v_str(fmt.tprintf("%d", total_claps))},
 		Pair{"clap_mine", v_int(i64(mine_count))},
@@ -265,7 +296,7 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 		Pair{"can_comment_visible", v_bool(can_comment)},
 		Pair{"comments", v_list(comment_vals)},
 		Pair{"comments_empty", v_bool(len(comment_vals) == 0)},
-		Pair{"comments_heading", v_str(fmt.tprintf("Responses (%d)", len(comment_vals)))},
+		Pair{"comments_heading", v_str(fmt.tprintf(theme_tr("Responses (%d)"), len(comment_vals)))},
 		Pair{"comment_action", v_str(fmt.tprintf("/story/%d", id))},
 		Pair{"draft_banner", v_str(draft ? draft_banner : "")},
 		Pair{"is_staff", v_bool(is_staff)},
@@ -297,7 +328,7 @@ theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
 	desc := strings.trim_space(tag.description)
-	if len(desc) == 0 do desc = fmt.tprintf("Stories tagged #%s on %s.", tag.name, site_name())
+	if len(desc) == 0 do desc = fmt.tprintf(theme_tr("Stories tagged #%s on %s."), tag.name, site_name())
 	root := theme_base_root(uid)
 	obj_put(&root, "tag", v_obj(
 		Pair{"found", v_bool(true)},
@@ -305,7 +336,7 @@ theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string
 		Pair{"slug", v_str(tag.slug)},
 		Pair{"description", v_str(desc)},
 		Pair{"count", v_int(i64(total))},
-		Pair{"count_text", v_str(fmt.tprintf("%d published %s", total, total == 1 ? "story" : "stories"))},
+		Pair{"count_text", v_str(fmt.tprintf(theme_tr(total == 1 ? "%d published story" : "%d published stories"), total))},
 		Pair{"stories", v_list(cards)},
 		Pair{"empty", v_bool(total == 0)},
 		Pair{"sort", v_str(sort)},
@@ -317,7 +348,7 @@ theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string
 		Pair{"has_next", v_bool(cur_page < pages)},
 		Pair{"prev_href", v_str(tag_href(tag.slug, cur_page - 1, sort))},
 		Pair{"next_href", v_str(tag_href(tag.slug, cur_page + 1, sort))},
-		Pair{"page_label", v_str(fmt.tprintf("Page %d of %d", cur_page, pages))},
+		Pair{"page_label", v_str(fmt.tprintf(theme_tr("Page %d of %d"), cur_page, pages))},
 	))
 	head_title := fmt.tprintf("#%s — %s", tag.name, site_name())
 	theme_attach_header(&root, "tag", "", head_title, desc, fmt.tprintf("/tag/%s", tag.slug))

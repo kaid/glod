@@ -23,8 +23,8 @@
 	<section class="hero" id="featured" aria-labelledby="sel-title">
 		<div class="sel-head">
 			<div class="sel-title-wrap">
-				<p class="eyebrow">OPENING PAGES / 开卷</p>
-				<h1 class="sel-title" id="sel-title"><span>开卷</span></h1>
+				<p class="eyebrow">{tr("Opening pages")}</p>
+				<h1 class="sel-title" id="sel-title"><span>{tr("Opening pages")}</span></h1>
 			</div>
 		</div>
 		<div class="sel-stage" data-sel="1">
@@ -37,7 +37,7 @@
 					{/if}
 					<span class="panel-grid" aria-hidden="true"></span>
 					<span class="panel-top">
-						{#if story.pinned}<span class="story-pin">Pinned</span>{/if}
+						{#if story.pinned}<span class="story-pin">{tr("Pinned")}</span>{/if}
 						<span class="panel-meta">{story.panel_meta}</span>
 					</span>
 					<span class="panel-side" aria-hidden="true">{story.title}</span>
@@ -51,7 +51,7 @@
 						{/if}
 						<span class="panel-title">{story.title}</span>
 						<span class="panel-desc">{story.excerpt}</span>
-						<span class="panel-open">打开 <span class="arrow" aria-hidden="true">→</span></span>
+						<span class="panel-open">{tr("Open")} <span class="arrow" aria-hidden="true">→</span></span>
 					</span>
 				</a>
 			{/each}
@@ -77,13 +77,13 @@
 	<section class="latest" id="latest" aria-labelledby="latest-title">
 		<div class="latest-head">
 			<div class="latest-title-wrap">
-				<p class="eyebrow">NEW CHAPTERS / 新章</p>
-				<h2 class="latest-title" id="latest-title"><span>新章</span><span class="count-badge" data-total-count="1">{ctx.home.count_label}</span></h2>
+				<p class="eyebrow">{tr("New chapters")}</p>
+				<h2 class="latest-title" id="latest-title"><span>{tr("New chapters")}</span><span class="count-badge" data-total-count="1">{ctx.home.count_label}</span></h2>
 				{#if ctx.home.show_heading}<p class="latest-heading">{ctx.home.heading}</p>{/if}
 			</div>
 			<div class="tag-filter" data-tag-filter="1" data-tags="{ctx.home.tags_param}" data-tag-mode="{ctx.home.tag_mode}" data-selected-count="{ctx.home.tags_selected_count}">
-				<div class="tag-bar" data-tag-bar role="group" aria-label="按标签筛选">
-					<a class="{ctx.home.tag_all_class}" href="{ctx.home.tag_all_href}" data-tag-all aria-pressed="{ctx.home.tag_all_pressed}">全部 <span class="n">{ctx.home.count_label}</span></a>
+				<div class="tag-bar" data-tag-bar role="group" aria-label="{tr("Filter by tags")}">
+					<a class="{ctx.home.tag_all_class}" href="{ctx.home.tag_all_href}" data-tag-all aria-pressed="{ctx.home.tag_all_pressed}">{tr("All")} <span class="n">{ctx.home.count_label}</span></a>
 					{#each ctx.home.top_tags as tag}
 						<a class="{tag.button_class}" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}">{tag.name} <span class="n">{tag.count_label}</span></a>
 					{/each}
@@ -91,29 +91,29 @@
 						<a class="{tag.button_class}" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}">{tag.name} <span class="n">{tag.count_label}</span></a>
 					{/each}
 					{#if ctx.home.show_tag_mode_toggle}
-						<a class="tag-btn tag-mode" href="{ctx.home.tag_mode_toggle_href}" data-tag-mode-toggle="1" aria-label="Toggle tag match mode" title="{ctx.home.tag_mode_title}">{ctx.home.tag_mode_label}</a>
+						<a class="tag-btn tag-mode" href="{ctx.home.tag_mode_toggle_href}" data-tag-mode-toggle="1" aria-label="{tr("Toggle tag match mode")}" title="{ctx.home.tag_mode_title}">{ctx.home.tag_mode_label}</a>
 					{/if}
-					<button class="tag-btn tag-more" type="button" data-tag-more aria-expanded="false" aria-controls="all-tags-panel">所有标签 <span class="n">{ctx.home.all_tag_count_label}</span> <span class="caret" aria-hidden="true">▾</span></button>
+					<button class="tag-btn tag-more" type="button" data-tag-more aria-expanded="false" aria-controls="all-tags-panel">{tr("All tags")} <span class="n">{ctx.home.all_tag_count_label}</span> <span class="caret" aria-hidden="true">▾</span></button>
 				</div>
-				<div class="tag-panel" id="all-tags-panel" data-tag-panel hidden role="dialog" aria-label="所有标签">
+				<div class="tag-panel" id="all-tags-panel" data-tag-panel hidden role="dialog" aria-label="{tr("All tags")}">
 					<div class="tag-panel-head">
 						<div class="tag-search-wrap">
-							<input class="tag-search" data-tag-search type="search" placeholder="搜索标签…" aria-label="搜索标签" autocomplete="off">
-							<button class="tag-search-clear" type="button" data-tag-search-clear aria-label="清空搜索" hidden>×</button>
+							<input class="tag-search" data-tag-search type="search" placeholder="{tr("Search tags…")}" aria-label="{tr("Search tags")}" autocomplete="off">
+							<button class="tag-search-clear" type="button" data-tag-search-clear aria-label="{tr("Clear search")}" hidden>×</button>
 						</div>
-						<a class="tag-clear" href="{ctx.home.tag_all_href}" data-tag-all>清空</a>
+						<a class="tag-clear" href="{ctx.home.tag_all_href}" data-tag-all>{tr("Clear")}</a>
 					</div>
 					<div class="tag-panel-list" data-tag-panel-list>
 						{#each ctx.home.tags as tag}
 							<a class="tag-choice" href="{tag.filter_href}" data-tag="{tag.slug}" data-tag-name="{tag.name}" aria-pressed="{tag.pressed}"><span class="tag-choice-name"><span class="tag-tick" aria-hidden="true">✓</span>{tag.name}</span><span class="tag-choice-count">{tag.count_label}</span></a>
 						{/each}
-						<div class="tag-empty" data-tag-search-empty hidden>没有匹配的标签</div>
+						<div class="tag-empty" data-tag-search-empty hidden>{tr("No matching tags")}</div>
 					</div>
 					<div class="tag-panel-foot">
-						<div class="tag-mode-group" role="group" aria-label="标签匹配逻辑">
-							<span class="tag-foot-label">匹配</span>
-							<a class="tag-mode-opt" href="{ctx.home.tag_mode_or_href}" data-tag-mode="or" aria-pressed="{ctx.home.tag_mode_or_pressed}">任一 OR</a>
-							<a class="tag-mode-opt" href="{ctx.home.tag_mode_and_href}" data-tag-mode="and" aria-pressed="{ctx.home.tag_mode_and_pressed}">全部 AND</a>
+						<div class="tag-mode-group" role="group" aria-label="{tr("Tag matching")}">
+							<span class="tag-foot-label">{tr("Match")}</span>
+							<a class="tag-mode-opt" href="{ctx.home.tag_mode_or_href}" data-tag-mode="or" aria-pressed="{ctx.home.tag_mode_or_pressed}">{tr("Any OR")}</a>
+							<a class="tag-mode-opt" href="{ctx.home.tag_mode_and_href}" data-tag-mode="and" aria-pressed="{ctx.home.tag_mode_and_pressed}">{tr("All AND")}</a>
 						</div>
 						<span data-tag-selected>{ctx.home.tag_selected_text}</span>
 					</div>
@@ -127,9 +127,9 @@
 				<p class="andvari-empty-description">{ctx.home.empty_text}</p>
 				<div class="andvari-empty-actions">
 					{#if ctx.home.has_filter}
-						<a class="btn btn-square" href="/">Clear filters</a>
+						<a class="btn btn-square" href="/">{tr("Clear filters")}</a>
 					{:else}
-						<a class="btn btn-square" href="/workspace/write">Write the first story</a>
+						<a class="btn btn-square" href="/workspace/write">{tr("Write the first story")}</a>
 					{/if}
 				</div>
 			</div>
@@ -148,7 +148,7 @@
 						{/if}
 					</span>
 					<span class="row-meta">
-						{#if story.pinned}<span class="story-pin">Pinned</span>{/if}
+						{#if story.pinned}<span class="story-pin">{tr("Pinned")}</span>{/if}
 						{#if story.primary_tag != ""}
 							<span class="row-cat">{story.primary_tag}</span>
 						{/if}
@@ -160,28 +160,28 @@
 		</div>
 
 		<div class="rows-empty" data-rows-empty="1" hidden="hidden">
-			<p data-rows-empty-text="1">没有匹配所选标签的文章。</p>
-			<a class="btn btn-square" href="{ctx.home.tag_all_href}" data-tag-all="1">清空标签</a>
+			<p data-rows-empty-text="1">{tr("No stories match the selected tags.")}</p>
+			<a class="btn btn-square" href="{ctx.home.tag_all_href}" data-tag-all="1">{tr("Clear tags")}</a>
 		</div>
 
 		{#if ctx.home.has_prev || ctx.home.has_next}
-			<nav class="pagination" aria-label="Pagination">
+			<nav class="pagination" aria-label="{tr("Pagination")}">
 				{#if ctx.home.has_prev}
-					<a class="page-link icon-button" href="{ctx.home.prev_href}"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></a>
+					<a class="page-link icon-button" href="{ctx.home.prev_href}"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>{tr("Newer")}</span></a>
 				{:else}
-					<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>Newer</span></span>
+					<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-left"></use></svg><span>{tr("Newer")}</span></span>
 				{/if}
 				<span class="page-info">{ctx.home.page_label}</span>
 				{#if ctx.home.has_next}
-					<a class="page-link icon-button" href="{ctx.home.next_href}"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
+					<a class="page-link icon-button" href="{ctx.home.next_href}"><span>{tr("Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></a>
 				{:else}
-					<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></span>
+					<span class="page-link is-disabled icon-button"><span>{tr("Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="{ctx.assets.icons}#arrow-right"></use></svg></span>
 				{/if}
 			</nav>
 		{/if}
 
 		<div class="latest-foot">
-			<a class="btn btn-square" href="#top">回到顶部 <span aria-hidden="true">↑</span></a>
+			<a class="btn btn-square" href="#top">{tr("Back to top")} <span aria-hidden="true">↑</span></a>
 		</div>
 	</section>
 
@@ -189,7 +189,7 @@
 	<section class="manifesto manifesto-strip" id="manifesto" aria-labelledby="manifesto-title">
 		<div class="manifesto-grid">
 			<div class="manifesto-label">
-				<span>MANIFESTO<br>关于 <span>{ctx.site.name}</span></span>
+				<span>{tr("Manifesto")}<br>{tr("About")} <span>{ctx.site.name}</span></span>
 			</div>
 			<div class="manifesto-copy">
 				<h2 class="manifesto-lead" id="manifesto-title" data-reveal="1">{ctx.home.manifest.title}</h2>
@@ -197,8 +197,8 @@
 				<div class="manifesto-actions" data-reveal="1">
 					<span class="manifesto-meta">{ctx.home.manifest.meta}</span>
 					<div class="manifesto-cta">
-						<a class="btn btn-accent" href="#latest">翻阅新章 <span aria-hidden="true">↗</span></a>
-						<a class="manifesto-link" href="{ctx.home.manifest.href}">Read the full page →</a>
+						<a class="btn btn-accent" href="#latest">{tr("Browse new chapters")} <span aria-hidden="true">↗</span></a>
+						<a class="manifesto-link" href="{ctx.home.manifest.href}">{tr("Read the full page →")}</a>
 					</div>
 				</div>
 			</div>
@@ -213,9 +213,9 @@
 	{#if !ctx.story.found}
 		<div class="not-found">
 			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
-			<h1>Story not found</h1>
-			<p>This story may be a private draft or no longer available.</p>
-			<a class="{ctx.andvari.button_sm}" href="/">Back to home</a>
+			<h1>{tr("Story not found")}</h1>
+			<p>{tr("This story may be a private draft or no longer available.")}</p>
+			<a class="{ctx.andvari.button_sm}" href="/">{tr("Back to home")}</a>
 		</div>
 	{/if}
 	{#if ctx.story.found}
@@ -223,11 +223,11 @@
 			{#if ctx.story.has_aside}
 				<aside class="story-aside">
 					{#if ctx.story.has_toc}
-					<nav class="story-toc" aria-label="On this page" data-story-toc="1">
+					<nav class="story-toc" aria-label="{tr("On this page")}" data-story-toc="1">
 						<details class="story-toc-mobile" data-story-toc-details="1">
 							<summary class="story-toc-summary">
-								<span class="story-toc-kicker">ON THIS PAGE</span>
-								<span class="story-toc-mobile-label">目录</span>
+								<span class="story-toc-kicker">{tr("On this page")}</span>
+								<span class="story-toc-mobile-label">{tr("Table of contents")}</span>
 								<span class="story-toc-caret" aria-hidden="true">▾</span>
 							</summary>
 							<ol class="story-toc-list">
@@ -237,14 +237,14 @@
 							</ol>
 						</details>
 						<div class="story-toc-desktop">
-							<p class="story-toc-kicker">ON THIS PAGE</p>
-							<p class="story-toc-sub">目录</p>
+							<p class="story-toc-kicker">{tr("On this page")}</p>
+							<p class="story-toc-sub">{tr("Table of contents")}</p>
 							<ol class="story-toc-list">
 								{#each ctx.story.toc as item}
 									<li class="{item.item_class}"><a class="story-toc-link" href="{item.href}" data-toc-link="{item.id}">{item.text}</a></li>
 								{/each}
 							</ol>
-							<a class="story-toc-top" href="#top">回到顶部 ↑</a>
+							<a class="story-toc-top" href="#top">{tr("Back to top ↑")}</a>
 						</div>
 					</nav>
 					{/if}
@@ -258,7 +258,7 @@
 					<div class="draft-banner">
 						<span>{ctx.story.draft_banner}</span>
 						{#if ctx.story.is_author}
-							<a href="{ctx.story.edit_href}">Edit draft →</a>
+							<a href="{ctx.story.edit_href}">{tr("Edit draft →")}</a>
 						{/if}
 					</div>
 				{/if}
@@ -278,7 +278,7 @@
 							<span class="meta-dot">·</span>
 							<span class="meta-text">{ctx.story.read_time}</span>
 							{#if ctx.story.is_author}
-								<a class="byline-edit" href="{ctx.story.edit_href}">Edit</a>
+								<a class="byline-edit" href="{ctx.story.edit_href}">{tr("Edit")}</a>
 							{/if}
 						</div>
 						{#if len(ctx.story.tags) > 0}
@@ -290,7 +290,7 @@
 						{/if}
 					</header>
 					{#if len(ctx.story.cover_image) > 0}
-						<div class="story-cover"><img src="{ctx.story.cover_image}" srcset="{ctx.story.cover_srcset}" sizes="(min-width: 760px) 720px, 100vw" alt="Cover image" decoding="async" fetchpriority="high" /></div>
+						<div class="story-cover"><img src="{ctx.story.cover_image}" srcset="{ctx.story.cover_srcset}" sizes="(min-width: 760px) 720px, 100vw" alt="{tr("Cover image")}" decoding="async" fetchpriority="high" /></div>
 					{/if}
 					<div class="story-body" data-story-body="1">{@html ctx.story.body_html}</div>
 					{#if !ctx.story.draft}
@@ -307,14 +307,14 @@
 					{/if}
 					<footer class="story-end">
 						<div class="end-line"></div>
-						<a class="{ctx.andvari.button_ghost}" href="/">More stories on Muninn</a>
+						<a class="{ctx.andvari.button_ghost}" href="/">{tr("More stories on Muninn")}</a>
 					</footer>
 				</article>
 				{#if ctx.story.has_related}
 					<section class="story-related" aria-labelledby="related-title">
 						<header class="story-related-head">
-							<p class="eyebrow">KEEP READING / 继续阅读</p>
-							<h2 class="story-related-title" id="related-title">继续阅读</h2>
+							<p class="eyebrow">{tr("Keep reading")}</p>
+							<h2 class="story-related-title" id="related-title">{tr("Keep reading")}</h2>
 						</header>
 						<div class="story-related-grid">
 							{#each ctx.story.related as story}
@@ -336,7 +336,7 @@
 											</div>
 											<h3 class="story-related-name">{story.title}</h3>
 											<p class="story-related-dek">{story.excerpt}</p>
-											<span class="story-related-more">Read <span aria-hidden="true">→</span></span>
+											<span class="story-related-more">{tr("Read")} <span aria-hidden="true">→</span></span>
 										</div>
 									</a>
 								</article>
@@ -350,7 +350,7 @@
 			<section class="manifesto manifesto-strip story-manifesto" id="manifesto" aria-labelledby="story-manifesto-title">
 				<div class="manifesto-grid">
 					<div class="manifesto-label">
-						<span>MANIFESTO<br>关于 <span>{ctx.site.name}</span></span>
+						<span>{tr("Manifesto")}<br>{tr("About")} <span>{ctx.site.name}</span></span>
 					</div>
 					<div class="manifesto-copy">
 						<h2 class="manifesto-lead" id="story-manifesto-title" data-reveal="1">{ctx.story.manifest.title}</h2>
@@ -358,8 +358,8 @@
 						<div class="manifesto-actions" data-reveal="1">
 							<span class="manifesto-meta">{ctx.story.manifest.meta}</span>
 							<div class="manifesto-cta">
-								<a class="btn btn-accent" href="/#latest">翻阅新章 <span aria-hidden="true">↗</span></a>
-								<a class="manifesto-link" href="{ctx.story.manifest.href}">Read the full page →</a>
+								<a class="btn btn-accent" href="/#latest">{tr("Browse new chapters")} <span aria-hidden="true">↗</span></a>
+								<a class="manifesto-link" href="{ctx.story.manifest.href}">{tr("Read the full page →")}</a>
 							</div>
 						</div>
 					</div>
@@ -375,9 +375,9 @@
 	{#if !ctx.profile.found}
 		<div class="not-found">
 			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
-			<h1>Writer not found</h1>
+			<h1>{tr("Writer not found")}</h1>
 			<p>{ctx.profile.not_found_msg}</p>
-			<a class="{ctx.andvari.button_sm}" href="/">Back to home</a>
+			<a class="{ctx.andvari.button_sm}" href="/">{tr("Back to home")}</a>
 		</div>
 	{:else}
 		<header class="profile-head">
@@ -394,15 +394,15 @@
 				{#if ctx.profile.bio != ""}
 					<p class="profile-bio">{ctx.profile.bio}</p>
 				{:else}
-					<p class="profile-bio text-muted-foreground">Writer on Muninn.</p>
+					<p class="profile-bio text-muted-foreground">{tr("Writer on Muninn.")}</p>
 				{/if}
 				<p class="profile-joined">{ctx.profile.joined_text}</p>
 			</div>
 		</header>
 		<section class="profile-stories">
-			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Published stories</span>
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr("Published stories")}</span>
 			{#if ctx.profile.empty}
-				<p class="text-muted-foreground profile-empty">No published stories yet.</p>
+				<p class="text-muted-foreground profile-empty">{tr("No published stories yet.")}</p>
 			{/if}
 			{#each ctx.profile.stories as story}
 				<article class="profile-story">
@@ -421,26 +421,26 @@
 <template name="tag">
 <div class="tag-page">
 	<header class="tag-head">
-		<span class="tag-kicker">Topic</span>
+		<span class="tag-kicker">{tr("Topic")}</span>
 		<h1 class="tag-title">#<span>{ctx.tag.name}</span></h1>
 		<p class="tag-desc">{ctx.tag.description}</p>
 		{#if ctx.tag.found}
 			<div class="tag-meta">
 				<span class="tag-count">{ctx.tag.count_text}</span>
-				<a class="tag-browse" href="/">Browse all stories →</a>
+				<a class="tag-browse" href="/">{tr("Browse all stories →")}</a>
 			</div>
 		{/if}
 	</header>
 	{#if ctx.tag.found}
 		<div class="tag-tools">
-			<a class="{ctx.tag.latest_class}" href="{ctx.tag.latest_href}">Latest</a>
-			<a class="{ctx.tag.popular_class}" href="{ctx.tag.popular_href}">Popular</a>
+			<a class="{ctx.tag.latest_class}" href="{ctx.tag.latest_href}">{tr("Latest")}</a>
+			<a class="{ctx.tag.popular_class}" href="{ctx.tag.popular_href}">{tr("Popular")}</a>
 		</div>
 		{#if ctx.tag.empty}
 			<div class="tag-empty">
-				<h2>No published stories yet.</h2>
-				<p>Stories tagged #{ctx.tag.name} will appear here once they are published.</p>
-				<a class="{ctx.andvari.button_sm}" href="/">Browse all stories</a>
+				<h2>{tr("No published stories yet.")}</h2>
+				<p>{tr("Stories tagged #")}{ctx.tag.name} {tr("will appear here once they are published.")}</p>
+				<a class="{ctx.andvari.button_sm}" href="/">{tr("Browse all stories")}</a>
 			</div>
 		{/if}
 		<section class="tag-stories">
@@ -460,31 +460,31 @@
 					{/if}
 					<div class="tag-story-foot">
 						<span class="tag-read-time">{story.read_time}</span>
-						<a class="tag-read-link" href="{story.href}">Read →</a>
+						<a class="tag-read-link" href="{story.href}">{tr("Read →")}</a>
 					</div>
 				</article>
 			{/each}
 		</section>
 		{#if ctx.tag.has_prev || ctx.tag.has_next}
-			<nav class="tag-pagination" aria-label="Pagination">
+			<nav class="tag-pagination" aria-label="{tr("Pagination")}">
 				{#if ctx.tag.has_prev}
-					<a class="tag-page-link" href="{ctx.tag.prev_href}">← Newer</a>
+					<a class="tag-page-link" href="{ctx.tag.prev_href}">← {tr("Newer")}</a>
 				{:else}
-					<span class="tag-page-link is-disabled">← Newer</span>
+					<span class="tag-page-link is-disabled">← {tr("Newer")}</span>
 				{/if}
 				<span class="tag-page-info">{ctx.tag.page_label}</span>
 				{#if ctx.tag.has_next}
-					<a class="tag-page-link" href="{ctx.tag.next_href}">Older →</a>
+					<a class="tag-page-link" href="{ctx.tag.next_href}">{tr("Older")} →</a>
 				{:else}
-					<span class="tag-page-link is-disabled">Older →</span>
+					<span class="tag-page-link is-disabled">{tr("Older")} →</span>
 				{/if}
 			</nav>
 		{/if}
 	{:else}
 		<div class="tag-empty">
-			<h2>Topic not found</h2>
+			<h2>{tr("Topic not found")}</h2>
 			<p>{ctx.tag.description}</p>
-			<a class="{ctx.andvari.button_sm}" href="/">Browse all stories</a>
+			<a class="{ctx.andvari.button_sm}" href="/">{tr("Browse all stories")}</a>
 		</div>
 	{/if}
 </div>
@@ -494,7 +494,7 @@
 <div class="page-wrap">
 	<article class="page-article">
 		<header class="page-header">
-			<p class="page-kicker">PAGE</p>
+			<p class="page-kicker">{tr("PAGE")}</p>
 			<h1 class="page-title">{ctx.page_data.title}</h1>
 			{#if ctx.page_data.excerpt != ""}
 				<p class="page-excerpt">{ctx.page_data.excerpt}</p>
@@ -502,7 +502,7 @@
 		</header>
 		<div class="page-body">{@html ctx.page_data.body_html}</div>
 		<footer class="page-footer">
-			<a href="/">← Back to home</a>
+			<a href="/">← {tr("Back to home")}</a>
 			{#if ctx.page_data.updated != ""}<span>{ctx.page_data.updated}</span>{/if}
 		</footer>
 	</article>

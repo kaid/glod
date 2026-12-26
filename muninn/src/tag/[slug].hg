@@ -57,16 +57,17 @@ Props :: struct {
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
 	slug := strings.trim_space(hg.load_param(req, "slug"))
 	tag, ok := app.tag_by_slug(slug)
 	if !ok {
 		label := slug
-		if len(label) == 0 do label = "topic"
+		if len(label) == 0 do label = app.tr(loc, "topic")
 		return Props{
 			found = false,
 			name = label,
-			description_text = fmt.tprintf("There is no topic named #%s yet.", label),
-			head_title = "Topic not found — Muninn",
+			description_text = fmt.tprintf(app.tr(loc, "There is no topic named #%s yet."), label),
+			head_title = app.tr(loc, "Topic not found — Muninn"),
 		}, ""
 	}
 	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
@@ -78,7 +79,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	cards := make([]Story_Card, len(stories))
 	for s, i in stories {
 		title := s.title
-		if len(title) == 0 do title = "Untitled"
+		if len(title) == 0 do title = app.tr(loc, "Untitled")
 		ex := s.subtitle
 		if len(ex) == 0 do ex = app.excerpt(s.body, 170)
 		tb := strings.builder_make()
@@ -95,12 +96,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			author_href = fmt.tprintf("/u/%s", s.author_username),
 			href = app.story_path(s.id),
 			date = app.format_date(s.published_at),
-			read_time = fmt.tprintf("%d min read", app.reading_time(s.body)),
+			read_time = fmt.tprintf(app.tr(loc, "%d min read"), app.reading_time(s.body)),
 			tags_text = strings.to_string(tb),
 		}
 	}
 	desc := strings.trim_space(tag.description)
-	description_text := len(desc) > 0 ? desc : fmt.tprintf("Stories tagged #%s on %s.", tag.name, app.site_name())
+	description_text := len(desc) > 0 ? desc : fmt.tprintf(app.tr(loc, "Stories tagged #%s on %s."), tag.name, app.site_name())
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
 	return Props{
@@ -108,7 +109,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		name = tag.name,
 		slug = tag.slug,
 		description_text = description_text,
-		count_text = fmt.tprintf("%d published %s", total, total == 1 ? "story" : "stories"),
+		count_text = fmt.tprintf(app.tr(loc, total == 1 ? "%d published story" : "%d published stories"), total),
 		cards = cards,
 		empty = total == 0,
 		latest_href = app.tag_href(tag.slug, 1, ""),
@@ -119,7 +120,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		has_next = cur_page < pages,
 		prev_href = app.tag_href(tag.slug, cur_page - 1, sort),
 		next_href = app.tag_href(tag.slug, cur_page + 1, sort),
-		page_label = fmt.tprintf("Page %d of %d", cur_page, pages),
+		page_label = fmt.tprintf(app.tr(loc, "Page %d of %d"), cur_page, pages),
 		head_title = fmt.tprintf("#%s — %s", tag.name, app.site_name()),
 		meta_description = description_text,
 	}, ""
@@ -152,7 +153,7 @@ setup :: proc(ctx: ^State, props: Props) {
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
-	if !ctx.found do return hg.Head{title = "Topic not found — Muninn"}
+	if !ctx.found do return hg.Head{title = app.tr(app.site_locale(), "Topic not found — Muninn")}
 	return hg.Head{
 		title = ctx.head_title,
 		description = ctx.meta_description,

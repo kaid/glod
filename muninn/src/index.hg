@@ -97,6 +97,7 @@ Props :: struct {
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
 	q := app.trim(hg.load_query(req, "q"))
 	legacy_tag := app.trim(hg.load_query(req, "tag"))
 	author := app.trim(hg.load_query(req, "author"))
@@ -132,7 +133,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	cards := make([]Story_Card, len(stories))
 	for s, i in stories {
 		title := s.title
-		if len(title) == 0 do title = "Untitled"
+		if len(title) == 0 do title = app.tr(loc, "Untitled")
 		ex := s.subtitle
 		if len(ex) == 0 do ex = app.excerpt(s.body, 170)
 		tb := strings.builder_make()
@@ -151,7 +152,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			author_href = fmt.tprintf("/u/%s", s.author_username),
 			href        = fmt.tprintf("/story/%d", s.id),
 			date        = app.format_date(s.published_at),
-			read_time   = fmt.tprintf("%d min read", app.reading_time(s.body)),
+			read_time   = fmt.tprintf(app.tr(loc, "%d min read"), app.reading_time(s.body)),
 			tags_text   = strings.to_string(tb),
 		}
 	}
@@ -196,29 +197,29 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	has_filter := len(q) > 0 || selected_count > 0 || len(author) > 0
 	pages := (total + PAGE_SIZE - 1) / PAGE_SIZE
 	if pages < 1 do pages = 1
-	heading := "Latest stories"
+	heading := app.tr(loc, "Latest stories")
 	if len(q) > 0 {
-		heading = fmt.tprintf("Search results for “%s”", q)
+		heading = fmt.tprintf(app.tr(loc, "Search results for “%s”"), q)
 	} else if selected_count > 0 {
 		heading = fmt.tprintf("#%s", tag_label)
 	} else if len(author) > 0 {
-		heading = fmt.tprintf("Stories by @%s", author)
+		heading = fmt.tprintf(app.tr(loc, "Stories by @%s"), author)
 	} else if sort == "popular" {
-		heading = "Popular stories"
+		heading = app.tr(loc, "Popular stories")
 	}
-	empty_title := "Nothing published yet."
-	empty_text := "Be the first to put something thoughtful into the world."
+	empty_title := app.tr(loc, "Nothing published yet.")
+	empty_text := app.tr(loc, "Be the first to put something thoughtful into the world.")
 	if has_filter {
-		empty_title = "No matching stories."
-		empty_text = "Try a different search or topic."
+		empty_title = app.tr(loc, "No matching stories.")
+		empty_text = app.tr(loc, "Try a different search or topic.")
 	}
-	head_title := "Muninn — Ideas worth reading"
+	head_title := app.tr(loc, "Muninn — Ideas worth reading")
 	if len(q) > 0 {
-		head_title = fmt.tprintf("Search: %s — Muninn", q)
+		head_title = fmt.tprintf(app.tr(loc, "Search: %s — Muninn"), q)
 	} else if selected_count > 0 {
 		head_title = fmt.tprintf("#%s — Muninn", tag_label)
 	} else if len(author) > 0 {
-		head_title = fmt.tprintf("Stories by @%s — Muninn", author)
+		head_title = fmt.tprintf(app.tr(loc, "Stories by @%s — Muninn"), author)
 	}
 
 	uid_raw, uid_ok := hg.load_local_ok(req, "uid")
@@ -238,7 +239,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		author      = author,
 		sort        = sort,
 		has_author  = len(author) > 0,
-		author_label = len(author) > 0 ? fmt.tprintf("Filtered to @%s", author) : "",
+		author_label = len(author) > 0 ? fmt.tprintf(app.tr(loc, "Filtered to @%s"), author) : "",
 		latest_href = app.feed_tags_href(q, tags_csv, tag_mode, author, "", 1),
 		popular_href = app.feed_tags_href(q, tags_csv, tag_mode, author, "popular", 1),
 		latest_class = sort == "" ? "sort-link is-active" : "sort-link",
@@ -247,14 +248,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		has_next    = cur_page < pages,
 		prev_href   = app.feed_tags_href(q, tags_csv, tag_mode, author, sort, cur_page - 1),
 		next_href   = app.feed_tags_href(q, tags_csv, tag_mode, author, sort, cur_page + 1),
-		page_label  = fmt.tprintf("Page %d of %d", cur_page, pages),
+		page_label  = fmt.tprintf(app.tr(loc, "Page %d of %d"), cur_page, pages),
 		empty_title = empty_title,
 		empty_text  = empty_text,
 		head_title  = head_title,
 		heading     = heading,
-		meta_description = len(desc) > 0 ? desc : "A quiet place for thoughtful stories, written by people like you.",
+		meta_description = len(desc) > 0 ? desc : app.tr(loc, "A quiet place for thoughtful stories, written by people like you."),
 		can_register = app.registration_mode() != "closed",
-		signup_label = app.registration_mode() == "invite" ? "Join with invite" : "Get started",
+		signup_label = app.tr(loc, app.registration_mode() == "invite" ? "Join with invite" : "Get started"),
 		logged_in = logged_in,
 	}, ""
 }
@@ -320,7 +321,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if ctx.tag_mode == "and"}<input type="hidden" name="tag_mode" value="and" />{/if}
 						{/if}
 						<div class="search-field">
-							<SearchInput name="q" value={ctx.query} placeholder={tr(ctx, "Search stories")} aria_label="Search stories" input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
+							<SearchInput name="q" value={ctx.query} placeholder={tr(ctx, "Search stories")} aria_label={tr(ctx, "Search stories")} input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
 						</div>
 						{#if ctx.has_filter}
 							<a class="clear-filter" href="/">{tr(ctx, "Clear")}</a>
@@ -339,9 +340,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				{#if ctx.empty}
 					{#if ctx.has_filter}
-						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Clear filters" action_href="/" />
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label={tr(ctx, "Clear filters")} action_href="/" />
 					{:else}
-						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label="Write the first story" action_href="/workspace/write" />
+						<EmptyState title={ctx.empty_title} description={ctx.empty_text} action_label={tr(ctx, "Write the first story")} action_href="/workspace/write" />
 					{/if}
 				{/if}
 				{#each ctx.cards as story (story.id)}

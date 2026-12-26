@@ -8,6 +8,10 @@ import "core:time"
 
 PAGE_SIZE :: 8
 
+theme_tr :: proc(key: string) -> string {
+	return tr(site_locale(), key)
+}
+
 theme_url_decode :: proc(s: string) -> string {
 	b := strings.builder_make()
 	i := 0
@@ -110,7 +114,7 @@ theme_parse_home_tags :: proc(query: string) -> []string {
 
 theme_card_values :: proc(s: Story) -> Value {
 	title := s.title
-	if len(title) == 0 do title = "Untitled"
+	if len(title) == 0 do title = theme_tr("Untitled")
 	ex := s.subtitle
 	if len(ex) == 0 do ex = excerpt(s.body, 170)
 	tb := strings.builder_make()
@@ -133,7 +137,8 @@ theme_card_values :: proc(s: Story) -> Value {
 		strings.write_string(&tag_join_b, t.name)
 	}
 	primary_tag := len(s.tags) > 0 ? s.tags[0].name : ""
-	meta := fmt.tprintf("%s · %d min read", format_date(s.published_at), reading_time(s.body))
+	read_time := fmt.tprintf(theme_tr("%d min read"), reading_time(s.body))
+	meta := fmt.tprintf("%s · %s", format_date(s.published_at), read_time)
 	panel_meta := meta
 	if len(primary_tag) > 0 do panel_meta = fmt.tprintf("%s · %s", primary_tag, meta)
 	return v_obj(
@@ -148,7 +153,7 @@ theme_card_values :: proc(s: Story) -> Value {
 		Pair{"author_username", v_str(s.author_username)},
 		Pair{"author_href", v_str(fmt.tprintf("/u/%s", s.author_username))},
 		Pair{"date", v_str(format_date(s.published_at))},
-		Pair{"read_time", v_str(fmt.tprintf("%d min read", reading_time(s.body)))},
+		Pair{"read_time", v_str(read_time)},
 		Pair{"tags_text", v_str(strings.to_string(tb))},
 		Pair{"tags", v_list(tag_vals)},
 		Pair{"tags_join", v_str(strings.to_string(tag_join_b))},
@@ -162,7 +167,7 @@ theme_card_values :: proc(s: Story) -> Value {
 
 theme_attach_poster :: proc(card: ^Value, s: Story, profile: string) {
 	title := s.title
-	if len(title) == 0 do title = "Untitled"
+	if len(title) == 0 do title = theme_tr("Untitled")
 	poster := proggen_poster(s.id, title, s.body, profile)
 	obj_put(card, "poster_svg", v_str(poster.svg))
 	obj_put(card, "poster_palette_class", v_str(poster.palette_class))
@@ -192,18 +197,18 @@ theme_user_value :: proc(uid: i64) -> Value {
 	logged := uid > 0
 	initial := display_name != "" ? initial_of(display_name) : ""
 	nav := make([dynamic]Value)
-	append(&nav, v_obj(Pair{"label", v_str("Home")}, Pair{"href", v_str("/")}, Pair{"key", v_str("home")}))
+	append(&nav, v_obj(Pair{"label", v_str(theme_tr("Home"))}, Pair{"href", v_str("/")}, Pair{"key", v_str("home")}))
 	if logged {
-		append(&nav, v_obj(Pair{"label", v_str("Write")}, Pair{"href", v_str("/write")}, Pair{"key", v_str("write")}))
-		append(&nav, v_obj(Pair{"label", v_str("Library")}, Pair{"href", v_str("/workspace/stories")}, Pair{"key", v_str("library")}))
-		append(&nav, v_obj(Pair{"label", v_str("Workspace")}, Pair{"href", v_str("/workspace")}, Pair{"key", v_str("workspace")}))
+		append(&nav, v_obj(Pair{"label", v_str(theme_tr("Write"))}, Pair{"href", v_str("/write")}, Pair{"key", v_str("write")}))
+		append(&nav, v_obj(Pair{"label", v_str(theme_tr("Library"))}, Pair{"href", v_str("/workspace/stories")}, Pair{"key", v_str("library")}))
+		append(&nav, v_obj(Pair{"label", v_str(theme_tr("Workspace"))}, Pair{"href", v_str("/workspace")}, Pair{"key", v_str("workspace")}))
 		if is_admin_role(role) {
-			append(&nav, v_obj(Pair{"label", v_str("Settings")}, Pair{"href", v_str("/workspace/settings")}, Pair{"key", v_str("settings")}))
+			append(&nav, v_obj(Pair{"label", v_str(theme_tr("Settings"))}, Pair{"href", v_str("/workspace/settings")}, Pair{"key", v_str("settings")}))
 		}
 	} else {
-		append(&nav, v_obj(Pair{"label", v_str("Sign in")}, Pair{"href", v_str("/login")}, Pair{"key", v_str("login")}))
+		append(&nav, v_obj(Pair{"label", v_str(theme_tr("Sign in"))}, Pair{"href", v_str("/login")}, Pair{"key", v_str("login")}))
 		if registration_mode() != "closed" {
-			label := registration_mode() == "invite" ? "Join with invite" : "Get started"
+			label := theme_tr(registration_mode() == "invite" ? "Join with invite" : "Get started")
 			append(&nav, v_obj(Pair{"label", v_str(label)}, Pair{"href", v_str("/register")}, Pair{"key", v_str("register")}))
 		}
 	}
@@ -219,9 +224,9 @@ theme_user_value :: proc(uid: i64) -> Value {
 		Pair{"is_staff", v_bool(is_staff_role(role))},
 		Pair{"is_admin", v_bool(is_admin_role(role))},
 		Pair{"unread", v_int(i64(unread))},
-		Pair{"inbox_label", v_str(unread > 0 ? fmt.tprintf("Inbox (%d)", unread) : "Inbox")},
+		Pair{"inbox_label", v_str(unread > 0 ? fmt.tprintf(theme_tr("Inbox (%d)"), unread) : theme_tr("Inbox"))},
 		Pair{"can_register", v_bool(registration_mode() != "closed")},
-		Pair{"signup_label", v_str(registration_mode() == "invite" ? "Join with invite" : "Get started")},
+		Pair{"signup_label", v_str(theme_tr(registration_mode() == "invite" ? "Join with invite" : "Get started"))},
 		Pair{"signup_class", v_str(button_classes_by_name("default", "sm", ""))},
 		Pair{"nav", v_list(nav_list)},
 	)
@@ -339,7 +344,7 @@ theme_active_poster_profile :: proc() -> string {
 theme_manifest_value :: proc(meta_text: string) -> (Value, bool) {
 	mp, mok := get_page_by_slug("manifest", true)
 	if !mok do return v_obj(), false
-	m_title := len(mp.title) > 0 ? mp.title : "Manifesto"
+	m_title := len(mp.title) > 0 ? mp.title : theme_tr("Manifesto")
 	m_desc := strings.trim_space(mp.excerpt)
 	if len(m_desc) == 0 do m_desc = excerpt(mp.body, 170)
 	manifest_val := v_obj(
@@ -356,7 +361,7 @@ theme_manifest_value :: proc(meta_text: string) -> (Value, bool) {
 theme_stats_text :: proc() -> string {
 	tags := list_tags_with_counts()
 	_, total, _ := feed_query(1, 1, "", "", "", "")
-	return fmt.tprintf("%02d 篇文章 · %02d 个标签", total, len(tags))
+	return fmt.tprintf(theme_tr("%02d stories · %02d tags"), total, len(tags))
 }
 
 theme_html_text :: proc(raw: string) -> string {

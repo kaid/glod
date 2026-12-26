@@ -31,6 +31,8 @@ try {
   const cookie = setup.cookie;
   let login = await (await fetch(base + '/login')).text();
   assert(login.includes('Welcome back') && login.includes('Sign in'), 'default locale is English');
+  const homeEn = await (await fetch(base + '/')).text();
+  assert(homeEn.includes('New chapters') && homeEn.includes('Nothing published yet.'), 'English public theme renders English labels');
   const settings = await fetch(base + '/workspace/settings/general', { headers: { Cookie: cookie } });
   assert.equal(settings.status, 200);
   assert((await settings.text()).includes('Site language'), 'settings general exposes language selector');
@@ -48,6 +50,16 @@ try {
   assert(register.includes('加入 Muninn') && register.includes('创建账号'), 'register page switches to Chinese');
   const home = await (await fetch(base + '/')).text();
   assert(home.includes('<html lang="zh-CN">'), 'public document lang follows site locale');
+  assert(home.includes('新章') && home.includes('还没有发布内容') && home.includes('回到顶部 ↑'), 'public theme chrome and home labels switch to Chinese');
+  const storySave = await postForm('/workspace/write', { id: '', intent: 'publish', title: 'Theme i18n story', subtitle: '', tags: 'test', body: '<p>Theme i18n body</p>', cover_image: '' }, cookie);
+  assert.equal(storySave.status, 303, 'publishing a story for theme i18n');
+  const storyPath = storySave.res.headers.get('location');
+  assert(storyPath, 'publish redirects to the story editor');
+  const storyId = (/[?&]id=(\d+)/.exec(storyPath) || /\/story\/(\d+)/.exec(storyPath) || [])[1];
+  assert(storyId, `published story id available: ${storyPath}`);
+  const story = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: cookie } })).text();
+  assert(story.includes('回应 (0)') && story.includes('不限次数') && story.includes('收藏'), 'story theme slots switch to Chinese');
+  assert(story.includes('还没有回应') && !story.includes('Responses (0)'), 'story comments and actions switch to Chinese');
   const account = await (await fetch(base + '/workspace/account', { headers: { Cookie: cookie } })).text();
   assert(account.includes('账号设置') && account.includes('作者资料') && account.includes('上传头像') && account.includes('保存修改'), 'account settings switch to Chinese');
   const overview = await (await fetch(base + '/workspace/overview', { headers: { Cookie: cookie } })).text();
