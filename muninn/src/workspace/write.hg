@@ -405,7 +405,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.unlock_notice) > 0}
 			<div class="auth-notice" role="status">{ctx.unlock_notice}</div>
 		{/if}
-		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1" data-ui-id="editor.form">
+		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1" data-ui-id="editor.form"
+			data-label-edit-block={tr(ctx, "Edit")}
+			data-label-remove-block={tr(ctx, "Remove")}>
 			<input type="hidden" name="id" id="story-id-field" value={ctx.story_id} />
 			<div class="editor-topbar">
 				<a class="editor-back icon-button" href="/workspace/stories" data-ui-id="editor.back"><Icon name="arrow-left" size="sm" /><span>{tr(ctx, "Stories")}</span></a>
@@ -484,6 +486,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-link-apply="1">{tr(ctx, "Apply")}</button>
 				<button type="button" data-link-remove="1">{tr(ctx, "Remove")}</button>
 			</div>
+			<div class="link-popover editor-field-popover is-hidden" data-editor-field-popover="1" role="dialog" aria-label={tr(ctx, "Edit block")}>
+				<div class="editor-field-popover-fields" data-editor-field-popover-fields="1"></div>
+				<div class="editor-field-popover-actions">
+					<button type="button" data-editor-field-apply="1">{tr(ctx, "Apply")}</button>
+					<button type="button" data-editor-field-cancel="1">{tr(ctx, "Cancel")}</button>
+				</div>
+			</div>
 			<div class="image-toolbar is-hidden" data-image-toolbar="1">
 				<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>{tr(ctx, "Alt")}</span></button>
 				<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>{tr(ctx, "Replace")}</span></button>
@@ -502,12 +511,18 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				data-label-add-item={tr(ctx, "Add item")}
 				data-label-remove={tr(ctx, "Remove")}
 				data-label-saved={tr(ctx, "Module saved.")}
-				data-label-saving={tr(ctx, "Saving…")}>
+				data-label-saving={tr(ctx, "Saving…")}
+				data-label-add-module={tr(ctx, "Add module")}
+				data-label-added={tr(ctx, "Added")}
+				data-label-available={tr(ctx, "Available modules")}
+				data-label-enabled={tr(ctx, "Enabled")}
+				data-label-disabled={tr(ctx, "Disabled")}>
 				<div class="editor-modules-head">
 					<h2 class="editor-modules-title">{tr(ctx, "Story modules")}</h2>
 					<span class="editor-modules-hint">{tr(ctx, "Extension modules attached to this story")}</span>
 				</div>
 				<div class="editor-modules-list" data-editor-modules-list="1"></div>
+				<div class="editor-modules-picker" data-editor-modules-picker="1"></div>
 			</section>
 			{/if}
 		</aside>

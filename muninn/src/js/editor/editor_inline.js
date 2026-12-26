@@ -55,7 +55,7 @@
     var sel = window.getSelection && window.getSelection();
     if (!sel || sel.rangeCount === 0) return null;
     var content = form.querySelector('[data-editor-content]');
-    if (!content || !content.contains(sel.anchorNode) || sel.isCollapsed) return null;
+    if (!content || content.getAttribute('data-content-locked') === '1' || !content.contains(sel.anchorNode) || sel.isCollapsed) return null;
     var range = sel.getRangeAt(0);
     var rect = range.getBoundingClientRect();
     if (!rect || (rect.width === 0 && rect.height === 0)) return null;
@@ -502,6 +502,19 @@
     }
   }
 
+  function positionImageToolbar() {
+    if (!activeFigure) return;
+    var form = activeFigure.closest('form[data-editor-form]');
+    var toolbar = form ? form.querySelector('[data-image-toolbar]') : null;
+    if (!toolbar) return;
+    var rect = activeFigure.getBoundingClientRect();
+    var width = toolbar.offsetWidth || 180;
+    var left = Math.max(12, Math.min(rect.right - width - 8, window.innerWidth - width - 12));
+    var top = Math.max(12, Math.min(rect.top + 8, window.innerHeight - 52));
+    toolbar.style.left = left + 'px';
+    toolbar.style.top = top + 'px';
+  }
+
   function showImageToolbar(figure) {
     if (!figure) return;
     if (activeFigure && activeFigure !== figure) activeFigure.classList.remove('is-selected');
@@ -510,11 +523,7 @@
     var toolbar = figure.closest('form')?.querySelector('[data-image-toolbar]');
     if (!toolbar) return;
     toolbar.classList.remove('is-hidden');
-    var rect = figure.getBoundingClientRect();
-    var left = Math.max(12, Math.min(rect.right - 190, window.innerWidth - toolbar.offsetWidth - 12));
-    var top = Math.max(12, Math.min(rect.top + 10, window.innerHeight - 60));
-    toolbar.style.left = left + 'px';
-    toolbar.style.top = top + 'px';
+    positionImageToolbar();
   }
 
   function hideImageToolbar() {

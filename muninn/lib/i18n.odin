@@ -799,4 +799,11 @@ ZH_TRANSLATIONS := map[string]string{
 	"Insert video embed" = "插入视频嵌入",
 	"Video embed URL" = "视频链接",
 	"Edit link" = "编辑链接",
+	"Available modules" = "可用模块",
+	"Add module" = "添加模块",
+	"Added" = "已添加",
+	"Turn module on or off" = "启用或关闭模块",
+	"No modules available." = "暂无可用模块。",
+	"Module disabled." = "模块已关闭。",
+	"Edit block" = "编辑内容块",
 }

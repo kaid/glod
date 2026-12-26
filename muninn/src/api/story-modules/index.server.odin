@@ -41,6 +41,8 @@ module_json :: proc(m: app.Module_Instance) -> string {
 	json_string(&b, m.data_json)
 	strings.write_string(&b, `,"created_at":`)
 	fmt.sbprintf(&b, "%d", m.created_at)
+	strings.write_string(&b, `,"disabled":`)
+	strings.write_string(&b, m.disabled ? "true" : "false")
 	strings.write_string(&b, `,"updated_at":`)
 	fmt.sbprintf(&b, "%d", m.updated_at)
 	strings.write_byte(&b, '}')
@@ -179,6 +181,18 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		server.respond_json(res, 403, `{"ok":false,"error":"forbidden"}`)
 		return
 	}
+	if intent == "disabled" {
+		mod_id := hg.form_get(&fd, "id")
+		disabled_val := strings.to_lower(strings.trim_space(hg.form_get(&fd, "disabled")))
+		disabled := disabled_val == "1" || disabled_val == "true"
+		err := app.set_story_module_disabled(uid, story_id, mod_id, disabled)
+		if len(err) > 0 {
+			server.respond_json(res, 400, error_json(err))
+			return
+		}
+		server.respond_json(res, 200, `{"ok":true}`)
+		return
+	}
 	if intent == "delete" {
 		mod_id := hg.form_get(&fd, "id")
 		err := app.delete_story_module(uid, story_id, mod_id)
@@ -195,6 +209,8 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 	}
 	sv := int(app.parse_i64_or_zero(hg.form_get(&fd, "schema_version")))
 	pos := int(app.parse_i64_or_zero(hg.form_get(&fd, "position")))
+	disabled_val := strings.to_lower(strings.trim_space(hg.form_get(&fd, "disabled")))
+	disabled := disabled_val == "1" || disabled_val == "true"
 	id, err := app.save_story_module(
 		uid, story_id,
 		hg.form_get(&fd, "id"),
@@ -202,7 +218,7 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		hg.form_get(&fd, "module_type"),
 		hg.form_get(&fd, "placement"),
 		hg.form_get(&fd, "data_json"),
-		sv, pos,
+		sv, pos, disabled,
 	)
 	if len(err) > 0 {
 		server.respond_json(res, 400, error_json(err))

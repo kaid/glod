@@ -11,6 +11,11 @@ Theme_Option :: struct {
 	selected:    bool,
 }
 
+Extension_Script :: struct {
+	id:  string,
+	src: string,
+}
+
 Workspace_Nav_Item :: struct {
 	id:    string,
 	label: string,

@@ -86,6 +86,8 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		json_string(&b, def.id)
 		strings.write_string(&b, `,"label":`)
 		json_string(&b, def.label)
+		strings.write_string(&b, `,"icon":`)
+		json_string(&b, def.icon)
 		strings.write_string(&b, `,"fields":[`)
 		for f, i in def.fields {
 			if i > 0 do strings.write_byte(&b, ',')

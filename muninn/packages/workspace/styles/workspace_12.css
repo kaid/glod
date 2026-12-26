@@ -445,7 +445,12 @@
 .editor-modules-hint { color: var(--admin-ink-50); font-family: var(--admin-mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; }
 .editor-modules-list { display: flex; flex-direction: column; gap: 12px; }
 .editor-module-card { border: 1.5px solid var(--admin-ink); background: var(--admin-panel); padding: 14px; }
-.editor-module-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--admin-ink-15); }
+.editor-module-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--admin-ink-15); }
+.editor-module-head-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.editor-module-toggle { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; color: var(--admin-ink-70); font-family: var(--admin-sans); font-size: 11px; cursor: pointer; }
+.editor-module-toggle input { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; margin: 0; border: 1.5px solid var(--admin-ink); border-radius: 0; background: var(--admin-panel); cursor: pointer; }
+.editor-module-toggle input:checked { background: var(--admin-ink); box-shadow: inset 0 0 0 2px var(--admin-panel); }
+.editor-module-card.is-disabled { opacity: .58; }
 .editor-module-title { margin: 0; font-family: var(--admin-sans); font-size: 14px; font-weight: 600; }
 .editor-module-type { color: var(--admin-ink-50); font-family: var(--admin-mono); font-size: 9.5px; }
 .editor-module-fields { display: flex; flex-direction: column; gap: 10px; }
@@ -480,3 +485,20 @@ textarea.editor-module-input { height: auto; min-height: 64px; padding: 7px 8px;
   .editor-sidebar { position: static; max-height: none; overflow: visible; margin-top: 24px; }
   .editor-sidebar .editor-modules { border-top: 1.5px solid var(--admin-ink); padding-top: 18px; }
 }
+
+.editor-modules-picker { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--admin-ink-15); }
+.editor-module-picker-head { margin-bottom: 6px; color: var(--admin-ink-50); font-family: var(--admin-mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.editor-module-picker-list { display: flex; flex-direction: column; gap: 6px; }
+.editor-module-picker-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--admin-ink-15); background: var(--admin-panel-2); }
+.editor-module-picker-item.is-added { opacity: .62; }
+.editor-module-picker-name { font-family: var(--admin-sans); font-size: 12px; color: var(--admin-ink); min-width: 0; }
+.editor-module-picker-add { flex-shrink: 0; height: 26px; padding: 0 8px; border: 1px solid var(--admin-ink); border-radius: 0; background: var(--admin-panel); color: var(--admin-ink); font-family: var(--admin-sans); font-size: 11px; font-weight: 600; cursor: pointer; }
+.editor-module-picker-add:hover { background: var(--admin-ochre); }
+.editor-module-picker-add:disabled { cursor: default; opacity: .7; background: transparent; }
+
+.editor-field-popover { flex-direction: column; align-items: stretch; width: 310px; max-width: calc(100vw - 24px); gap: 8px; padding: 9px; }
+.editor-field-popover-fields { display: flex; flex-direction: column; gap: 7px; }
+.editor-field-popover-field { display: flex; flex-direction: column; gap: 4px; }
+.editor-field-popover-label { color: rgba(255,255,255,.72); font-family: var(--admin-mono, var(--font-mono)); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+.editor-field-popover .link-input { width: 100%; box-sizing: border-box; }
+.editor-field-popover-actions { display: flex; justify-content: flex-end; gap: 6px; }

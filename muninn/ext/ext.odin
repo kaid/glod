@@ -507,6 +507,7 @@ Content_Block_Def :: struct {
 	read_only:       bool,
 	locks_document:  bool,
 	max_data_bytes:  int, // 0 => 64 KB default
+	icon:            string,
 	fields:          []Field_Def,
 	validate:        proc(data_json: string) -> string,
 	render:          proc(ctx: ^Content_Block_Context, data_json: string) -> Render_Result,
@@ -523,6 +524,7 @@ register_content_block :: proc(def: Content_Block_Def) {
 	d := def
 	d.id = strings.clone(def.id)
 	d.label = strings.clone(def.label)
+	d.icon = strings.clone(def.icon)
 	d.fields = clone_fields(def.fields)
 	append(&g_content_blocks, d)
 }
@@ -651,6 +653,38 @@ register_csp_frame_source :: proc(origin: string) {
 
 csp_frame_sources :: proc() -> []string {
 	return g_csp_frame_sources[:]
+}
+
+// Workspace extension scripts are bundled by compile-time extensions and
+// served by the app at /ext-assets/<id>.js, then loaded by WorkspaceLayout.
+Workspace_Script_Def :: struct {
+	id:      string,
+	content: string,
+}
+
+@(private = "file")
+g_workspace_scripts: [dynamic]Workspace_Script_Def
+
+register_workspace_script :: proc(def: Workspace_Script_Def) {
+	if len(def.id) == 0 || len(def.content) == 0 do return
+	for existing in g_workspace_scripts {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.content = strings.clone(def.content)
+	append(&g_workspace_scripts, d)
+}
+
+list_workspace_scripts :: proc() -> []Workspace_Script_Def {
+	return g_workspace_scripts[:]
+}
+
+find_workspace_script :: proc(id: string) -> (string, bool) {
+	for def in g_workspace_scripts {
+		if def.id == id do return def.content, true
+	}
+	return "", false
 }
 
 // ---------------------------------------------------------------------------

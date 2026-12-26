@@ -22,6 +22,7 @@ Module_Instance :: struct {
 	placement:      string,
 	position:       int,
 	data_json:      string,
+	disabled:       bool,
 	created_at:     i64,
 	updated_at:     i64,
 }
@@ -46,10 +47,11 @@ module_instance_from_row :: proc(stmt: ^SQLite3_Stmt) -> Module_Instance {
 		data_json = stmt_col_text(stmt, 7),
 		created_at = sqlite3_column_int64(stmt, 8),
 		updated_at = sqlite3_column_int64(stmt, 9),
+		disabled = sqlite3_column_int64(stmt, 10) != 0,
 	}
 }
 
-MODULE_SELECT :: "SELECT id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at FROM story_modules "
+MODULE_SELECT :: "SELECT id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at, disabled FROM story_modules "
 
 list_story_modules :: proc(story_id: i64, host_filter := "", placement_filter := "") -> []Module_Instance {
 	out := make([dynamic]Module_Instance, 0, 8)
@@ -114,6 +116,7 @@ save_story_module :: proc(
 	module_id, host_in, module_type, placement_in, data_json_in: string,
 	schema_version_in: int,
 	position_in: int,
+	disabled := false,
 ) -> (string, string) {
 	if actor_id <= 0 do return "", "Not signed in."
 	if story_id <= 0 do return "", "Story not found."
@@ -177,7 +180,7 @@ save_story_module :: proc(
 	position := position_in
 	if position < 0 do position = 0
 	if exists {
-		up := db_prepare("UPDATE story_modules SET host = ?1, module_type = ?2, schema_version = ?3, placement = ?4, position = ?5, data_json = ?6, updated_at = ?7 WHERE id = ?8 AND story_id = ?9")
+		up := db_prepare("UPDATE story_modules SET host = ?1, module_type = ?2, schema_version = ?3, placement = ?4, position = ?5, data_json = ?6, updated_at = ?7, disabled = ?8 WHERE id = ?9 AND story_id = ?10")
 		if up == nil do return "", "Database error."
 		defer _ = sqlite3_finalize(up)
 		stmt_bind_text(up, 1, host)
@@ -187,12 +190,13 @@ save_story_module :: proc(
 		_ = sqlite3_bind_int64(up, 5, i64(position))
 		stmt_bind_text(up, 6, data_json)
 		_ = sqlite3_bind_int64(up, 7, now)
-		stmt_bind_text(up, 8, id)
-		_ = sqlite3_bind_int64(up, 9, story_id)
+		_ = sqlite3_bind_int64(up, 8, disabled ? 1 : 0)
+		stmt_bind_text(up, 9, id)
+		_ = sqlite3_bind_int64(up, 10, story_id)
 		if sqlite3_step(up) != SQLITE_DONE do return "", "Could not save module."
 		_ = existing
 	} else {
-		ins := db_prepare("INSERT INTO story_modules (id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)")
+		ins := db_prepare("INSERT INTO story_modules (id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at, disabled) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)")
 		if ins == nil do return "", "Database error."
 		defer _ = sqlite3_finalize(ins)
 		stmt_bind_text(ins, 1, id)
@@ -204,6 +208,7 @@ save_story_module :: proc(
 		_ = sqlite3_bind_int64(ins, 7, i64(position))
 		stmt_bind_text(ins, 8, data_json)
 		_ = sqlite3_bind_int64(ins, 9, now)
+		_ = sqlite3_bind_int64(ins, 10, disabled ? 1 : 0)
 		if sqlite3_step(ins) != SQLITE_DONE do return "", "Could not save module."
 	}
 	if def.on_saved != nil do def.on_saved(story_id, id, module_type, data_json)
@@ -222,6 +227,21 @@ story_module_find_any :: proc(module_id: string) -> (Module_Instance, bool) {
 	return module_instance_from_row(stmt), true
 }
 
+set_story_module_disabled :: proc(actor_id, story_id: i64, module_id: string, disabled: bool) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	if story_id <= 0 || len(module_id) == 0 do return "Module not found."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
+	stmt := db_prepare("UPDATE story_modules SET disabled = ?1, updated_at = ?2 WHERE id = ?3 AND story_id = ?4")
+	if stmt == nil do return "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, disabled ? 1 : 0)
+	_ = sqlite3_bind_int64(stmt, 2, now_unix())
+	stmt_bind_text(stmt, 3, module_id)
+	_ = sqlite3_bind_int64(stmt, 4, story_id)
+	if sqlite3_step(stmt) != SQLITE_DONE do return "Could not update module."
+	return ""
+}
+
 delete_story_module :: proc(actor_id, story_id: i64, module_id: string) -> string {
 	if actor_id <= 0 do return "Not signed in."
 	if story_id <= 0 || len(module_id) == 0 do return "Module not found."
@@ -236,6 +256,7 @@ delete_story_module :: proc(actor_id, story_id: i64, module_id: string) -> strin
 }
 
 story_module_render_html :: proc(inst: Module_Instance, story_title := "") -> string {
+	if inst.disabled do return ""
 	def, found := ext.find_module(inst.module_type)
 	if !found || def.render == nil do return ""
 	ctx := ext.Render_Context{
@@ -260,7 +281,9 @@ render_story_attachment_modules :: proc(story_id: i64, placement: string, story_
 }
 
 has_story_attachment_modules :: proc(story_id: i64, placement: string) -> bool {
-	for _ in list_story_modules(story_id, ext.Module_Host_Attachment, placement) do return true
+	for m in list_story_modules(story_id, ext.Module_Host_Attachment, placement) {
+		if !m.disabled do return true
+	}
 	return false
 }
 
@@ -282,6 +305,8 @@ story_modules_signature :: proc(story_id: i64) -> string {
 		strings.write_string(&b, fmt.tprintf("%d", m.position))
 		strings.write_byte(&b, '|')
 		strings.write_string(&b, m.data_json)
+		strings.write_byte(&b, '|')
+		strings.write_byte(&b, m.disabled ? '1' : '0')
 		strings.write_byte(&b, '\n')
 	}
 	return strings.to_string(b)
@@ -289,7 +314,7 @@ story_modules_signature :: proc(story_id: i64) -> string {
 
 revision_modules_signature :: proc(revision_id: i64) -> string {
 	b := strings.builder_make()
-	stmt := db_prepare("SELECT module_id, host, module_type, schema_version, placement, position, data_json FROM story_revision_modules WHERE revision_id = ?1 ORDER BY module_id ASC")
+	stmt := db_prepare("SELECT module_id, host, module_type, schema_version, placement, position, data_json, disabled FROM story_revision_modules WHERE revision_id = ?1 ORDER BY module_id ASC")
 	if stmt != nil {
 		defer _ = sqlite3_finalize(stmt)
 		_ = sqlite3_bind_int64(stmt, 1, revision_id)
@@ -307,6 +332,8 @@ revision_modules_signature :: proc(revision_id: i64) -> string {
 			strings.write_string(&b, stmt_col_text(stmt, 5))
 			strings.write_byte(&b, '|')
 			strings.write_string(&b, stmt_col_text(stmt, 6))
+			strings.write_byte(&b, '|')
+			strings.write_string(&b, stmt_col_text(stmt, 7))
 			strings.write_byte(&b, '\n')
 		}
 	}
@@ -322,7 +349,7 @@ snapshot_story_modules_to_revision :: proc(story_id, revision_id: i64) {
 		_ = sqlite3_finalize(clear)
 	}
 	for m in list_story_modules(story_id) {
-		ins := db_prepare("INSERT OR REPLACE INTO story_revision_modules (revision_id, module_id, host, module_type, schema_version, placement, position, data_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+		ins := db_prepare("INSERT OR REPLACE INTO story_revision_modules (revision_id, module_id, host, module_type, schema_version, placement, position, data_json, disabled) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
 		if ins == nil do continue
 		_ = sqlite3_bind_int64(ins, 1, revision_id)
 		stmt_bind_text(ins, 2, m.id)
@@ -332,6 +359,7 @@ snapshot_story_modules_to_revision :: proc(story_id, revision_id: i64) {
 		stmt_bind_text(ins, 6, m.placement)
 		_ = sqlite3_bind_int64(ins, 7, i64(m.position))
 		stmt_bind_text(ins, 8, m.data_json)
+		_ = sqlite3_bind_int64(ins, 9, m.disabled ? 1 : 0)
 		_ = sqlite3_step(ins)
 		_ = sqlite3_finalize(ins)
 	}
@@ -345,12 +373,12 @@ restore_story_modules_from_revision :: proc(story_id, revision_id: i64) {
 		_ = sqlite3_step(del)
 		_ = sqlite3_finalize(del)
 	}
-	sel := db_prepare("SELECT module_id, host, module_type, schema_version, placement, position, data_json FROM story_revision_modules WHERE revision_id = ?1 ORDER BY module_id ASC")
+	sel := db_prepare("SELECT module_id, host, module_type, schema_version, placement, position, data_json, disabled FROM story_revision_modules WHERE revision_id = ?1 ORDER BY module_id ASC")
 	if sel == nil do return
 	_ = sqlite3_bind_int64(sel, 1, revision_id)
 	now := now_unix()
 	for sqlite3_step(sel) == SQLITE_ROW {
-		ins := db_prepare("INSERT OR REPLACE INTO story_modules (id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)")
+		ins := db_prepare("INSERT OR REPLACE INTO story_modules (id, story_id, host, module_type, schema_version, placement, position, data_json, created_at, updated_at, disabled) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)")
 		if ins == nil do continue
 		stmt_bind_text(ins, 1, stmt_col_text(sel, 0))
 		_ = sqlite3_bind_int64(ins, 2, story_id)
@@ -361,6 +389,7 @@ restore_story_modules_from_revision :: proc(story_id, revision_id: i64) {
 		_ = sqlite3_bind_int64(ins, 7, sqlite3_column_int64(sel, 5))
 		stmt_bind_text(ins, 8, stmt_col_text(sel, 6))
 		_ = sqlite3_bind_int64(ins, 9, now)
+		_ = sqlite3_bind_int64(ins, 10, sqlite3_column_int64(sel, 7))
 		_ = sqlite3_step(ins)
 		_ = sqlite3_finalize(ins)
 	}

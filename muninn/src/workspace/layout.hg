@@ -65,6 +65,7 @@ State :: struct {
 	active_nav:      Active_Nav,
 	workspace_css:   string,
 	ext_nav:         []app.Workspace_Nav_Item,
+	ext_scripts:     []app.Extension_Script,
 }
 
 Props :: struct {
@@ -74,6 +75,7 @@ Props :: struct {
 	is_staff:     bool,
 	is_admin:     bool,
 	ext_nav:      []app.Workspace_Nav_Item,
+	ext_scripts:  []app.Extension_Script,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -85,6 +87,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_staff = app.is_staff_role(role),
 		is_admin = app.is_admin_role(role),
 		ext_nav = app.workspace_extension_nav(role, req.path),
+		ext_scripts = app.workspace_extension_scripts(),
 	}, ""
 }
 
@@ -104,6 +107,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.active_nav = active_nav_for(props.path)
 	ctx.workspace_css = app.theme_asset_url("/theme-packages/workspace.css")
 	ctx.ext_nav = props.ext_nav
+	ctx.ext_scripts = props.ext_scripts
 }
 </script>
 <template>
@@ -212,6 +216,9 @@ setup :: proc(ctx: ^State, props: Props) {
 				{/each}
 			</nav>
 		</Sheet>
+		{#each ctx.ext_scripts as script}
+			<script src={script.src} defer="defer"></script>
+		{/each}
 	</div>
 </template>
 

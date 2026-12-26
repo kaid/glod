@@ -24,12 +24,18 @@
     return el;
   }
 
+  function moduleNumberBounds(field) {
+    var kind = field.kind;
+    var min = (typeof field.min === 'number' && (field.min !== 0 || kind === 'scale')) ? field.min : null;
+    var max = (typeof field.max === 'number' && (field.max !== 0 || kind === 'scale')) ? field.max : null;
+    return { min: min, max: max };
+  }
+
   function renderModuleField(field, value, onChange, labels, compact) {
     var kind = field.kind;
     var wrap = moduleEl('div', 'editor-module-field is-kind-' + kind + (compact ? ' is-compact' : ''));
     if (!compact) {
-      var lab = moduleEl('label', 'editor-module-label', (field.label || field.name) + (field.required ? ' *' : ''));
-      wrap.appendChild(lab);
+      wrap.appendChild(moduleEl('label', 'editor-module-label', (field.label || field.name) + (field.required ? ' *' : '')));
     }
     if (kind === 'list') {
       var items = Array.isArray(value) ? value.slice() : [];
@@ -55,7 +61,7 @@
           var row = moduleEl('div', 'editor-module-list-row');
           row.style.gridTemplateColumns = gridStyle;
           var fields = moduleEl('div', 'editor-module-list-fields');
-          var obj = (item && typeof item === 'object' && !Array.isArray(item)) ? Object.assign({}, item) : moduleDefaults(field.fields);
+          var obj = (item && typeof item === 'object' && !Array.isArray(item)) ? Object.assign({}, item) : moduleDefaults(subFields);
           subFields.forEach(function (sub) {
             fields.appendChild(renderModuleField(sub, obj[sub.name], function (v) {
               obj[sub.name] = v;
@@ -80,7 +86,7 @@
         add.type = 'button';
         add.addEventListener('click', function () {
           if (field.max_items > 0 && items.length >= field.max_items) return;
-          items.push(moduleDefaults(field.fields));
+          items.push(moduleDefaults(subFields));
           onChange(items.slice());
           draw();
         });
@@ -96,7 +102,7 @@
           obj = Object.assign({}, obj);
           obj[sub.name] = v;
           onChange(obj);
-        }, labels));
+        }, labels, compact));
       });
       wrap.appendChild(groupEl);
     } else if (kind === 'toggle') {
@@ -124,14 +130,45 @@
     } else if (kind === 'number' || kind === 'scale') {
       var num = moduleEl('input', 'editor-module-input');
       num.type = 'number';
-      if (typeof field.min === 'number' && (field.min !== 0 || kind === 'scale')) num.min = String(field.min);
-      if (typeof field.max === 'number' && (field.max !== 0 || kind === 'scale')) num.max = String(field.max);
+      num.inputMode = 'decimal';
+      var bounds = moduleNumberBounds(field);
+      if (bounds.min !== null) num.min = String(bounds.min);
+      if (bounds.max !== null) num.max = String(bounds.max);
       if (typeof field.step === 'number' && field.step > 0) num.step = String(field.step);
       num.value = value == null ? '' : String(value);
-      num.addEventListener('input', function () {
-        var n = parseFloat(num.value);
-        onChange(isNaN(n) ? 0 : n);
+      var lastValid = value == null ? 0 : Number(value);
+      if (isNaN(lastValid)) lastValid = bounds.min !== null ? bounds.min : 0;
+      var applyNumber = function (clamp) {
+        var raw = num.value;
+        if (raw === '') {
+          if (clamp) {
+            var emptyVal = bounds.min !== null ? bounds.min : 0;
+            if (bounds.min !== null || bounds.max !== null) num.value = String(emptyVal);
+            lastValid = emptyVal;
+            onChange(emptyVal);
+          }
+          return;
+        }
+        var n = parseFloat(raw);
+        if (isNaN(n)) {
+          if (clamp) { num.value = String(lastValid); onChange(lastValid); }
+          return;
+        }
+        if (bounds.min !== null && n < bounds.min) n = bounds.min;
+        if (bounds.max !== null && n > bounds.max) n = bounds.max;
+        if (String(n) !== raw) {
+          // Preserve decimal-in-progress like "5." / "0." when still in range.
+          if (!(raw === String(n) + '.' || raw === String(n) + '.0')) num.value = String(n);
+        }
+        lastValid = n;
+        onChange(n);
+      };
+      num.addEventListener('keydown', function (ev) {
+        if (ev.key === 'e' || ev.key === 'E' || ev.key === '+' || ev.key === '-') ev.preventDefault();
       });
+      num.addEventListener('input', function () { applyNumber(true); });
+      num.addEventListener('change', function () { applyNumber(true); });
+      num.addEventListener('blur', function () { applyNumber(true); });
       wrap.appendChild(num);
     } else {
       var text = moduleEl('input', 'editor-module-input');
@@ -145,10 +182,11 @@
 
   function initEditorModuleForm(form, root) {
     var storyId = root.getAttribute('data-story-id') || '';
-    var idField = form.querySelector('input[name="id"]');
+    var idField = form ? form.querySelector('input[name="id"]') : null;
     if (!storyId && idField) storyId = idField.value || '';
     if (!storyId) return;
     var list = root.querySelector('[data-editor-modules-list]');
+    var picker = root.querySelector('[data-editor-modules-picker]');
     if (!list) return;
     var labels = {
       save: root.getAttribute('data-label-save') || 'Save module',
@@ -156,101 +194,233 @@
       addItem: root.getAttribute('data-label-add-item') || 'Add item',
       remove: root.getAttribute('data-label-remove') || 'Remove',
       saved: root.getAttribute('data-label-saved') || 'Module saved.',
-      saving: root.getAttribute('data-label-saving') || 'Saving…'
+      saving: root.getAttribute('data-label-saving') || 'Saving…',
+      addModule: root.getAttribute('data-label-add-module') || 'Add module',
+      added: root.getAttribute('data-label-added') || 'Added',
+      available: root.getAttribute('data-label-available') || 'Available modules',
+      enabled: root.getAttribute('data-label-enabled') || 'Enabled',
+      disabled: root.getAttribute('data-label-disabled') || 'Disabled'
     };
+    var added = {};
+    var cards = {};
+    var defs = [];
+
+    function renderPicker() {
+      if (!picker) return;
+      picker.innerHTML = '';
+      if (!defs.length) return;
+      picker.appendChild(moduleEl('div', 'editor-module-picker-head', labels.available));
+      var listEl = moduleEl('div', 'editor-module-picker-list');
+      defs.forEach(function (def) {
+        var item = moduleEl('div', 'editor-module-picker-item' + (added[def.id] ? ' is-added' : ''));
+        item.appendChild(moduleEl('span', 'editor-module-picker-name', def.name || def.id));
+        var btn = moduleEl('button', 'editor-module-picker-add', added[def.id] ? labels.added : '+ ' + labels.addModule);
+        btn.type = 'button';
+        btn.disabled = !!added[def.id];
+        if (!added[def.id]) {
+          btn.addEventListener('click', function () {
+            if (added[def.id]) return;
+            addCard(def, null);
+          });
+        }
+        item.appendChild(btn);
+        listEl.appendChild(item);
+      });
+      picker.appendChild(listEl);
+    }
+
+    function buildCard(def, existing) {
+      var card = moduleEl('article', 'editor-module-card');
+      var saveTimer = null;
+      var saving = false;
+      var saveQueued = false;
+      var cardStatus = null;
+      var scheduleModuleSave = function () {
+        if (!cardStatus) return;
+        cardStatus.textContent = '';
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveModuleNow, 650);
+      };
+      var saveModuleNow = function () {
+        if (saving) { saveQueued = true; return; }
+        if (!cardStatus) return;
+        saving = true;
+        cardStatus.textContent = labels.saving;
+        var params = new URLSearchParams();
+        params.set('intent', 'save');
+        params.set('story_id', String(storyId));
+        params.set('id', existing && existing.id ? existing.id : '');
+        params.set('host', 'attachment');
+        params.set('module_type', def.id);
+        params.set('placement', (existing && existing.placement) || (def.placements && def.placements[0]) || 'sidebar');
+        params.set('schema_version', String(def.schema_version || 1));
+        params.set('position', String(existing && existing.position != null ? existing.position : 0));
+        params.set('disabled', disabledState ? '1' : '0');
+        params.set('data_json', JSON.stringify(state));
+        fetch('/api/story-modules', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString()
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          saving = false;
+          if (!res || !res.ok) {
+            cardStatus.textContent = (res && res.error) || 'Error';
+            if (saveQueued) { saveQueued = false; scheduleModuleSave(); }
+            return;
+          }
+          if (res.id) {
+            existing = existing || {};
+            existing.id = res.id;
+            card.setAttribute('data-module-id', res.id);
+            if (delBtn) delBtn.style.display = '';
+          }
+          cardStatus.textContent = labels.saved;
+          if (saveQueued) { saveQueued = false; saveModuleNow(); }
+          else if (typeof scheduleAutosave === 'function' && form) scheduleAutosave(form);
+        }).catch(function () {
+          saving = false;
+          cardStatus.textContent = 'Error';
+          if (saveQueued) { saveQueued = false; scheduleModuleSave(); }
+        });
+      };
+      if (existing && existing.id) card.setAttribute('data-module-id', existing.id);
+      card.setAttribute('data-module-type', def.id);
+      var disabledState = !!(existing && existing.disabled);
+      var head = moduleEl('div', 'editor-module-head');
+      var headTitle = moduleEl('div', 'editor-module-head-title');
+      headTitle.appendChild(moduleEl('h3', 'editor-module-title', def.name || def.id));
+      headTitle.appendChild(moduleEl('code', 'editor-module-type', def.id));
+      head.appendChild(headTitle);
+      var toggleLabel = moduleEl('label', 'editor-module-toggle');
+      var toggle = moduleEl('input');
+      toggle.type = 'checkbox';
+      toggle.checked = !disabledState;
+      toggleLabel.appendChild(toggle);
+      var toggleText = moduleEl('span', '', disabledState ? labels.disabled : labels.enabled);
+      toggleLabel.appendChild(toggleText);
+      head.appendChild(toggleLabel);
+      card.appendChild(head);
+      if (disabledState) card.classList.add('is-disabled');
+      var state = moduleDefaults(def.fields);
+      if (existing && existing.data_json) {
+        try {
+          var parsed = JSON.parse(existing.data_json);
+          if (parsed && typeof parsed === 'object') Object.keys(parsed).forEach(function (k) { state[k] = parsed[k]; });
+        } catch (e) {}
+      } else if (def.fields && def.fields.length === 1 && def.fields[0].kind === 'list') {
+        state[def.fields[0].name] = [moduleDefaults(def.fields[0].fields)];
+      }
+      var body = moduleEl('div', 'editor-module-fields');
+      (def.fields || []).forEach(function (f) {
+        body.appendChild(renderModuleField(f, state[f.name], function (v) {
+          state[f.name] = v;
+          scheduleModuleSave();
+        }, labels));
+      });
+      card.appendChild(body);
+      var actions = moduleEl('div', 'editor-module-actions');
+      var delBtn = moduleEl('button', 'editor-module-delete', labels.del);
+      delBtn.type = 'button';
+      if (!existing || !existing.id) delBtn.style.display = 'none';
+      var status = moduleEl('span', 'editor-module-status', '');
+      cardStatus = status;
+      actions.appendChild(delBtn);
+      actions.appendChild(status);
+      card.appendChild(actions);
+
+      toggle.addEventListener('change', function () {
+        var nextDisabled = !toggle.checked;
+        toggleText.textContent = nextDisabled ? labels.disabled : labels.enabled;
+        card.classList.toggle('is-disabled', nextDisabled);
+        disabledState = nextDisabled;
+        if (!existing || !existing.id) { scheduleModuleSave(); return; }
+        var params = new URLSearchParams();
+        params.set('intent', 'disabled');
+        params.set('story_id', String(storyId));
+        params.set('id', existing.id);
+        params.set('disabled', nextDisabled ? '1' : '0');
+        fetch('/api/story-modules', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString()
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          if (!res || !res.ok) {
+            disabledState = !nextDisabled;
+            toggle.checked = !nextDisabled;
+            toggleText.textContent = !nextDisabled ? labels.disabled : labels.enabled;
+            card.classList.toggle('is-disabled', !nextDisabled);
+            status.textContent = (res && res.error) || 'Error';
+          } else {
+            status.textContent = nextDisabled ? labels.disabled : labels.enabled;
+            if (typeof scheduleAutosave === 'function' && form) scheduleAutosave(form);
+          }
+        }).catch(function () {
+          disabledState = !nextDisabled;
+          toggle.checked = !nextDisabled;
+          toggleText.textContent = !nextDisabled ? labels.disabled : labels.enabled;
+          card.classList.toggle('is-disabled', !nextDisabled);
+          status.textContent = 'Error';
+        });
+      });
+
+
+      delBtn.addEventListener('click', function () {
+        if (!existing || !existing.id) {
+          if (saveTimer) clearTimeout(saveTimer);
+          card.remove();
+          delete added[def.id];
+          delete cards[def.id];
+          renderPicker();
+          return;
+        }
+        if (!window.confirm(labels.del + '?')) return;
+        var params = new URLSearchParams();
+        params.set('intent', 'delete');
+        params.set('story_id', String(storyId));
+        params.set('id', existing.id);
+        fetch('/api/story-modules', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString()
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          if (!res || !res.ok) { status.textContent = (res && res.error) || 'Error'; return; }
+          if (saveTimer) clearTimeout(saveTimer);
+          card.remove();
+          delete added[def.id];
+          delete cards[def.id];
+          renderPicker();
+          if (typeof scheduleAutosave === 'function' && form) scheduleAutosave(form);
+        }).catch(function () { status.textContent = 'Error'; });
+      });
+
+      return card;
+    }
+
+    function addCard(def, existing) {
+      if (!def || added[def.id]) return;
+      var card = buildCard(def, existing);
+      added[def.id] = true;
+      cards[def.id] = card;
+      list.appendChild(card);
+      renderPicker();
+    }
+
     fetch('/api/story-modules?story_id=' + encodeURIComponent(storyId), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.ok) return;
-        var defs = data.definitions || [];
+        defs = data.definitions || [];
         var mods = data.modules || [];
         if (!defs.length) { root.style.display = 'none'; return; }
-        list.innerHTML = '';
-        defs.forEach(function (def) {
-          var existing = null;
-          for (var i = 0; i < mods.length; i++) if (mods[i].module_type === def.id) { existing = mods[i]; break; }
-          var card = moduleEl('article', 'editor-module-card');
-          if (existing && existing.id) card.setAttribute('data-module-id', existing.id);
-          card.setAttribute('data-module-type', def.id);
-          var head = moduleEl('div', 'editor-module-head');
-          head.appendChild(moduleEl('h3', 'editor-module-title', def.name || def.id));
-          head.appendChild(moduleEl('code', 'editor-module-type', def.id));
-          card.appendChild(head);
-          var state = moduleDefaults(def.fields);
-          if (existing && existing.data_json) {
-            try {
-              var parsed = JSON.parse(existing.data_json);
-              if (parsed && typeof parsed === 'object') Object.keys(parsed).forEach(function (k) { state[k] = parsed[k]; });
-            } catch (e) {}
-          } else if (def.fields && def.fields.length === 1 && def.fields[0].kind === 'list') {
-            state[def.fields[0].name] = [moduleDefaults(def.fields[0].fields)];
-          }
-          var body = moduleEl('div', 'editor-module-fields');
-          (def.fields || []).forEach(function (f) {
-            body.appendChild(renderModuleField(f, state[f.name], function (v) { state[f.name] = v; }, labels));
-          });
-          card.appendChild(body);
-          var actions = moduleEl('div', 'editor-module-actions');
-          var saveBtn = moduleEl('button', 'editor-module-save', labels.save);
-          saveBtn.type = 'button';
-          var delBtn = moduleEl('button', 'editor-module-delete', labels.del);
-          delBtn.type = 'button';
-          if (!existing || !existing.id) delBtn.style.display = 'none';
-          var status = moduleEl('span', 'editor-module-status', '');
-          actions.appendChild(saveBtn);
-          actions.appendChild(delBtn);
-          actions.appendChild(status);
-          card.appendChild(actions);
-          saveBtn.addEventListener('click', function () {
-            saveBtn.disabled = true;
-            status.textContent = labels.saving;
-            var params = new URLSearchParams();
-            params.set('intent', 'save');
-            params.set('story_id', String(storyId));
-            params.set('id', existing && existing.id ? existing.id : '');
-            params.set('host', 'attachment');
-            params.set('module_type', def.id);
-            params.set('placement', (existing && existing.placement) || (def.placements && def.placements[0]) || 'sidebar');
-            params.set('schema_version', String(def.schema_version || 1));
-            params.set('position', String(existing && existing.position != null ? existing.position : 0));
-            params.set('data_json', JSON.stringify(state));
-            fetch('/api/story-modules', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: params.toString()
-            }).then(function (r) { return r.json(); }).then(function (res) {
-              saveBtn.disabled = false;
-              if (!res || !res.ok) { status.textContent = (res && res.error) || 'Error'; return; }
-              if (res.id) {
-                existing = existing || {};
-                existing.id = res.id;
-                card.setAttribute('data-module-id', res.id);
-                delBtn.style.display = '';
-              }
-              status.textContent = labels.saved;
-            }).catch(function () { saveBtn.disabled = false; status.textContent = 'Error'; });
-          });
-          delBtn.addEventListener('click', function () {
-            if (!existing || !existing.id) return;
-            if (!window.confirm(labels.del + '?')) return;
-            var params = new URLSearchParams();
-            params.set('intent', 'delete');
-            params.set('story_id', String(storyId));
-            params.set('id', existing.id);
-            fetch('/api/story-modules', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: params.toString()
-            }).then(function (r) { return r.json(); }).then(function (res) {
-              if (!res || !res.ok) { status.textContent = (res && res.error) || 'Error'; return; }
-              state = moduleDefaults(def.fields);
-              card.remove();
-            }).catch(function () { status.textContent = 'Error'; });
-          });
-          list.appendChild(card);
+        mods.forEach(function (mod) {
+          var def = null;
+          for (var i = 0; i < defs.length; i++) if (defs[i].id === mod.module_type) { def = defs[i]; break; }
+          if (def && !added[def.id]) addCard(def, mod);
         });
+        renderPicker();
       }).catch(function () {});
   }
 

@@ -225,6 +225,9 @@
 	background: var(--admin-panel);
 	padding: 0;
 	gap: 0;
+	display: inline-flex;
+	align-items: stretch;
+	overflow: hidden;
 }
 .admin-content .media-sort .admin-sort-link {
 	border-radius: 0;
@@ -233,6 +236,9 @@
 	font-weight: 500;
 	color: var(--admin-ink-70);
 	padding: 4px 10px;
+	display: inline-flex;
+	align-items: center;
+	line-height: 1.2;
 }
 .admin-content .media-sort .admin-sort-link + .admin-sort-link { border-left: 1.5px solid var(--admin-ink); }
 .admin-content .media-sort .admin-sort-link.is-active { background: var(--admin-ink); color: var(--admin-rail); box-shadow: none; }
@@ -506,3 +512,5 @@
 .admin-content .staff-card-count { font-family: var(--admin-mono); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; color: var(--admin-ink-50); }
 
 
+
+.admin-settings-page > .admin-settings-card + .admin-settings-card { margin-top: 16px; }

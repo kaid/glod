@@ -60,3 +60,15 @@ account_extension_links :: proc(role, path: string) -> []Account_Ext_Link {
 extension_account_page :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (string, string, bool) {
 	return ext.render_account_page(id, req, user_id, role)
 }
+
+workspace_extension_scripts :: proc() -> []Extension_Script {
+	items := ext.list_workspace_scripts()
+	out := make([]Extension_Script, len(items))
+	for item, i in items {
+		out[i] = Extension_Script{
+			id = item.id,
+			src = strings.concatenate([]string{"/ext-assets/", item.id, ".js"}, context.allocator),
+		}
+	}
+	return out
+}

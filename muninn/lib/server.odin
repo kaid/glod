@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS story_modules (
   placement TEXT NOT NULL DEFAULT 'sidebar',
   position INTEGER NOT NULL DEFAULT 0,
   data_json TEXT NOT NULL DEFAULT '{}',
+  disabled INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -228,6 +229,7 @@ CREATE TABLE IF NOT EXISTS story_revision_modules (
   placement TEXT NOT NULL DEFAULT 'sidebar',
   position INTEGER NOT NULL DEFAULT 0,
   data_json TEXT NOT NULL DEFAULT '{}',
+  disabled INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (revision_id, module_id)
 );
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -436,7 +438,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([18]string{
+	for alter_sql in ([20]string{
 		"ALTER TABLE stories ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE story_revisions ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
@@ -453,6 +455,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE media_meta ADD COLUMN uploader_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE stories ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE story_modules ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE story_revision_modules ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
 		"DROP TABLE IF EXISTS theme_assets",
 		"DROP TABLE IF EXISTS themes",
 	}) {

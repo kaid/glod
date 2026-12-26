@@ -287,6 +287,7 @@
     }
     var clickedImg = ev.target && ev.target.tagName === 'IMG' && ev.target.closest ? ev.target.closest('[data-editor-content]') : null;
     if (clickedImg) {
+      if (clickedImg.getAttribute('data-content-locked') === '1') { hideImageToolbar(); return; }
       ev.preventDefault();
       var fig = ev.target.closest('figure');
       if (fig) showImageToolbar(fig);
@@ -546,6 +547,8 @@
     var el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
     var form = el && el.closest ? el.closest('form[data-editor-form]') : null;
     if (!form) { hideSelectionToolbar(); return; }
+    var content = form.querySelector('[data-editor-content]');
+    if (content && content.getAttribute('data-content-locked') === '1') { hideSelectionToolbar(); return; }
     updateToolbarState(form);
     if (sel.isCollapsed) { hideSelectionToolbar(); return; }
     positionSelectionToolbar(form);
@@ -554,6 +557,8 @@
   document.addEventListener('mouseup', function () {
     setTimeout(function () {
       document.querySelectorAll('form[data-editor-form]').forEach(function (form) {
+        var content = form.querySelector('[data-editor-content]');
+        if (content && content.getAttribute('data-content-locked') === '1') { hideSelectionToolbar(); hideImageToolbar(); return; }
         updateToolbarState(form);
         if (form.querySelector('[data-link-popover]:not(.is-hidden)')) return;
         positionSelectionToolbar(form);
@@ -561,7 +566,11 @@
     }, 0);
   });
 
-  document.addEventListener('scroll', hideSelectionToolbar, true);
+  document.addEventListener('scroll', function () {
+    hideSelectionToolbar();
+    if (typeof positionImageToolbar === 'function') positionImageToolbar();
+  }, true);
+  window.addEventListener('resize', function () { if (typeof positionImageToolbar === 'function') positionImageToolbar(); });
 
   document.addEventListener('paste', function (ev) {
     var content = ev.target && ev.target.closest ? ev.target.closest('[data-editor-content]') : null;
