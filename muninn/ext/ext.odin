@@ -643,6 +643,7 @@ Workspace_Page_Def :: struct {
 	nav_label: string,
 	nav_href:  string,
 	nav_order: int,
+	nav_icon:  string,
 }
 
 Workspace_Nav_Item :: struct {
@@ -651,6 +652,7 @@ Workspace_Nav_Item :: struct {
 	href:  string,
 	role:  string,
 	order: int,
+	icon:  string,
 }
 
 // Workspace views render extension-authored HTML fragments inside the core
@@ -759,6 +761,7 @@ register_workspace_page :: proc(def: Workspace_Page_Def) {
 	d.role = strings.clone(def.role)
 	d.nav_label = strings.clone(def.nav_label)
 	d.nav_href = strings.clone(def.nav_href)
+	d.nav_icon = strings.clone(def.nav_icon)
 	append(&g_workspace_pages, d)
 }
 
@@ -804,6 +807,7 @@ workspace_nav_items :: proc(role: string) -> []Workspace_Nav_Item {
 			href = def.nav_href,
 			role = def.role,
 			order = def.nav_order,
+			icon = def.nav_icon,
 		})
 	}
 	slice.sort_by(out[:], proc(a, b: Workspace_Nav_Item) -> bool {

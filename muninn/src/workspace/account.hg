@@ -241,17 +241,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if len(ctx.prefs_flash) > 0}
 			<div class="settings-saved" role="status">{ctx.prefs_flash}</div>
 		{/if}
-		{#if len(ctx.ext_links) > 0}
-		<section class="settings-card account-ext-card">
-			<h2 class="settings-section">{tr(ctx, "Sign-in & connections")}</h2>
-			<p class="settings-section-note">{tr(ctx, "Manage your mobile number and linked social accounts.")}</p>
-			<div class="account-ext-links">
-				{#each ctx.ext_links as link (link.href)}
-					<a class={link.class} href={link.href} data-ui-id={link.ui_id}><span>{link.label}</span><span aria-hidden="true">→</span></a>
-				{/each}
-			</div>
-		</section>
-		{/if}
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<section class="settings-card">
 				<h2 class="settings-section">{tr(ctx, "Profile photo")}</h2>
@@ -285,6 +274,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 			</section>
 		</form>
+		{#if len(ctx.ext_links) > 0}
+		<section class="settings-card account-ext-card">
+			<h2 class="settings-section">{tr(ctx, "Sign-in & connections")}</h2>
+			<p class="settings-section-note">{tr(ctx, "Manage your mobile number and linked social accounts.")}</p>
+			<div class="account-ext-links">
+				{#each ctx.ext_links as link (link.href)}
+					<a class={link.class} href={link.href} data-ui-id={link.ui_id}><span>{link.label}</span><span aria-hidden="true">→</span></a>
+				{/each}
+			</div>
+		</section>
+		{/if}
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<input type="hidden" name="intent" value="email" />
 			<section class="settings-card">

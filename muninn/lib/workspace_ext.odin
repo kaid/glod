@@ -14,12 +14,15 @@ workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item {
 			cls = "admin-nav-link is-active"
 		}
 		ui := strings.concatenate([]string{"nav.", item.id}, context.allocator)
+		icon := item.icon
+		if len(icon) == 0 do icon = "puzzle"
 		out[i] = Workspace_Nav_Item{
 			id = item.id,
 			label = item.label,
 			href = item.href,
 			class = cls,
 			ui_id = ui,
+			icon = icon,
 		}
 	}
 	return out

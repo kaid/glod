@@ -118,32 +118,32 @@ setup :: proc(ctx: ^State, props: Props) {
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">{tr(ctx, "Create")} <span>{tr(ctx, "/ CONTENT")}</span></h2>
 					<a class={nav_class(ctx.active_nav, .Write)} href="/workspace/write" data-ui-id="nav.write"><Icon name="edit" size="sm" /><span>{tr(ctx, "Write")}</span></a>
-					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories"><Icon name="list" size="sm" /><span>{tr(ctx, "Stories")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Stories)} href="/workspace/stories" data-ui-id="nav.stories"><Icon name="file-text" size="sm" /><span>{tr(ctx, "Stories")}</span></a>
 					<a class={nav_class(ctx.active_nav, .Media)} href="/workspace/media" data-ui-id="nav.media"><Icon name="image" size="sm" /><span>{tr(ctx, "Media")}</span></a>
 					{#if ctx.is_staff}
-					<a class={nav_class(ctx.active_nav, .Pages)} href="/workspace/pages" data-ui-id="nav.pages"><Icon name="list" size="sm" /><span>{tr(ctx, "Pages")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Pages)} href="/workspace/pages" data-ui-id="nav.pages"><Icon name="file" size="sm" /><span>{tr(ctx, "Pages")}</span></a>
 					{/if}
 				</div>
 				{#if ctx.is_staff}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">{tr(ctx, "Staff")} <span>{tr(ctx, "/ MODERATE")}</span></h2>
-					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview" data-ui-id="nav.overview"><Icon name="edit" size="sm" /><span>{tr(ctx, "Overview")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Overview)} href="/workspace/overview" data-ui-id="nav.overview"><Icon name="layout-dashboard" size="sm" /><span>{tr(ctx, "Overview")}</span></a>
 					<a class={nav_class(ctx.active_nav, .Comments)} href="/workspace/comments" data-ui-id="nav.comments"><Icon name="message" size="sm" /><span>{tr(ctx, "Comments")}</span></a>
-					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports" data-ui-id="nav.reports"><Icon name="eye" size="sm" /><span>{tr(ctx, "Reported comments")}</span></a>
-					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags" data-ui-id="nav.tags"><Icon name="list" size="sm" /><span>{tr(ctx, "Tags")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Reports)} href="/workspace/reports" data-ui-id="nav.reports"><Icon name="flag" size="sm" /><span>{tr(ctx, "Reported comments")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Tags)} href="/workspace/tags" data-ui-id="nav.tags"><Icon name="tag" size="sm" /><span>{tr(ctx, "Tags")}</span></a>
 				</div>
 				{/if}
 				{#if ctx.is_admin}
 				<div class="admin-nav-group">
 					<h2 class="admin-nav-heading">{tr(ctx, "System")} <span>{tr(ctx, "/ WORKSPACE")}</span></h2>
-					<a class={nav_class(ctx.active_nav, .Analytics)} href="/workspace/analytics" data-ui-id="nav.analytics"><Icon name="eye" size="sm" /><span>{tr(ctx, "Analytics")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Analytics)} href="/workspace/analytics" data-ui-id="nav.analytics"><Icon name="chart" size="sm" /><span>{tr(ctx, "Analytics")}</span></a>
 					<a class={nav_class(ctx.active_nav, .Settings)} href="/workspace/settings" data-ui-id="nav.settings"><Icon name="settings" size="sm" /><span>{tr(ctx, "Settings")}</span></a>
-					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration"><Icon name="user" size="sm" /><span>{tr(ctx, "Collaboration")}</span></a>
-					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="list" size="sm" /><span>{tr(ctx, "Audit log")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Users)} href="/workspace/settings/collaboration" data-ui-id="nav.collaboration"><Icon name="users" size="sm" /><span>{tr(ctx, "Collaboration")}</span></a>
+					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="history" size="sm" /><span>{tr(ctx, "Audit log")}</span></a>
 				</div>
 				{/if}
 				{#each ctx.ext_nav as item}
-					<a class={item.class} href={item.href} data-ui-id={item.ui_id}><Icon name="list" size="sm" /><span>{item.label}</span></a>
+					<a class={item.class} href={item.href} data-ui-id={item.ui_id}><Icon name={item.icon} size="sm" /><span>{item.label}</span></a>
 				{/each}
 			</nav>
 			<div class="admin-sidebar-footer">

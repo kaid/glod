@@ -17,6 +17,7 @@ Workspace_Nav_Item :: struct {
 	href:  string,
 	class: string,
 	ui_id: string,
+	icon:  string,
 }
 
 Runtime_Summary :: struct {
