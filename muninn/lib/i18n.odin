@@ -513,6 +513,7 @@ ZH_TRANSLATIONS := map[string]string{
 	"Theme activated" = "主题已启用",
 	"This permanently removes the page and its public route. This cannot be undone." = "这会永久删除页面及其公开路由，且无法撤销。",
 	"This story is being edited in another tab." = "这篇文章正在另一个标签页中编辑。",
+	"Also open in %d other tab(s)." = "也在另外 %d 个标签页中打开。",
 	"This story may be a private draft or no longer available." = "这篇文章可能是私密草稿或已下线。",
 	"Time range" = "时间范围",
 	"Title" = "标题",

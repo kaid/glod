@@ -24,6 +24,18 @@
     return el;
   }
 
+  function moduleIcon(name) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    var use = document.createElementNS(ns, 'use');
+    var base = (window.__HUGINN_ASSETS && window.__HUGINN_ASSETS['/icons.svg']) || '/icons.svg';
+    use.setAttribute('href', base + '#' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
   function moduleNumberBounds(field) {
     var kind = field.kind;
     var min = (typeof field.min === 'number' && (field.min !== 0 || kind === 'scale')) ? field.min : null;
@@ -70,10 +82,11 @@
             }, labels, true));
           });
           row.appendChild(fields);
-          var rm = moduleEl('button', 'editor-module-row-remove', '×');
+          var rm = moduleEl('button', 'editor-module-row-remove');
           rm.type = 'button';
           rm.title = labels.remove;
           rm.setAttribute('aria-label', labels.remove);
+          rm.appendChild(moduleIcon('x'));
           rm.addEventListener('click', function () {
             items.splice(idx, 1);
             onChange(items.slice());
@@ -188,6 +201,8 @@
     var list = root.querySelector('[data-editor-modules-list]');
     var picker = root.querySelector('[data-editor-modules-picker]');
     if (!list) return;
+    list.innerHTML = '';
+    if (picker) picker.innerHTML = '';
     var labels = {
       save: root.getAttribute('data-label-save') || 'Save module',
       del: root.getAttribute('data-label-delete') || 'Delete module',
@@ -412,6 +427,7 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.ok) return;
+        if (!root.isConnected || root.__editorModulesReady !== storyId) return;
         defs = data.definitions || [];
         var mods = data.modules || [];
         if (!defs.length) { root.style.display = 'none'; return; }
@@ -428,9 +444,29 @@
     document.querySelectorAll('[data-editor-modules]').forEach(function (root) {
       var form = root.closest('form[data-editor-form]') || document.querySelector('form[data-editor-form]');
       if (!form) return;
+      var storyId = root.getAttribute('data-story-id') || '';
+      var idField = form.querySelector('input[name="id"]');
+      if (!storyId && idField) storyId = idField.value || '';
+      if (!storyId) return;
+      if (root.isConnected && root.__editorModulesReady === storyId) return;
+      root.__editorModulesReady = storyId;
       initEditorModuleForm(form, root);
     });
   }
 
+  var modulesScanScheduled = false;
+  function scheduleInitEditorModules() {
+    if (modulesScanScheduled) return;
+    modulesScanScheduled = true;
+    var flush = function () { modulesScanScheduled = false; initEditorModules(); };
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(flush);
+    else setTimeout(flush, 0);
+  }
+  document.addEventListener('huginn:navigate', scheduleInitEditorModules);
+  if (typeof MutationObserver === 'function') {
+    try {
+      new MutationObserver(scheduleInitEditorModules).observe(document.documentElement || document, { childList: true, subtree: true });
+    } catch (e) {}
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEditorModules);
   else initEditorModules();

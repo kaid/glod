@@ -75,6 +75,7 @@
       box.classList.add('is-invalid');
     }
     el.appendChild(box);
+    el.setAttribute('data-extension-decorated', '1');
     if (!el.__embedActionsBound) {
       el.__embedActionsBound = true;
       el.addEventListener('click', function (ev) {
@@ -85,7 +86,7 @@
           var pform = el.closest('form[data-editor-form]');
           if (!pform) return;
           var cur = el.__extensionBlock || b;
-          openExtensionFieldPopover(pform, def, cur.data || {}, t.closest('[data-embed-edit]'), function (nextData) {
+          openExtensionFieldPopover(pform, def, cur.data || {}, el, function (nextData) {
             cur.data = nextData;
             decorateExtensionBlock(el, cur);
             if (typeof syncSource === 'function') syncSource(pform);
@@ -125,15 +126,34 @@
   }
 
   function positionFloatingPopover(popover, anchor, fallbackRect) {
-    var rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : fallbackRect;
+    var rect = null;
+    if (anchor && anchor.getBoundingClientRect) {
+      var ar = anchor.getBoundingClientRect();
+      if (ar && (ar.width > 0 || ar.height > 0)) rect = ar;
+    }
+    if (!rect && fallbackRect && (fallbackRect.width > 0 || fallbackRect.height > 0)) rect = fallbackRect;
+    if (!rect) {
+      var form = document.querySelector('form[data-editor-form]');
+      var content = form && form.querySelector('[data-editor-content]');
+      if (content && content.getBoundingClientRect) {
+        var cr = content.getBoundingClientRect();
+        if (cr.width > 0 || cr.height > 0) rect = cr;
+      }
+    }
     if (!rect) rect = { left: 24, top: 120, right: 220, bottom: 150, width: 0, height: 0 };
     var pw = popover.offsetWidth || 300;
     var ph = popover.offsetHeight || 140;
     var left = Math.max(12, Math.min(rect.left, window.innerWidth - pw - 12));
-    var top = rect.bottom + 8;
-    if (top + ph > window.innerHeight - 12) top = Math.max(12, rect.top - ph - 8);
+    var top = Math.max(12, Math.min(rect.top, window.innerHeight - ph - 12));
     popover.style.left = left + 'px';
     popover.style.top = top + 'px';
+  }
+
+  function repositionExtensionFieldPopover() {
+    if (!blockPopoverState || !blockPopoverState.form) return;
+    var popover = blockPopoverState.form.querySelector('[data-editor-field-popover]');
+    if (!popover || popover.classList.contains('is-hidden')) return;
+    positionFloatingPopover(popover, blockPopoverState.anchor, null);
   }
 
   function openExtensionFieldPopover(form, def, current, anchor, onApply) {
@@ -173,7 +193,7 @@
     positionFloatingPopover(popover, anchor, rect);
     var first = inputs.length ? inputs[0].input : null;
     if (first) setTimeout(function () { try { first.focus(); first.select(); } catch (e) {} }, 0);
-    blockPopoverState = { form: form, def: def, inputs: inputs, onApply: onApply };
+    blockPopoverState = { form: form, def: def, inputs: inputs, onApply: onApply, anchor: anchor };
   }
 
   function applyExtensionFieldPopover() {
@@ -205,6 +225,7 @@
     if (cb) cb(data);
   }
 
+  var embedDocBound = false;
   function bindExtensionFieldPopover() {
     document.querySelectorAll('[data-editor-field-popover]').forEach(function (popover) {
       if (popover.__bound) return;
@@ -218,25 +239,33 @@
         if (ev.key === 'Enter') { ev.preventDefault(); applyExtensionFieldPopover(); }
       });
     });
+    if (embedDocBound) return;
+    embedDocBound = true;
     document.addEventListener('click', function (ev) {
       if (!blockPopoverState) return;
-      if (ev.target && ev.target.closest && ev.target.closest('[data-editor-field-popover], [data-embed-edit]')) return;
+      if (ev.target && ev.target.closest && ev.target.closest('[data-editor-field-popover], [data-embed-edit], [data-slash]')) return;
       hideExtensionFieldPopover();
     });
     document.addEventListener('scroll', function () {
       if (!blockPopoverState) return;
-      var popover = blockPopoverState.form.querySelector('[data-editor-field-popover]');
-      if (popover && !popover.classList.contains('is-hidden')) hideExtensionFieldPopover();
+      repositionExtensionFieldPopover();
     }, true);
+    window.addEventListener('resize', function () {
+      if (!blockPopoverState) return;
+      repositionExtensionFieldPopover();
+    });
   }
 
-  function insertExtensionBlock(form, blockType) {
+  function insertExtensionBlock(form, blockType, anchorArg) {
     var def = extensionBlockDefs[blockType];
     if (!def) return;
     var content = form.querySelector('[data-editor-content]');
     if (!content) return;
-    var block = getCurrentBlock(content);
-    openExtensionFieldPopover(form, def, {}, null, function (data) {
+    var block = anchorArg && anchorArg.parentNode === content ? anchorArg : getCurrentBlock(content);
+    if (block && block.tagName === 'P' && block.textContent.trim().startsWith('/')) {
+      block.innerHTML = '<br>';
+    }
+    openExtensionFieldPopover(form, def, {}, block, function (data) {
       var targetContent = form.querySelector('[data-editor-content]');
       if (!targetContent) return;
       var anchorBlock = block && block.parentNode === targetContent ? block : getCurrentBlock(targetContent);
@@ -253,15 +282,20 @@
       el.setAttribute('data-content-block-id', doc.id);
       el.__extensionBlock = JSON.parse(JSON.stringify(doc));
       if (anchorBlock && anchorBlock.parentNode === targetContent) {
-        targetContent.insertBefore(el, anchorBlock.nextSibling);
+        targetContent.replaceChild(el, anchorBlock);
       } else {
         targetContent.appendChild(el);
       }
       decorateExtensionBlock(el, doc);
-      var after = document.createElement('p');
-      after.innerHTML = '<br>';
-      targetContent.insertBefore(after, el.nextSibling);
-      placeCaret(after, 0);
+      var after = el.nextElementSibling;
+      if (!after) {
+        after = document.createElement('p');
+        after.innerHTML = '<br>';
+        targetContent.appendChild(after);
+      }
+      if (after && typeof placeCaret === 'function') {
+        try { placeCaret(after, 0); } catch (e) {}
+      }
       if (typeof syncSource === 'function') syncSource(form);
       if (typeof setStatus === 'function') setStatus(form, 'Unsaved changes');
       if (typeof pushHistory === 'function') pushHistory(form);
@@ -288,41 +322,71 @@
     if (item && item.id) window.MuninnEditorExtensions.registerContentBlock(item.id, item.spec);
   });
 
+  function syncExtensionSlashMenus() {
+    Object.keys(extensionBlockDefs).forEach(function (id) {
+      var def = extensionBlockDefs[id];
+      document.querySelectorAll('[data-slash-menu]').forEach(function (menu) {
+        if (menu.querySelector('[data-slash="ext:' + id + '"]')) return;
+        var btn = document.createElement('button');
+        btn.className = 'slash-item';
+        btn.type = 'button';
+        btn.setAttribute('data-slash', 'ext:' + id);
+        var iconName = def.icon || 'puzzle';
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'icon');
+        svg.setAttribute('aria-hidden', 'true');
+        var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        var iconBase = (window.__HUGINN_ASSETS && window.__HUGINN_ASSETS['/icons.svg']) || '/icons.svg';
+        use.setAttribute('href', iconBase + '#' + iconName);
+        svg.appendChild(use);
+        btn.appendChild(svg);
+        var span = document.createElement('span');
+        span.textContent = def.label || def.id;
+        btn.appendChild(span);
+        menu.appendChild(btn);
+      });
+    });
+  }
+
+  function syncExtensionBlocks() {
+    document.querySelectorAll('[data-content-extension-type]').forEach(function (el) {
+      var b = el.__extensionBlock;
+      if (!b || !extensionBlockDefs[b.block_type]) return;
+      if (el.getAttribute('data-extension-decorated') === '1') return;
+      decorateExtensionBlock(el, b);
+    });
+  }
+
+  var extensionDefsRequested = false;
   function initEditorEmbeds() {
     bindExtensionFieldPopover();
+    syncExtensionSlashMenus();
+    syncExtensionBlocks();
+    if (extensionDefsRequested) return;
+    extensionDefsRequested = true;
     fetch('/api/content-blocks', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.ok) return;
-        (data.blocks || []).forEach(function (def) {
-          extensionBlockDefs[def.id] = def;
-          document.querySelectorAll('[data-slash-menu]').forEach(function (menu) {
-            if (menu.querySelector('[data-slash="ext:' + def.id + '"]')) return;
-            var btn = document.createElement('button');
-            btn.className = 'slash-item';
-            btn.type = 'button';
-            btn.setAttribute('data-slash', 'ext:' + def.id);
-            var iconName = def.icon || 'puzzle';
-            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('class', 'icon');
-            svg.setAttribute('aria-hidden', 'true');
-            var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-            var iconBase = (window.__HUGINN_ASSETS && window.__HUGINN_ASSETS['/icons.svg']) || '/icons.svg';
-            use.setAttribute('href', iconBase + '#' + iconName);
-            svg.appendChild(use);
-            btn.appendChild(svg);
-            var span = document.createElement('span');
-            span.textContent = def.label || def.id;
-            btn.appendChild(span);
-            menu.appendChild(btn);
-          });
-        });
-        document.querySelectorAll('[data-content-extension-type]').forEach(function (el) {
-          var b = el.__extensionBlock;
-          if (b && extensionBlockDefs[b.block_type]) decorateExtensionBlock(el, b);
-        });
-      }).catch(function () {});
+        (data.blocks || []).forEach(function (def) { extensionBlockDefs[def.id] = def; });
+        syncExtensionSlashMenus();
+        syncExtensionBlocks();
+      }).catch(function () { extensionDefsRequested = false; });
   }
 
+  var embedsScanScheduled = false;
+  function scheduleInitEditorEmbeds() {
+    if (embedsScanScheduled) return;
+    embedsScanScheduled = true;
+    var flush = function () { embedsScanScheduled = false; initEditorEmbeds(); };
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(flush);
+    else setTimeout(flush, 0);
+  }
+  document.addEventListener('huginn:navigate', function () { hideExtensionFieldPopover(); scheduleInitEditorEmbeds(); });
+  if (typeof MutationObserver === 'function') {
+    try {
+      new MutationObserver(scheduleInitEditorEmbeds).observe(document.documentElement || document, { childList: true, subtree: true });
+    } catch (e) {}
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEditorEmbeds);
   else initEditorEmbeds();

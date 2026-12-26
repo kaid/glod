@@ -559,19 +559,23 @@
     var content = form.querySelector('[data-editor-content]');
     if (!content) return;
     var block = getCurrentBlock(content);
-    if (block && block.tagName === 'P' && block.textContent.trim().startsWith('/')) {
-      block.innerHTML = '<br>';
-      placeCaret(block, 0);
-    }
     hideSlashMenu(form);
     if (kind === 'image') {
+      if (block && block.tagName === 'P' && block.textContent.trim().startsWith('/')) {
+        block.innerHTML = '<br>';
+        placeCaret(block, 0);
+      }
       replaceFigure = null;
       triggerImagePicker(form);
       return;
     }
     if (kind && kind.indexOf('ext:') === 0) {
-      if (typeof insertExtensionBlock === 'function') insertExtensionBlock(form, kind.slice(4));
+      if (typeof insertExtensionBlock === 'function') insertExtensionBlock(form, kind.slice(4), block);
       return;
+    }
+    if (block && block.tagName === 'P' && block.textContent.trim().startsWith('/')) {
+      block.innerHTML = '<br>';
+      placeCaret(block, 0);
     }
     formatEditor(form, kind);
   }

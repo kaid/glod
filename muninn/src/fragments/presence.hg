@@ -89,7 +89,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	if view.own_editing_tabs > 1 {
 		ctx.own_tabs_multi = true
 		extra := view.own_editing_tabs - 1
-		ctx.own_tabs_text = fmt.tprintf("Also open in %d %s.", extra, extra == 1 ? "other tab" : "other tabs")
+		ctx.own_tabs_text = fmt.tprintf(app.tr(ctx.locale, "Also open in %d other tab(s)."), extra)
 	}
 	shown := len(view.active)
 	if shown > 4 do shown = 4

@@ -7,7 +7,12 @@
   var storyField = form.querySelector('#story-id-field') || form.querySelector('input[name="id"]');
   if (!slot || !storyField) return;
 
-  var tabId = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  var tabId = '';
+  try { tabId = window.sessionStorage.getItem('huginn-presence-tab') || ''; } catch (e) {}
+  if (!tabId) {
+    tabId = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    try { window.sessionStorage.setItem('huginn-presence-tab', tabId); } catch (e) {}
+  }
   window.__huginnPresenceTabId = tabId;
   var currentStory = 0;
   var pollTimer = null;
