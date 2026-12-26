@@ -491,7 +491,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Input id="smtp-from" name="smtp_from" value={ctx.email_from} placeholder="no-reply@example.com" extra_class="email-input" />
 				</div>
 				<div class="email-field">
-					<label class="admin-settings-label" for="smtp-tls">{tr(ctx, "Security")}</label>
+					<Label text={tr(ctx, "Security")} for_id="smtp-tls" />
 					<Select id="smtp-tls" name="smtp_tls" value={ctx.email_tls} label={ctx.email_tls_label} placeholder={tr(ctx, "Choose transport security")}>
 						<SelectItem value="starttls" selected={ctx.email_tls == "starttls"}>{tr(ctx, "STARTTLS")}</SelectItem>
 						<SelectItem value="ssl" selected={ctx.email_tls == "ssl"}>{tr(ctx, "SMTPS (implicit TLS)")}</SelectItem>

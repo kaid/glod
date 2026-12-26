@@ -289,7 +289,7 @@
 	await wait(`document.querySelector('.story-actions-menu')?.open === true`, 3000);
 	assert(await ev(`getComputedStyle(document.querySelector('.story-actions-dropdown')).display !== 'none'`), 'row actions menu should be visible');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'Edit') && Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'View')`), 'row actions menu should include Edit and View');
-	assert(await ev(`Array.from(document.querySelectorAll('.story-title-link')).every(a => /^\/workspace\/write\?id=/.test(a.getAttribute('href') || ''))`), 'story titles should link to the editor');
+	assert(await ev(`Array.from(document.querySelectorAll('.story-title-link')).every(a => (a.getAttribute('href') || '').startsWith('/workspace/write?id='))`), 'story titles should link to the editor');
 	await shot('admin_story_actions');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 	await wait(`document.querySelector('.story-actions-menu')?.open === false`, 3000);
