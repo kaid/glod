@@ -206,9 +206,9 @@ analytics_device :: proc(ua: string) -> string {
 analytics_path_allowed :: proc(path: string) -> bool {
 	if len(path) == 0 || path[0] != '/' || len(path) > 200 do return false
 	if strings.contains(path, "?") || strings.contains(path, "#") do return false
-	skip_prefixes := [?]string{"/workspace", "/api/", "/fragments/", "/setup", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/uploads/", "/themes/", "/__huginn_"}
+	skip_prefixes := [?]string{"/workspace", "/api/", "/fragments/", "/setup", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/uploads/", "/themes/", "/theme-packages/", "/__huginn_"}
 	for p in skip_prefixes do if strings.has_prefix(path, p) do return false
-	skip_exact := [?]string{"/healthz", "/feed.xml", "/sitemap.xml", "/favicon.ico", "/runes.css", "/huginn.js", "/app.wasm", "/icons.svg", "/andvari.js", "/bootstrap.js", "/theme.js", "/interactions.js", "/pages.js", "/editor.js", "/setup.js", "/presence.js", "/presence-list.js", "/admin-stories.js", "/media.js", "/telemetry-ui.js", "/analytics.js", "/analytics-ui.js"}
+	skip_exact := [?]string{"/healthz", "/feed.xml", "/sitemap.xml", "/favicon.ico", "/runes.css", "/huginn.js", "/app.wasm", "/icons.svg", "/andvari.js", "/bootstrap.js", "/interactions.js", "/pages.js", "/editor.js", "/setup.js", "/presence.js", "/presence-list.js", "/admin-stories.js", "/media.js", "/telemetry-ui.js", "/analytics.js", "/analytics-ui.js"}
 	for p in skip_exact do if strings.equal_fold(path, p) do return false
 	return path == "/" || strings.has_prefix(path, "/story/") || strings.has_prefix(path, "/tag/") || strings.has_prefix(path, "/u/") || strings.has_prefix(path, "/p/")
 }

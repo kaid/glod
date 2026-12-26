@@ -65,6 +65,19 @@ run_runes_build :: proc(runes_bin, src_dir, out_dir, extra_content, theme_path: 
 				okp := run_cmd(pcmd[:])
 				delete(pcmd)
 				if !okp do return false
+				// Theme packages may ship their own client script next to theme.css.
+				in_js := join_path(e.fullpath, "theme.js")
+				if os.exists(in_js) {
+					js_data, js_ok := expand_js_includes(in_js, context.allocator)
+					if !js_ok do return false
+					out_js := join_path(pkg_out_dir, strings.concatenate([]string{e.name, ".js"}, context.allocator))
+					werr := os.write_entire_file(out_js, js_data)
+					delete(js_data)
+					if werr != nil {
+						fmt.eprintfln("huginc: cannot write %s: %v", out_js, werr)
+						return false
+					}
+				}
 			}
 		}
 	}

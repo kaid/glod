@@ -47,7 +47,7 @@ async function loadedScriptPaths() {
 	const raw = await ev(`JSON.stringify(performance.getEntriesByType('resource').map(r => { try { return new URL(r.name).pathname; } catch (e) { return ''; } }).filter(p => p.endsWith('.js')))`);
 	return JSON.parse(raw);
 }
-const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js', '/theme.js'];
+const LAZY_SCRIPTS = ['/editor.js', '/interactions.js', '/media.js', '/presence.js', '/presence-list.js', '/admin-stories.js', '/setup.js'];
 const ICON_RE = '\\/icons\\.svg\\?v=[0-9a-f]+';
 async function waitForScript(path, timeout = 4000) {
 	const start = Date.now();

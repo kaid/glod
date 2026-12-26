@@ -74,6 +74,12 @@ try {
 	const builtinCssText = await builtinCssRes.text();
 	assert(builtinCssText.includes('.theme-neobrutalism'), 'active theme CSS should contain its rules');
 	assert(!builtinCssText.includes('.theme-swiss') && !builtinCssText.includes('.theme-marathon'), 'active theme CSS should not bundle inactive themes');
+	const themeScript = /<script[^>]*src="(\/theme-packages\/neobrutalism\.js\?v=[0-9a-f]+)"[^>]*>/.exec(homeHtml);
+	assert(themeScript, 'active theme should load its own package script');
+	const themeScriptRes = await fetch(base + themeScript[1]);
+	assert.equal(themeScriptRes.status, 200);
+	assert.match(themeScriptRes.headers.get('content-type') || '', /javascript/);
+	assert((await themeScriptRes.text()).includes('syncThemePages'), 'theme package script should carry the theme runtime');
 
 	const story = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(story.includes('class="site theme-neobrutalism"'));
@@ -106,6 +112,7 @@ try {
 	assert.equal(swissRes.res.headers.get('location'), '/workspace/settings/themes?activated=1');
 	const swissHome = await (await fetch(base + '/')).text();
 	assert(swissHome.includes('class="site theme-swiss"'), 'activation should switch the public theme');
+	assert(/<script[^>]*src="\/theme-packages\/neobrutalism\.js\?v=[0-9a-f]+"/.test(swissHome), 'inherited theme should fall back to its parent theme script');
 	const swissCss = /<link[^>]*href="(\/theme-packages\/swiss\.css\?v=[0-9a-f]+|\/themes\/swiss\/[0-9a-f]+\/theme\.css)"/.exec(swissHome);
 	assert(swissCss, 'swiss theme should link its package stylesheet');
 	assert((await (await fetch(base + swissCss[1])).text()).includes('.theme-swiss'), 'swiss CSS should contain swiss rules');

@@ -273,7 +273,6 @@ theme_prepare_root :: proc(root: ^Value, slug: string) {
 		Pair{"huginn", v_str(asset_url("/huginn.js"))},
 		Pair{"wasm", v_str(asset_url("/app.wasm"))},
 		Pair{"interactions", v_str(asset_url("/interactions.js"))},
-		Pair{"theme", v_str(asset_url("/theme.js"))},
 		Pair{"analytics", v_str(analytics_enabled() ? asset_url("/analytics.js") : "")},
 	))
 	obj_put(root, "andvari", v_obj(

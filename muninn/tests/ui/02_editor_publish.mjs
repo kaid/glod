@@ -322,7 +322,7 @@
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'story page should render slots and raw HTML without wrapper elements');
 	assert(await ev(`!!document.querySelector('.bookmark-btn')`), 'story page should render bookmark button');
 	await waitForScript('/interactions.js');
-	await assertLazyScripts(['/interactions.js', '/theme.js'], 'story');
+	await assertLazyScripts(['/interactions.js'], 'story');
 	await sleep(400);
 	const r = JSON.parse(await ev(`JSON.stringify({
 		cover: !!document.querySelector('.story-cover img'),

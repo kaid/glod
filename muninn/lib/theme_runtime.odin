@@ -4,6 +4,7 @@ package app
 import "base:runtime"
 import "core:fmt"
 import "core:strings"
+import server "huginn:server"
 
 theme_asset_content_type :: proc(path: string) -> string {
 	low := strings.to_lower(path, context.allocator)
@@ -79,4 +80,33 @@ theme_asset_get :: proc(slug, path: string) -> (content: []u8, content_type: str
 		if a.path == path do return a.content, theme_asset_content_type(a.path), true
 	}
 	return nil, "", false
+}
+
+theme_script_url :: proc(slug: string) -> string {
+	current := strings.trim_space(slug)
+	for depth in 0..<8 {
+		if len(current) == 0 do break
+		if emb, eok := embedded_theme_get(current); eok {
+			has_script := false
+			for a in emb.assets {
+				if a.path == "theme.js" {
+					has_script = true
+					break
+				}
+			}
+			if has_script {
+				cache := theme_runtime_get(current)
+				if len(cache.err) == 0 && len(cache.hash) > 0 {
+					return fmt.aprintf("/themes/%s/%s/theme.js", current, cache.hash)
+				}
+			}
+		}
+		pkg := fmt.aprintf("/theme-packages/%s.js", current)
+		if _, ok := server.asset_version(pkg); ok do return asset_url(pkg)
+		cache := theme_runtime_get(current)
+		parent := strings.trim_space(cache.manifest.extends)
+		if len(parent) == 0 || parent == current do break
+		current = parent
+	}
+	return ""
 }

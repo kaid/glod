@@ -2,7 +2,8 @@
 	await goto(base + '/?tag=writing');
 	await wait(`!!document.querySelector('.feed .story-card .story-title') && document.querySelector('.feed .story-title').textContent === 'Rich Story With Images'`);
 	assert(await ev(`!document.querySelector('huginn-slot, huginn-slot-content, huginn-slot-fallback, huginn-raw, huginn-each, huginn-await, huginn-if')`), 'home should render slots, raw HTML and blocks without wrapper elements');
-	await assertLazyScripts(['/theme.js'], 'home feed');
+	assert(await ev(`Array.from(document.scripts).some(s => /\\/theme-packages\\/neobrutalism\\.js\\?v=[0-9a-f]+$/.test(s.src))`), 'home feed should load the theme package script');
+	await assertLazyScripts([], 'home feed');
 	assert(await ev(`!!document.querySelector('.row-arrow') && !!document.querySelector('[data-tag-filter] .tag-btn')`), 'filtered home should render editorial rows and the tag filter');
 	assert(await ev(`!!document.querySelector('.ticker-group')`), 'home should render the ticker');
 	await goto(base + '/');

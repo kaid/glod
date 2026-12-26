@@ -9,7 +9,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 - Public front end: feed, stories, tags, profiles, search, claps, bookmarks, nested comments, reports, RSS and sitemap
 - Server-rendered home tag filter: `tags`/`tag_mode` query state + `X-Huginn-Fragment` home updates (OR/AND, preserved URL/share state, `#latest` scroll anchor)
 - Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
-- Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus compile-time theme packages registered by extensions
+- Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus compile-time theme packages registered by extensions; theme-owned `theme.js` assets are staged with the theme package
 - Extension plugin hooks: compile-time extensions can register story/content modules, routes, middleware, path resolvers/permalinks, theme slots (`register_theme_slot`), theme scripts (`register_theme_script`) and workspace plugin pages/nav (`register_workspace_page`)
 - SQLite-backed settings, sessions and full-text search (FTS5)
 - Single native binary; production Dockerfile, systemd units, backup/restore scripts
@@ -91,10 +91,11 @@ Themes are compile-time assets: built-in themes ship under `themes/` (`neobrutal
 my-theme/
   theme.toml      # [theme] api=1, slug, name, version, description, extends, template; [tokens]
   theme.hg        # named <template> fragments: layout, home, story, profile, tag
-  assets/         # optional static assets (passed to register_embedded_theme)
+  theme.js        # optional theme-owned client script (staged as /theme-packages/<slug>.js; extends inherits parent JS)
+  assets/         # optional static assets (passed to register_embedded_theme; embedded themes may also ship theme.js here)
 ```
 
-Themes contain no server-side executable template logic beyond the `.hg` fragment language; interactive areas use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
+Themes contain no server-side executable template logic beyond the `.hg` fragment language; theme-specific client behavior belongs in each theme's own `theme.js` asset rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
 
 Administrators activate any available theme from `/workspace/settings/themes` (or the General settings page). There is no runtime upload/install, no SQLite theme storage and no `MUNINN_THEME_DEV` filesystem override.
 
