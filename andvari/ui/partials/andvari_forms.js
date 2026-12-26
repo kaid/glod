@@ -223,6 +223,11 @@
         var on = it === el;
         it.setAttribute('aria-selected', on ? 'true' : 'false');
         it.setAttribute('data-state', on ? 'selected' : 'unselected');
+        var check = it.querySelector('.andvari-select-check');
+        if (check) {
+          check.classList.toggle('opacity-100', on);
+          check.classList.toggle('opacity-0', !on);
+        }
       });
     }
     items.forEach(function (it) {
