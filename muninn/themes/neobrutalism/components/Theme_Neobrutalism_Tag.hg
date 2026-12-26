@@ -1,0 +1,225 @@
+<script lang="odin">
+import app "muninn:lib"
+
+THEME_SLUG :: "neobrutalism"
+THEME_PAGE :: "tag"
+
+Story_Item :: struct {
+	href:        string,
+	title:       string,
+	excerpt:     string,
+	author_href: string,
+	author_name: string,
+	date:        string,
+	tags_text:   string,
+	has_tags:    bool,
+	read_time:   string,
+}
+
+Props :: struct {
+	name:             string,
+	description:      string,
+	count_text:       string,
+	empty:            bool,
+	stories:          []Story_Item,
+	latest_class:     string,
+	latest_href:      string,
+	popular_class:    string,
+	popular_href:     string,
+	has_prev:         bool,
+	prev_href:        string,
+	has_next:         bool,
+	next_href:        string,
+	page_label:       string,
+	button_sm:        string,
+	newer_link_text:  string,
+	older_link_text:  string,
+	empty_tag_text:   string,
+	head_title:       string,
+	meta_description: string,
+	canonical:        string,
+}
+
+State :: struct {
+	name:             string,
+	description:      string,
+	count_text:       string,
+	empty:            bool,
+	stories:          []Story_Item,
+	latest_class:     string,
+	latest_href:      string,
+	popular_class:    string,
+	popular_href:     string,
+	has_prev:         bool,
+	prev_href:        string,
+	has_next:         bool,
+	next_href:        string,
+	page_label:       string,
+	button_sm:        string,
+	newer_link_text:  string,
+	older_link_text:  string,
+	empty_tag_text:   string,
+	head_title:       string,
+	meta_description: string,
+	canonical:        string,
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(app.site_locale(), key)
+}
+
+story_item :: proc(s: app.Story, loc: string) -> Story_Item {
+	title := s.title
+	if len(title) == 0 do title = app.tr(loc, "Untitled")
+	ex := s.subtitle
+	if len(ex) == 0 do ex = app.excerpt(s.body, 170)
+	tb := strings.builder_make()
+	for t, ti in s.tags {
+		if ti > 0 do strings.write_string(&tb, " · ")
+		strings.write_byte(&tb, '#')
+		strings.write_string(&tb, t.name)
+	}
+	tags_text := strings.to_string(tb)
+	return Story_Item{
+		href = app.story_path(s.id),
+		title = title,
+		excerpt = ex,
+		author_href = fmt.tprintf("/u/%s", s.author_username),
+		author_name = s.author_name,
+		date = app.format_date(s.published_at),
+		tags_text = tags_text,
+		has_tags = len(tags_text) > 0,
+		read_time = fmt.tprintf(app.tr(loc, "%d min read"), app.reading_time(s.body)),
+	}
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	slug := app.trim(hg.load_param(req, "slug"))
+	tag, ok := app.tag_by_slug(slug)
+	if !ok do return Props{}, "not found"
+	sort := strings.to_lower(app.trim(hg.load_query(req, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	page := int(app.parse_i64_or_zero(app.trim(hg.load_query(req, "page"))))
+	if page < 1 do page = 1
+	stories_raw, total, cur_page := app.feed_query(page, app.PAGE_SIZE, tag.slug, "", "", sort)
+	stories := make([]Story_Item, len(stories_raw))
+	for s, i in stories_raw do stories[i] = story_item(s, loc)
+	pages := (total + app.PAGE_SIZE - 1) / app.PAGE_SIZE
+	if pages < 1 do pages = 1
+	desc := strings.trim_space(tag.description)
+	if len(desc) == 0 do desc = fmt.tprintf(app.tr(loc, "Stories tagged #%s on %s."), tag.name, app.site_name())
+	head_title := fmt.tprintf("#%s — %s", tag.name, app.site_name())
+	return Props{
+		name = tag.name,
+		description = desc,
+		count_text = fmt.tprintf(app.tr(loc, total == 1 ? "%d published story" : "%d published stories"), total),
+		empty = total == 0,
+		stories = stories,
+		latest_class = sort == "" ? "tag-sort-link is-active" : "tag-sort-link",
+		latest_href = app.tag_href(tag.slug, 1, ""),
+		popular_class = sort == "popular" ? "tag-sort-link is-active" : "tag-sort-link",
+		popular_href = app.tag_href(tag.slug, 1, "popular"),
+		has_prev = cur_page > 1,
+		prev_href = app.tag_href(tag.slug, cur_page - 1, sort),
+		has_next = cur_page < pages,
+		next_href = app.tag_href(tag.slug, cur_page + 1, sort),
+		page_label = fmt.tprintf(app.tr(loc, "Page %d of %d"), cur_page, pages),
+		button_sm = app.button_classes_by_name("default", "sm", ""),
+		newer_link_text = fmt.tprintf("← %s", app.tr(loc, "Newer")),
+		older_link_text = fmt.tprintf("%s →", app.tr(loc, "Older")),
+		empty_tag_text = fmt.tprintf("%s%s %s", app.tr(loc, "Stories tagged #"), tag.name, app.tr(loc, "will appear here once they are published.")),
+		head_title = head_title,
+		meta_description = desc,
+		canonical = fmt.tprintf("/tag/%s", tag.slug),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.name = props.name
+	ctx.description = props.description
+	ctx.count_text = props.count_text
+	ctx.empty = props.empty
+	ctx.stories = props.stories
+	ctx.latest_class = props.latest_class
+	ctx.latest_href = props.latest_href
+	ctx.popular_class = props.popular_class
+	ctx.popular_href = props.popular_href
+	ctx.has_prev = props.has_prev
+	ctx.prev_href = props.prev_href
+	ctx.has_next = props.has_next
+	ctx.next_href = props.next_href
+	ctx.page_label = props.page_label
+	ctx.button_sm = props.button_sm
+	ctx.newer_link_text = props.newer_link_text
+	ctx.older_link_text = props.older_link_text
+	ctx.empty_tag_text = props.empty_tag_text
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+	ctx.canonical = props.canonical
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical}
+}
+</script>
+
+<template>
+<div class="tag-page">
+	<header class="tag-head">
+		<span class="tag-kicker">{tr(ctx, "Topic")}</span>
+		<h1 class="tag-title">#<span>{ctx.name}</span></h1>
+		<p class="tag-desc">{ctx.description}</p>
+		<div class="tag-meta">
+			<span class="tag-count">{ctx.count_text}</span>
+			<a class="tag-browse" href="/">{tr(ctx, "Browse all stories →")}</a>
+		</div>
+	</header>
+	<div class="tag-tools">
+		<a class={ctx.latest_class} href={ctx.latest_href}>{tr(ctx, "Latest")}</a>
+		<a class={ctx.popular_class} href={ctx.popular_href}>{tr(ctx, "Popular")}</a>
+	</div>
+	{#if ctx.empty}
+		<div class="tag-empty">
+			<h2>{tr(ctx, "No published stories yet.")}</h2>
+			<p>{ctx.empty_tag_text}</p>
+			<a class={ctx.button_sm} href="/">{tr(ctx, "Browse all stories")}</a>
+		</div>
+	{/if}
+	<section class="tag-stories">
+		{#each ctx.stories as story}
+			<article class="tag-story">
+				<div class="tag-story-meta">
+					<a class="tag-author" href={story.author_href}>{story.author_name}</a>
+					<span class="tag-dot">·</span>
+					<span class="tag-date">{story.date}</span>
+				</div>
+				<a class="tag-story-link" href={story.href}>
+					<h2 class="tag-story-title">{story.title}</h2>
+					<p class="tag-story-excerpt">{story.excerpt}</p>
+				</a>
+				{#if story.has_tags}<div class="tag-story-tags">{story.tags_text}</div>{/if}
+				<div class="tag-story-foot">
+					<span class="tag-read-time">{story.read_time}</span>
+					<a class="tag-read-link" href={story.href}>{tr(ctx, "Read →")}</a>
+				</div>
+			</article>
+		{/each}
+	</section>
+	{#if ctx.has_prev || ctx.has_next}
+		<nav class="tag-pagination" aria-label={tr(ctx, "Pagination")}>
+			{#if ctx.has_prev}
+				<a class="tag-page-link" href={ctx.prev_href}>{ctx.newer_link_text}</a>
+			{:else}
+				<span class="tag-page-link is-disabled">{ctx.newer_link_text}</span>
+			{/if}
+			<span class="tag-page-info">{ctx.page_label}</span>
+			{#if ctx.has_next}
+				<a class="tag-page-link" href={ctx.next_href}>{ctx.older_link_text}</a>
+			{:else}
+				<span class="tag-page-link is-disabled">{ctx.older_link_text}</span>
+			{/if}
+		</nav>
+	{/if}
+</div>
+</template>

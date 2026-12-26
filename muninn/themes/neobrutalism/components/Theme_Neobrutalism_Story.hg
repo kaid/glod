@@ -1,0 +1,666 @@
+<script lang="odin">
+import app "muninn:lib"
+
+THEME_SLUG :: "neobrutalism"
+THEME_PAGE :: "story"
+
+Tag_Item :: struct {
+	href: string,
+	name: string,
+}
+
+Toc_Item :: struct {
+	id:         string,
+	href:       string,
+	text:       string,
+	item_class: string,
+}
+
+Related_Item :: struct {
+	href:                 string,
+	primary_tag:          string,
+	has_tag:              bool,
+	title:                string,
+	excerpt:              string,
+	date:                 string,
+	cover_image:          string,
+	has_cover:            bool,
+	poster_wrapper_class: string,
+	poster_svg:           string,
+}
+
+Comment_Item :: struct {
+	id_raw:      string,
+	item_class:  string,
+	depth_style: string,
+	author_href: string,
+	author_name: string,
+	date:        string,
+	body:        string,
+	can_hide:    bool,
+	can_report:  bool,
+	can_reply:   bool,
+}
+
+Props :: struct {
+	found:              bool,
+	story_id_raw:       string,
+	title:              string,
+	subtitle:           string,
+	has_subtitle:       bool,
+	tags:               []Tag_Item,
+	has_tags:           bool,
+	body_html:          string,
+	has_toc:            bool,
+	toc:                []Toc_Item,
+	draft:              bool,
+	draft_banner:       string,
+	is_author:          bool,
+	edit_href:          string,
+	author_href:        string,
+	author_name:        string,
+	coauthor_text:      string,
+	has_coauthor:       bool,
+	date:               string,
+	read_time:          string,
+	cover_image:        string,
+	has_cover:          bool,
+	cover_srcset:       string,
+	can_clap:           bool,
+	clap_class:         string,
+	clap_total_text:    string,
+	clap_mine_text:     string,
+	clap_pressed:       string,
+	clap_icon_href:     string,
+	can_bookmark:       bool,
+	bookmark_class:     string,
+	bookmark_label:     string,
+	comments_enabled:   bool,
+	comments_heading:   string,
+	comments_empty:     bool,
+	comments:           []Comment_Item,
+	can_comment:        bool,
+	comment_action:     string,
+	has_aside:          bool,
+	has_aside_modules:  bool,
+	aside_modules:      string,
+	layout_class:       string,
+	has_manifest:       bool,
+	manifest_title:     string,
+	manifest_label_title: string,
+	manifest_about_text: string,
+	manifest_body:      string,
+	manifest_meta:      string,
+	manifest_href:      string,
+	has_related:        bool,
+	related:            []Related_Item,
+	button_ghost:       string,
+	has_error:          bool,
+	error:              string,
+	head_title:         string,
+	meta_description:   string,
+	canonical:          string,
+}
+
+State :: struct {
+	locale:              string,
+	found:               bool,
+	story_id_raw:        string,
+	title:               string,
+	subtitle:            string,
+	has_subtitle:        bool,
+	tags:                []Tag_Item,
+	has_tags:            bool,
+	body_html:           string,
+	has_toc:             bool,
+	toc:                 []Toc_Item,
+	draft:               bool,
+	draft_banner:        string,
+	is_author:           bool,
+	edit_href:           string,
+	edit_draft_label:    string,
+	edit_label:          string,
+	author_href:         string,
+	author_name:         string,
+	coauthor_text:       string,
+	has_coauthor:        bool,
+	date:                string,
+	read_time:           string,
+	cover_image:         string,
+	has_cover:           bool,
+	cover_srcset:        string,
+	can_clap:            bool,
+	clap_class:          string,
+	clap_total_text:     string,
+	clap_mine_text:      string,
+	clap_pressed:        string,
+	clap_icon_href:      string,
+	can_bookmark:        bool,
+	bookmark_class:      string,
+	bookmark_label:      string,
+	comments_enabled:    bool,
+	comments_heading:    string,
+	comments_empty:      bool,
+	comments:            []Comment_Item,
+	can_comment:         bool,
+	comment_action:      string,
+	has_aside:           bool,
+	has_aside_modules:   bool,
+	aside_modules:       string,
+	layout_class:        string,
+	has_manifest:        bool,
+	manifest_title:      string,
+	manifest_label_title: string,
+	manifest_about_text: string,
+	manifest_body:       string,
+	manifest_meta:       string,
+	manifest_href:       string,
+	has_related:         bool,
+	related:             []Related_Item,
+	button_ghost:        string,
+	has_error:           bool,
+	error:               string,
+	head_title:          string,
+	meta_description:    string,
+	canonical:           string,
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
+toc_items_from_values :: proc(vals: []app.Value) -> []Toc_Item {
+	out := make([]Toc_Item, len(vals))
+	for v, i in vals {
+		out[i] = Toc_Item{
+			id = app.value_to_string(app.obj_field(v, "id")),
+			href = app.value_to_string(app.obj_field(v, "href")),
+			text = app.value_to_string(app.obj_field(v, "text")),
+			item_class = app.value_to_string(app.obj_field(v, "item_class")),
+		}
+	}
+	return out
+}
+
+related_items_from_values :: proc(vals: []app.Value) -> []Related_Item {
+	out := make([]Related_Item, len(vals))
+	for v, i in vals {
+		cover := app.value_to_string(app.obj_field(v, "cover_image"))
+		ptag := app.value_to_string(app.obj_field(v, "primary_tag"))
+		out[i] = Related_Item{
+			href = app.value_to_string(app.obj_field(v, "href")),
+			primary_tag = ptag,
+			has_tag = len(ptag) > 0,
+			title = app.value_to_string(app.obj_field(v, "title")),
+			excerpt = app.value_to_string(app.obj_field(v, "excerpt")),
+			date = app.value_to_string(app.obj_field(v, "date")),
+			cover_image = cover,
+			has_cover = len(cover) > 0,
+			poster_wrapper_class = app.value_to_string(app.obj_field(v, "poster_wrapper_class")),
+			poster_svg = app.value_to_string(app.obj_field(v, "poster_svg")),
+		}
+	}
+	return out
+}
+
+append_comment_thread :: proc(out: ^[dynamic]Comment_Item, comments: []app.Comment, parent: i64, depth: int, story_id: i64, uid: i64, is_staff, can_comment: bool) {
+	for c in comments {
+		if c.parent_id != parent do continue
+		cls := depth > 0 ? "comment-item is-reply" : "comment-item"
+		append(out, Comment_Item{
+			id_raw = app.i64_string(c.id),
+			item_class = cls,
+			depth_style = fmt.tprintf("--comment-depth: %d", depth),
+			author_href = fmt.tprintf("/u/%s", c.author_username),
+			author_name = c.author_name,
+			date = app.format_date(c.created_at),
+			body = c.body,
+			can_hide = uid > 0 && (uid == c.author_id || is_staff),
+			can_report = uid > 0 && uid != c.author_id,
+			can_reply = can_comment,
+		})
+		append_comment_thread(out, comments, c.id, depth + 1, story_id, uid, is_staff, can_comment)
+	}
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	id_raw := app.trim(hg.load_param(req, "id"))
+	if len(id_raw) == 0 && strings.has_prefix(req.path, "/story/") {
+		id_raw = strings.trim_right(req.path[len("/story/"):], "/")
+	}
+	id, id_ok := app.parse_i64(id_raw)
+	if !id_ok do return Props{}, "not found"
+	st, found := app.get_story(id)
+	if !found do return Props{}, "not found"
+	if _, _, deleted, mok := app.story_meta(id); !mok || deleted do return Props{}, "not found"
+	uid := app.parse_i64_or_zero(hg.load_local(req, "uid"))
+	role := hg.load_local(req, "role")
+	is_staff := app.is_staff_role(role)
+	if st.status != "published" {
+		is_author := uid > 0 && uid == st.author_id
+		is_preview := false
+		if !is_author {
+			ptoken := app.trim(hg.load_query(req, "preview"))
+			if len(ptoken) > 0 && len(st.preview_token) > 0 && ptoken == st.preview_token do is_preview = true
+		}
+		if !is_author && !is_preview do return Props{}, "not found"
+	}
+	title := st.title
+	if len(title) == 0 do title = app.tr(loc, "Untitled")
+	tags := make([]Tag_Item, len(st.tags))
+	for t, i in st.tags {
+		tags[i] = Tag_Item{href = app.tag_href(t.slug), name = t.name}
+	}
+	comments_raw := app.list_comments(id)
+	coauthors := app.list_story_collaborators(id)
+	coauthor_text := ""
+	if len(coauthors) > 0 {
+		cb := strings.builder_make()
+		strings.write_string(&cb, app.tr(loc, "with"))
+		strings.write_byte(&cb, ' ')
+		for c, ci in coauthors {
+			if ci > 0 do strings.write_string(&cb, ", ")
+			strings.write_string(&cb, c.display_name)
+		}
+		coauthor_text = strings.to_string(cb)
+	}
+	total_claps := app.clap_total(id)
+	mine_count := app.clap_mine(id, uid)
+	bookmarked := uid > 0 && app.is_bookmarked(uid, id)
+	draft := st.status != "published"
+	is_author := uid > 0 && uid == st.author_id
+	draft_banner := app.tr(loc, "Draft preview — only you can see this.")
+	if draft && !is_author do draft_banner = app.tr(loc, "Shared draft preview — not published yet.")
+	if draft do draft_banner = fmt.tprintf("%s ", draft_banner)
+	can_comment := uid > 0 && !draft
+	can_clap := uid > 0 && !draft && app.claps_enabled()
+	can_bookmark := uid > 0 && !draft
+	comments_enabled := app.comments_enabled()
+	comment_items := make([dynamic]Comment_Item)
+	if comments_enabled {
+		append_comment_thread(&comment_items, comments_raw, 0, 0, id, uid, is_staff, can_comment)
+	}
+	content_html := app.story_content_html(st)
+	body_html, toc_vals, has_toc := app.theme_toc_prepare(content_html, true)
+	aside_modules_html := app.render_story_attachment_modules(id, "sidebar", title)
+	has_aside_modules := len(aside_modules_html) > 0
+	poster_profile := app.theme_active_poster_profile()
+	related_vals := app.theme_related_cards(st, poster_profile)
+	related := related_items_from_values(related_vals)
+	has_manifest := false
+	manifest_title := ""
+	manifest_body := ""
+	manifest_meta := ""
+	manifest_href := ""
+	if mp, mok := app.get_page_by_slug("manifest", true); mok {
+		has_manifest = true
+		manifest_title = len(mp.title) > 0 ? mp.title : app.tr(loc, "Manifesto")
+		manifest_body = app.enhance_img_srcset(app.story_html(mp.body), "(min-width: 760px) 720px, 100vw")
+		manifest_meta = app.theme_stats_text()
+		manifest_href = app.page_public_href(mp.slug)
+	}
+	clap_class := "clap-btn"
+	if mine_count > 0 do clap_class = "clap-btn is-clapped"
+	bookmark_class := "bookmark-btn"
+	if bookmarked do bookmark_class = "bookmark-btn is-bookmarked"
+	has_aside := has_toc || has_aside_modules
+	layout_class := has_aside ? "story-layout has-toc has-aside" : "story-layout no-toc"
+	canonical := app.story_path(st.id)
+	desc := len(st.subtitle) > 0 ? st.subtitle : app.excerpt(st.body, 160)
+	return Props{
+		found = true,
+		story_id_raw = app.i64_string(id),
+		title = title,
+		subtitle = st.subtitle,
+		has_subtitle = len(st.subtitle) > 0,
+		tags = tags,
+		has_tags = len(tags) > 0,
+		body_html = body_html,
+		has_toc = has_toc,
+		toc = toc_items_from_values(toc_vals),
+		draft = draft,
+		draft_banner = draft ? draft_banner : "",
+		is_author = is_author,
+		edit_href = app.write_path(st.id),
+		author_href = fmt.tprintf("/u/%s", st.author_username),
+		author_name = st.author_name,
+		coauthor_text = coauthor_text,
+		has_coauthor = len(coauthor_text) > 0,
+		date = app.format_date(st.published_at > 0 ? st.published_at : st.updated_at),
+		read_time = fmt.tprintf(app.tr(loc, "%d min read"), app.reading_time(st.body)),
+		cover_image = st.cover_image,
+		has_cover = len(st.cover_image) > 0,
+		cover_srcset = app.image_srcset(st.cover_image),
+		can_clap = can_clap,
+		clap_class = clap_class,
+		clap_total_text = fmt.tprintf("%d", total_claps),
+		clap_mine_text = fmt.tprintf("%d", mine_count),
+		clap_pressed = mine_count > 0 ? "true" : "false",
+		clap_icon_href = fmt.tprintf("%s#clap", app.asset_url("/icons.svg")),
+		can_bookmark = can_bookmark,
+		bookmark_class = bookmark_class,
+		bookmark_label = app.tr(loc, bookmarked ? "Saved" : "Bookmark"),
+		comments_enabled = comments_enabled,
+		comments_heading = fmt.tprintf(app.tr(loc, "Responses (%d)"), len(comments_raw)),
+		comments_empty = len(comments_raw) == 0,
+		comments = comment_items[:],
+		can_comment = can_comment,
+		comment_action = fmt.tprintf("/story/%d", id),
+		has_aside = has_aside,
+		has_aside_modules = has_aside_modules,
+		aside_modules = aside_modules_html,
+		layout_class = layout_class,
+		has_manifest = has_manifest,
+		manifest_title = manifest_title,
+		manifest_label_title = app.tr(loc, "Manifesto"),
+		manifest_about_text = fmt.tprintf("%s %s", app.tr(loc, "About"), app.site_name()),
+		manifest_body = manifest_body,
+		manifest_meta = manifest_meta,
+		manifest_href = manifest_href,
+		has_related = len(related) > 0,
+		related = related,
+		button_ghost = app.button_classes_by_name("ghost", "default", ""),
+		has_error = false,
+		error = "",
+		head_title = fmt.tprintf("%s — %s", title, app.site_name()),
+		meta_description = desc,
+		canonical = canonical,
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
+	ctx.found = props.found
+	ctx.story_id_raw = props.story_id_raw
+	ctx.title = props.title
+	ctx.subtitle = props.subtitle
+	ctx.has_subtitle = props.has_subtitle
+	ctx.tags = props.tags
+	ctx.has_tags = props.has_tags
+	ctx.body_html = props.body_html
+	ctx.has_toc = props.has_toc
+	ctx.toc = props.toc
+	ctx.draft = props.draft
+	ctx.draft_banner = props.draft_banner
+	ctx.is_author = props.is_author
+	ctx.edit_href = props.edit_href
+	ctx.edit_draft_label = fmt.tprintf("%s →", app.tr(ctx.locale, "Edit draft"))
+	ctx.edit_label = app.tr(ctx.locale, "Edit")
+	ctx.author_href = props.author_href
+	ctx.author_name = props.author_name
+	ctx.coauthor_text = props.coauthor_text
+	ctx.has_coauthor = props.has_coauthor
+	ctx.date = props.date
+	ctx.read_time = props.read_time
+	ctx.cover_image = props.cover_image
+	ctx.has_cover = props.has_cover
+	ctx.cover_srcset = props.cover_srcset
+	ctx.can_clap = props.can_clap
+	ctx.clap_class = props.clap_class
+	ctx.clap_total_text = props.clap_total_text
+	ctx.clap_mine_text = props.clap_mine_text
+	ctx.clap_pressed = props.clap_pressed
+	ctx.clap_icon_href = props.clap_icon_href
+	ctx.can_bookmark = props.can_bookmark
+	ctx.bookmark_class = props.bookmark_class
+	ctx.bookmark_label = props.bookmark_label
+	ctx.comments_enabled = props.comments_enabled
+	ctx.comments_heading = props.comments_heading
+	ctx.comments_empty = props.comments_empty
+	ctx.comments = props.comments
+	ctx.can_comment = props.can_comment
+	ctx.comment_action = props.comment_action
+	ctx.has_aside = props.has_aside
+	ctx.has_aside_modules = props.has_aside_modules
+	ctx.aside_modules = props.aside_modules
+	ctx.layout_class = props.layout_class
+	ctx.has_manifest = props.has_manifest
+	ctx.manifest_title = props.manifest_title
+	ctx.manifest_label_title = props.manifest_label_title
+	ctx.manifest_about_text = props.manifest_about_text
+	ctx.manifest_body = props.manifest_body
+	ctx.manifest_meta = props.manifest_meta
+	ctx.manifest_href = props.manifest_href
+	ctx.has_related = props.has_related
+	ctx.related = props.related
+	ctx.button_ghost = props.button_ghost
+	ctx.has_error = props.has_error
+	ctx.error = props.error
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+	ctx.canonical = props.canonical
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical}
+}
+</script>
+
+<template>
+<div class="story-page">
+	<div class={ctx.layout_class}>
+		{#if ctx.has_aside}
+		<aside class="story-aside">
+			{#if ctx.has_toc}
+			<nav class="story-toc" aria-label={tr(ctx, "On this page")} data-story-toc="1">
+				<details class="story-toc-mobile" data-story-toc-details="1">
+					<summary class="story-toc-summary">
+						<span class="story-toc-kicker">{tr(ctx, "On this page")}</span>
+						<span class="story-toc-mobile-label">{tr(ctx, "Table of contents")}</span>
+						<span class="story-toc-caret" aria-hidden="true">▾</span>
+					</summary>
+					<ol class="story-toc-list">
+						{#each ctx.toc as item}
+							<li class={item.item_class}><a class="story-toc-link" href={item.href} data-toc-link={item.id}>{item.text}</a></li>
+						{/each}
+					</ol>
+				</details>
+				<div class="story-toc-desktop">
+					<p class="story-toc-kicker">{tr(ctx, "On this page")}</p>
+					<p class="story-toc-sub">{tr(ctx, "Table of contents")}</p>
+					<ol class="story-toc-list">
+						{#each ctx.toc as item}
+							<li class={item.item_class}><a class="story-toc-link" href={item.href} data-toc-link={item.id}>{item.text}</a></li>
+						{/each}
+					</ol>
+					<a class="story-toc-top" href="#top">{tr(ctx, "Back to top ↑")}</a>
+				</div>
+			</nav>
+			{/if}
+			{#if ctx.has_aside_modules}
+				<div class="story-module-slot" data-mb-placement="sidebar">{@html ctx.aside_modules}</div>
+			{/if}
+		</aside>
+		{/if}
+		<div class="story-main">
+			{#if ctx.draft}
+				<div class="draft-banner">
+					<span>{ctx.draft_banner}</span>
+					{#if ctx.is_author}<a href={ctx.edit_href}>{ctx.edit_draft_label}</a>{/if}
+				</div>
+			{/if}
+			<article class="story-article">
+				<header class="story-header">
+					<h1 class="story-h1">{ctx.title}</h1>
+					{#if ctx.has_subtitle}<p class="story-dek">{ctx.subtitle}</p>{/if}
+					<div class="story-byline">
+						<a class="byline-author" href={ctx.author_href}>{ctx.author_name}</a>
+						{#if ctx.has_coauthor}<span class="byline-coauthors">{ctx.coauthor_text}</span>{/if}
+						<span class="meta-dot">·</span>
+						<span class="meta-text">{ctx.date}</span>
+						<span class="meta-dot">·</span>
+						<span class="meta-text">{ctx.read_time}</span>
+						{#if ctx.is_author}<a class="byline-edit" href={ctx.edit_href}>{ctx.edit_label}</a>{/if}
+					</div>
+					{#if ctx.has_tags}
+						<div class="story-tags">
+							{#each ctx.tags as tag}
+								<a class="story-tag" href={tag.href}><span>{tag.name}</span></a>
+							{/each}
+						</div>
+					{/if}
+				</header>
+				{#if ctx.has_cover}
+					<div class="story-cover"><img src={ctx.cover_image} srcset={ctx.cover_srcset} sizes="(min-width: 760px) 720px, 100vw" alt={tr(ctx, "Cover image")} decoding="async" fetchpriority="high" /></div>
+				{/if}
+				<div class="story-body" data-story-body="1">{@html ctx.body_html}</div>
+				{#if !ctx.draft}
+					{#if ctx.can_clap || ctx.can_bookmark}
+						<div class="story-react">
+							{#if ctx.can_clap}
+							<div class="clap-controls" data-clap-controls="1">
+								<button class={ctx.clap_class} type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} aria-label={tr(ctx, "Clap for this story")} aria-pressed={ctx.clap_pressed}>
+									<svg class="icon" aria-hidden="true"><use href={ctx.clap_icon_href}></use></svg>
+									<span class="clap-label">{tr(ctx, "Clap")}</span>
+								</button>
+								<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
+								<span class="clap-hint">{tr(ctx, "One clap per reader")}</span>
+							</div>
+							{/if}
+							{#if ctx.can_bookmark}
+							<form class="bookmark-form" method="POST" data-ui-id="story.bookmark" action={ctx.comment_action}>
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="intent" value="bookmark" />
+								<button class={ctx.bookmark_class} type="submit">{ctx.bookmark_label}</button>
+							</form>
+							{/if}
+						</div>
+					{/if}
+					{#if ctx.has_error}
+						<div class="comment-error" role="alert">{ctx.error}</div>
+					{/if}
+					{#if ctx.comments_enabled}
+					<section class="comments" id="comments">
+						<h2 class="comments-heading">{ctx.comments_heading}</h2>
+						{#if ctx.can_comment}
+							<form class="comment-form" method="POST" data-ui-id="comment.create" action={ctx.comment_action}>
+								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+								<input type="hidden" name="parent_id" value="0" />
+								<textarea class="comment-input" name="body" rows="3" placeholder={tr(ctx, "Write a response…")} required="required"></textarea>
+								<div class="comment-actions">
+									<button class="comment-submit" type="submit">{tr(ctx, "Respond")}</button>
+								</div>
+							</form>
+						{:else if ctx.draft}
+							<p class="comment-signin">{tr(ctx, "Publish this story to enable responses.")}</p>
+						{:else}
+							<p class="comment-signin"><a href="/login">{tr(ctx, "Sign in")}</a> <span>{tr(ctx, "to respond.")}</span></p>
+						{/if}
+						{#if ctx.comments_empty}
+							<p class="comment-empty">{tr(ctx, "No responses yet. Start the conversation.")}</p>
+						{:else}
+							<div class="comment-list">
+								{#each ctx.comments as comment (comment.id_raw)}
+									<article class={comment.item_class} id={comment.id_raw} style={comment.depth_style}>
+										<div class="comment-meta">
+											<a class="comment-author" href={comment.author_href}>{comment.author_name}</a>
+											<span class="meta-dot">·</span>
+											<span class="comment-date">{comment.date}</span>
+											{#if comment.can_hide}
+											<form class="comment-hide-form" method="POST" action={ctx.comment_action}>
+												<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+												<input type="hidden" name="comment_id" value={comment.id_raw} />
+												<input type="hidden" name="intent" value="hide" />
+												<button class="comment-hide" type="submit">{tr(ctx, "Hide")}</button>
+											</form>
+											{/if}
+										</div>
+										<p class="comment-body">{comment.body}</p>
+										{#if comment.can_report}
+										<details class="comment-report">
+											<summary class="comment-report-toggle">{tr(ctx, "Report")}</summary>
+											<form class="comment-report-form" method="POST" action={ctx.comment_action}>
+												<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+												<input type="hidden" name="comment_id" value={comment.id_raw} />
+												<input type="hidden" name="intent" value="report" />
+												<div class="comment-report-field">
+													<div class="andvari-input-group flex items-center gap-1.5 w-full h-9 p-[3px] pl-2.5 border border-input rounded-md bg-background">
+														<input class="andvari-input-group-field comment-report-reason" name="reason" maxlength="500" placeholder={tr(ctx, "What's wrong with this response?")} aria-label={tr(ctx, "Report reason")} />
+														<button class="andvari-input-group-button comment-report-submit" type="submit">{tr(ctx, "Submit report")}</button>
+													</div>
+												</div>
+											</form>
+										</details>
+										{/if}
+										{#if comment.can_reply}
+										<details class="comment-reply">
+											<summary class="comment-reply-toggle">{tr(ctx, "Reply")}</summary>
+											<form class="comment-form is-reply" method="POST" data-ui-id="comment.reply" action={ctx.comment_action}>
+												<input type="hidden" name="story_id" value={ctx.story_id_raw} />
+												<input type="hidden" name="parent_id" value={comment.id_raw} />
+												<textarea class="comment-input" name="body" rows="2" placeholder={tr(ctx, "Write a reply…")} required="required"></textarea>
+												<div class="comment-actions">
+													<button class="comment-submit" type="submit">{tr(ctx, "Reply")}</button>
+												</div>
+											</form>
+										</details>
+										{/if}
+									</article>
+								{/each}
+							</div>
+						{/if}
+					</section>
+					{/if}
+				{/if}
+				<footer class="story-end">
+					<div class="end-line"></div>
+					<a class={ctx.button_ghost} href="/">{tr(ctx, "More stories on Muninn")}</a>
+				</footer>
+			</article>
+			{#if ctx.has_related}
+				<section class="story-related" aria-labelledby="related-title">
+					<header class="story-related-head">
+						<p class="eyebrow">{tr(ctx, "Keep reading")}</p>
+						<h2 class="story-related-title" id="related-title">{tr(ctx, "Keep reading")}</h2>
+					</header>
+					<div class="story-related-grid">
+						{#each ctx.related as story}
+							<article class="story-related-card">
+								<a class="story-related-link" href={story.href}>
+									<div class="story-related-art">
+										{#if story.has_cover}
+											<img src={story.cover_image} alt="" loading="lazy" decoding="async" />
+										{:else}
+											<span class="story-related-art-inner pg-art {story.poster_wrapper_class}" aria-hidden="true">{@html story.poster_svg}</span>
+										{/if}
+									</div>
+									<div class="story-related-body">
+										<div class="story-related-meta">
+											{#if story.has_tag}<span class="row-cat">{story.primary_tag}</span>{/if}
+											<span class="meta-text">{story.date}</span>
+										</div>
+										<h3 class="story-related-name">{story.title}</h3>
+										<p class="story-related-dek">{story.excerpt}</p>
+										<span class="story-related-more">{tr(ctx, "Read")} <span aria-hidden="true">→</span></span>
+									</div>
+								</a>
+							</article>
+						{/each}
+					</div>
+				</section>
+			{/if}
+		</div>
+	</div>
+	{#if ctx.has_manifest}
+		<section class="manifesto manifesto-strip story-manifesto" id="manifesto" aria-labelledby="story-manifesto-title">
+			<div class="manifesto-grid">
+				<div class="manifesto-label">
+					<span>{ctx.manifest_label_title}<br />{ctx.manifest_about_text}</span>
+				</div>
+				<div class="manifesto-copy">
+					<h2 class="manifesto-lead" id="story-manifesto-title" data-reveal="1">{ctx.manifest_title}</h2>
+					<div class="manifesto-body" data-reveal="1">{@html ctx.manifest_body}</div>
+					<div class="manifesto-actions" data-reveal="1">
+						<span class="manifesto-meta">{ctx.manifest_meta}</span>
+						<div class="manifesto-cta">
+							<a class="btn btn-accent" href="/#latest">{tr(ctx, "Browse new chapters")} <span aria-hidden="true">↗</span></a>
+							<a class="manifesto-link" href={ctx.manifest_href}>{tr(ctx, "Read the full page →")}</a>
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+	{/if}
+</div>
+</template>

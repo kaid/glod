@@ -83,6 +83,7 @@ try {
 
 	const story = await (await fetch(base + `/story/${storyId}`)).text();
 	assert(story.includes('class="site theme-neobrutalism"'));
+	assert(story.includes('name="ThemeNeobrutalismStory"') && story.includes('name="ThemeNeobrutalismLayout"'), 'story should render through the SFC story and layout components');
 	assert(story.includes('Theme Story'));
 	assert(story.includes('A test dek'));
 	assert(story.includes('Hello <strong>world</strong>'), 'story body HTML should be emitted raw');
@@ -91,6 +92,7 @@ try {
 	assert.equal(profileRedirect.headers.get('location'), '/');
 	const tag = await (await fetch(base + '/tag/atlas')).text();
 	assert(tag.includes('#atlas') && tag.includes('Theme Story'));
+	assert(tag.includes('name="ThemeNeobrutalismTag"'), 'tag page should render through the SFC tag component');
 
 	// Fragment navigation uses the same envelope as compiled routes.
 	const frag = await (await fetch(base + `/story/${storyId}`, { headers: { 'X-Huginn-Fragment': '1' } })).text();

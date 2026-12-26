@@ -1,0 +1,92 @@
+<script lang="odin">
+import app "muninn:lib"
+
+THEME_SLUG :: "neobrutalism"
+THEME_PAGE :: "page"
+
+Props :: struct {
+	title:            string,
+	excerpt:          string,
+	has_excerpt:      bool,
+	body_html:        string,
+	updated:          string,
+	has_updated:      bool,
+	head_title:       string,
+	meta_description: string,
+	canonical:        string,
+}
+
+State :: struct {
+	title:            string,
+	excerpt:          string,
+	has_excerpt:      bool,
+	body_html:        string,
+	updated:          string,
+	has_updated:      bool,
+	back_home_label:  string,
+	head_title:       string,
+	meta_description: string,
+	canonical:        string,
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(app.site_locale(), key)
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	slug := app.trim(hg.load_param(req, "slug"))
+	doc, ok := app.get_page_by_slug(slug, true)
+	if !ok do return Props{}, "not found"
+	title := len(doc.title) > 0 ? doc.title : app.tr(loc, "Page")
+	desc := app.trim(doc.excerpt)
+	if len(desc) == 0 do desc = app.excerpt(doc.body, 170)
+	body_html := app.enhance_img_srcset(app.story_html(doc.body), "(min-width: 760px) 720px, 100vw")
+	updated := app.format_date(doc.published_at > 0 ? doc.published_at : doc.updated_at)
+	return Props{
+		title = title,
+		excerpt = desc,
+		has_excerpt = len(desc) > 0,
+		body_html = body_html,
+		updated = updated,
+		has_updated = len(updated) > 0,
+		head_title = fmt.tprintf("%s — %s", title, app.site_name()),
+		meta_description = desc,
+		canonical = app.page_public_href(doc.slug),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.title = props.title
+	ctx.excerpt = props.excerpt
+	ctx.has_excerpt = props.has_excerpt
+	ctx.body_html = props.body_html
+	ctx.updated = props.updated
+	ctx.has_updated = props.has_updated
+	ctx.back_home_label = fmt.tprintf("← %s", app.tr(app.site_locale(), "Back to home"))
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+	ctx.canonical = props.canonical
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical}
+}
+</script>
+
+<template>
+<div class="page-wrap">
+	<article class="page-article">
+		<header class="page-header">
+			<p class="page-kicker">{tr(ctx, "PAGE")}</p>
+			<h1 class="page-title">{ctx.title}</h1>
+			{#if ctx.has_excerpt}<p class="page-excerpt">{ctx.excerpt}</p>{/if}
+		</header>
+		<div class="page-body">{@html ctx.body_html}</div>
+		<footer class="page-footer">
+			<a href="/">{ctx.back_home_label}</a>
+			{#if ctx.has_updated}<span>{ctx.updated}</span>{/if}
+		</footer>
+	</article>
+</div>
+</template>
