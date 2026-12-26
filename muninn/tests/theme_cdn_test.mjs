@@ -55,6 +55,7 @@ const env = {
 	QINGSTOR_BUCKET: 'exound0',
 	QINGSTOR_ZONE: 'pek3b',
 	QINGSTOR_HOST: 'static.exound.com',
+	MUNINN_THEME_CDN_BASE: 'https://static.exound.com',
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let server = null;

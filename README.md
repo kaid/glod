@@ -105,7 +105,7 @@ docker compose up -d --build
 
 ## Themes
 
-Muninn's public themes are compile-time packages: built-in themes (`neobrutalism`, `swiss`, `marathon`) live under `muninn/themes/`, and external projects register additional themes from compile-time extension packages via `register_embedded_theme`. A theme package may ship `theme.toml`, `theme.hg`, `theme.css` and a theme-owned `theme.js` asset. There is no runtime theme upload, SQLite theme storage, theme-pack CLI, or filesystem dev override; activate a compiled theme from `/workspace/settings/themes`. For S3/QingStor + CDN delivery, set `MUNINN_THEME_CDN_BASE` (or rely on the object-storage public base) and run `./build/app assets sync` to upload content-versioned theme CSS/JS/assets before serving. For S3/QingStor + CDN delivery, set `MUNINN_THEME_CDN_BASE` (or rely on the object-storage public base) and run `./build/app assets sync` to upload content-versioned theme CSS/JS/assets before serving.
+Muninn's public themes are compile-time packages: built-in themes (`neobrutalism`, `swiss`, `marathon`) live under `muninn/themes/`, and external projects register additional themes from compile-time extension packages via `register_embedded_theme`. A theme package may ship `theme.toml`, `theme.hg`, `theme.css` and a theme-owned `theme.js` asset. There is no runtime theme upload, SQLite theme storage, theme-pack CLI, or filesystem dev override; activate a compiled theme from `/workspace/settings/themes`. For S3/QingStor + CDN delivery, set `MUNINN_THEME_CDN_BASE` (left unset, theme assets are served by the app) and run `./build/app assets sync` to upload content-versioned theme CSS/JS/assets before serving.
 
 ## License
 

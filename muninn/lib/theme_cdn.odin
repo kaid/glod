@@ -20,9 +20,6 @@ Theme_CDN_Object :: struct {
 
 theme_cdn_base :: proc() -> string {
 	base := strings.trim_space(os.get_env("MUNINN_THEME_CDN_BASE", context.allocator))
-	if len(base) == 0 && storage_is_object() {
-		base = strings.trim_space(s3_current().public_base)
-	}
 	if len(base) == 0 do return ""
 	return strings.trim_right(storage_with_scheme(base), "/")
 }
