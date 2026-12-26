@@ -363,15 +363,15 @@
 	assert(await ev(`/^\\/icons\\.svg\\?v=[0-9a-f]+#clap$/.test(document.querySelector('.clap-btn use')?.getAttribute('href') || '')`), 'clap icon should use a versioned sprite URL');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-tags use')).length === 0`), 'tags stay text-only');
 
-	// Claps: click batching updates the counter via the HTML fragment endpoint.
+	// Claps: one clap per reader; extra clicks are ignored.
 	await ev(`(() => {
 		const b = document.querySelector('[data-clap-button]');
 		b.click(); b.click(); b.click();
 	})()`);
-	await wait(`document.querySelector('.clap-count')?.textContent === '3'`);
+	await wait(`document.querySelector('.clap-count')?.textContent === '1'`);
 	await sleep(650);
-	assert.equal(await ev(`document.querySelector('.clap-count').textContent`), '3');
-	assert.equal(await ev(`document.querySelector('[data-clap-button]').getAttribute('data-clap-mine')`), '3');
+	assert.equal(await ev(`document.querySelector('.clap-count').textContent`), '1');
+	assert.equal(await ev(`document.querySelector('[data-clap-button]').getAttribute('data-clap-mine')`), '1');
 	assert(await ev(`(() => { const b = document.querySelector('[data-clap-button]'); return b.classList.contains('is-clapped') && getComputedStyle(b).backgroundColor === 'rgb(247, 196, 26)' && getComputedStyle(b).color === 'rgb(13, 13, 11)'; })()`), 'clapped button should use ochre fill instead of turning all black');
 
 	// Comments: submit the same-page form action and morph in the new response.

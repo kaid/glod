@@ -49,7 +49,7 @@ theme_story_slots :: proc(st: Story, uid: i64, can_comment, can_clap, can_bookma
 		strings.write_string(&b, `<span class="clap-count" data-clap-total="1">`)
 		strings.write_string(&b, fmt.tprintf("%d", clap_total))
 		strings.write_string(&b, `</span><span class="clap-hint">`)
-		strings.write_string(&b, html_escape_text(theme_tr("No limit")))
+		strings.write_string(&b, html_escape_text(theme_tr("One clap per reader")))
 		strings.write_string(&b, `</span></div>`)
 		clap_html = strings.to_string(b)
 	}

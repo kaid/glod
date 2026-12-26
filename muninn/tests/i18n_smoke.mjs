@@ -58,7 +58,7 @@ try {
   const storyId = (/[?&]id=(\d+)/.exec(storyPath) || /\/story\/(\d+)/.exec(storyPath) || [])[1];
   assert(storyId, `published story id available: ${storyPath}`);
   const story = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: cookie } })).text();
-  assert(story.includes('回应 (0)') && story.includes('不限次数') && story.includes('收藏'), 'story theme slots switch to Chinese');
+  assert(story.includes('回应 (0)') && story.includes('每位读者限一次') && story.includes('收藏'), 'story theme slots switch to Chinese');
   assert(story.includes('还没有回应') && !story.includes('Responses (0)'), 'story comments and actions switch to Chinese');
   const account = await (await fetch(base + '/workspace/account', { headers: { Cookie: cookie } })).text();
   assert(account.includes('账号设置') && account.includes('作者资料') && account.includes('上传头像') && account.includes('保存修改'), 'account settings switch to Chinese');

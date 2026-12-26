@@ -74,6 +74,7 @@ State :: struct {
 	bookmark_label:  string,
 	clap_total_text: string,
 	clap_mine_text:  string,
+	clap_pressed:    string,
 	comments:        []Comment_Item,
 	comments_empty:  bool,
 	comments_heading: string,
@@ -110,6 +111,7 @@ Props :: struct {
 	bookmark_label:  string,
 	clap_total_text: string,
 	clap_mine_text:  string,
+	clap_pressed:    string,
 	comments:        []Comment_Item,
 	comments_empty:  bool,
 	comments_heading: string,
@@ -205,6 +207,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		bookmark_label   = app.tr(loc, bookmarked ? "Saved" : "Bookmark"),
 		clap_total_text  = fmt.tprintf("%d", clap_total),
 		clap_mine_text   = fmt.tprintf("%d", mine_count),
+		clap_pressed     = mine_count > 0 ? "true" : "false",
 		comments         = comments,
 		comments_empty   = len(comments) == 0,
 		comments_heading = fmt.tprintf(app.tr(loc, "Responses (%d)"), len(comments)),
@@ -288,6 +291,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.bookmark_label = props.bookmark_label
 	ctx.clap_total_text = props.clap_total_text
 	ctx.clap_mine_text = props.clap_mine_text
+	ctx.clap_pressed = props.clap_pressed
 	ctx.comments = props.comments
 	ctx.comments_empty = props.comments_empty
 	ctx.comments_heading = props.comments_heading
@@ -361,12 +365,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="story-react">
 						{#if ctx.can_clap}
 						<div class="clap-controls" data-clap-controls="1">
-							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} aria-label={tr(ctx, "Clap for this story")} aria-pressed="false">
+							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} aria-label={tr(ctx, "Clap for this story")} aria-pressed={ctx.clap_pressed}>
 								<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
 								<span class="clap-label">{tr(ctx, "Clap")}</span>
 							</button>
 							<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
-							<span class="clap-hint">{tr(ctx, "No limit")}</span>
+							<span class="clap-hint">{tr(ctx, "One clap per reader")}</span>
 						</div>
 						{/if}
 						{#if ctx.can_bookmark}

@@ -286,7 +286,7 @@ create_comment :: proc(story_id, author_id, parent_id: i64, body: string) -> (i6
 }
 
 clap_total :: proc(story_id: i64) -> int {
-	stmt := db_prepare("SELECT COALESCE(SUM(count), 0) FROM claps WHERE story_id = ?1")
+	stmt := db_prepare("SELECT COALESCE(SUM(CASE WHEN count > 0 THEN 1 ELSE 0 END), 0) FROM claps WHERE story_id = ?1")
 	if stmt == nil do return 0
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
@@ -301,25 +301,22 @@ clap_mine :: proc(story_id, user_id: i64) -> int {
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
 	_ = sqlite3_bind_int64(stmt, 2, user_id)
-	if sqlite3_step(stmt) == SQLITE_ROW do return int(sqlite3_column_int64(stmt, 0))
+	if sqlite3_step(stmt) == SQLITE_ROW do return sqlite3_column_int64(stmt, 0) > 0 ? 1 : 0
 	return 0
 }
 
 add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: string) {
+	_ = count
 	if !claps_enabled() do return 0, 0, "Claps are disabled."
 	if user_id <= 0 do return 0, 0, "Not signed in."
 	st, found := get_story(story_id)
 	if !found || st.status != "published" do return 0, 0, "Story not found."
-	cnt := count
-	if cnt < 1 do cnt = 1
-	existing := clap_mine(story_id, user_id)
-	new_count := existing + cnt
-	stmt := db_prepare("INSERT OR REPLACE INTO claps (story_id, user_id, count) VALUES (?1, ?2, ?3)")
+	if clap_mine(story_id, user_id) > 0 do return clap_total(story_id), 1, ""
+	stmt := db_prepare("INSERT OR REPLACE INTO claps (story_id, user_id, count) VALUES (?1, ?2, 1)")
 	if stmt == nil do return 0, 0, "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, story_id)
 	_ = sqlite3_bind_int64(stmt, 2, user_id)
-	_ = sqlite3_bind_int64(stmt, 3, i64(new_count))
 	if sqlite3_step(stmt) != SQLITE_DONE do return 0, 0, "Could not save clap."
 	return clap_total(story_id), clap_mine(story_id, user_id), ""
 }

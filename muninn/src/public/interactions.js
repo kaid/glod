@@ -18,8 +18,9 @@
 
   function paint(btn, st) {
     var totalEl = findTotal(btn);
-    if (totalEl) totalEl.textContent = String(st.total + st.pending);
-    var mine = st.mine + st.pending;
+    var optimistic = st.pending > 0 ? 1 : 0;
+    if (totalEl) totalEl.textContent = String(st.total + optimistic);
+    var mine = st.mine > 0 || optimistic > 0 ? 1 : 0;
     btn.setAttribute('data-clap-mine', String(mine));
     btn.classList.toggle('is-clapped', mine > 0);
     btn.setAttribute('aria-pressed', mine > 0 ? 'true' : 'false');
@@ -28,13 +29,12 @@
   function flush(btn, st) {
     if (st.sending) { st.dirty = true; return; }
     if (st.pending <= 0) return;
-    var count = st.pending;
     st.pending = 0;
     st.sending = true;
     st.dirty = false;
     var body = new URLSearchParams();
     body.set('story_id', btn.getAttribute('data-story-id') || '');
-    body.set('count', String(count));
+    body.set('count', '1');
     var controls = btn.closest ? btn.closest('[data-clap-controls]') : null;
     fetch('/fragments/clap', {
       method: 'POST',
@@ -82,7 +82,8 @@
       if (isFinite(shown)) st.total = shown;
     }
     btn.addEventListener('click', function () {
-      st.pending += 1;
+      if (st.mine >= 1 || st.pending > 0 || st.sending) return;
+      st.pending = 1;
       btn.classList.add('is-clapping');
       paint(btn, st);
       if (st.timer) clearTimeout(st.timer);

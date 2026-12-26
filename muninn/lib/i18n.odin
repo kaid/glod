@@ -701,6 +701,7 @@ ZH_TRANSLATIONS := map[string]string{
 	"admin" = "管理员",
 	"No matching page or action..." = "没有匹配的页面或操作…",
 	"No limit" = "不限次数",
+	"One clap per reader" = "每位读者限一次",
 
 	"Imported article is read-only" = "导入的文章当前为只读",
 	"Convert its legacy HTML into the editable content model to edit the body. Tables and embedded iframes may be simplified." = "将其旧版 HTML 转换为可编辑内容模型后即可编辑正文；表格和内嵌 iframe 可能被简化。",

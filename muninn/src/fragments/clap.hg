@@ -86,7 +86,7 @@ clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 				<span class="clap-label">{tr(ctx, "Clap")}</span>
 			</button>
 			<span class="clap-count" data-clap-total="1">{ctx.total_text}</span>
-			<span class="clap-hint">{tr(ctx, "No limit")}</span>
+			<span class="clap-hint">{tr(ctx, "One clap per reader")}</span>
 		{/if}
 	</div>
 </template>
