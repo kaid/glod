@@ -7,6 +7,7 @@ import andvari "andvari:andvari"
 import telemetry "huginn:telemetry"
 import "core:time"
 import server "huginn:server"
+import hg "huginn:core"
 import ext "../ext"
 theme_collect_fragments :: proc(rc: ^Render_Context, name: string, seen: ^map[string]bool, out: ^[dynamic]string) {
 	if seen^[name] do return
@@ -168,6 +169,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	slots["toast"] = `<div class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none" data-andvari-toast-region="1" aria-live="polite"></div>`
 
+	theme_slug_for_scripts := value_to_string(obj_field(obj_field(root, "theme"), "slug"))
 	// Scripts (built-in template runtime)
 	scripts := strings.builder_make()
 	strings.write_string(&scripts, `<script src="`)
@@ -178,14 +180,16 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	strings.write_string(&scripts, value_to_string(obj_field(assets, "huginn")))
 	strings.write_string(&scripts, `"></script><script>Huginn.load("`)
 	strings.write_string(&scripts, value_to_string(obj_field(assets, "wasm")))
-	strings.write_string(&scripts, `",{interactive:[]});</script>`)
+	strings.write_string(&scripts, `",{interactive:`)
+	strings.write_string(&scripts, server.theme_component_interactive_json(theme_slug_for_scripts))
+	strings.write_string(&scripts, `});</script>`)
 	analytics_src := value_to_string(obj_field(assets, "analytics"))
 	if len(analytics_src) > 0 {
 		strings.write_string(&scripts, `<script src="`)
 		strings.write_string(&scripts, analytics_src)
 		strings.write_string(&scripts, `" defer></script>`)
 	}
-	theme_slug := value_to_string(obj_field(obj_field(root, "theme"), "slug"))
+	theme_slug := theme_slug_for_scripts
 	if tscript := theme_script_url(theme_slug); len(tscript) > 0 {
 		strings.write_string(&scripts, `<script src="`)
 		strings.write_string(&scripts, html_escape_text(tscript))
@@ -202,7 +206,10 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 	return slots
 }
 
-theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, page_frag: string, root: Value, title, desc, canonical: string, extra_slots: map[string]string, extra_fragments: string) -> bool {
+theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, page_frag: string, root: Value, title_arg, desc_arg, canonical_arg: string, extra_slots: map[string]string, extra_fragments: string, params: []hg.Param = nil) -> bool {
+	title := title_arg
+	desc := desc_arg
+	canonical := canonical_arg
 	span := telemetry.begin_child_named("theme.render")
 	defer telemetry.span_end(span)
 	cache := theme_runtime_get(slug)
@@ -234,11 +241,25 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	}
 	obj_put(&root_val, "slots", slots_val)
 	rc := Render_Context{root = root_val, fragments = tpl.fragments}
-	page_out := strings.builder_make()
-	if !tmpl_render_fragment(page_frag, &rc, nil, &page_out, nil) do return false
-	// Route island with empty props; interactive list is empty so it stays static.
+	// A compile-time theme SFC component can replace a named page fragment.
+	// The legacy template layout still wraps it until the layout itself moves
+	// to SFC components.
+	sfc_def, has_sfc_page := server.theme_component_lookup(slug, page_frag)
+	sfc_style := ""
 	route_island := strings.builder_make()
-	server.render_route_island(&route_island, "ThemeRoute", nil, strings.to_string(page_out))
+	if has_sfc_page {
+		sfc_res, sfc_ok := sfc_def.render(req, params, &route_island)
+		if !sfc_ok do return false
+		if len(sfc_res.title) > 0 do title = sfc_res.title
+		if len(sfc_res.description) > 0 do desc = sfc_res.description
+		if len(sfc_res.canonical) > 0 do canonical = sfc_res.canonical
+		sfc_style = server.theme_component_style(sfc_def)
+	} else {
+		page_out := strings.builder_make()
+		if !tmpl_render_fragment(page_frag, &rc, nil, &page_out, nil) do return false
+		// Route island with empty props; interactive list is empty so it stays static.
+		server.render_route_island(&route_island, "ThemeRoute", nil, strings.to_string(page_out))
+	}
 	// Slots for the layout template.
 	layout_slots := theme_shell_slots(root_val)
 	layout_slots["content"] = strings.to_string(route_island)
@@ -308,6 +329,11 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 			strings.write_string(&b, theme_css_asset)
 			strings.write_string(&b, "\" data-huginn-head=\"theme-css\" />")
 		}
+		if len(sfc_style) > 0 {
+			strings.write_string(&b, "<style data-huginn-head=\"theme-component-style\">")
+			strings.write_string(&b, sfc_style)
+			strings.write_string(&b, "</style>")
+		}
 		strings.write_string(&b, "<meta name=\"huginn-fragment-layouts\" content=\"ThemeLayout\" />")
 		strings.write_string(&b, "<meta name=\"huginn-theme-fragments\" content=\"")
 		strings.write_string(&b, html_escape_text(fragments_attr))
@@ -355,6 +381,11 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 		strings.write_string(&b, theme_css_asset)
 		strings.write_string(&b, "\" data-huginn-head=\"theme-css\" />")
 	}
+	if len(sfc_style) > 0 {
+		strings.write_string(&b, "<style data-huginn-head=\"theme-component-style\">")
+		strings.write_string(&b, sfc_style)
+		strings.write_string(&b, "</style>")
+	}
 	strings.write_string(&b, theme_asset_map_js())
 	strings.write_string(&b, "</head>")
 	if builtin {
@@ -372,7 +403,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 		strings.write_string(&b, asset_url("/huginn.js"))
 		strings.write_string(&b, "\"></script><script>Huginn.load(\"")
 		strings.write_string(&b, asset_url("/app.wasm"))
-		strings.write_string(&b, "\",{interactive:[]});</script>")
+		strings.write_string(&b, "\",{interactive:")
+		strings.write_string(&b, server.theme_component_interactive_json(slug))
+		strings.write_string(&b, "});</script>")
 		strings.write_string(&b, "<script src=\"")
 		strings.write_string(&b, asset_url("/bootstrap.js"))
 		strings.write_string(&b, "\"></script>")
@@ -462,6 +495,7 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		return theme_render_html(req, res, theme_slug, "home", root, title, desc, "/", nil, "")
 	}
 	if strings.has_prefix(path, "/story/") && strings.count(path, "/") == 2 {
+		params := [1]hg.Param{hg.Param{name = "id", value = path[len("/story/"):]}}
 		root, clap_html, bookmark_html, comments_html, ok := theme_story_root(req, uid)
 		if !ok do return false
 		page := get_value_path(root, "page")
@@ -473,24 +507,27 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		slots["bookmark"] = bookmark_html
 		slots["comments"] = comments_html
 		extra := "slot:clap slot:bookmark slot:comments slot:comments-form"
-		return theme_render_html(req, res, theme_slug, "story", root, title, desc, canonical, slots, extra)
+		return theme_render_html(req, res, theme_slug, "story", root, title, desc, canonical, slots, extra, params[:])
 	}
 	if strings.has_prefix(path, "/u/") && strings.count(path, "/") == 2 {
+		params := [1]hg.Param{hg.Param{name = "username", value = theme_url_decode(path[len("/u/"):])}}
 		root, title, desc, ok := theme_profile_root(req, uid)
 		if !ok do return false
 		page := get_value_path(root, "page")
 		canonical := value_to_string(obj_field(page, "canonical"))
-		return theme_render_html(req, res, theme_slug, "profile", root, title, desc, canonical, nil, "")
+		return theme_render_html(req, res, theme_slug, "profile", root, title, desc, canonical, nil, "", params[:])
 	}
 	if strings.has_prefix(path, "/tag/") && strings.count(path, "/") == 2 {
+		params := [1]hg.Param{hg.Param{name = "slug", value = theme_url_decode(path[len("/tag/"):])}}
 		root, title, desc, ok := theme_tag_root(req, uid)
 		if !ok do return false
 		page := get_value_path(root, "page")
 		canonical := value_to_string(obj_field(page, "canonical"))
-		return theme_render_html(req, res, theme_slug, "tag", root, title, desc, canonical, nil, "")
+		return theme_render_html(req, res, theme_slug, "tag", root, title, desc, canonical, nil, "", params[:])
 	}
 	if strings.has_prefix(path, "/p/") && strings.count(path, "/") == 2 {
 		slug := theme_url_decode(path[3:])
+		params := [1]hg.Param{hg.Param{name = "slug", value = slug}}
 		doc, ok := get_page_by_slug(slug, true)
 		if !ok do return false
 		root := theme_page_root(uid, doc)
@@ -499,7 +536,7 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		if len(desc) == 0 do desc = excerpt(doc.body, 170)
 		title := fmt.tprintf("%s — %s", title_text, site_name())
 		canonical := page_public_href(doc.slug)
-		return theme_render_html(req, res, theme_slug, "page", root, title, desc, canonical, nil, "")
+		return theme_render_html(req, res, theme_slug, "page", root, title, desc, canonical, nil, "", params[:])
 	}
 	return false
 }

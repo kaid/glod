@@ -70,6 +70,9 @@ Project_Comp :: struct {
 	interactive:     bool,
 	has_on_mount:    bool,
 	has_on_destroy:  bool,
+	theme_slug:      string,
+	theme_page:      string,
+	has_theme_ok:    bool,
 }
 
 Project_Source :: struct {

@@ -91,7 +91,7 @@ theme_cdn_manifest :: proc() -> []Theme_CDN_Object {
 }
 
 theme_cdn_sync :: proc() -> (count: int, err: string) {
-	if len(theme_cdn_base()) == 0 do return 0, "theme CDN base is not configured (set MUNINN_THEME_CDN_BASE or object storage public base)"
+	if len(theme_cdn_base()) == 0 do return 0, "theme CDN base is not configured (set MUNINN_THEME_CDN_BASE)"
 	if !storage_is_object() do return 0, "theme CDN sync requires s3 or qingstor storage backend"
 	cfg := s3_current()
 	if len(cfg.endpoint) == 0 || len(cfg.bucket) == 0 || len(cfg.access_key) == 0 || len(cfg.secret_key) == 0 {

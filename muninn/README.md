@@ -96,7 +96,7 @@ my-theme/
   assets/         # optional static assets (passed to register_embedded_theme; embedded themes may also ship theme.js here)
 ```
 
-Themes contain no server-side executable template logic beyond the `.hg` fragment language; theme-specific client behavior belongs in each theme's own `theme.js` asset rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
+Theme pages can migrate incrementally from legacy `theme.hg` fragments to Huginn SFC components. Add the component directory via `[huginn] component_paths`, declare `THEME_SLUG :: "<slug>"` and `THEME_PAGE :: "home|story|profile|tag|page"` in the component script, and implement the normal SFC `load`/`setup`/`page_head` contract (plus optional `theme_ok`); Huginc compiles it into the binary and registers it with `huginn:server`, and the theme renderer uses it in place of that named fragment (the legacy layout wraps it until the layout itself is migrated). Themes ultimately become SFC-only components; legacy `.hg` fragments are transitional. Theme-specific client behavior belongs in each theme's own `theme.js` asset or in SFC event handlers/signals rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
 
 Administrators activate any available theme from `/workspace/settings/themes` (or the General settings page). There is no runtime upload/install, no SQLite theme storage and no `MUNINN_THEME_DEV` filesystem override.
 

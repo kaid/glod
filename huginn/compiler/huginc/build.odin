@@ -406,6 +406,11 @@ run_project :: proc(args: []string) -> bool {
 				mc.interactive = component_is_interactive(src_text)
 				mc.has_on_mount = strings.contains(src_text, "on_mount :: proc") || strings.contains(src_text, "on_mount::proc")
 				mc.has_on_destroy = strings.contains(src_text, "on_destroy :: proc") || strings.contains(src_text, "on_destroy::proc")
+				mc.has_theme_ok = strings.contains(src_text, "theme_ok :: proc") || strings.contains(src_text, "theme_ok::proc")
+				if mc.is_external {
+					if ts, tok := parse_const_string(src_text, "THEME_SLUG"); tok do mc.theme_slug = ts
+					if tp, pok := parse_const_string(src_text, "THEME_PAGE"); pok do mc.theme_page = tp
+				}
 			}
 		}
 		files, err := sfc.compile(src_text, sfc.Compile_Options{

@@ -379,7 +379,7 @@ _all_styles :: proc() -> string {
 			strings.write_string(&ssr, "\tstrings.write_string(&b, \"@layer huginn.sfc {\")\n")
 		}
 		for x in comps {
-			use := x.is_external || x.file == c.file || (x.is_layout && dir_is_ancestor(x.rel_dir, c.rel_dir))
+			use := (x.is_external && len(x.theme_slug) == 0) || x.file == c.file || (x.is_layout && dir_is_ancestor(x.rel_dir, c.rel_dir))
 			if !use do continue
 			strings.write_string(&ssr, "\tstrings.write_string(&b, c_")
 			strings.write_string(&ssr, x.stem)
@@ -1159,6 +1159,76 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	} else {
 		strings.write_string(&ssr, "\tres.status = 404\n\tres.body = transmute([]u8)string(\"not found\")\n}\n")
 	}
+	// Theme page components: generate typed SSR adapters and register them with
+	// the server-side theme component registry.
+	for c in comps {
+		if len(c.theme_slug) == 0 || len(c.theme_page) == 0 do continue
+		strings.write_string(&ssr, "\n@(private=\"file\")\n_theme_render_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, " :: proc(req: ^server.Request, params: []hg.Param, out: ^strings.Builder) -> (res: server.Theme_Render_Result, ok: bool) {\n")
+		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
+		strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n")
+		if c.has_load {
+			strings.write_string(&ssr, "\tprops, lerr := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 do return res, false\n")
+		} else {
+			strings.write_string(&ssr, "\t_ = lreq\n\tprops := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".Props{}\n")
+		}
+		if c.has_theme_ok {
+			strings.write_string(&ssr, "\tif !c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".theme_ok(props) do return res, false\n")
+		}
+		strings.write_string(&ssr, "\tctx := new(c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".setup(ctx, props)\n")
+		if c.has_page_head {
+			strings.write_string(&ssr, "\tpage_meta := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".page_head(ctx)\n\tres.title = page_meta.title\n\tres.description = page_meta.description\n\tres.canonical = page_meta.canonical\n\tres.image = page_meta.image\n")
+		} else if c.has_title {
+			strings.write_string(&ssr, "\tres.title = c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".head_title(ctx)\n")
+		}
+		strings.write_string(&ssr, "\tw := hg.writer_init()\n\t_ = hg.encode_typed(&w, &props)\n\tinner := strings.builder_make()\n\tc_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".ssr_")
+		strings.write_string(&ssr, c.name)
+		strings.write_string(&ssr, "(&inner, ctx)\n\tserver.render_route_island(out, ")
+		write_odin_string(&ssr, c.name)
+		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\treturn res, true\n}\n")
+		strings.write_string(&ssr, "\n@(private=\"file\")\n_theme_style_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, " :: proc() -> string { return c_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ".style_")
+		strings.write_string(&ssr, c.name)
+		strings.write_string(&ssr, "() }\n")
+	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_register_theme_components :: proc() {\n")
+	for c in comps {
+		if len(c.theme_slug) == 0 || len(c.theme_page) == 0 do continue
+		strings.write_string(&ssr, "\tserver.theme_component_register(server.Theme_Component_Def{slug = ")
+		write_odin_string(&ssr, c.theme_slug)
+		strings.write_string(&ssr, ", page = ")
+		write_odin_string(&ssr, c.theme_page)
+		strings.write_string(&ssr, ", name = ")
+		write_odin_string(&ssr, c.name)
+		strings.write_string(&ssr, ", interactive = ")
+		strings.write_string(&ssr, c.interactive ? "true" : "false")
+		strings.write_string(&ssr, ", render = _theme_render_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, ", style = _theme_style_")
+		strings.write_string(&ssr, c.stem)
+		strings.write_string(&ssr, "})\n")
+	}
+	strings.write_string(&ssr, "}\n")
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_register_static_assets :: proc() {\n\t_ensure_static_etags()\n\t_, _ = _get_js_raw()\n\t_, _ = _get_runes_css_raw()\n\tserver.asset_register(\"/huginn.js\", _JS_VERSION)\n\tserver.asset_register(\"/app.wasm\", _wasm_v)\n\tserver.asset_register(\"/runes.css\", _RUNES_CSS_VERSION)\n")
 	for a, i in assets {
 		strings.write_string(&ssr, "\tserver.asset_register(")
@@ -1205,6 +1275,7 @@ parse_port :: proc(s: string) -> int {
 
 main :: proc() {
 	_extensions_register()
+	_register_theme_components()
 	_register_static_assets()
 	if len(os.args) > 1 && server.cli_run(os.args) do return
 	port := 8085

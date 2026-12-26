@@ -201,3 +201,19 @@ parse_props_fields :: proc(path: string) -> ([]Prop_Field, bool) {
 	return fields[:], true
 }
 
+
+parse_const_string :: proc(text, name: string) -> (string, bool) {
+	for raw_line in strings.split_lines(text) {
+		line := strings.trim_space(raw_line)
+		if !strings.has_prefix(line, name) do continue
+		rest := strings.trim_space(line[len(name):])
+		if !strings.has_prefix(rest, "::") do continue
+		rest = strings.trim_space(rest[2:])
+		if strings.has_prefix(rest, "=") do rest = strings.trim_space(rest[1:])
+		if len(rest) < 2 || rest[0] != '"' do continue
+		for end in 1..<len(rest) {
+			if rest[end] == '"' do return strings.clone(rest[1:end], context.allocator), true
+		}
+	}
+	return "", false
+}

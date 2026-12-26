@@ -137,6 +137,13 @@ prune_unreachable_components :: proc(comps: ^[dynamic]Project_Comp) {
 	defer delete(reachable)
 	for c in comps {
 		if c.is_route || c.is_layout || c.is_error do reachable[c.stem] = true
+		if c.is_external {
+			if data, err := os.read_entire_file(c.file, context.allocator); err == nil {
+				text := string(data)
+				if strings.contains(text, "THEME_SLUG") && strings.contains(text, "THEME_PAGE") do reachable[c.stem] = true
+				delete(data)
+			}
+		}
 	}
 	changed := true
 	for changed {
