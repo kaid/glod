@@ -218,6 +218,10 @@ site_name :: proc() -> string {
 	return "Muninn"
 }
 
+site_year :: proc() -> int {
+	return time.year(time.now())
+}
+
 site_tagline :: proc() -> string {
 	env := strings.trim_space(os.get_env("MUNINN_SITE_TAGLINE", context.allocator))
 	if len(env) > 0 do return env

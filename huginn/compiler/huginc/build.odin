@@ -413,6 +413,12 @@ run_project :: proc(args: []string) -> bool {
 				}
 			}
 		}
+		compile_is_layout := c.is_layout
+		if c.is_external {
+			if tp, pok := parse_const_string(src_text, "THEME_PAGE"); pok && tp == "layout" {
+				compile_is_layout = true
+			}
+		}
 		files, err := sfc.compile(src_text, sfc.Compile_Options{
 			minify          = g_minify,
 			component_name  = c.name,
@@ -422,7 +428,7 @@ run_project :: proc(args: []string) -> bool {
 			dom_import      = prefix_import(dom_import),
 			driver_js_import = len(driver_js_import) > 0 ? prefix_import(driver_js_import) : "",
 			children        = children[:],
-			is_layout       = c.is_layout,
+			is_layout       = compile_is_layout,
 			inline_static_children = !c.interactive,
 			ssr_only        = !c.interactive,
 		})

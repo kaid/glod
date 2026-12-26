@@ -233,8 +233,13 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 
 	slots["toast"] = `<div class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none" data-andvari-toast-region="1" aria-live="polite"></div>`
 
+	slots["scripts"] = theme_script_tags(root)
+	return slots
+}
+
+theme_script_tags :: proc(root: Value) -> string {
+	assets := obj_field(root, "assets")
 	theme_slug_for_scripts := value_to_string(obj_field(obj_field(root, "theme"), "slug"))
-	// Scripts (built-in template runtime)
 	scripts := strings.builder_make()
 	strings.write_string(&scripts, `<script src="`)
 	strings.write_string(&scripts, value_to_string(obj_field(assets, "andvari")))
@@ -266,8 +271,7 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 		strings.write_string(&scripts, html_escape_text(src))
 		strings.write_string(&scripts, `"></script>`)
 	}
-	slots["scripts"] = strings.to_string(scripts)
-	return slots
+	return strings.to_string(scripts)
 }
 
 theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, page_frag: string, root: Value, title_arg, desc_arg, canonical_arg: string, extra_slots: map[string]string, extra_fragments: string, params: []hg.Param = nil) -> bool {
@@ -324,14 +328,28 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 		// Route island with empty props; interactive list is empty so it stays static.
 		server.render_route_island(&route_island, "ThemeRoute", nil, strings.to_string(page_out))
 	}
-	// Slots for the layout template.
 	layout_slots := theme_shell_slots(root_val)
-	layout_slots["content"] = strings.to_string(route_island)
-	for k, v in extra_slots do layout_slots[k] = v
-	layout_out := strings.builder_make()
-	if !tmpl_render_fragment("layout", &rc, layout_slots, &layout_out, nil) do return false
 	layout_island := strings.builder_make()
-	server.render_layout_island(&layout_island, "ThemeLayout", nil, strings.to_string(layout_out))
+	layout_name := "ThemeLayout"
+	has_sfc_layout := false
+	if ldef, lok := server.theme_component_lookup(slug, "layout"); lok && ldef.is_layout && ldef.render_layout != nil {
+		has_sfc_layout = true
+		layout_name = ldef.name
+		lres, lresok := ldef.render_layout(req, params, strings.to_string(route_island), &layout_island)
+		if !lresok do return false
+		if len(lres.title) > 0 && len(title_arg) == 0 do title = lres.title
+		if len(lres.description) > 0 && len(desc_arg) == 0 do desc = lres.description
+		if len(lres.canonical) > 0 && len(canonical_arg) == 0 do canonical = lres.canonical
+		if lstyle := server.theme_component_style(ldef); len(lstyle) > 0 {
+			sfc_style = strings.concatenate([]string{lstyle, sfc_style}, context.allocator)
+		}
+	} else {
+		layout_slots["content"] = strings.to_string(route_island)
+		for k, v in extra_slots do layout_slots[k] = v
+		layout_out := strings.builder_make()
+		if !tmpl_render_fragment("layout", &rc, layout_slots, &layout_out, nil) do return false
+		server.render_layout_island(&layout_island, layout_name, nil, strings.to_string(layout_out))
+	}
 	if len(rc.errors) > 0 do return false
 	// Fragment set for scoped styles.
 	seen := make(map[string]bool)
@@ -398,7 +416,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 			strings.write_string(&b, sfc_style)
 			strings.write_string(&b, "</style>")
 		}
-		strings.write_string(&b, "<meta name=\"huginn-fragment-layouts\" content=\"ThemeLayout\" />")
+		strings.write_string(&b, "<meta name=\"huginn-fragment-layouts\" content=\"")
+		strings.write_string(&b, html_escape_text(layout_name))
+		strings.write_string(&b, "\" />")
 		strings.write_string(&b, "<meta name=\"huginn-theme-fragments\" content=\"")
 		strings.write_string(&b, html_escape_text(fragments_attr))
 		strings.write_string(&b, "\" /></template>")
@@ -465,16 +485,20 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 		strings.write_string(&b, html_escape_text(fragments_attr))
 		strings.write_string(&b, "\">")
 		strings.write_string(&b, strings.to_string(layout_island))
-		strings.write_string(&b, "<script src=\"")
-		strings.write_string(&b, asset_url("/huginn.js"))
-		strings.write_string(&b, "\"></script><script>Huginn.load(\"")
-		strings.write_string(&b, asset_url("/app.wasm"))
-		strings.write_string(&b, "\",{interactive:")
-		strings.write_string(&b, server.theme_component_interactive_json(slug))
-		strings.write_string(&b, "});</script>")
-		strings.write_string(&b, "<script src=\"")
-		strings.write_string(&b, asset_url("/bootstrap.js"))
-		strings.write_string(&b, "\"></script>")
+		if has_sfc_layout {
+			strings.write_string(&b, layout_slots["scripts"])
+		} else {
+			strings.write_string(&b, "<script src=\"")
+			strings.write_string(&b, asset_url("/huginn.js"))
+			strings.write_string(&b, "\"></script><script>Huginn.load(\"")
+			strings.write_string(&b, asset_url("/app.wasm"))
+			strings.write_string(&b, "\",{interactive:")
+			strings.write_string(&b, server.theme_component_interactive_json(slug))
+			strings.write_string(&b, "});</script>")
+			strings.write_string(&b, "<script src=\"")
+			strings.write_string(&b, asset_url("/bootstrap.js"))
+			strings.write_string(&b, "\"></script>")
+		}
 		strings.write_string(&b, "</body></html>")
 	}
 	server.set_header(res, "Content-Type", "text/html; charset=utf-8")

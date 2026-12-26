@@ -1165,7 +1165,11 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		if len(c.theme_slug) == 0 || len(c.theme_page) == 0 do continue
 		strings.write_string(&ssr, "\n@(private=\"file\")\n_theme_render_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, " :: proc(req: ^server.Request, params: []hg.Param, out: ^strings.Builder) -> (res: server.Theme_Render_Result, ok: bool) {\n")
+		strings.write_string(&ssr, " :: proc(req: ^server.Request, params: []hg.Param, ")
+		if c.theme_page == "layout" {
+			strings.write_string(&ssr, "content_html: string, ")
+		}
+		strings.write_string(&ssr, "out: ^strings.Builder) -> (res: server.Theme_Render_Result, ok: bool) {\n")
 		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
 		strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n")
 		if c.has_load {
@@ -1200,9 +1204,21 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
 		strings.write_string(&ssr, c.name)
-		strings.write_string(&ssr, "(&inner, ctx)\n\tserver.render_route_island(out, ")
-		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))\n\treturn res, true\n}\n")
+		strings.write_string(&ssr, "(&inner, ctx")
+		if c.theme_page == "layout" {
+			strings.write_string(&ssr, ", content_html")
+		}
+		strings.write_string(&ssr, ")\n")
+		if c.theme_page == "layout" {
+			strings.write_string(&ssr, "\tserver.render_layout_island(out, ")
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))")
+		} else {
+			strings.write_string(&ssr, "\tserver.render_route_island(out, ")
+			write_odin_string(&ssr, c.name)
+			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))")
+		}
+		strings.write_string(&ssr, "\n\treturn res, true\n}\n")
 		strings.write_string(&ssr, "\n@(private=\"file\")\n_theme_style_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc() -> string { return c_")
@@ -1222,7 +1238,11 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		write_odin_string(&ssr, c.name)
 		strings.write_string(&ssr, ", interactive = ")
 		strings.write_string(&ssr, c.interactive ? "true" : "false")
-		strings.write_string(&ssr, ", render = _theme_render_")
+		if c.theme_page == "layout" {
+			strings.write_string(&ssr, ", is_layout = true, render_layout = _theme_render_")
+		} else {
+			strings.write_string(&ssr, ", render = _theme_render_")
+		}
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ", style = _theme_style_")
 		strings.write_string(&ssr, c.stem)

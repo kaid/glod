@@ -129,6 +129,7 @@ merge_tags :: proc(source_id, target_id, actor_id: i64) -> string { _ = source_i
 delete_tag :: proc(tag_id, actor_id: i64) -> string { _ = tag_id; _ = actor_id; return "unavailable in wasm" }
 record_audit :: proc(actor_id: i64, action, target_type: string, target_id: i64, detail := "") { _ = actor_id; _ = action; _ = target_type; _ = target_id; _ = detail }
 site_name :: proc() -> string { return "Muninn" }
+site_year :: proc() -> int { return 0 }
 site_tagline :: proc() -> string { return "" }
 site_description :: proc() -> string { return "" }
 comments_enabled :: proc() -> bool { return true }

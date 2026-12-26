@@ -16,22 +16,30 @@ Theme_Render_Result :: struct {
 }
 
 Theme_Component_Render_Proc :: proc(req: ^Request, params: []hg.Param, out: ^strings.Builder) -> (result: Theme_Render_Result, ok: bool)
+Theme_Layout_Render_Proc :: proc(req: ^Request, params: []hg.Param, content_html: string, out: ^strings.Builder) -> (result: Theme_Render_Result, ok: bool)
 Theme_Component_Style_Proc :: proc() -> string
 
 Theme_Component_Def :: struct {
-	slug:        string,
-	page:        string,
-	name:        string,
-	interactive: bool,
-	render:      Theme_Component_Render_Proc,
-	style:       Theme_Component_Style_Proc,
+	slug:          string,
+	page:          string,
+	name:          string,
+	interactive:   bool,
+	is_layout:     bool,
+	render:        Theme_Component_Render_Proc,
+	render_layout: Theme_Layout_Render_Proc,
+	style:         Theme_Component_Style_Proc,
 }
 
 @(private = "file")
 g_theme_components: [dynamic]Theme_Component_Def
 
 theme_component_register :: proc(def: Theme_Component_Def) {
-	if len(def.slug) == 0 || len(def.page) == 0 || def.render == nil do return
+	if len(def.slug) == 0 || len(def.page) == 0 do return
+	if def.is_layout {
+		if def.render_layout == nil do return
+	} else if def.render == nil {
+		return
+	}
 	for i in 0..<len(g_theme_components) {
 		if g_theme_components[i].slug == def.slug && g_theme_components[i].page == def.page {
 			g_theme_components[i] = def
