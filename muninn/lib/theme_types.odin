@@ -86,7 +86,6 @@ register_embedded_theme :: proc(manifest_text, template_source: string, assets: 
 	if len(template_source) > 512 * 1024 do return "theme template is too large (max 512 KB)"
 	_, eff_tpl, rerr := theme_resolve_effective(slug, manifest_text, template_source)
 	if len(rerr) > 0 do return rerr
-	if rerr2 := theme_required_fragments_ok(eff_tpl); len(rerr2) > 0 do return rerr2
 	if serr := theme_validate_styles(eff_tpl); len(serr) > 0 do return serr
 	emb := Embedded_Theme{slug = slug, manifest_text = strings.clone(manifest_text), template_source = strings.clone(template_source)}
 	hash_input := strings.concatenate([]string{manifest_text, "\n", template_source}, context.allocator)

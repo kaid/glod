@@ -7,7 +7,6 @@ import "core:strings"
 theme_compile_css :: proc(slug, manifest_text, template_source: string, extra_css := "") -> (css: string, manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
 	manifest, tpl, err = theme_resolve_effective(slug, manifest_text, template_source)
 	if len(err) > 0 do return "", manifest, tpl, err
-	if rerr := theme_required_fragments_ok(tpl); len(rerr) > 0 do return "", manifest, tpl, rerr
 	if serr := theme_validate_styles(tpl); len(serr) > 0 do return "", manifest, tpl, serr
 	b := strings.builder_make()
 	strings.write_string(&b, theme_tokens_css(slug, manifest.tokens))
