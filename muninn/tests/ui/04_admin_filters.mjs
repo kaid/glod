@@ -161,6 +161,8 @@
 	await wait(`!!document.querySelector('.user-row') && !!document.querySelector('.permission-card')`);
 	assert.equal(await ev(`document.querySelector('.admin-settings-link.is-active')?.textContent`), 'Collaboration', 'settings nav should mark Collaboration active');
 	assert(await ev(`!!document.querySelector('.admin-sidebar .admin-nav-link.is-active[href="/workspace/settings/collaboration"]')`), 'workspace nav should mark Collaboration active');
+	assert(await ev(`!!document.querySelector('.users-search-form input[name="q"]') && document.querySelector('.users-search-form input[name="q"]').placeholder.includes('username')`), 'collaboration page should expose user search');
+	assert(await ev(`!!document.querySelector('.users-page-count') && document.querySelector('.users-page-count').textContent.includes('Page 1 of 1')`), 'collaboration page should show pagination state');
 	assert.equal(await ev(`document.querySelector('.role-admin')?.textContent`), 'admin', 'first user should be admin');
 	assert.equal(await ev(`document.querySelectorAll('.permission-col').length`), 3, 'role matrix should list admin/editor/author');
 	assert(await ev(`document.querySelector('.permission-card').textContent.includes('Run the publication') && document.querySelector('.permission-card').textContent.includes('Shape the editorial desk')`), 'role matrix should explain capabilities');

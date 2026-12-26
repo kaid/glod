@@ -134,6 +134,27 @@ notifications_href :: proc(filter, q: string, page: int) -> string {
 	return strings.to_string(b)
 }
 
+
+collaboration_href :: proc(q: string, page: int) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, "/workspace/settings/collaboration")
+	sep := false
+	add :: proc(b: ^strings.Builder, sep: ^bool, key, value: string) {
+		if sep^ {
+			strings.write_byte(b, '&')
+		} else {
+			strings.write_byte(b, '?')
+		}
+		strings.write_string(b, key)
+		strings.write_byte(b, '=')
+		strings.write_string(b, url_encode(value))
+		sep^ = true
+	}
+	if len(q) > 0 do add(&b, &sep, "q", q)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
+	return strings.to_string(b)
+}
+
 notifications_bulk_redirect :: proc(return_href: string, count: int) -> string {
 	base := strings.trim_space(return_href)
 	if base != "/workspace/notifications" && !strings.has_prefix(base, "/workspace/notifications?") do base = "/workspace/notifications"

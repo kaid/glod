@@ -178,6 +178,50 @@ list_users :: proc() -> []User {
 	return out[:]
 }
 
+list_users_page :: proc(page := 1, per_page := 50, query := "") -> (out: []User, total: int, effective_page: int) {
+	q := strings.trim_space(query)
+	lim := per_page
+	if lim <= 0 do lim = 50
+	if lim > 200 do lim = 200
+	pattern := fmt.tprintf("%%%s%%", q)
+	where_sql := "1 = 1"
+	if len(q) > 0 do where_sql = "(username LIKE ?1 OR display_name LIKE ?1)"
+	cstmt := db_prepare(fmt.tprintf("SELECT COUNT(*) FROM users WHERE %s", where_sql))
+	if cstmt != nil {
+		if len(q) > 0 do stmt_bind_text(cstmt, 1, pattern)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	pages := (total + lim - 1) / lim
+	if pages < 1 do pages = 1
+	effective_page = page
+	if effective_page < 1 do effective_page = 1
+	if effective_page > pages do effective_page = pages
+	offset := (effective_page - 1) * lim
+	rows := make([dynamic]User, 0, lim)
+	query_sql := fmt.tprintf("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE %s ORDER BY created_at ASC, id ASC LIMIT ?2 OFFSET ?3", where_sql)
+	stmt := db_prepare(query_sql)
+	if stmt == nil do return rows[:], total, effective_page
+	defer _ = sqlite3_finalize(stmt)
+	if len(q) > 0 do stmt_bind_text(stmt, 1, pattern)
+	_ = sqlite3_bind_int64(stmt, 2, i64(lim))
+	_ = sqlite3_bind_int64(stmt, 3, i64(offset))
+	for sqlite3_step(stmt) == SQLITE_ROW {
+		append(&rows, User{
+			id = sqlite3_column_int64(stmt, 0),
+			username = stmt_col_text(stmt, 1),
+			display_name = stmt_col_text(stmt, 2),
+			bio = stmt_col_text(stmt, 3),
+			created_at = sqlite3_column_int64(stmt, 4),
+			avatar = stmt_col_text(stmt, 5),
+			role = stmt_col_text(stmt, 6),
+			email = stmt_col_text(stmt, 7),
+			email_verified = sqlite3_column_int64(stmt, 8) != 0,
+		})
+	}
+	return rows[:], total, effective_page
+}
+
 set_user_role :: proc(actor_id, target_id: i64, role: string) -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change roles."

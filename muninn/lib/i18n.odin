@@ -609,4 +609,7 @@ ZH_TRANSLATIONS := map[string]string{
 	"Profile saved." = "资料已保存。",
 	"QingCloud QingStor (S3-compatible)" = "青云 QingStor（S3 兼容）",
 	"Setup is already complete." = "初始化已经完成。",
+	"Search username or display name…" = "搜索用户名或昵称…",
+	"Search users" = "搜索用户",
+	"No users match this search." = "没有匹配的用户。",
 }

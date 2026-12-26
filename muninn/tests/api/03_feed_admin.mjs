@@ -108,6 +108,24 @@
 	assert(adminUsers.includes('user-sheet-'), 'staff rows should open a staff detail Sheet');
 	assert(adminUsers.includes('Full access.'), 'staff Sheet should describe an admin role');
 	assert(adminUsers.includes('Role &amp; access'), 'staff Sheet should include role section');
+	// Collaboration user list pages server-side and can search.
+	const bulkUserSql = [];
+	const baseTs = Math.floor(Date.now() / 1000) + 10;
+	for (let i = 0; i < 60; i++) {
+		bulkUserSql.push(`INSERT INTO users (username, display_name, role, password_hash, created_at) VALUES ('pguser${i}', 'Page User ${i}', 'author', 'x', ${baseTs + i})`);
+	}
+	queryDb(bulkUserSql.join(';'));
+	const collabPage1 = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
+	assert(collabPage1.includes('Page 1 of 2'), 'collaboration page should paginate large user lists');
+	assert(collabPage1.includes('href="/workspace/settings/collaboration?page=2"'), 'collaboration page should link to the next page');
+	assert(!collabPage1.includes('pguser59'), 'page 1 should not load later users');
+	const collabPage2 = await (await fetch(base + '/workspace/settings/collaboration?page=2', { headers: { Cookie: ada } })).text();
+	assert(collabPage2.includes('Page 2 of 2') && collabPage2.includes('pguser59'), 'page 2 should load remaining users');
+	assert(collabPage2.includes('href="/workspace/settings/collaboration"'), 'page 2 should link back to page 1');
+	const collabSearch = await (await fetch(base + '/workspace/settings/collaboration?q=pguser59', { headers: { Cookie: ada } })).text();
+	assert(collabSearch.includes('pguser59') && collabSearch.includes('Page 1 of 1'), 'collaboration search should filter users across all pages');
+	assert(!collabSearch.includes('Page User 0<'), 'collaboration search should exclude non-matching users');
+	queryDb("DELETE FROM users WHERE username LIKE 'pguser%'");
 	let bobUsers = await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: bob }, redirect: 'manual' });
 	assert.equal(bobUsers.status, 303);
 	assert.equal(bobUsers.headers.get('location'), '/workspace/stories');
