@@ -22,7 +22,6 @@
     var mine = st.mine + st.pending;
     btn.setAttribute('data-clap-mine', String(mine));
     btn.classList.toggle('is-clapped', mine > 0);
-    btn.classList.toggle('is-maxed', mine >= st.max);
     btn.setAttribute('aria-pressed', mine > 0 ? 'true' : 'false');
   }
 
@@ -54,7 +53,6 @@
         if (fresh) {
           st.total = readInt(fresh, 'data-clap-count', st.total);
           st.mine = readInt(fresh, 'data-clap-mine', st.mine);
-          st.max = readInt(fresh, 'data-clap-max', st.max);
         }
       }
       st.sending = false;
@@ -71,7 +69,6 @@
     var st = {
       total: readInt(btn, 'data-clap-count', 0),
       mine: readInt(btn, 'data-clap-mine', 0),
-      max: readInt(btn, 'data-clap-max', 50),
       pending: 0,
       sending: false,
       dirty: false,
@@ -85,7 +82,6 @@
       if (isFinite(shown)) st.total = shown;
     }
     btn.addEventListener('click', function () {
-      if (st.mine + st.pending >= st.max) return;
       st.pending += 1;
       btn.classList.add('is-clapping');
       paint(btn, st);
