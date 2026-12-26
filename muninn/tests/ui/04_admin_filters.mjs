@@ -258,6 +258,7 @@
 	assert(bulkTotal > 0, 'story rows should have bulk selection boxes');
 	await ev(`document.querySelector('[data-select-all]').click()`);
 	await wait(`document.querySelector('[data-bulk-count]').textContent === ${JSON.stringify(String(bulkTotal) + ' stories selected')}`, 3000);
+	assert(await ev(`Array.from(document.querySelectorAll('[data-story-select]')).every(b => b.checked && b.closest('[data-slot="checkbox"]')?.getAttribute('data-state') === 'checked')`), 'select all should visibly check every story checkbox');
 	await ev(`document.querySelector('[data-select-all]').click()`);
 	await wait(`document.querySelector('[data-bulk-count]').textContent === '0 selected'`, 3000);
 	await ev(`document.querySelector('[data-story-select]').click()`);

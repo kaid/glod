@@ -18,6 +18,12 @@
     return form.getAttribute('data-bulk-noun') || 'item';
   }
 
+  function setChecked(box, checked) {
+    box.checked = checked;
+    var root = box.closest ? box.closest('[data-slot="checkbox"]') : null;
+    if (root && root.setAttribute) root.setAttribute('data-state', checked ? 'checked' : 'unchecked');
+  }
+
   function updateForm(form) {
     if (!form) return;
     var boxes = boxesFor(form);
@@ -31,7 +37,7 @@
       if (count.textContent !== nextText) count.textContent = nextText;
     }
     if (selectAll) {
-      selectAll.checked = ids.length > 0 && ids.length === boxes.length;
+      setChecked(selectAll, ids.length > 0 && ids.length === boxes.length);
       selectAll.indeterminate = ids.length > 0 && ids.length < boxes.length;
     }
     if (form.classList.contains('has-selection') !== (ids.length > 0)) form.classList.toggle('has-selection', ids.length > 0);
@@ -51,7 +57,7 @@
     }
     if (!form) return;
     if (target.matches('[data-select-all]')) {
-      boxesFor(form).forEach(function (box) { box.checked = target.checked; });
+      boxesFor(form).forEach(function (box) { setChecked(box, target.checked); });
     } else if (!target.matches('[data-bulk-select]')) {
       return;
     }
