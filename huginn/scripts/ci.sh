@@ -54,6 +54,8 @@ echo "== Muninn API smoke"
 (cd "$MUNINN" && node tests/api_smoke.mjs ./build/app)
 echo "== Muninn theme smoke"
 (cd "$MUNINN" && node tests/theme_smoke.mjs ./build/app)
+echo "== Muninn i18n smoke"
+(cd "$MUNINN" && node tests/i18n_smoke.mjs ./build/app)
 echo "== Muninn theme CDN smoke"
 (cd "$MUNINN" && node tests/theme_cdn_test.mjs ./build/app)
 echo "== Muninn S3 storage smoke"

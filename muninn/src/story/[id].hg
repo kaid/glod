@@ -49,6 +49,7 @@ collect_thread :: proc(raw: []app.Comment, parent: i64, depth: int, used: []bool
 }
 
 State :: struct {
+	locale: string,
 	found:           bool,
 	title:           string,
 	subtitle:        string,
@@ -255,7 +256,12 @@ comment_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 	return server.Form_Result{redirect = app.story_path(sid)}
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.found = props.found
 	ctx.title = props.title
 	ctx.subtitle = props.subtitle
@@ -302,10 +308,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="story-page">
 		{#if !ctx.found}
 			<div class="not-found">
-				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">404</span>
-				<h1>Story not found</h1>
-				<p>This story may be a private draft or no longer available.</p>
-				<Button label="Back to home" href="/" />
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "404")}</span>
+				<h1>{tr(ctx, "Story not found")}</h1>
+				<p>{tr(ctx, "This story may be a private draft or no longer available.")}</p>
+				<Button label={tr(ctx, "Back to home")} href="/" />
 			</div>
 		{/if}
 		{#if ctx.found}
@@ -313,7 +319,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="draft-banner">
 					<span>{ctx.draft_banner_text}</span>
 					{#if ctx.is_author}
-						<a href={ctx.edit_href}>Edit draft →</a>
+						<a href={ctx.edit_href}>{tr(ctx, "Edit draft →")}</a>
 					{/if}
 				</div>
 			{/if}
@@ -328,12 +334,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{#if len(ctx.coauthor_text) > 0}
 							<span class="byline-coauthors">{ctx.coauthor_text}</span>
 						{/if}
-						<span class="meta-dot">·</span>
+						<span class="meta-dot">{tr(ctx, "·")}</span>
 						<span class="meta-text">{ctx.date}</span>
-						<span class="meta-dot">·</span>
+						<span class="meta-dot">{tr(ctx, "·")}</span>
 						<span class="meta-text">{ctx.read_time}</span>
 						{#if ctx.is_author}
-							<a class="byline-edit" href={ctx.edit_href}>Edit</a>
+							<a class="byline-edit" href={ctx.edit_href}>{tr(ctx, "Edit")}</a>
 						{/if}
 					</div>
 					{#if len(ctx.tags) > 0}
@@ -353,12 +359,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="story-react">
 						{#if ctx.can_clap}
 						<div class="clap-controls" data-clap-controls="1">
-							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed="false">
+							<button class="clap-btn" type="button" data-clap-button="1" data-story-id={ctx.story_id_raw} data-clap-count={ctx.clap_total_text} data-clap-mine={ctx.clap_mine_text} data-clap-max="50" aria-label={tr(ctx, "Clap for this story")} aria-pressed="false">
 								<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-								<span class="clap-label">Clap</span>
+								<span class="clap-label">{tr(ctx, "Clap")}</span>
 							</button>
 							<span class="clap-count" data-clap-total="1">{ctx.clap_total_text}</span>
-							<span class="clap-hint">up to 50 claps</span>
+							<span class="clap-hint">{tr(ctx, "up to 50 claps")}</span>
 						</div>
 						{/if}
 						{#if ctx.can_bookmark}
@@ -380,33 +386,33 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form class="comment-form" method="POST" action={ctx.comment_action} data-ui-id="comment.create">
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="parent_id" value="0" />
-								<textarea class="comment-input" name="body" rows="3" placeholder="Write a response…" required="required" value={ctx.comment_draft}></textarea>
+								<textarea class="comment-input" name="body" rows="3" placeholder={tr(ctx, "Write a response…")} required="required" value={ctx.comment_draft}></textarea>
 								<div class="comment-actions">
 									<button class="comment-submit" type="submit">Respond</button>
 								</div>
 							</form>
 						{:else}
-							<p class="comment-signin"><a href="/login">Sign in</a> to respond.</p>
+							<p class="comment-signin"><a href="/login">{tr(ctx, "Sign in")}</a> {tr(ctx, "to respond.")}</p>
 						{/if}
 						{#if ctx.comments_empty}
-							<p class="comment-empty">No responses yet. Start the conversation.</p>
+							<p class="comment-empty">{tr(ctx, "No responses yet. Start the conversation.")}</p>
 						{/if}
 						{#each ctx.comments as comment (comment.id)}
 							<article class={comment.item_class} style={comment.indent_style} id={comment.id_raw}>
 								<div class="comment-meta">
 									<a class="comment-author" href={comment.author_href}>{comment.author_name}</a>
-									<span class="meta-dot">·</span>
+									<span class="meta-dot">{tr(ctx, "·")}</span>
 									<span class="comment-date">{comment.date}</span>
 									{#if comment.can_hide}
 										<form class="comment-hide-form" method="POST" action={ctx.comment_action}>
 											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 											<input type="hidden" name="comment_id" value={comment.id_raw} />
 											<input type="hidden" name="intent" value="hide" />
-											<button class="comment-hide" type="submit">Hide</button>
+											<button class="comment-hide" type="submit">{tr(ctx, "Hide")}</button>
 										</form>
 									{/if}
 									{#if comment.can_reply && ctx.can_comment}
-										<a class="comment-reply-link" href={ctx.comment_action} data-ui-id="comment.reply_link">Reply</a>
+										<a class="comment-reply-link" href={ctx.comment_action} data-ui-id="comment.reply_link">{tr(ctx, "Reply")}</a>
 									{/if}
 								</div>
 								<p class="comment-body">{comment.body}</p>
@@ -418,7 +424,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 											<input type="hidden" name="comment_id" value={comment.id_raw} />
 											<input type="hidden" name="intent" value="report" />
 											<div class="comment-report-field">
-												<InputGroup name="reason" placeholder="What's wrong with this response?" maxlength="500" aria_label="Report reason" button_label="Submit report" input_class="comment-report-reason" button_class="comment-report-submit" />
+												<InputGroup name="reason" placeholder={tr(ctx, "What's wrong with this response?")} maxlength="500" aria_label="Report reason" button_label="Submit report" input_class="comment-report-reason" button_class="comment-report-submit" />
 											</div>
 										</form>
 									</details>
@@ -429,9 +435,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 										<form class="comment-form is-reply" method="POST" action={ctx.comment_action} data-ui-id="comment.reply">
 											<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 											<input type="hidden" name="parent_id" value={comment.id_raw} />
-											<textarea class="comment-input" name="body" rows="2" placeholder="Write a reply…" required="required"></textarea>
+											<textarea class="comment-input" name="body" rows="2" placeholder={tr(ctx, "Write a reply…")} required="required"></textarea>
 											<div class="comment-actions">
-												<button class="comment-submit" type="submit">Reply</button>
+												<button class="comment-submit" type="submit">{tr(ctx, "Reply")}</button>
 											</div>
 										</form>
 									</details>
@@ -443,7 +449,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{/if}
 				<footer class="story-end">
 					<div class="end-line"></div>
-					<Button label="More stories on Muninn" href="/" variant="ghost" />
+					<Button label={tr(ctx, "More stories on Muninn")} href="/" variant="ghost" />
 				</footer>
 			</article>
 		{/if}

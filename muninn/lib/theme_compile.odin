@@ -24,7 +24,7 @@ theme_compile_css :: proc(slug, manifest_text, template_source: string, extra_cs
 }
 
 theme_required_fragments_ok :: proc(tpl: Compiled_Template) -> string {
-	required := [?]string{"layout", "home", "story", "profile", "tag"}
+	required := [?]string{"layout", "home", "story", "tag"}
 	for name in required {
 		if !(name in tpl.fragments) do return fmt.aprintf("template is missing required fragment %q", name)
 	}

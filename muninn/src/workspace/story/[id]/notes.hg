@@ -16,6 +16,7 @@ Note_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	story_title: string,
 	story_id_raw: string,
 	form_action: string,
@@ -101,7 +102,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.story_title = props.story_title
 	ctx.story_id_raw = props.story_id_raw
 	ctx.form_action = props.form_action
@@ -157,8 +163,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap notes-wrap">
-		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
-		<h1 class="admin-title">Editorial notes</h1>
+		<a class="admin-back" href={ctx.edit_href}>{tr(ctx, "← Edit story")}</a>
+		<h1 class="admin-title">{tr(ctx, "Editorial notes")}</h1>
 		<p class="admin-sub">{ctx.story_title}</p>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
@@ -167,14 +173,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form class="notes-add" method="POST" action={ctx.form_action}>
 			<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 			<input type="hidden" name="intent" value="add" />
-			<Textarea name="body" rows="3" placeholder="Leave a note for the author or editors…" required="true" extra_class="notes-add-input" />
+			<Textarea name="body" rows="3" placeholder={tr(ctx, "Leave a note for the author or editors…")} required="true" extra_class="notes-add-input" />
 			<div class="notes-add-actions">
 				<Button label="Add note" variant="default" size="sm" type="submit" />
 			</div>
 		</form>
 		{/if}
 		{#if ctx.empty}
-			<EmptyState title="No editorial notes yet." description="Leave a note for the author or editors to start the conversation." extra_class="admin-empty is-compact" />
+			<EmptyState title={tr(ctx, "No editorial notes yet.")} description={tr(ctx, "Leave a note for the author or editors to start the conversation.")} extra_class="admin-empty is-compact" />
 		{/if}
 		<div class="notes-list">
 			{#each ctx.notes as note (note.id_raw)}
@@ -183,20 +189,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<a class="note-author" href={note.author_href}>{note.author_name}</a>
 						<span class="note-date">{note.date}</span>
 						{#if note.resolved}
-							<span class="note-resolved">Resolved</span>
+							<span class="note-resolved">{tr(ctx, "Resolved")}</span>
 						{/if}
 					</div>
 					<p class="note-body">{note.body}</p>
 					<div class="note-actions">
 						{#if !note.is_reply}
 							<details class="note-reply">
-								<summary class="note-reply-toggle">Reply</summary>
+								<summary class="note-reply-toggle">{tr(ctx, "Reply")}</summary>
 								<form class="note-reply-form" method="POST" action={ctx.form_action}>
 									<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 									<input type="hidden" name="parent_id" value={note.id_raw} />
 									<input type="hidden" name="intent" value="reply" />
-									<Textarea name="body" rows="2" placeholder="Write a reply…" required="true" extra_class="notes-add-input" />
-									<Button label="Reply" variant="default" size="sm" type="submit" />
+									<Textarea name="body" rows="2" placeholder={tr(ctx, "Write a reply…")} required="true" extra_class="notes-add-input" />
+									<Button label={tr(ctx, "Reply")} variant="default" size="sm" type="submit" />
 								</form>
 							</details>
 						{/if}

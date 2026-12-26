@@ -15,6 +15,7 @@ Bookmark_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items: []Bookmark_Item,
 	empty: bool,
 	count_text: string,
@@ -56,7 +57,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{items = items}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
 	ctx.count_text = fmt.tprintf("%d saved article%s", len(props.items), len(props.items) == 1 ? "" : "s")
@@ -71,13 +77,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="bookmarks-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Your reading list</span>
-				<h1 class="bookmarks-title">Saved stories</h1>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "Your reading list")}</span>
+				<h1 class="bookmarks-title">{tr(ctx, "Saved stories")}</h1>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
 		{#if ctx.empty}
-			<EmptyState title="Nothing saved yet." description="Bookmark stories from any article page and they will wait for you here." action_label="Browse stories" action_href="/" />
+			<EmptyState title={tr(ctx, "Nothing saved yet.")} description={tr(ctx, "Bookmark stories from any article page and they will wait for you here.")} action_label="Browse stories" action_href="/" />
 		{/if}
 		<div class="bookmark-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -85,7 +91,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="bookmark-main">
 						<div class="bookmark-meta flex items-center gap-2 flex-wrap">
 							<span class="text-meta">{item.author_name}</span>
-							<span class="text-muted-foreground">·</span>
+							<span class="text-muted-foreground">{tr(ctx, "·")}</span>
 							<span class="text-meta">{item.date}</span>
 						</div>
 						<a class="admin-bookmark-link" href={item.href}><h2 class="bookmark-title">{item.title}</h2></a>

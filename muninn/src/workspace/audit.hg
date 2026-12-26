@@ -16,6 +16,7 @@ Option_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items:         []Audit_Item,
 	empty:         bool,
 	empty_title:   string,
@@ -202,7 +203,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
 	ctx.error = props.error
@@ -246,8 +252,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<h1 class="admin-title">Audit log</h1>
-				<p class="admin-sub">Every staff action, in order.</p>
+				<h1 class="admin-title">{tr(ctx, "Audit log")}</h1>
+				<p class="admin-sub">{tr(ctx, "Every staff action, in order.")}</p>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
@@ -255,60 +261,60 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
 		<form class="audit-filter-form" method="GET" action="/workspace/audit">
-			<Label text="Search" for_id="audit-filter-q" extra_class="sr-only" />
-			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder="Search detail…" extra_class="audit-filter-input audit-filter-q" />
-			<Label text="Actor" for_id="audit-filter-actor" extra_class="sr-only" />
-			<Input id="audit-filter-actor" name="actor" value={ctx.actor_value} placeholder="Actor" extra_class="audit-filter-input" />
-			<Label text="Action" for_id="audit-filter-action" extra_class="sr-only" />
-			<Combobox name="action" value={ctx.action_value} label={ctx.action_label} placeholder="All actions" search_placeholder="Search actions…" empty_text="No action found." extra_class="audit-action-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All actions</div>
+			<Label text={tr(ctx, "Search")} for_id="audit-filter-q" extra_class="sr-only" />
+			<Input id="audit-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search detail…")} extra_class="audit-filter-input audit-filter-q" />
+			<Label text={tr(ctx, "Actor")} for_id="audit-filter-actor" extra_class="sr-only" />
+			<Input id="audit-filter-actor" name="actor" value={ctx.actor_value} placeholder={tr(ctx, "Actor")} extra_class="audit-filter-input" />
+			<Label text={tr(ctx, "Action")} for_id="audit-filter-action" extra_class="sr-only" />
+			<Combobox name="action" value={ctx.action_value} label={ctx.action_label} placeholder={tr(ctx, "All actions")} search_placeholder="Search actions…" empty_text="No action found." extra_class="audit-action-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All actions")}</div>
 				{#each ctx.actions as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
 				{/each}
 			</Combobox>
-			<Label text="Target" for_id="audit-filter-target" extra_class="sr-only" />
-			<Combobox name="target" value={ctx.target_value} label={ctx.target_label} placeholder="All targets" search_placeholder="Search targets…" empty_text="No target found." extra_class="audit-target-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All targets</div>
+			<Label text={tr(ctx, "Target")} for_id="audit-filter-target" extra_class="sr-only" />
+			<Combobox name="target" value={ctx.target_value} label={ctx.target_label} placeholder={tr(ctx, "All targets")} search_placeholder="Search targets…" empty_text="No target found." extra_class="audit-target-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All targets")}</div>
 				{#each ctx.targets as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
 				{/each}
 			</Combobox>
-			<Label text="Time range" for_id="audit-filter-period" extra_class="sr-only" />
-			<Combobox name="period" value={ctx.period_value} label={ctx.period_label} placeholder="All time" search_placeholder="Search range…" empty_text="No range found." extra_class="audit-period-filter">
-				<div data-combobox-item="1" data-value="all" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All time</div>
-				<div data-combobox-item="1" data-value="today" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 24 hours</div>
-				<div data-combobox-item="1" data-value="7d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 7 days</div>
-				<div data-combobox-item="1" data-value="30d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Last 30 days</div>
+			<Label text={tr(ctx, "Time range")} for_id="audit-filter-period" extra_class="sr-only" />
+			<Combobox name="period" value={ctx.period_value} label={ctx.period_label} placeholder={tr(ctx, "All time")} search_placeholder="Search range…" empty_text="No range found." extra_class="audit-period-filter">
+				<div data-combobox-item="1" data-value="all" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All time")}</div>
+				<div data-combobox-item="1" data-value="today" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Last 24 hours")}</div>
+				<div data-combobox-item="1" data-value="7d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Last 7 days")}</div>
+				<div data-combobox-item="1" data-value="30d" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Last 30 days")}</div>
 			</Combobox>
-			<Label text="Date and time range" for_id="audit-filter-range" extra_class="sr-only" />
-			<DateTimeRangePicker id="audit-filter-range" name="from" end_name="to" value={ctx.from_value} end_value={ctx.to_value} placeholder="Any time" extra_class="audit-range-filter" />
-			<Button label="Filter" variant="ghost" size="sm" extra_class="audit-filter-submit" type="submit" />
+			<Label text={tr(ctx, "Date and time range")} for_id="audit-filter-range" extra_class="sr-only" />
+			<DateTimeRangePicker id="audit-filter-range" name="from" end_name="to" value={ctx.from_value} end_value={ctx.to_value} placeholder={tr(ctx, "Any time")} extra_class="audit-range-filter" />
+			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="audit-filter-submit" type="submit" />
 			{#if ctx.has_filters}
-				<a class="audit-filter-clear" href={ctx.clear_all_href}>Clear</a>
+				<a class="audit-filter-clear" href={ctx.clear_all_href}>{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="audit-filter-chips" aria-label="Active filters">
+			<div class="audit-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
 					<a class="audit-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.actor_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_actor_href}><span>Actor: <strong>{ctx.actor_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_actor_href}><span>{tr(ctx, "Actor:")} <strong>{ctx.actor_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.action_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_action_href}><span>Action: <strong>{ctx.action_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_action_href}><span>{tr(ctx, "Action:")} <strong>{ctx.action_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.target_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_target_href}><span>Target: <strong>{ctx.target_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_target_href}><span>{tr(ctx, "Target:")} <strong>{ctx.target_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if ctx.period_value != "all"}
 					<a class="audit-filter-chip" href={ctx.clear_period_href}><span>Range: <strong>{ctx.period_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.from_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_from_href}><span>From: <strong>{ctx.from_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_from_href}><span>{tr(ctx, "From:")} <strong>{ctx.from_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.to_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_to_href}><span>To: <strong>{ctx.to_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_to_href}><span>{tr(ctx, "To:")} <strong>{ctx.to_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
@@ -318,10 +324,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<Table extra_class="audit-table">
 			<TableHeader>
 				<TableRow extra_class="audit-head">
-					<TableHead>Actor</TableHead>
-					<TableHead>Action</TableHead>
-					<TableHead>Target & Detail</TableHead>
-					<TableHead extra_class="text-right">When</TableHead>
+					<TableHead>{tr(ctx, "Actor")}</TableHead>
+					<TableHead>{tr(ctx, "Action")}</TableHead>
+					<TableHead>{tr(ctx, "Target & Detail")}</TableHead>
+					<TableHead extra_class="text-right">{tr(ctx, "When")}</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody>

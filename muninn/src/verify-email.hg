@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	verified:     bool,
 	message:      string,
 	target_href:  string,
@@ -27,7 +28,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.verified = props.verified
 	ctx.message = props.message
 	ctx.target_href = props.signed_in ? "/workspace/account" : "/login"
@@ -44,16 +50,16 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="auth-wrap">
 		<div class="auth-card auth-card-verify">
 			{#if ctx.verified}
-				<h1 class="auth-title auth-title-verify">Email verified</h1>
+				<h1 class="auth-title auth-title-verify">{tr(ctx, "Email verified")}</h1>
 				<p class="auth-sub">{ctx.message}</p>
-				<p class="auth-sub">You can now use this address for password recovery.</p>
+				<p class="auth-sub">{tr(ctx, "You can now use this address for password recovery.")}</p>
 			{:else}
-				<h1 class="auth-title auth-title-verify">Verification link problem</h1>
+				<h1 class="auth-title auth-title-verify">{tr(ctx, "Verification link problem")}</h1>
 				<p class="auth-sub">{ctx.message}</p>
 				<p class="auth-sub">If you still need to verify your email, sign in and request a new link from account settings.</p>
 			{/if}
 			<a class={ctx.button_class} href={ctx.target_href}>{ctx.target_label}</a>
-			<p class="auth-foot auth-foot-verify"><a href="/">Back to home</a></p>
+			<p class="auth-foot auth-foot-verify"><a href="/">{tr(ctx, "Back to home")}</a></p>
 		</div>
 	</div>
 </template>

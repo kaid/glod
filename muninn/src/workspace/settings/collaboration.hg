@@ -29,6 +29,7 @@ Invite_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items: []User_Item,
 	invites: []Invite_Item,
 	error: string,
@@ -148,7 +149,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.invites = props.invites
 	ctx.error = props.error
@@ -250,37 +256,37 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-wrap users-wrap">
 		<header class="users-head">
-			<span class="users-kicker">Settings · Collaboration</span>
-			<h1 class="admin-title">Staff & roles</h1>
-			<p class="admin-sub">Decide who writes, who edits, and who can configure this publication.</p>
+			<span class="users-kicker">{tr(ctx, "Settings · Collaboration")}</span>
+			<h1 class="admin-title">{tr(ctx, "Staff & roles")}</h1>
+			<p class="admin-sub">{tr(ctx, "Decide who writes, who edits, and who can configure this publication.")}</p>
 		</header>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
-		<section class="permission-card" aria-label="Role permissions">
-			<h2 class="permission-title">What each role can do</h2>
+		<section class="permission-card" aria-label={tr(ctx, "Role permissions")}>
+			<h2 class="permission-title">{tr(ctx, "What each role can do")}</h2>
 			<div class="permission-grid">
 				<div class="permission-col">
 					<span class="role-badge role-admin">admin</span>
-					<h3>Run the publication</h3>
+					<h3>{tr(ctx, "Run the publication")}</h3>
 					<p>Site settings, collaboration and passwords, all stories, moderation, editorial workflow and audit history.</p>
 				</div>
 				<div class="permission-col">
-					<span class="role-badge role-editor">editor</span>
-					<h3>Shape the editorial desk</h3>
+					<span class="role-badge role-editor">{tr(ctx, "editor")}</span>
+					<h3>{tr(ctx, "Shape the editorial desk")}</h3>
 					<p>Review, approve, edit and publish any story, assign editors and co-authors, moderate comments and reports, view audit history.</p>
 				</div>
 				<div class="permission-col">
-					<span class="role-badge role-author">author</span>
-					<h3>Write and collaborate</h3>
+					<span class="role-badge role-author">{tr(ctx, "author")}</span>
+					<h3>{tr(ctx, "Write and collaborate")}</h3>
 					<p>Create and manage own stories, invite co-authors, keep editorial notes, upload media, bookmark and join conversations.</p>
 				</div>
 			</div>
-			<p class="permission-foot">Site settings, staff management and password resets stay with admins.</p>
+			<p class="permission-foot">{tr(ctx, "Site settings, staff management and password resets stay with admins.")}</p>
 		</section>
 		<section class="staff-card">
 			<div class="staff-card-head">
-				<h2 class="staff-card-title">Team members</h2>
+				<h2 class="staff-card-title">{tr(ctx, "Team members")}</h2>
 				<span class="staff-card-count">{ctx.count_text}</span>
 			</div>
 			<div class="user-list">
@@ -293,36 +299,36 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<p class="user-meta">{item.meta_text}</p>
 						</div>
 						<span class={item.role_class}>{item.role}</span>
-						<Button label="Manage" variant="ghost" size="sm" extra_class="user-manage-btn" type="button" data-dialog-open={item.sheet_id} />
+						<Button label={tr(ctx, "Manage")} variant="ghost" size="sm" extra_class="user-manage-btn" type="button" data-dialog-open={item.sheet_id} />
 					</article>
-					<Sheet id={item.sheet_id} title={item.display_name} close_label="Close staff details">
+					<Sheet id={item.sheet_id} title={item.display_name} close_label={tr(ctx, "Close staff details")}>
 						<div class="user-sheet-profile">
 							<span class="user-sheet-avatar">{item.initial}</span>
 							<div>
 								<strong class="user-sheet-name">{item.display_name}</strong>
 								<span class="user-sheet-handle">@<span>{item.username}</span></span>
-								<span class="user-sheet-joined">Joined <span>{item.created_text}</span></span>
+								<span class="user-sheet-joined">{tr(ctx, "Joined")} <span>{item.created_text}</span></span>
 							</div>
 						</div>
 						<section class="user-sheet-section">
-							<h3 class="user-sheet-title">Role & access</h3>
+							<h3 class="user-sheet-title">{tr(ctx, "Role & access")}</h3>
 							<p class="user-sheet-desc">{item.role_desc}</p>
 							<form class="role-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<Button label="Author" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="author" />
-								<Button label="Editor" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="editor" />
-								<Button label="Admin" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="admin" />
+								<Button label={tr(ctx, "Editor")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="editor" />
+								<Button label={tr(ctx, "Admin")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="admin" />
 							</form>
-							<p class="user-sheet-hint">The last remaining admin cannot be demoted.</p>
+							<p class="user-sheet-hint">{tr(ctx, "The last remaining admin cannot be demoted.")}</p>
 						</section>
 						<section class="user-sheet-section">
-							<h3 class="user-sheet-title">Reset password</h3>
+							<h3 class="user-sheet-title">{tr(ctx, "Reset password")}</h3>
 							<p class="user-sheet-desc">Set a new temporary password for this person. They can change it later in account settings.</p>
 							<form class="reset-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="intent" value="reset_password" />
-								<Input extra_class="reset-input" type="password" name="new_password" placeholder="New password (min 8)" autocomplete="new-password" required="true" />
-								<Button label="Reset password" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+								<Input extra_class="reset-input" type="password" name="new_password" placeholder={tr(ctx, "New password (min 8)")} autocomplete="new-password" required="true" />
+								<Button label={tr(ctx, "Reset password")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 							</form>
 						</section>
 					</Sheet>
@@ -333,7 +339,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.registration_open}
 		<section class="invite-card">
 			<div class="staff-card-head">
-				<h2 class="staff-card-title">Invites & registration</h2>
+				<h2 class="staff-card-title">{tr(ctx, "Invites & registration")}</h2>
 				<span class="staff-card-count">Registration mode: <span>{ctx.reg_mode_label}</span></span>
 			</div>
 			{#if len(ctx.flash_text) > 0}
@@ -346,11 +352,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<InputGroup id="invite-email" name="email" type="email" placeholder="guest@example.com" aria_label="Invite email address" required="true" button_label="Send invite" input_class="invite-email-input" button_class="role-btn" />
 				</div>
 				<div class="invite-create-field invite-note-field">
-					<Input id="invite-note" name="note" placeholder="Optional note — who is this invite for?" extra_class="invite-note-input" />
+					<Input id="invite-note" name="note" placeholder={tr(ctx, "Optional note — who is this invite for?")} extra_class="invite-note-input" />
 				</div>
 			</form>
 			{#if len(ctx.invites) == 0}
-				<p class="invite-empty">No invitations yet.</p>
+				<p class="invite-empty">{tr(ctx, "No invitations yet.")}</p>
 			{:else}
 				<div class="invite-list">
 					{#each ctx.invites as inv (inv.id_raw)}
@@ -363,7 +369,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<span class={inv.status_class}>{inv.status}</span>
 								<span class="invite-date">{inv.created_text}</span>
 								{#if len(inv.expires_text) > 0}
-									<span class="invite-date">Expires <span>{inv.expires_text}</span></span>
+									<span class="invite-date">{tr(ctx, "Expires")} <span>{inv.expires_text}</span></span>
 								{/if}
 								{#if len(inv.send_error) > 0}
 									<span class="invite-error">{inv.send_error}</span>
@@ -372,7 +378,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if len(inv.link) > 0 && inv.active}
 								<div class="invite-link-row">
 									<Input extra_class="invite-link" type="text" readonly="readonly" value={inv.link} aria_label="Invite link" />
-									<Button label="Copy link" variant="ghost" size="sm" extra_class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1" />
+									<Button label={tr(ctx, "Copy link")} variant="ghost" size="sm" extra_class="role-btn invite-copy-btn" type="button" data-copy-invite-link="1" />
 								</div>
 							{/if}
 							{#if inv.active}
@@ -380,12 +386,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 									<form class="invite-resend-form" method="POST" action="/workspace/settings/collaboration">
 										<input type="hidden" name="intent" value="resend_invite" />
 										<input type="hidden" name="invite_id" value={inv.id_raw} />
-										<Button label="Resend" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+										<Button label={tr(ctx, "Resend")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 									</form>
 									<form class="invite-revoke-form" method="POST" action="/workspace/settings/collaboration">
 										<input type="hidden" name="intent" value="revoke_invite" />
 										<input type="hidden" name="invite_id" value={inv.id_raw} />
-										<Button label="Revoke" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+										<Button label={tr(ctx, "Revoke")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 									</form>
 								</div>
 							{/if}
@@ -397,45 +403,45 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<section class="invite-card email-card">
 			<div class="staff-card-head">
-				<h2 class="staff-card-title">Email delivery</h2>
+				<h2 class="staff-card-title">{tr(ctx, "Email delivery")}</h2>
 				<span class="staff-card-count">{ctx.email_summary}</span>
 			</div>
 			{#if ctx.email_saved}
-				<div class="invite-flash">Email settings saved.</div>
+				<div class="invite-flash">{tr(ctx, "Email settings saved.")}</div>
 			{/if}
 			<p class="permission-foot">When SMTP is configured, invitations are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode, where the invite link below can be copied instead.</p>
 			<form class="email-settings-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="update_email_settings" />
 				<div class="email-field">
-					<Label text="SMTP host" for_id="smtp-host" />
+					<Label text={tr(ctx, "SMTP host")} for_id="smtp-host" />
 					<Input id="smtp-host" name="smtp_host" value={ctx.email_host} placeholder="smtp.example.com" extra_class="email-input" />
 				</div>
 				<div class="email-field email-field-small">
-					<Label text="Port" for_id="smtp-port" />
+					<Label text={tr(ctx, "Port")} for_id="smtp-port" />
 					<Input id="smtp-port" name="smtp_port" value={ctx.email_port} placeholder="587" extra_class="email-input" />
 				</div>
 				<div class="email-field">
-					<Label text="Username" for_id="smtp-user" />
+					<Label text={tr(ctx, "Username")} for_id="smtp-user" />
 					<Input id="smtp-user" name="smtp_user" value={ctx.email_user} autocomplete="off" extra_class="email-input" />
 				</div>
 				<div class="email-field">
-					<Label text="Password" for_id="smtp-password" />
+					<Label text={tr(ctx, "Password")} for_id="smtp-password" />
 					<Input extra_class="email-input email-password" id="smtp-password" name="smtp_password" type="password" autocomplete="new-password" placeholder={ctx.password_placeholder} />
 				</div>
 				<div class="email-field">
-					<Label text="From address" for_id="smtp-from" />
+					<Label text={tr(ctx, "From address")} for_id="smtp-from" />
 					<Input id="smtp-from" name="smtp_from" value={ctx.email_from} placeholder="no-reply@example.com" extra_class="email-input" />
 				</div>
 				<div class="email-field">
-					<label class="admin-settings-label" for="smtp-tls">Security</label>
-					<Select id="smtp-tls" name="smtp_tls" value={ctx.email_tls} label={ctx.email_tls_label} placeholder="Choose transport security">
-						<SelectItem value="starttls" selected={ctx.email_tls == "starttls"}>STARTTLS</SelectItem>
-						<SelectItem value="ssl" selected={ctx.email_tls == "ssl"}>SMTPS (implicit TLS)</SelectItem>
-						<SelectItem value="none" selected={ctx.email_tls == "none"}>None (plain SMTP)</SelectItem>
+					<label class="admin-settings-label" for="smtp-tls">{tr(ctx, "Security")}</label>
+					<Select id="smtp-tls" name="smtp_tls" value={ctx.email_tls} label={ctx.email_tls_label} placeholder={tr(ctx, "Choose transport security")}>
+						<SelectItem value="starttls" selected={ctx.email_tls == "starttls"}>{tr(ctx, "STARTTLS")}</SelectItem>
+						<SelectItem value="ssl" selected={ctx.email_tls == "ssl"}>{tr(ctx, "SMTPS (implicit TLS)")}</SelectItem>
+						<SelectItem value="none" selected={ctx.email_tls == "none"}>{tr(ctx, "None (plain SMTP)")}</SelectItem>
 					</Select>
 				</div>
 				<div class="email-actions">
-					<Button label="Save email settings" variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+					<Button label={tr(ctx, "Save email settings")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
 					<span class="email-mode">{ctx.email_configured ? "SMTP delivery configured" : "Local outbox mode"}</span>
 				</div>
 			</form>

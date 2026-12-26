@@ -6,7 +6,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 
 - Multi-user accounts, roles (admin / editor / author), invites, email verification, password reset and SMTP outbox
 - Story editor with rich WYSIWYG, autosave, revisions, editorial workflow, scheduling, co-authors, notes, cover uploads and media library (filesystem or S3-compatible)
-- Public front end: feed, stories, tags, profiles, search, claps, bookmarks, nested comments, reports, RSS and sitemap
+- Public front end: feed, stories, tags, search, claps, bookmarks, nested comments, reports, RSS and sitemap (public profile pages are retired; extensions can add custom routes under `/u/*`)
 - Server-rendered home tag filter: `tags`/`tag_mode` query state + `X-Huginn-Fragment` home updates (OR/AND, preserved URL/share state, `#latest` scroll anchor)
 - Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
 - Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus compile-time theme packages registered by extensions; theme-owned `theme.js` assets are staged with the theme package
@@ -50,6 +50,7 @@ Open `http://127.0.0.1:8090/` and complete `/setup` to create the admin account 
 - `uploads` — upload directory (default `uploads`)
 - `storage_backend` — `filesystem`, `s3` or `qingstor`
 - S3 credentials/endpoint/bucket/region/prefix/public base
+- Locale: `MUNINN_LOCALE=zh-CN` (or `en`) overrides the site language setting.
 - Theme CDN: set `MUNINN_THEME_CDN_BASE=https://cdn.example.com` (left unset, theme assets are served by the app; set it explicitly to the CDN base, e.g. `https://static.exound.com`). Run `muninn assets sync` to upload content-versioned built-in theme packages (`/theme-packages/<slug>.<hash>.css|js`) and embedded theme assets (`/themes/<slug>/<hash>/theme.css|theme.js|...`) to the S3/QingStor bucket; rendered HTML then uses CDN URLs instead of app-relative paths. Without a CDN base, the embedded app serves the same assets directly.
 - QingStor: set `storage_backend = "qingstor"` (or `MUNINN_STORAGE_BACKEND=qingstor`, or exporting `QINGSTOR_ACCESS_KEY` auto-selects it). Legacy Exound env vars are supported directly: `QINGSTOR_ACCESS_KEY`, `QINGSTOR_SECRET_KEY`, `QINGSTOR_BUCKET`, `QINGSTOR_ZONE` (default `pek3b`), `QINGSTOR_HOST` (public CDN base), optional `QINGSTOR_ENDPOINT` / `QINGSTOR_PREFIX`. The default endpoint is `https://s3.<zone>.qsstor.com` with path-style SigV4 and the zone as the signing region; standard `MUNINN_S3_*` env vars override those values.
 
@@ -84,6 +85,10 @@ trace waterfall + inspector); the read-only snapshot endpoint is
 `/workspace/settings/telemetry/data` and is admin-guarded. Telemetry stays in
 memory and never writes to the business SQLite database.
 
+## Internationalization
+
+Muninn ships a lightweight server-side i18n layer (`app.tr(locale, "English source string")`) with a Simplified Chinese (`zh-CN`) catalog covering navigation, authentication, account settings, workspace chrome and common admin/settings labels. Set the site language from **Workspace → Settings → General → Site language**, or force it with `MUNINN_LOCALE=zh-CN`; the choice is stored in the SQLite `settings` table (`locale`) and sets `<html lang="...">` on public pages. Missing keys fall back to the original English string, and extensions/themes can call the same helper. Interactive SFC pages receive already-translated props so the Wasm bundle does not need to ship the catalog.
+
 ## Themes
 
 Themes are compile-time assets: built-in themes ship under `themes/` (`neobrutalism`, `swiss`, `marathon`; Swiss and Marathon extend Neobrutalism), and external projects register additional themes from compile-time extension packages via `register_embedded_theme`:
@@ -91,12 +96,12 @@ Themes are compile-time assets: built-in themes ship under `themes/` (`neobrutal
 ```text
 my-theme/
   theme.toml      # [theme] api=1, slug, name, version, description, extends, template; [tokens]
-  theme.hg        # named <template> fragments: layout, home, story, profile, tag
+  theme.hg        # named <template> fragments: layout, home, story, tag (transitional)
   theme.js        # optional theme-owned client script (staged as /theme-packages/<slug>.js; extends inherits parent JS)
   assets/         # optional static assets (passed to register_embedded_theme; embedded themes may also ship theme.js here)
 ```
 
-Theme pages can migrate incrementally from legacy `theme.hg` fragments to Huginn SFC components. Add the component directory via `[huginn] component_paths`, declare `THEME_SLUG :: "<slug>"` and `THEME_PAGE :: "home|story|profile|tag|page"` in the component script, and implement the normal SFC `load`/`setup`/`page_head` contract (plus optional `theme_ok`); Huginc compiles it into the binary and registers it with `huginn:server`, and the theme renderer uses it in place of that named fragment (the legacy layout wraps it until the layout itself is migrated). Themes ultimately become SFC-only components; legacy `.hg` fragments are transitional. Theme-specific client behavior belongs in each theme's own `theme.js` asset or in SFC event handlers/signals rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
+Theme pages can migrate incrementally from legacy `theme.hg` fragments to Huginn SFC components. Add the component directory via `[huginn] component_paths`, declare `THEME_SLUG :: "<slug>"` and `THEME_PAGE :: "home|story|tag|page"` in the component script, and implement the normal SFC `load`/`setup`/`page_head` contract (plus optional `theme_ok`); Huginc compiles it into the binary and registers it with `huginn:server`, and the theme renderer uses it in place of that named fragment (the legacy layout wraps it until the layout itself is migrated). Themes ultimately become SFC-only components; legacy `.hg` fragments are transitional. Theme-specific client behavior belongs in each theme's own `theme.js` asset or in SFC event handlers/signals rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
 
 Administrators activate any available theme from `/workspace/settings/themes` (or the General settings page). There is no runtime upload/install, no SQLite theme storage and no `MUNINN_THEME_DEV` filesystem override.
 

@@ -451,8 +451,6 @@
 	assert.equal(addCollab.res.headers.get('location'), `/workspace/story/${reviewStoryId}/team`);
 	const teamWithDave = await (await fetch(base + `/workspace/story/${reviewStoryId}/team`, { headers: { Cookie: carol } })).text();
 	assert(teamWithDave.includes('Dave'));
-	const daveProfile = await (await fetch(base + '/u/dave')).text();
-	assert(daveProfile.includes('Review Me'), 'co-authored story should appear on collaborator profile');
 	let daveWrite = await fetch(base + `/workspace/write?id=${reviewStoryId}`, { headers: { Cookie: dave } });
 	assert.equal(daveWrite.status, 200, 'co-author should open the editor');
 	let daveAuto = await postForm('/api/autosave', { id: String(reviewStoryId), title: 'Review Me', subtitle: 'Coauthored revision', tags: 'review', body: '<p>First version</p>', cover_image: '' }, dave);

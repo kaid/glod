@@ -2,6 +2,17 @@
 import app "muninn:lib"
 
 State :: struct {
+	t_welcome:    string,
+	t_sub:        string,
+	t_username:   string,
+	t_username_ph: string,
+	t_password:   string,
+	t_forgot:     string,
+	t_password_ph: string,
+	t_signin:     string,
+	t_new:        string,
+	t_closed:     string,
+	head_title:   string,
 	username:    ^hg.Signal(string),
 	error:       string,
 	input_class: string,
@@ -15,6 +26,17 @@ State :: struct {
 }
 
 Props :: struct {
+	t_welcome:    string,
+	t_sub:        string,
+	t_username:   string,
+	t_username_ph: string,
+	t_password:   string,
+	t_forgot:     string,
+	t_password_ph: string,
+	t_signin:     string,
+	t_new:        string,
+	t_closed:     string,
+	head_title:   string,
 	username:     string,
 	error:        string,
 	input_class:  string,
@@ -27,10 +49,23 @@ Props :: struct {
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	username, _ := hg.load_form_value(req, "username")
+	loc := hg.load_local(req, "locale")
+	if len(loc) == 0 do loc = app.site_locale()
 	notice := ""
-	if hg.load_query(req, "reset") == "1" do notice = "Password updated. Sign in with your new password."
-	else if hg.load_query(req, "verified") == "1" do notice = "Your email address is verified."
+	if hg.load_query(req, "reset") == "1" do notice = app.tr(loc, "Password updated. Sign in with your new password.")
+	else if hg.load_query(req, "verified") == "1" do notice = app.tr(loc, "Your email address is verified.")
 	return Props{
+		t_welcome = app.tr(loc, "Welcome back"),
+		t_sub = app.tr(loc, "Sign in to write and manage your stories."),
+		t_username = app.tr(loc, "Username"),
+		t_username_ph = app.tr(loc, "your_username"),
+		t_password = app.tr(loc, "Password"),
+		t_forgot = app.tr(loc, "Forgot password?"),
+		t_password_ph = app.tr(loc, "Your password"),
+		t_signin = app.tr(loc, "Sign in"),
+		t_new = app.tr(loc, "New to Muninn?"),
+		t_closed = app.tr(loc, "Registration is currently closed."),
+		head_title = fmt.tprintf("%s — Muninn", app.tr(loc, "Sign in")),
 		username = username,
 		error = hg.load_form_error(req),
 		notice = notice,
@@ -43,6 +78,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 }
 
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.t_welcome = props.t_welcome
+	ctx.t_sub = props.t_sub
+	ctx.t_username = props.t_username
+	ctx.t_username_ph = props.t_username_ph
+	ctx.t_password = props.t_password
+	ctx.t_forgot = props.t_forgot
+	ctx.t_password_ph = props.t_password_ph
+	ctx.t_signin = props.t_signin
+	ctx.t_new = props.t_new
+	ctx.t_closed = props.t_closed
+	ctx.head_title = props.head_title
 	ctx.username = hg.create_signal(props.username)
 	ctx.error = props.error
 	ctx.input_class = props.input_class
@@ -51,7 +97,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.error_class = props.error_class
 	ctx.can_register = props.registration_mode != "closed"
 	ctx.closed_registration = props.registration_mode == "closed"
-	ctx.signup_text = props.registration_mode == "invite" ? "Create an account with an invite" : "Create an account"
+	ctx.signup_text = props.registration_mode == "invite" ? app.tr(app.site_locale(), "Create an account with an invite") : app.tr(app.site_locale(), "Create an account")
 	ctx.notice = props.notice
 }
 
@@ -60,12 +106,12 @@ login_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	fd := hg.parse_form(req.body)
 	username := app.trim(hg.form_get(&fd, "username"))
 	password := hg.form_get(&fd, "password")
-	if app.login_rate_limited(username) do return server.Form_Result{status = 429, message = "Too many sign-in attempts. Try again shortly."}
+	if app.login_rate_limited(username) do return server.Form_Result{status = 429, message = app.tr(app.site_locale(), "Too many sign-in attempts. Try again shortly.")}
 	user, ok := app.authenticate(username, password)
 	if !ok {
 		values := make([]server.Form_Value, 1)
 		values[0] = server.Form_Value{name = "username", value = username}
-		return server.Form_Result{status = 400, message = "Incorrect username or password.", values = values}
+		return server.Form_Result{status = 400, message = app.tr(app.site_locale(), "Incorrect username or password."), values = values}
 	}
 	app.clear_login_rate(username)
 	app.record_audit(user.id, "login", "user", user.id)
@@ -79,15 +125,14 @@ login_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 }
 
 page_head :: proc(ctx: ^State) -> hg.Head {
-	_ = ctx
-	return hg.Head{title = "Sign in — Muninn"}
+	return hg.Head{title = ctx.head_title}
 }
 </script>
 <template>
 	<div class="auth-wrap">
 		<div class="auth-card auth-card-login">
-			<h1 class="auth-title">Welcome back</h1>
-			<p class="auth-sub">Sign in to write and manage your stories.</p>
+			<h1 class="auth-title">{ctx.t_welcome}</h1>
+			<p class="auth-sub">{ctx.t_sub}</p>
 			{#if len(ctx.notice) > 0}
 				<div class="auth-notice" role="status">{ctx.notice}</div>
 			{/if}
@@ -95,19 +140,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
 			<form method="POST" action="/login" class="auth-form" data-ui-id="auth.login">
-				<label class={ctx.label_class} for="login-username">Username</label>
-				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder="your_username" bind:value={ctx.username} />
+				<label class={ctx.label_class} for="login-username">{ctx.t_username}</label>
+				<input class={ctx.input_class} id="login-username" name="username" autocomplete="username" placeholder={ctx.t_username_ph} bind:value={ctx.username} />
 				<div class="auth-label-row">
-					<label class={ctx.label_class} for="login-password">Password</label>
-					<a class="auth-forgot" href="/forgot-password">Forgot password?</a>
+					<label class={ctx.label_class} for="login-password">{ctx.t_password}</label>
+					<a class="auth-forgot" href="/forgot-password">{ctx.t_forgot}</a>
 				</div>
-				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" />
-				<button class={ctx.submit_class} type="submit">Sign in</button>
+				<input class={ctx.input_class} id="login-password" name="password" type="password" autocomplete="current-password" placeholder={ctx.t_password_ph} />
+				<button class={ctx.submit_class} type="submit">{ctx.t_signin}</button>
 			</form>
 			{#if ctx.can_register}
-				<p class="auth-foot"><span>New to Muninn?</span><a href="/register">{ctx.signup_text}</a></p>
+				<p class="auth-foot"><span>{ctx.t_new}</span><a href="/register">{ctx.signup_text}</a></p>
 			{:else}
-				<p class="auth-foot auth-foot-note">Registration is currently closed.</p>
+				<p class="auth-foot auth-foot-note">{ctx.t_closed}</p>
 			{/if}
 		</div>
 	</div>

@@ -138,7 +138,7 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
-update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled, analytics_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string) -> string {
+update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled, analytics_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string, locale := "") -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."
 	name := strings.trim_space(site_name)
@@ -162,6 +162,9 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	if len(theme_raw) == 0 do theme_raw = setting_app("public_theme", runtime_config().public_theme)
 	theme_raw = normalize_public_theme(theme_raw)
 	if !theme_exists(theme_raw) do return "Choose a valid public theme."
+	locale_clean := strings.trim_space(locale)
+	if len(locale_clean) > 0 do locale_clean = normalize_locale(locale_clean)
+	else do locale_clean = site_locale()
 	all_ok := true
 	all_ok = setting_put("site_name", name) && all_ok
 	all_ok = setting_put("base_url", bu) && all_ok
@@ -173,6 +176,7 @@ update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, s
 	all_ok = setting_put("prefetch_enabled", prefetch_enabled ? "true" : "false") && all_ok
 	all_ok = setting_put("registration_mode", mode) && all_ok
 	all_ok = setting_put("public_theme", theme_raw) && all_ok
+	all_ok = setting_put("locale", locale_clean) && all_ok
 	if !all_ok do return "Could not write site settings."
 	record_audit(actor_id, "settings_update", "settings", 0, "site")
 	return ""

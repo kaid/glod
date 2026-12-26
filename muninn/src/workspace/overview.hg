@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	users_text:     string,
 	stories_text:   string,
 	published_text: string,
@@ -33,12 +34,14 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_staff_role(role) do return {}, "Forbidden."
 	users, stories, published, comments := app.admin_stats()
+	loc := hg.load_local(req, "locale")
+	if len(loc) == 0 do loc = app.site_locale()
 	note := ""
-	if !app.comments_enabled() do note = "Comments are disabled site-wide. Existing comments can still be moderated."
+	if !app.comments_enabled() do note = app.tr(loc, "Comments are disabled site-wide. Existing comments can still be moderated.")
 	theme_name := app.public_theme()
 	theme_label := theme_name == "swiss" ? "Swiss Grid · Bauhaus" : "Marathon Acid Brutalism"
 	reg_mode := app.registration_mode()
-	reg_label := reg_mode == "invite" ? "Invite only" : (reg_mode == "closed" ? "Closed" : "Open")
+	reg_label := reg_mode == "invite" ? app.tr(loc, "Invite only") : (reg_mode == "closed" ? app.tr(loc, "Closed") : app.tr(loc, "Open"))
 	return Props{
 		users = users,
 		stories = stories,
@@ -48,13 +51,18 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		site_label = app.site_name(),
 		theme_label = theme_label,
 		reg_label = reg_label,
-		comments_label = app.comments_enabled() ? "Enabled" : "Disabled",
-		prefetch_label = app.prefetch_enabled() ? "On" : "Off",
+		comments_label = app.comments_enabled() ? app.tr(loc, "Enabled") : app.tr(loc, "Disabled"),
+		prefetch_label = app.prefetch_enabled() ? app.tr(loc, "On") : app.tr(loc, "Off"),
 		is_admin = app.is_admin_role(role),
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.users_text = fmt.tprintf("%d", props.users)
 	ctx.stories_text = fmt.tprintf("%d", props.stories)
 	ctx.published_text = fmt.tprintf("%d", props.published)
@@ -76,48 +84,48 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-wrap">
 		<div class="admin-head">
-			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Workspace overview</span>
-			<h1 class="admin-title">Workspace</h1>
-			<p class="admin-sub">Manage stories, moderation, and publication settings for this Muninn site.</p>
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "Workspace overview")}</span>
+			<h1 class="admin-title">{tr(ctx, "Workspace")}</h1>
+			<p class="admin-sub">{tr(ctx, "Manage stories, moderation, and publication settings for this Muninn site.")}</p>
 		</div>
 		<div class="stat-grid">
-			<div class="stat-card"><span class="stat-label">Users</span><strong class="stat-value">{ctx.users_text}</strong></div>
-			<div class="stat-card"><span class="stat-label">Stories</span><strong class="stat-value">{ctx.stories_text}</strong></div>
-			<div class="stat-card"><span class="stat-label">Published</span><strong class="stat-value">{ctx.published_text}</strong></div>
-			<div class="stat-card"><span class="stat-label">Comments</span><strong class="stat-value">{ctx.comments_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">{tr(ctx, "Users")}</span><strong class="stat-value">{ctx.users_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">{tr(ctx, "Stories")}</span><strong class="stat-value">{ctx.stories_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">{tr(ctx, "Published")}</span><strong class="stat-value">{ctx.published_text}</strong></div>
+			<div class="stat-card"><span class="stat-label">{tr(ctx, "Comments")}</span><strong class="stat-value">{ctx.comments_text}</strong></div>
 		</div>
 		{#if len(ctx.comments_note) > 0}
 			<p class="admin-comments-note">{ctx.comments_note}</p>
 		{/if}
 		<div class="admin-dash-grid">
 		<div class="admin-command-wrap">
-			<div class="admin-command-head"><span class="admin-panel-idx">01</span><h2 class="admin-command-label">Quick jump</h2></div>
-			<Command placeholder="Jump to workspace page…" empty_text="No matching workspace page.">
+			<div class="admin-command-head"><span class="admin-panel-idx">01</span><h2 class="admin-command-label">{tr(ctx, "Quick jump")}</h2></div>
+			<Command placeholder={tr(ctx, "Jump to workspace page…")} empty_text="No matching workspace page.">
 				<div data-command-group="1" class="py-1">
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags manager <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">{tr(ctx, "Write a story")} <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">{tr(ctx, "Stories")} <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">{tr(ctx, "Media library")} <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">{tr(ctx, "Comments moderation")} <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">{tr(ctx, "Reported comments")} <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">{tr(ctx, "Tags manager")} <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
 					{#if ctx.is_admin}
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">Staff & roles <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/general">Site basics <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/general</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/advanced">Runtime & storage <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/advanced</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">{tr(ctx, "Staff & roles")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">{tr(ctx, "Audit log")} <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">{tr(ctx, "Workspace settings")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/general">{tr(ctx, "Site basics")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/general</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/advanced">{tr(ctx, "Runtime & storage")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/advanced</span></a>
 					{/if}
 				</div>
 			</Command>
 		</div>
-		<aside class="admin-status-panel" aria-label="System status">
-			<div class="admin-status-head"><span class="admin-panel-idx">02</span><h2>System status</h2></div>
+		<aside class="admin-status-panel" aria-label={tr(ctx, "System status")}>
+			<div class="admin-status-head"><span class="admin-panel-idx">02</span><h2>{tr(ctx, "System status")}</h2></div>
 			<div class="admin-status-body">
-				<div class="admin-status-row"><span>Site</span><strong>{ctx.site_label}</strong></div>
-				<div class="admin-status-row"><span>Public theme</span><strong>{ctx.theme_label}</strong></div>
-				<div class="admin-status-row"><span>Registration</span><strong>{ctx.reg_label}</strong></div>
-				<div class="admin-status-row"><span>Comments</span><strong>{ctx.comments_label}</strong></div>
-				<div class="admin-status-row"><span>Link prefetch</span><strong>{ctx.prefetch_label}</strong></div>
+				<div class="admin-status-row"><span>{tr(ctx, "Site")}</span><strong>{ctx.site_label}</strong></div>
+				<div class="admin-status-row"><span>{tr(ctx, "Public theme")}</span><strong>{ctx.theme_label}</strong></div>
+				<div class="admin-status-row"><span>{tr(ctx, "Registration")}</span><strong>{ctx.reg_label}</strong></div>
+				<div class="admin-status-row"><span>{tr(ctx, "Comments")}</span><strong>{ctx.comments_label}</strong></div>
+				<div class="admin-status-row"><span>{tr(ctx, "Link prefetch")}</span><strong>{ctx.prefetch_label}</strong></div>
 			</div>
 		</aside>
 		</div>

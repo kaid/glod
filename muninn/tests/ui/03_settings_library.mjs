@@ -1,11 +1,10 @@
-	// Settings: edit display name + bio, then check the profile page.
+	// Settings: edit display name + bio.
 	await goto(base + '/workspace/account');
 	await wait(`!!document.querySelector('form[action="/workspace/account"] input[name="display_name"]') && !!document.querySelector('input[name="current_password"]')`);
 	await waitForScript('/interactions.js');
 	await assertLazyScripts(['/interactions.js'], 'account');
 	assert(await ev(`document.querySelectorAll('.settings-card .settings-actions').length === 4 && !Array.from(document.querySelectorAll('.settings-actions')).some(a => a.closest('.settings-card') === null)`), 'account actions should live inside their cards');
 	assert(await ev(`!!document.querySelector('input[name="email"]') && document.querySelectorAll('input[name^="notify_"]').length === 4`), 'account page should expose email and notification preference controls');
-	assert(await ev(`(() => { const a = document.querySelector('.settings-actions a'); return a?.getAttribute('href') === '/u/ada'; })()`), 'View profile link should point at the resolved username route');
 	await shot('account_settings');
 	await ev(`(() => {
 		const name = document.querySelector('input[name="display_name"]');
@@ -16,27 +15,8 @@
 	})()`);
 	await wait(`location.pathname === '/workspace/account' && !!document.querySelector('.settings-saved')`, 10000);
 	await wait(`Array.from(document.querySelectorAll('.andvari-toast')).some(t => t.textContent === 'Profile saved.')`, 4000);
-	// Headless Chromium occasionally restarts a fresh navigation; wait for a stable
-	// document and retry if the first attempt is superseded.
-	await sleep(400);
-	for (let attempt = 0; attempt < 4; attempt++) {
-		await goto(base + '/u/ada');
-		try {
-			await wait(`document.readyState === 'complete' && location.pathname === '/u/ada' && document.querySelector('.profile-name')?.textContent === 'Ada L.'`, 7000);
-			const origin = await ev('performance.timeOrigin');
-			await sleep(350);
-			if (origin === await ev('performance.timeOrigin')) break;
-		} catch (err) {
-			if (attempt === 3) {
-				console.log('PROFILE FAIL', await ev(`JSON.stringify({loc:location.href, rs:document.readyState, name:document.querySelector('.profile-name')?.textContent, body:document.body.innerText.slice(0,120)})`));
-				throw err;
-			}
-		}
-		await sleep(400);
-	}
-	assert.equal(await ev(`document.querySelector('.profile-bio')?.textContent`), 'Writing about compilers and stories.');
-	await shot('profile');
-
+	assert.equal(await ev(`document.querySelector('input[name="display_name"]')?.value`), 'Ada L.');
+	assert.equal(await ev(`document.querySelector('textarea[name="bio"]')?.value`), 'Writing about compilers and stories.');
 	// Draft library filters and trash/restore: make a draft, trash it, restore it.
 	await goto(base + '/workspace/write');
 	await stableEditor();

@@ -13,6 +13,7 @@ Tag_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items: []Tag_Item,
 	empty: bool,
 	q_value: string,
@@ -56,7 +57,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{items = items, q_value = q, filtered = len(q) > 0, error = hg.load_form_error(req), flash_text = flash, total = len(tags), current_href = app.admin_tags_href(q)}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
 	ctx.q_value = props.q_value
@@ -117,7 +123,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap tags-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<h1 class="admin-title">Tags</h1>
+				<h1 class="admin-title">{tr(ctx, "Tags")}</h1>
 				<p class="admin-sub">Rename, merge, or clean up topic tags across stories.</p>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
@@ -130,14 +136,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<form class="tag-search-form" method="GET" action="/workspace/tags">
 			<div class="tag-search-field">
-				<SearchInput name="q" value={ctx.q_value} placeholder="Search tags…" aria_label="Search tags" input_class="tag-search-input" button_class="tag-search-btn" extra_class="tag-search-group" />
+				<SearchInput name="q" value={ctx.q_value} placeholder={tr(ctx, "Search tags…")} aria_label="Search tags" input_class="tag-search-input" button_class="tag-search-btn" extra_class="tag-search-group" />
 			</div>
 			{#if ctx.filtered}
-				<a class="tag-search-clear" href="/workspace/tags">Clear</a>
+				<a class="tag-search-clear" href="/workspace/tags">{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.empty}
-			<EmptyState title="No tags match this search." description="Try a different search or clear the filter." extra_class="admin-empty is-compact" />
+			<EmptyState title={tr(ctx, "No tags match this search.")} description={tr(ctx, "Try a different search or clear the filter.")} extra_class="admin-empty is-compact" />
 		{/if}
 		<div class="tag-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -146,7 +152,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<h2 class="admin-tag-name">#<span>{item.name}</span></h2>
 						<span class="tag-slug">{item.slug}</span>
 						<span class="admin-tag-count">{item.count_text}</span>
-						<a class="tag-view-link" href={item.view_href}>View →</a>
+						<a class="tag-view-link" href={item.view_href}>{tr(ctx, "View →")}</a>
 					</div>
 					<div class="tag-actions">
 						<form class="tag-inline tag-rename-form" method="POST" action="/workspace/tags">
@@ -159,14 +165,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<input type="hidden" name="tag_id" value={item.id_raw} />
 							<input type="hidden" name="return_href" value={ctx.current_href} />
 							<input type="hidden" name="intent" value="merge" />
-							<InputGroup name="target_slug" placeholder="Merge into slug…" aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="admin-tag-btn" />
+							<InputGroup name="target_slug" placeholder={tr(ctx, "Merge into slug…")} aria_label="Merge target slug" required="true" button_label="Merge" input_class="tag-input" button_class="admin-tag-btn" />
 						</form>
 						{#if !item.in_use}
 							<form class="tag-inline" method="POST" action="/workspace/tags">
 								<input type="hidden" name="tag_id" value={item.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
 								<input type="hidden" name="intent" value="delete" />
-								<Button label="Delete" variant="ghost" size="sm" extra_class="admin-tag-btn tag-btn-danger" type="submit" />
+								<Button label={tr(ctx, "Delete")} variant="ghost" size="sm" extra_class="admin-tag-btn tag-btn-danger" type="submit" />
 							</form>
 						{/if}
 					</div>
@@ -174,7 +180,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<input type="hidden" name="tag_id" value={item.id_raw} />
 						<input type="hidden" name="return_href" value={ctx.current_href} />
 						<input type="hidden" name="intent" value="describe" />
-						<InputGroup name="description" value={item.description} maxlength="240" placeholder="Describe this topic for its public page…" aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="admin-tag-btn" />
+						<InputGroup name="description" value={item.description} maxlength="240" placeholder={tr(ctx, "Describe this topic for its public page…")} aria_label="Tag description" button_label="Save description" input_class="tag-desc-input" button_class="admin-tag-btn" />
 					</form>
 				</article>
 			{/each}

@@ -17,6 +17,7 @@ Story_Presence_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	error:   string,
 	stories: []Story_Presence_Item,
 }
@@ -48,7 +49,12 @@ join_names :: proc(people: []app.Presence_Person) -> string {
 	return strings.to_string(b)
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	uid, uok := app.parse_i64(props.uid)
 	if !uok || uid <= 0 {
 		ctx.error = "Presence unavailable."

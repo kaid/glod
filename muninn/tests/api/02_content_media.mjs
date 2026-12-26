@@ -222,11 +222,12 @@
 	assert.equal(profileSave.res.headers.get('location'), '/workspace/account?saved=1');
 	let savedPage = await (await fetch(base + '/workspace/account?saved=1', { headers: { Cookie: ada } })).text();
 	assert(savedPage.includes('Profile saved.'));
-	let profilePage = await (await fetch(base + '/u/ada')).text();
-	assert(profilePage.includes('Ada L.'));
-	assert(profilePage.includes('Writing about compilers and stories.'));
-	assert(profilePage.includes('data-slot="avatar"'), 'avatar component rendered on profile');
-	assert(profilePage.includes(upJson.url));
+	assert(savedPage.includes('value="Ada L."'));
+	assert(savedPage.includes('Writing about compilers and stories.'));
+	assert(savedPage.includes(upJson.url));
+	const retiredProfile = await fetch(base + '/u/ada', { redirect: 'manual' });
+	assert.equal(retiredProfile.status, 301, 'public profile route is retired');
+	assert.equal(retiredProfile.headers.get('location'), '/');
 	let profileBad = await postForm('/workspace/account', { display_name: '', bio: '', avatar: '' }, ada);
 	assert.equal(profileBad.status, 400);
 	assert.match(profileBad.text, /Display name cannot be empty/);

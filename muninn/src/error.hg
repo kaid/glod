@@ -1,6 +1,7 @@
 <script lang="odin">
 import app "muninn:lib"
 State :: struct {
+	locale: string,
 	status:     int,
 	message:    string,
 	home_class: string,
@@ -11,7 +12,12 @@ Props :: struct {
 	message: string,
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.status = props.status
 	ctx.message = props.message
 	ctx.home_class = app.button_classes_by_name("default", "default", "")
@@ -19,10 +25,10 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="error-page">
-		<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Something went wrong</span>
+		<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "Something went wrong")}</span>
 		<h1 class="error-status">{ctx.status}</h1>
 		<p class="error-message">{ctx.message}</p>
-		<a class={ctx.home_class} href="/">Back to home</a>
+		<a class={ctx.home_class} href="/">{tr(ctx, "Back to home")}</a>
 	</div>
 </template>
 

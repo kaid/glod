@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	themes:       []app.Theme_Admin_Row,
 	activated:    bool,
 	error:        string,
@@ -24,7 +25,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.themes = props.themes
 	ctx.activated = props.activated
 	ctx.error = props.error
@@ -58,15 +64,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-settings-page">
 		<header class="admin-settings-head">
-			<span class="admin-settings-kicker">Settings · Themes</span>
+			<span class="admin-settings-kicker">{tr(ctx, "Settings · Themes")}</span>
 			<h1 class="admin-settings-title">Public themes</h1>
 			<p class="admin-settings-sub">Themes are compiled into this binary from built-in packages or compile-time extensions. Activate one for the public site.</p>
 		</header>
 		{#if ctx.activated}
-			<Alert title="Theme activated" description="The public site now uses the selected theme." extra_class="admin-settings-saved" />
+			<Alert title={tr(ctx, "Theme activated")} description={tr(ctx, "The public site now uses the selected theme.")} extra_class="admin-settings-saved" />
 		{/if}
 		{#if len(ctx.error) > 0}
-			<Alert variant="destructive" title="Could not update themes" description={ctx.error} extra_class="admin-settings-error" />
+			<Alert variant="destructive" title={tr(ctx, "Could not update themes")} description={ctx.error} extra_class="admin-settings-error" />
 		{/if}
 		<div class="admin-themes-list">
 			{#each ctx.themes as t (t.slug)}
@@ -76,8 +82,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<h2 class="admin-theme-name">{t.name}</h2>
 							<code class="admin-theme-slug">{t.slug}</code>
 							<span class="admin-theme-version">{t.version}</span>
-							{#if t.active}<span class="admin-theme-badge is-active">Active</span>{/if}
-							{#if t.builtin}<span class="admin-theme-badge">Built-in</span>{:else}<span class="admin-theme-badge">Compiled</span>{/if}
+							{#if t.active}<span class="admin-theme-badge is-active">{tr(ctx, "Active")}</span>{/if}
+							{#if t.builtin}<span class="admin-theme-badge">{tr(ctx, "Built-in")}</span>{:else}<span class="admin-theme-badge">{tr(ctx, "Compiled")}</span>{/if}
 						</div>
 						<p class="admin-theme-desc">{t.description}</p>
 					</div>
@@ -86,7 +92,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<form method="POST" action="/workspace/settings/themes" data-ui-id="theme.activate" data-ui-context="slug={t.slug}">
 								<input type="hidden" name="intent" value="activate" />
 								<input type="hidden" name="slug" value={t.slug} />
-								<Button label="Activate" variant="default" size="sm" type="submit" />
+								<Button label={tr(ctx, "Activate")} variant="default" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>

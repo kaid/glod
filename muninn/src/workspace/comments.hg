@@ -19,6 +19,7 @@ Comment_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items:         []Comment_Item,
 	empty:         bool,
 	empty_title:   string,
@@ -170,7 +171,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
 	ctx.error = props.error
@@ -266,8 +272,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<h1 class="admin-title">Comments</h1>
-				<p class="admin-sub">Moderate responses across every story.</p>
+				<h1 class="admin-title">{tr(ctx, "Comments")}</h1>
+				<p class="admin-sub">{tr(ctx, "Moderate responses across every story.")}</p>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
@@ -281,25 +287,25 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="admin-comments-note" role="status">Comments are disabled site-wide. Existing comments can still be moderated; enable comments in General settings to reopen responses.</div>
 		{/if}
 		<form class="comment-filter-form" method="GET" action="/workspace/comments">
-			<Label text="Status" for_id="comment-filter-status" extra_class="sr-only" />
-			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." extra_class="comment-status-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All statuses</div>
-				<div data-combobox-item="1" data-value="visible" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Visible</div>
-				<div data-combobox-item="1" data-value="hidden" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Hidden</div>
+			<Label text={tr(ctx, "Status")} for_id="comment-filter-status" extra_class="sr-only" />
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder={tr(ctx, "All statuses")} search_placeholder="Search statuses…" empty_text="No status found." extra_class="comment-status-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All statuses")}</div>
+				<div data-combobox-item="1" data-value="visible" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Visible")}</div>
+				<div data-combobox-item="1" data-value="hidden" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Hidden")}</div>
 			</Combobox>
-			<Label text="Search comments" for_id="comment-filter-q" extra_class="sr-only" />
-			<Input id="comment-filter-q" name="q" value={ctx.q_value} placeholder="Search comment text…" extra_class="comment-filter-input comment-filter-q" />
+			<Label text={tr(ctx, "Search comments")} for_id="comment-filter-q" extra_class="sr-only" />
+			<Input id="comment-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search comment text…")} extra_class="comment-filter-input comment-filter-q" />
 			<Label text="Author" for_id="comment-filter-author" extra_class="sr-only" />
 			<Input id="comment-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="comment-filter-input" />
-			<Button label="Filter" variant="ghost" size="sm" extra_class="comment-filter-submit" type="submit" />
+			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="comment-filter-submit" type="submit" />
 			{#if ctx.has_filters}
-				<a class="comment-filter-clear" href="/workspace/comments">Clear</a>
+				<a class="comment-filter-clear" href="/workspace/comments">{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="comment-filter-chips" aria-label="Active filters">
+			<div class="comment-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.status_value) > 0}
-					<a class="comment-filter-chip" href={ctx.clear_status_href}><span>Status: <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="comment-filter-chip" href={ctx.clear_status_href}><span>{tr(ctx, "Status:")} <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.q_value) > 0}
 					<a class="comment-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
@@ -313,10 +319,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="comment_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
+				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<Button label="Hide selected" variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide" />
-				<Button label="Unhide selected" variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide" />
+				<Button label={tr(ctx, "Hide selected")} variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide" />
+				<Button label={tr(ctx, "Unhide selected")} variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -330,7 +336,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<div class="admin-comment-meta flex items-center gap-2 flex-wrap">
 							<Badge label={item.status} variant={item.badge_variant} extra_class="status-badge" />
 							<a class="admin-comment-author" href={item.author_href}>{item.author_name}</a>
-							<span class="comment-on text-muted-foreground">on</span>
+							<span class="comment-on text-muted-foreground">{tr(ctx, "on")}</span>
 							<a class="comment-story" href={item.story_href}>{item.story_title}</a>
 							<span class="admin-comment-date text-muted-foreground">{item.date}</span>
 						</div>

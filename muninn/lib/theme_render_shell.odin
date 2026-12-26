@@ -348,7 +348,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 		return true
 	}
 	b := strings.builder_make()
-	strings.write_string(&b, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>")
+	strings.write_string(&b, "<!doctype html><html lang=\"")
+	strings.write_string(&b, site_locale())
+	strings.write_string(&b, "\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>")
 	strings.write_string(&b, xml_title)
 	strings.write_string(&b, "</title>")
 	if len(desc) > 0 {
@@ -508,14 +510,6 @@ theme_handle_request :: proc(req: ^server.Request, res: ^server.Response) -> boo
 		slots["comments"] = comments_html
 		extra := "slot:clap slot:bookmark slot:comments slot:comments-form"
 		return theme_render_html(req, res, theme_slug, "story", root, title, desc, canonical, slots, extra, params[:])
-	}
-	if strings.has_prefix(path, "/u/") && strings.count(path, "/") == 2 {
-		params := [1]hg.Param{hg.Param{name = "username", value = theme_url_decode(path[len("/u/"):])}}
-		root, title, desc, ok := theme_profile_root(req, uid)
-		if !ok do return false
-		page := get_value_path(root, "page")
-		canonical := value_to_string(obj_field(page, "canonical"))
-		return theme_render_html(req, res, theme_slug, "profile", root, title, desc, canonical, nil, "", params[:])
 	}
 	if strings.has_prefix(path, "/tag/") && strings.count(path, "/") == 2 {
 		params := [1]hg.Param{hg.Param{name = "slug", value = theme_url_decode(path[len("/tag/"):])}}

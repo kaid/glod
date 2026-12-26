@@ -16,6 +16,7 @@ Diff_Option :: struct {
 }
 
 State :: struct {
+	locale: string,
 	found:       bool,
 	error:       string,
 	story_title: string,
@@ -139,7 +140,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.found = props.found
 	ctx.error = props.error
 	ctx.story_title = props.story_title
@@ -160,8 +166,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap diff-wrap">
-		<a class="admin-back" href={ctx.back_href}>← Revision history</a>
-		<h1 class="admin-title">Compare revisions</h1>
+		<a class="admin-back" href={ctx.back_href}>{tr(ctx, "← Revision history")}</a>
+		<h1 class="admin-title">{tr(ctx, "Compare revisions")}</h1>
 		<p class="admin-sub">{ctx.story_title}</p>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
@@ -169,26 +175,26 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.found && len(ctx.error) == 0}
 			<div class="diff-head">
 				<div class="diff-side diff-side-old">
-					<span class="diff-side-label">From</span>
+					<span class="diff-side-label">{tr(ctx, "From")}</span>
 					<span class="diff-side-value">{ctx.from_label}</span>
 				</div>
-				<span class="diff-arrow">→</span>
+				<span class="diff-arrow">{tr(ctx, "→")}</span>
 				<div class="diff-side diff-side-new">
-					<span class="diff-side-label">To</span>
+					<span class="diff-side-label">{tr(ctx, "To")}</span>
 					<span class="diff-side-value">{ctx.to_label}</span>
 				</div>
 			</div>
 			<form class="diff-controls" method="GET" action={ctx.form_action}>
 				<input type="hidden" name="from" value={ctx.from_value} />
-				<label class="diff-controls-label" for="diff-to">Compare with</label>
+				<label class="diff-controls-label" for="diff-to">{tr(ctx, "Compare with")}</label>
 				<div class="diff-select-wrap">
-					<Select id="diff-to" name="to" value={ctx.to_value} label={ctx.to_label} placeholder="Current draft">
+					<Select id="diff-to" name="to" value={ctx.to_value} label={ctx.to_label} placeholder={tr(ctx, "Current draft")}>
 						{#each ctx.to_options as opt (opt.value)}
 							<SelectItem value={opt.value} selected={opt.selected}>{opt.label}</SelectItem>
 						{/each}
 					</Select>
 				</div>
-				<Button label="Update diff" variant="ghost" size="sm" extra_class="diff-apply" type="submit" />
+				<Button label={tr(ctx, "Update diff")} variant="ghost" size="sm" extra_class="diff-apply" type="submit" />
 			</form>
 			{#each ctx.sections as section (section.label)}
 				<section class="diff-section">

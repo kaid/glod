@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	site_name: string,
 	base_url:  string,
 	staff_count: int,
@@ -36,7 +37,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.site_name = props.site_name
 	ctx.base_url = props.base_url
 	ctx.staff_count = props.staff_count
@@ -54,50 +60,50 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-settings-page">
 		<header class="admin-settings-head">
-			<span class="admin-settings-kicker">Workspace</span>
-			<h1 class="admin-settings-title">Settings</h1>
+			<span class="admin-settings-kicker">{tr(ctx, "Workspace")}</span>
+			<h1 class="admin-settings-title">{tr(ctx, "Settings")}</h1>
 			<p class="admin-settings-sub">{ctx.settings_sub}</p>
 		</header>
 		<div class="admin-settings-grid">
 			<a class="admin-settings-card" href="/workspace/settings/general">
-				<span class="admin-settings-card-kicker">General</span>
-				<h2 class="admin-settings-card-title">Site basics</h2>
+				<span class="admin-settings-card-kicker">{tr(ctx, "General")}</span>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Site basics")}</h2>
 				<p class="admin-settings-card-desc">Publication name, tagline, description and canonical base URL.</p>
 				<dl class="admin-settings-facts">
-					<div><dt>Site name</dt><dd>{ctx.site_name}</dd></div>
-					<div><dt>Base URL</dt><dd>{ctx.base_url}</dd></div>
+					<div><dt>{tr(ctx, "Site name")}</dt><dd>{ctx.site_name}</dd></div>
+					<div><dt>{tr(ctx, "Base URL")}</dt><dd>{ctx.base_url}</dd></div>
 				</dl>
-				<span class="admin-settings-card-link">Edit site basics →</span>
+				<span class="admin-settings-card-link">{tr(ctx, "Edit site basics →")}</span>
 			</a>
 			<a class="admin-settings-card" href="/workspace/settings/collaboration">
-				<span class="admin-settings-card-kicker">Collaboration</span>
-				<h2 class="admin-settings-card-title">Staff & roles</h2>
-				<p class="admin-settings-card-desc">Admin, editor and author access, plus password resets.</p>
+				<span class="admin-settings-card-kicker">{tr(ctx, "Collaboration")}</span>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Staff & roles")}</h2>
+				<p class="admin-settings-card-desc">{tr(ctx, "Admin, editor and author access, plus password resets.")}</p>
 				<dl class="admin-settings-facts">
-					<div><dt>Staff accounts</dt><dd>{ctx.staff_count}</dd></div>
-					<div><dt>Stories</dt><dd>{ctx.story_count}</dd></div>
+					<div><dt>{tr(ctx, "Staff accounts")}</dt><dd>{ctx.staff_count}</dd></div>
+					<div><dt>{tr(ctx, "Stories")}</dt><dd>{ctx.story_count}</dd></div>
 				</dl>
-				<span class="admin-settings-card-link">Manage staff →</span>
+				<span class="admin-settings-card-link">{tr(ctx, "Manage staff →")}</span>
 			</a>
 			<a class="admin-settings-card" href="/workspace/settings/advanced">
-				<span class="admin-settings-card-kicker">Advanced</span>
-				<h2 class="admin-settings-card-title">Runtime & storage</h2>
-				<p class="admin-settings-card-desc">Database, uploads, media backend and health checks.</p>
+				<span class="admin-settings-card-kicker">{tr(ctx, "Advanced")}</span>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Runtime & storage")}</h2>
+				<p class="admin-settings-card-desc">{tr(ctx, "Database, uploads, media backend and health checks.")}</p>
 				<dl class="admin-settings-facts">
-					<div><dt>Media storage</dt><dd>Filesystem, S3-compatible or QingStor</dd></div>
-					<div><dt>Health</dt><dd>/healthz</dd></div>
+					<div><dt>{tr(ctx, "Media storage")}</dt><dd>{tr(ctx, "Filesystem, S3-compatible or QingStor")}</dd></div>
+					<div><dt>{tr(ctx, "Health")}</dt><dd>/healthz</dd></div>
 				</dl>
-				<span class="admin-settings-card-link">View runtime →</span>
+				<span class="admin-settings-card-link">{tr(ctx, "View runtime →")}</span>
 			</a>
 			<a class="admin-settings-card" href="/workspace/settings/themes">
-				<span class="admin-settings-card-kicker">Themes</span>
+				<span class="admin-settings-card-kicker">{tr(ctx, "Themes")}</span>
 				<h2 class="admin-settings-card-title">Public appearance</h2>
-				<p class="admin-settings-card-desc">Activate a built-in or compile-time theme.</p>
+				<p class="admin-settings-card-desc">{tr(ctx, "Activate a built-in or compile-time theme.")}</p>
 				<dl class="admin-settings-facts">
-					<div><dt>Active theme</dt><dd>{ctx.active_theme}</dd></div>
-					<div><dt>Available</dt><dd>{ctx.theme_count}</dd></div>
+					<div><dt>{tr(ctx, "Active theme")}</dt><dd>{ctx.active_theme}</dd></div>
+					<div><dt>{tr(ctx, "Available")}</dt><dd>{ctx.theme_count}</dd></div>
 				</dl>
-				<span class="admin-settings-card-link">Manage themes →</span>
+				<span class="admin-settings-card-link">{tr(ctx, "Manage themes →")}</span>
 			</a>
 		</div>
 	</div>

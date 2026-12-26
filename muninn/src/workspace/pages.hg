@@ -16,6 +16,7 @@ Page_Row :: struct {
 }
 
 State :: struct {
+	locale: string,
 	editing:         bool,
 	is_new:          bool,
 	id_raw:          string,
@@ -127,7 +128,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{pages = rows, flash = flash, error = error_text}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.editing = props.editing
 	ctx.is_new = props.is_new
 	ctx.id_raw = props.id_raw
@@ -197,12 +203,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if !ctx.editing}
 			<header class="stories-head">
 				<div>
-					<span class="stories-kicker">Content</span>
-					<h1 class="stories-title">Pages</h1>
-					<p class="stories-sub">Standalone pages such as <code>manifest</code>, About, and Contact. The page with slug <code>manifest</code> supplies the Manifesto section on the home page.</p>
+					<span class="stories-kicker">{tr(ctx, "Content")}</span>
+					<h1 class="stories-title">{tr(ctx, "Pages")}</h1>
+					<p class="stories-sub">{tr(ctx, "Standalone pages such as")} <code>manifest</code>, About, and Contact. The page with slug <code>manifest</code> {tr(ctx, "supplies the Manifesto section on the home page.")}</p>
 				</div>
 				<div class="stories-head-actions">
-					<Button label="New page" href="/workspace/pages?id=new" />
+					<Button label={tr(ctx, "New page")} href="/workspace/pages?id=new" />
 				</div>
 			</header>
 			{#if len(ctx.error) > 0}
@@ -212,7 +218,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="admin-flash" role="status">{ctx.flash}</div>
 			{/if}
 			{#if len(ctx.pages) == 0}
-				<EmptyState title="No pages yet" description="Create a page with slug manifest to populate the home page Manifesto section." action_label="New page" action_href="/workspace/pages?id=new" />
+				<EmptyState title={tr(ctx, "No pages yet")} description={tr(ctx, "Create a page with slug manifest to populate the home page Manifesto section.")} action_label="New page" action_href="/workspace/pages?id=new" />
 			{:else}
 				<div class="stories-list story-list">
 					{#each ctx.pages as p (p.id_raw)}
@@ -220,7 +226,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<div class="stories-main story-main">
 								<div class="stories-meta story-meta">
 									<span class={p.status_class}>{p.status}</span>
-									{#if p.is_manifest}<span class="status-badge status-pinned">Manifesto</span>{/if}
+									{#if p.is_manifest}<span class="status-badge status-pinned">{tr(ctx, "Manifesto")}</span>{/if}
 									<span class="story-date pages-slug">{p.slug}</span>
 									<span class="story-date">{p.updated}</span>
 								</div>
@@ -233,24 +239,24 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							</div>
 							<div class="story-actions">
 								<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
-									<Button label="Edit" href={p.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
+									<Button label={tr(ctx, "Edit")} href={p.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{#if p.is_published}
 										<Button label="View ↗" href={p.public_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{/if}
-									<Button label="Delete page" variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw} />
+									<Button label={tr(ctx, "Delete page")} variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw} />
 								</Dropdown>
 							</div>
 						</article>
 					{/each}
 				</div>
 			{/if}
-			<Dialog id="page-delete-dialog" title="Delete page?" close_label="Close delete dialog">
-				<p class="confirm-copy">This permanently removes the page and its public route. This cannot be undone.</p>
+			<Dialog id="page-delete-dialog" title={tr(ctx, "Delete page?")} close_label={tr(ctx, "Close delete dialog")}>
+				<p class="confirm-copy">{tr(ctx, "This permanently removes the page and its public route. This cannot be undone.")}</p>
 				<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
 					<input type="hidden" name="id" value="" data-confirm-id="1" />
 					<input type="hidden" name="intent" value="delete" />
-					<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
-					<Button label="Delete page" variant="destructive" size="sm" type="submit" />
+					<Button label={tr(ctx, "Cancel")} variant="ghost" size="sm" type="button" data-dialog-close="1" />
+					<Button label={tr(ctx, "Delete page")} variant="destructive" size="sm" type="submit" />
 				</form>
 			</Dialog>
 		{:else}
@@ -264,73 +270,73 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<form method="POST" action="/workspace/pages" class="editor-form" data-editor-form="1" data-editor-autosave="off" data-ui-id="page.editor.form">
 					<input type="hidden" name="id" value={ctx.id_raw} />
 					<div class="editor-topbar">
-						<a class="editor-back icon-button" href="/workspace/pages" data-ui-id="page.editor.back"><Icon name="arrow-left" size="sm" /><span>Pages</span></a>
+						<a class="editor-back icon-button" href="/workspace/pages" data-ui-id="page.editor.back"><Icon name="arrow-left" size="sm" /><span>{tr(ctx, "Pages")}</span></a>
 						<span class="editor-status" data-save-status="1">{ctx.status_note}</span>
 						<span class="editor-words" data-word-count="1"></span>
 						<div class="editor-actions">
 							{#if ctx.is_published}
-								<a class={ctx.secondary_class} href={ctx.public_href} target="_blank" rel="noopener">View page ↗</a>
+								<a class={ctx.secondary_class} href={ctx.public_href} target="_blank" rel="noopener">{tr(ctx, "View page ↗")}</a>
 							{/if}
-							<Button label="Save draft" variant="outline" size="default" type="submit" name="intent" value="save_draft" data-ui-id="page.editor.save" />
+							<Button label={tr(ctx, "Save draft")} variant="outline" size="default" type="submit" name="intent" value="save_draft" data-ui-id="page.editor.save" />
 							<Button label={ctx.publish_label} variant="default" size="default" type="submit" name="intent" value="publish" data-ui-id="page.editor.publish" />
 							{#if !ctx.is_new}
-								<button class="editor-icon-btn page-delete-trigger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={ctx.id_raw} title="Delete page" aria-label="Delete page"><Icon name="trash" size="sm" /></button>
+								<button class="editor-icon-btn page-delete-trigger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={ctx.id_raw} title={tr(ctx, "Delete page")} aria-label={tr(ctx, "Delete page")}><Icon name="trash" size="sm" /></button>
 							{/if}
 						</div>
 					</div>
-					<Input extra_class="editor-title" name="title" placeholder="Title" autocomplete="off" value={ctx.title} />
-					<Input extra_class="editor-subtitle" name="excerpt" placeholder="Short summary or dek" autocomplete="off" value={ctx.excerpt} />
+					<Input extra_class="editor-title" name="title" placeholder={tr(ctx, "Title")} autocomplete="off" value={ctx.title} />
+					<Input extra_class="editor-subtitle" name="excerpt" placeholder={tr(ctx, "Short summary or dek")} autocomplete="off" value={ctx.excerpt} />
 					<div class="editor-meta-row">
-						<label class="editor-tags-label" for="page-slug">Slug</label>
+						<label class="editor-tags-label" for="page-slug">{tr(ctx, "Slug")}</label>
 						<div class="editor-page-slug-wrap">
 							<Input extra_class="editor-page-slug" id="page-slug" name="slug" value={ctx.slug} placeholder="manifest" required="required" autocomplete="off" />
 							<span class="editor-page-url"><span>/p/</span><span data-slug-preview="1">{ctx.slug_preview}</span></span>
 						</div>
 						<div class="editor-history-actions">
-							<button class="editor-icon-btn" type="button" data-editor-undo="1" disabled="disabled" aria-label="Undo" title="Undo (⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#undo"></use></svg></button>
-							<button class="editor-icon-btn" type="button" data-editor-redo="1" disabled="disabled" aria-label="Redo" title="Redo (⇧⌘Z)"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#redo"></use></svg></button>
+							<button class="editor-icon-btn" type="button" data-editor-undo="1" disabled="disabled" aria-label={tr(ctx, "Undo")} title={tr(ctx, "Undo (⌘Z)")}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#undo"></use></svg></button>
+							<button class="editor-icon-btn" type="button" data-editor-redo="1" disabled="disabled" aria-label={tr(ctx, "Redo")} title={tr(ctx, "Redo (⇧⌘Z)")}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#redo"></use></svg></button>
 						</div>
 					</div>
 					<Input extra_class="is-hidden" type="file" accept="image/*" data-image-input="1" />
 					<Textarea extra_class="editor-source" name="body" hidden="hidden" data-editor-source="1" value={ctx.body} />
-					<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder="Write the page..."></div>
+					<div class="editor-wysiwyg" contenteditable="true" role="textbox" aria-multiline="true" data-editor-content="1" data-placeholder={tr(ctx, "Write the page...")}></div>
 					<div class="slash-menu is-hidden" data-slash-menu="1">
-						<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>Heading</span></button>
-						<button class="slash-item" type="button" data-slash="h3"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading3"></use></svg><span>Subheading</span></button>
+						<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>{tr(ctx, "Heading")}</span></button>
+						<button class="slash-item" type="button" data-slash="h3"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading3"></use></svg><span>{tr(ctx, "Subheading")}</span></button>
 						<button class="slash-item" type="button" data-slash="quote"><svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"></use></svg><span>Quote</span></button>
-						<button class="slash-item" type="button" data-slash="code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code-block"></use></svg><span>Code block</span></button>
-						<button class="slash-item" type="button" data-slash="ul"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg><span>Bullet list</span></button>
-						<button class="slash-item" type="button" data-slash="ol"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-ordered"></use></svg><span>Numbered list</span></button>
-						<button class="slash-item" type="button" data-slash="hr"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"></use></svg><span>Divider</span></button>
-						<button class="slash-item" type="button" data-slash="image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image"></use></svg><span>Image</span></button>
+						<button class="slash-item" type="button" data-slash="code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code-block"></use></svg><span>{tr(ctx, "Code block")}</span></button>
+						<button class="slash-item" type="button" data-slash="ul"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg><span>{tr(ctx, "Bullet list")}</span></button>
+						<button class="slash-item" type="button" data-slash="ol"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-ordered"></use></svg><span>{tr(ctx, "Numbered list")}</span></button>
+						<button class="slash-item" type="button" data-slash="hr"><svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"></use></svg><span>{tr(ctx, "Divider")}</span></button>
+						<button class="slash-item" type="button" data-slash="image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#image"></use></svg><span>{tr(ctx, "Image")}</span></button>
 					</div>
 					<div class="selection-toolbar is-hidden" data-selection-toolbar="1">
-						<button type="button" data-sel="bold" title="Bold" aria-label="Bold"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bold"></use></svg></button>
-						<button type="button" data-sel="italic" title="Italic" aria-label="Italic"><svg class="icon" aria-hidden="true"><use href="/icons.svg#italic"></use></svg></button>
-						<button type="button" data-sel="code" title="Inline code" aria-label="Inline code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code"></use></svg></button>
-						<button type="button" data-sel="link" title="Link" aria-label="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
+						<button type="button" data-sel="bold" title={tr(ctx, "Bold")} aria-label={tr(ctx, "Bold")}><svg class="icon" aria-hidden="true"><use href="/icons.svg#bold"></use></svg></button>
+						<button type="button" data-sel="italic" title={tr(ctx, "Italic")} aria-label={tr(ctx, "Italic")}><svg class="icon" aria-hidden="true"><use href="/icons.svg#italic"></use></svg></button>
+						<button type="button" data-sel="code" title={tr(ctx, "Inline code")} aria-label={tr(ctx, "Inline code")}><svg class="icon" aria-hidden="true"><use href="/icons.svg#code"></use></svg></button>
+						<button type="button" data-sel="link" title={tr(ctx, "Link")} aria-label={tr(ctx, "Link")}><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
 					</div>
 					<div class="link-popover is-hidden" data-link-popover="1">
 						<Input extra_class="link-input" data-link-url="1" placeholder="https://…" />
-						<button type="button" data-link-apply="1">Apply</button>
-						<button type="button" data-link-remove="1">Remove</button>
+						<button type="button" data-link-apply="1">{tr(ctx, "Apply")}</button>
+						<button type="button" data-link-remove="1">{tr(ctx, "Remove")}</button>
 					</div>
 					<div class="image-toolbar is-hidden" data-image-toolbar="1">
-						<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>Alt</span></button>
+						<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>{tr(ctx, "Alt")}</span></button>
 						<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>Replace</span></button>
-						<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>Remove</span></button>
+						<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>{tr(ctx, "Remove")}</span></button>
 					</div>
 					<div class="editor-footer">
 						<span class="editor-hint">Saved when you publish or save draft. Formatting and images use the same editor as stories.</span>
 					</div>
 				</form>
-				<Dialog id="page-delete-dialog" title="Delete page?" close_label="Close delete dialog">
-					<p class="confirm-copy">This permanently removes the page and its public route. This cannot be undone.</p>
+				<Dialog id="page-delete-dialog" title={tr(ctx, "Delete page?")} close_label={tr(ctx, "Close delete dialog")}>
+					<p class="confirm-copy">{tr(ctx, "This permanently removes the page and its public route. This cannot be undone.")}</p>
 					<form slot="footer" method="POST" action="/workspace/pages" class="confirm-actions">
 						<input type="hidden" name="id" value={ctx.id_raw} data-confirm-id="1" />
 						<input type="hidden" name="intent" value="delete" />
-						<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
-						<Button label="Delete page" variant="destructive" size="sm" type="submit" />
+						<Button label={tr(ctx, "Cancel")} variant="ghost" size="sm" type="button" data-dialog-close="1" />
+						<Button label={tr(ctx, "Delete page")} variant="destructive" size="sm" type="submit" />
 					</form>
 				</Dialog>
 			</div>

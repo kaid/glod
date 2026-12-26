@@ -18,6 +18,10 @@ State :: struct {
 	themes: []app.Theme_Option,
 	theme_label: string,
 	base_url:  string,
+	locale:    string,
+	locale_label: string,
+	locale_en: bool,
+	locale_zh: bool,
 	error:     string,
 	saved:     bool,
 	submit_class: string,
@@ -40,6 +44,7 @@ Props :: struct {
 	themes: []app.Theme_Option,
 	theme_label: string,
 	base_url:  string,
+	locale:    string,
 	error:     string,
 	saved:     bool,
 }
@@ -57,10 +62,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	registration_mode := app.registration_mode()
 	public_theme := app.public_theme()
 	base_url := app.base_url()
+	locale := app.site_locale()
 	if v, has := hg.load_form_value(req, "site_name"); has do site_name = v
 	if v, has := hg.load_form_value(req, "site_tagline"); has do site_tagline = v
 	if v, has := hg.load_form_value(req, "site_description"); has do site_description = v
 	if v, has := hg.load_form_value(req, "base_url"); has do base_url = v
+	if v, has := hg.load_form_value(req, "locale"); has do locale = app.normalize_locale(v)
 	if v, has := hg.load_form_value(req, "comments_enabled"); has do comments_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "claps_enabled"); has do claps_enabled = v == "1"
 	if v, has := hg.load_form_value(req, "analytics_enabled"); has do analytics_enabled = v == "1"
@@ -87,12 +94,18 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		public_theme = public_theme,
 		themes = themes,
 		base_url = base_url,
+		locale = locale,
 		error = hg.load_form_error(req),
 		saved = hg.load_query(req, "saved") == "1",
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = props.locale
 	ctx.site_name = props.site_name
 	ctx.site_tagline = props.site_tagline
 	ctx.site_description = props.site_description
@@ -104,9 +117,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.reg_open = props.registration_mode == "open"
 	ctx.reg_invite = props.registration_mode == "invite"
 	ctx.reg_closed = props.registration_mode == "closed"
-	ctx.registration_label = "Open — anyone can create an account"
-	if ctx.reg_invite do ctx.registration_label = "Invite only — requires an invitation"
-	if ctx.reg_closed do ctx.registration_label = "Closed — no new accounts"
+	ctx.registration_label = app.tr(ctx.locale, "Open — anyone can create an account")
+	if ctx.reg_invite do ctx.registration_label = app.tr(ctx.locale, "Invite only — requires an invitation")
+	if ctx.reg_closed do ctx.registration_label = app.tr(ctx.locale, "Closed — no new accounts")
 	ctx.public_theme = props.public_theme
 	ctx.themes = props.themes
 	ctx.theme_label = ""
@@ -114,6 +127,9 @@ setup :: proc(ctx: ^State, props: Props) {
 		if opt.selected do ctx.theme_label = opt.label
 	}
 	ctx.base_url = props.base_url
+	ctx.locale_en = props.locale == "en"
+	ctx.locale_zh = props.locale == "zh-CN"
+	ctx.locale_label = app.locale_label(props.locale)
 	ctx.error = props.error
 	ctx.saved = props.saved
 	ctx.submit_class = app.button_classes_by_name("default", "default", "")
@@ -136,9 +152,10 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	prefetch_enabled := hg.form_get(&fd, "prefetch_enabled") == "1"
 	registration_mode := hg.form_get(&fd, "registration_mode")
 	public_theme := hg.form_get(&fd, "public_theme")
-	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, claps_enabled, analytics_enabled, prefetch_enabled, registration_mode, public_theme)
+	locale := hg.form_get(&fd, "locale")
+	err := app.update_site_settings(uid, site_name, base_url, site_tagline, site_description, comments_enabled, claps_enabled, analytics_enabled, prefetch_enabled, registration_mode, public_theme, locale)
 	if len(err) > 0 {
-		values := make([]server.Form_Value, 10)
+		values := make([]server.Form_Value, 11)
 		values[0] = server.Form_Value{name = "site_name", value = site_name}
 		values[1] = server.Form_Value{name = "base_url", value = base_url}
 		values[2] = server.Form_Value{name = "site_tagline", value = site_tagline}
@@ -149,6 +166,7 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 		values[7] = server.Form_Value{name = "registration_mode", value = registration_mode}
 		values[8] = server.Form_Value{name = "prefetch_enabled", value = prefetch_enabled ? "1" : "0"}
 		values[9] = server.Form_Value{name = "public_theme", value = public_theme}
+		values[10] = server.Form_Value{name = "locale", value = locale}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
 	return server.Form_Result{redirect = "/workspace/settings/general?saved=1"}
@@ -162,108 +180,121 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-settings-page">
 		<header class="admin-settings-head">
-			<span class="admin-settings-kicker">Settings · General</span>
-			<h1 class="admin-settings-title">Site basics</h1>
-			<p class="admin-settings-sub">How this publication identifies itself across pages, feeds and metadata.</p>
+			<span class="admin-settings-kicker">{tr(ctx, "Settings · General")}</span>
+			<h1 class="admin-settings-title">{tr(ctx, "Site basics")}</h1>
+			<p class="admin-settings-sub">{tr(ctx, "How this publication identifies itself across pages, feeds and metadata.")}</p>
 		</header>
 		{#if ctx.saved}
-			<Alert title="Site settings saved" description="Changes are live across the site." extra_class="admin-settings-saved" />
+			<Alert title={tr(ctx, "Site settings saved")} description={tr(ctx, "Changes are live across the site.")} extra_class="admin-settings-saved" />
 		{/if}
 		{#if len(ctx.error) > 0}
-			<Alert variant="destructive" title="Could not save settings" description={ctx.error} extra_class="admin-settings-error" />
+			<Alert variant="destructive" title={tr(ctx, "Could not save settings")} description={ctx.error} extra_class="admin-settings-error" />
 		{/if}
 		<form class="admin-settings-form" method="POST" action="/workspace/settings/general">
 			<section class="admin-settings-card">
 				<div class="admin-settings-card-head">
-					<h2 class="admin-settings-section-title">Site identity</h2>
-					<p class="admin-settings-card-sub">Displayed across the publication, feeds and metadata.</p>
+					<h2 class="admin-settings-section-title">{tr(ctx, "Site identity")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Displayed across the publication, feeds and metadata.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<Label text="Site name" for_id="admin-site-name" />
+					<Label text={tr(ctx, "Site name")} for_id="admin-site-name" />
 					<Input id="admin-site-name" name="site_name" value={ctx.site_name} required="true" placeholder="Muninn" />
-					<p class="admin-settings-hint">Shown in the header, page titles, feeds and footer.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Shown in the header, page titles, feeds and footer.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<Label text="Site tagline" for_id="admin-site-tagline" />
+					<Label text={tr(ctx, "Site tagline")} for_id="admin-site-tagline" />
 					<Input id="admin-site-tagline" name="site_tagline" value={ctx.site_tagline} placeholder="Stories worth reading" />
-					<p class="admin-settings-hint">Short line used in the footer and across sharing surfaces.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Short line used in the footer and across sharing surfaces.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<Label text="Site description" for_id="admin-site-description" />
+					<Label text={tr(ctx, "Site description")} for_id="admin-site-description" />
 					<Textarea id="admin-site-description" name="site_description" value={ctx.site_description} rows="3" placeholder="A quiet place for thoughtful stories." />
-					<p class="admin-settings-hint">Used as the homepage hero subtitle and default meta description.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Used as the homepage hero subtitle and default meta description.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<Label text="Base URL" for_id="admin-base-url" />
+					<Label text={tr(ctx, "Base URL")} for_id="admin-base-url" />
 					<Input id="admin-base-url" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
-					<p class="admin-settings-hint">Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Canonical origin used for RSS, sitemap, preview links and HTTPS security headers. Leave empty to use the request host.")}</p>
 				</div>
 			</section>
 			<section class="admin-settings-card">
 				<div class="admin-settings-card-head">
-					<h2 class="admin-settings-section-title">Front-end appearance</h2>
-					<p class="admin-settings-card-sub">Choose the visual language for the public site. The workspace always keeps its neutral admin theme.</p>
+					<h2 class="admin-settings-section-title">{tr(ctx, "Language")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Used for public pages, workspace and system messages.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<label class="admin-settings-label" for="admin-public-theme">Public theme</label>
-					<Select id="admin-public-theme" name="public_theme" value={ctx.public_theme} label={ctx.theme_label} placeholder="Choose a public theme">
+					<label class="admin-settings-label" for="admin-locale">{tr(ctx, "Site language")}</label>
+					<Select id="admin-locale" name="locale" value={ctx.locale} label={ctx.locale_label} placeholder={tr(ctx, "Choose a language")}>
+						<SelectItem value="en" selected={ctx.locale_en}>{tr(ctx, "English")}</SelectItem>
+						<SelectItem value="zh-CN" selected={ctx.locale_zh}>{tr(ctx, "简体中文")}</SelectItem>
+					</Select>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Front-end appearance")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Choose the visual language for the public site. The workspace always keeps its neutral admin theme.")}</p>
+				</div>
+				<div class="admin-settings-field">
+					<label class="admin-settings-label" for="admin-public-theme">{tr(ctx, "Public theme")}</label>
+					<Select id="admin-public-theme" name="public_theme" value={ctx.public_theme} label={ctx.theme_label} placeholder={tr(ctx, "Choose a public theme")}>
 						{#each ctx.themes as opt}
 							<SelectItem value={opt.slug} selected={opt.selected}>{opt.label}</SelectItem>
 						{/each}
 					</Select>
-					<p class="admin-settings-hint">Applies to home, story and profile pages. You can also force a theme for local testing with <code>MUNINN_PUBLIC_THEME</code>.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Applies to home, story and profile pages. You can also force a theme for local testing with")} <code>{tr(ctx, "MUNINN_PUBLIC_THEME")}</code>.</p>
 				</div>
 			</section>
 			<section class="admin-settings-card">
 				<div class="admin-settings-card-head">
-					<h2 class="admin-settings-section-title">Audience & features</h2>
-					<p class="admin-settings-card-sub">Control who can join and which reader features are active.</p>
+					<h2 class="admin-settings-section-title">{tr(ctx, "Audience & features")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Control who can join and which reader features are active.")}</p>
 				</div>
 				<div class="admin-settings-field">
-					<label class="admin-settings-label" for="admin-registration-mode">Registration</label>
-					<Select id="admin-registration-mode" name="registration_mode" value={ctx.registration_mode} label={ctx.registration_label} placeholder="Choose registration mode">
-						<SelectItem value="open" selected={ctx.reg_open}>Open — anyone can create an account</SelectItem>
-						<SelectItem value="invite" selected={ctx.reg_invite}>Invite only — requires an invitation</SelectItem>
-						<SelectItem value="closed" selected={ctx.reg_closed}>Closed — no new accounts</SelectItem>
+					<label class="admin-settings-label" for="admin-registration-mode">{tr(ctx, "Registration")}</label>
+					<Select id="admin-registration-mode" name="registration_mode" value={ctx.registration_mode} label={ctx.registration_label} placeholder={tr(ctx, "Choose registration mode")}>
+						<SelectItem value="open" selected={ctx.reg_open}>{tr(ctx, "Open — anyone can create an account")}</SelectItem>
+						<SelectItem value="invite" selected={ctx.reg_invite}>{tr(ctx, "Invite only — requires an invitation")}</SelectItem>
+						<SelectItem value="closed" selected={ctx.reg_closed}>{tr(ctx, "Closed — no new accounts")}</SelectItem>
 					</Select>
-					<p class="admin-settings-hint">Invitations are sent by email from Collaboration. Invite only requires an invitation link; Closed hides the public registration form and disables new accounts.</p>
+					<p class="admin-settings-hint">{tr(ctx, "Invitations are sent by email from Collaboration. Invite only requires an invitation link; Closed hides the public registration form and disables new accounts.")}</p>
 				</div>
 				<div class="admin-settings-toggle-row">
 					<div>
-						<Switch id="admin-comments-enabled" name="comments_enabled" value="1" checked={ctx.comments_enabled ? "1" : ""} label="Enable comments" extra_class="admin-settings-toggle" />
+						<Switch id="admin-comments-enabled" name="comments_enabled" value="1" checked={ctx.comments_enabled ? "1" : ""} label={tr(ctx, "Enable comments")} extra_class="admin-settings-toggle" />
 						<input type="hidden" name="comments_enabled" value="0" />
-						<p class="admin-settings-hint">When disabled, comment and report controls are hidden on story pages and new responses are rejected.</p>
+						<p class="admin-settings-hint">{tr(ctx, "When disabled, comment and report controls are hidden on story pages and new responses are rejected.")}</p>
 					</div>
 				</div>
 				<div class="admin-settings-toggle-row">
 					<div>
-						<Switch id="admin-claps-enabled" name="claps_enabled" value="1" checked={ctx.claps_enabled ? "1" : ""} label="Enable claps" extra_class="admin-settings-toggle" />
+						<Switch id="admin-claps-enabled" name="claps_enabled" value="1" checked={ctx.claps_enabled ? "1" : ""} label={tr(ctx, "Enable claps")} extra_class="admin-settings-toggle" />
 						<input type="hidden" name="claps_enabled" value="0" />
-						<p class="admin-settings-hint">When disabled, clap controls are hidden on story pages and new claps are rejected.</p>
+						<p class="admin-settings-hint">{tr(ctx, "When disabled, clap controls are hidden on story pages and new claps are rejected.")}</p>
 					</div>
 				</div>
 				<div class="admin-settings-toggle-row">
 					<div>
-						<Switch id="admin-analytics-enabled" name="analytics_enabled" value="1" checked={ctx.analytics_enabled ? "1" : ""} label="Enable visitor analytics" extra_class="admin-settings-toggle" />
+						<Switch id="admin-analytics-enabled" name="analytics_enabled" value="1" checked={ctx.analytics_enabled ? "1" : ""} label={tr(ctx, "Enable visitor analytics")} extra_class="admin-settings-toggle" />
 						<input type="hidden" name="analytics_enabled" value="0" />
-						<p class="admin-settings-hint">Collects coarse visitor stats (pageviews, referrers, country, device) and optional behavior events. No raw IP addresses or input values are stored.</p>
+						<p class="admin-settings-hint">{tr(ctx, "Collects coarse visitor stats (pageviews, referrers, country, device) and optional behavior events. No raw IP addresses or input values are stored.")}</p>
 					</div>
 				</div>
 				<div class="admin-settings-toggle-row">
 					<div>
-						<Switch id="admin-prefetch-enabled" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled ? "1" : ""} label="Prefetch links on hover" extra_class="admin-settings-toggle" />
+						<Switch id="admin-prefetch-enabled" name="prefetch_enabled" value="1" checked={ctx.prefetch_enabled ? "1" : ""} label={tr(ctx, "Prefetch links on hover")} extra_class="admin-settings-toggle" />
 						<input type="hidden" name="prefetch_enabled" value="0" />
-						<p class="admin-settings-hint">When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.</p>
+						<p class="admin-settings-hint">{tr(ctx, "When disabled, page navigation only loads after a click, saving bandwidth for visitors on metered or expensive connections.")}</p>
 					</div>
 				</div>
 				<div class="admin-settings-actions">
-					<Button label="Save changes" variant="default" size="default" type="submit" />
-					<a class="admin-settings-cancel" href="/workspace/settings">Back to settings</a>
+					<Button label={tr(ctx, "Save changes")} variant="default" size="default" type="submit" />
+					<a class="admin-settings-cancel" href="/workspace/settings">{tr(ctx, "Back to settings")}</a>
 				</div>
 			</section>
 			<div class="admin-settings-note">
-				<strong>Environment overrides</strong>
-				<span>Values set through <code>MUNINN_SITE_NAME</code>, <code>MUNINN_SITE_TAGLINE</code>, <code>MUNINN_SITE_DESCRIPTION</code>, <code>MUNINN_BASE_URL</code> or feature flags like <code>MUNINN_COMMENTS_ENABLED</code> / <code>MUNINN_CLAPS_ENABLED</code> / <code>MUNINN_ANALYTICS_ENABLED</code> take precedence over what is saved here.</span>
+				<strong>{tr(ctx, "Environment overrides")}</strong>
+				<span>{tr(ctx, "Values set through")} <code>{tr(ctx, "MUNINN_SITE_NAME")}</code>, <code>{tr(ctx, "MUNINN_SITE_TAGLINE")}</code>, <code>{tr(ctx, "MUNINN_SITE_DESCRIPTION")}</code>, <code>{tr(ctx, "MUNINN_BASE_URL")}</code> {tr(ctx, "or feature flags like")} <code>{tr(ctx, "MUNINN_COMMENTS_ENABLED")}</code> / <code>{tr(ctx, "MUNINN_CLAPS_ENABLED")}</code> / <code>{tr(ctx, "MUNINN_ANALYTICS_ENABLED")}</code> {tr(ctx, "take precedence over what is saved here.")}</span>
 			</div>
 		</form>
 	</div>

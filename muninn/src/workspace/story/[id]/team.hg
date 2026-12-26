@@ -10,6 +10,7 @@ Collab_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	story_title: string,
 	story_id_raw: string,
 	form_action: string,
@@ -95,7 +96,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.story_title = props.story_title
 	ctx.story_id_raw = props.story_id_raw
 	ctx.form_action = props.form_action
@@ -157,20 +163,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap team-wrap">
-		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
-		<h1 class="admin-title">Story team</h1>
+		<a class="admin-back" href={ctx.edit_href}>{tr(ctx, "← Edit story")}</a>
+		<h1 class="admin-title">{tr(ctx, "Story team")}</h1>
 		<p class="admin-sub">{ctx.story_title}</p>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
 		<section class="team-card">
-			<h2 class="team-section-title">Owner</h2>
+			<h2 class="team-section-title">{tr(ctx, "Owner")}</h2>
 			<a class="team-member-name" href={ctx.owner_href}>{ctx.owner_name}</a>
 		</section>
 		<section class="team-card">
-			<h2 class="team-section-title">Co-authors</h2>
+			<h2 class="team-section-title">{tr(ctx, "Co-authors")}</h2>
 			{#if len(ctx.collaborators) == 0}
-				<p class="team-empty">No co-authors yet.</p>
+				<p class="team-empty">{tr(ctx, "No co-authors yet.")}</p>
 			{/if}
 			<div class="team-collabs">
 				{#each ctx.collaborators as c (c.user_id_raw)}
@@ -182,7 +188,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 								<input type="hidden" name="intent" value="remove_collab" />
 								<input type="hidden" name="user_id" value={c.user_id_raw} />
-								<Button label="Remove" variant="destructive" size="sm" type="submit" />
+								<Button label={tr(ctx, "Remove")} variant="destructive" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>
@@ -193,13 +199,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 					<input type="hidden" name="intent" value="add_collab" />
 					<div class="team-field">
-						<InputGroup name="username" placeholder="Username" aria_label="Co-author username" required="true" button_label="Add co-author" input_class="team-input" />
+						<InputGroup name="username" placeholder={tr(ctx, "Username")} aria_label="Co-author username" required="true" button_label="Add co-author" input_class="team-input" />
 					</div>
 				</form>
 			{/if}
 		</section>
 		<section class="team-card">
-			<h2 class="team-section-title">Assigned editor</h2>
+			<h2 class="team-section-title">{tr(ctx, "Assigned editor")}</h2>
 			<p class="team-assigned">{ctx.assigned_label}</p>
 			{#if ctx.can_assign}
 				<div class="team-assign-row">
@@ -207,14 +213,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 						<input type="hidden" name="intent" value="assign_editor" />
 						<div class="team-field">
-							<InputGroup name="username" placeholder="Editor username" aria_label="Editor username" required="true" button_label="Assign editor" input_class="team-input" />
+							<InputGroup name="username" placeholder={tr(ctx, "Editor username")} aria_label="Editor username" required="true" button_label="Assign editor" input_class="team-input" />
 						</div>
 					</form>
 					{#if ctx.has_assigned}
 						<form method="POST" action={ctx.form_action} class="m-0">
 							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 							<input type="hidden" name="intent" value="unassign_editor" />
-							<Button label="Unassign" variant="ghost" size="sm" type="submit" />
+							<Button label={tr(ctx, "Unassign")} variant="ghost" size="sm" type="submit" />
 						</form>
 					{/if}
 				</div>

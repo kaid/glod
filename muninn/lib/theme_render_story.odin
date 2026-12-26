@@ -281,36 +281,6 @@ theme_story_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, stri
 	return root, clap_html, bookmark_html, comments_slot, true
 }
 
-theme_profile_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
-	username := ""
-	if strings.has_prefix(req.path, "/u/") do username = theme_url_decode(strings.trim_right(req.path[len("/u/"):], "/"))
-	user, ok := find_user_by_username(username)
-	if !ok do return {}, "", "", false
-	root := theme_base_root(uid)
-	stories := list_published_by_author(user.id)
-	cards := make([]Value, len(stories))
-	for s, i in stories do cards[i] = theme_card_values(s)
-	obj_put(&root, "profile", v_obj(
-		Pair{"found", v_bool(true)},
-		Pair{"display_name", v_str(user.display_name)},
-		Pair{"username", v_str(user.username)},
-		Pair{"handle_text", v_str(fmt.tprintf("@%s", user.username))},
-		Pair{"bio", v_str(user.bio)},
-		Pair{"avatar", v_str(user.avatar)},
-		Pair{"has_avatar", v_bool(len(user.avatar) > 0)},
-		Pair{"initial", v_str(initial_of(user.display_name))},
-		Pair{"joined", v_str(format_date(user.created_at))},
-		Pair{"joined_text", v_str(fmt.tprintf("Joined %s", format_date(user.created_at)))},
-		Pair{"stories", v_list(cards)},
-		Pair{"empty", v_bool(len(cards) == 0)},
-		Pair{"not_found_msg", v_str(fmt.tprintf("There is no Muninn profile for %s.", username))},
-	))
-	head_title := fmt.tprintf("%s — %s", user.display_name, site_name())
-	desc := len(user.bio) > 0 ? user.bio : fmt.tprintf("Stories by %s on %s.", user.display_name, site_name())
-	theme_attach_header(&root, "profile", "", head_title, desc, fmt.tprintf("/u/%s", user.username))
-	return root, head_title, desc, true
-}
-
 theme_tag_root :: proc(req: ^server.Request, uid: i64) -> (Value, string, string, bool) {
 	slug := ""
 	if strings.has_prefix(req.path, "/tag/") do slug = theme_url_decode(strings.trim_right(req.path[len("/tag/"):], "/"))

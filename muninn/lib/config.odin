@@ -22,6 +22,7 @@ Runtime_Config :: struct {
 	prefetch_enabled: bool,
 	registration_mode: string,
 	public_theme:    string,
+	locale:          string,
 	base_url:       string,
 	db:             string,
 	uploads:        string,
@@ -87,6 +88,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		prefetch_enabled = true,
 		registration_mode = "open",
 		public_theme = "neobrutalism",
+		locale = "en",
 		db = "muninn.db",
 		uploads = "uploads",
 		storage_backend = "filesystem",
@@ -119,6 +121,7 @@ runtime_config_raw :: proc() -> Runtime_Config {
 		case "prefetch_enabled": cfg.prefetch_enabled = strings.equal_fold(val, "true") || val == "1"
 		case "registration_mode": if len(val) > 0 do cfg.registration_mode = strings.clone(normalize_registration_mode(val), heap)
 		case "public_theme": if len(val) > 0 do cfg.public_theme = strings.clone(normalize_public_theme(val), heap)
+		case "locale": if len(val) > 0 do cfg.locale = strings.clone(normalize_locale(val), heap)
 		case "base_url": if len(val) > 0 do cfg.base_url = strings.clone(val, heap)
 		case "db": if len(val) > 0 do cfg.db = strings.clone(val, heap)
 		case "uploads": if len(val) > 0 do cfg.uploads = strings.clone(val, heap)
@@ -282,6 +285,14 @@ normalize_public_theme :: proc(raw: string) -> string {
 	case "marathon": return "marathon"
 	}
 	return v
+}
+
+
+site_locale :: proc() -> string {
+	env := strings.trim_space(os.get_env("MUNINN_LOCALE", context.allocator))
+	if len(env) > 0 do return normalize_locale(env)
+	cfg := runtime_config()
+	return normalize_locale(app_setting("locale", cfg.locale))
 }
 
 public_theme :: proc() -> string {

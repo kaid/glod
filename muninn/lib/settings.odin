@@ -130,6 +130,7 @@ settings_seed_defaults_raw :: proc() {
 	seed("prefetch_enabled", raw.prefetch_enabled ? "true" : "false", now)
 	seed("registration_mode", normalize_registration_mode(raw.registration_mode), now)
 	seed("public_theme", normalize_public_theme(raw.public_theme), now)
+	seed("locale", normalize_locale(raw.locale), now)
 	seed("base_url", raw.base_url, now)
 	seed("smtp_host", raw.smtp_host, now)
 	seed("smtp_port", raw.smtp_port, now)
@@ -157,6 +158,7 @@ settings_write_from_config :: proc(cfg: Runtime_Config, setup_complete: bool) ->
 	ok = setting_put("prefetch_enabled", cfg.prefetch_enabled ? "true" : "false") && ok
 	ok = setting_put("registration_mode", normalize_registration_mode(cfg.registration_mode)) && ok
 	ok = setting_put("public_theme", normalize_public_theme(cfg.public_theme)) && ok
+	ok = setting_put("locale", normalize_locale(cfg.locale)) && ok
 	ok = setting_put("smtp_host", cfg.smtp_host) && ok
 	ok = setting_put("smtp_port", cfg.smtp_port) && ok
 	ok = setting_put("smtp_user", cfg.smtp_user) && ok

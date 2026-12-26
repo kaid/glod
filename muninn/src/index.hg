@@ -28,6 +28,7 @@ Story_Card :: struct {
 }
 
 State :: struct {
+	locale: string,
 	cards:        []Story_Card,
 	tags:         []Tag_Item,
 	empty:        bool,
@@ -258,7 +259,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.cards = props.cards
 	ctx.tags = props.tags
 	ctx.empty = props.empty
@@ -314,10 +320,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							{#if ctx.tag_mode == "and"}<input type="hidden" name="tag_mode" value="and" />{/if}
 						{/if}
 						<div class="search-field">
-							<SearchInput name="q" value={ctx.query} placeholder="Search stories" aria_label="Search stories" input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
+							<SearchInput name="q" value={ctx.query} placeholder={tr(ctx, "Search stories")} aria_label="Search stories" input_class="search-input" button_class="search-btn" extra_class="home-search-group" />
 						</div>
 						{#if ctx.has_filter}
-							<a class="clear-filter" href="/">Clear</a>
+							<a class="clear-filter" href="/">{tr(ctx, "Clear")}</a>
 						{/if}
 					</form>
 				</div>
@@ -328,8 +334,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#if ctx.has_author}
 						<span class="feed-filter-label">{ctx.author_label}</span>
 					{/if}
-					<a class={ctx.latest_class} href={ctx.latest_href}>Latest</a>
-					<a class={ctx.popular_class} href={ctx.popular_href}>Popular</a>
+					<a class={ctx.latest_class} href={ctx.latest_href}>{tr(ctx, "Latest")}</a>
+					<a class={ctx.popular_class} href={ctx.popular_href}>{tr(ctx, "Popular")}</a>
 				</div>
 				{#if ctx.empty}
 					{#if ctx.has_filter}
@@ -345,7 +351,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<span class="avatar">{story.author_name}</span>
 							</a>
 							<span class="meta-text">{story.author_name}</span>
-							<span class="meta-dot">·</span>
+							<span class="meta-dot">{tr(ctx, "·")}</span>
 							<span class="meta-text">{story.date}</span>
 						</div>
 						<a class="story-link" href={story.href}>
@@ -367,17 +373,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</article>
 				{/each}
 				{#if ctx.has_prev || ctx.has_next}
-					<nav class="pagination" aria-label="Pagination">
+					<nav class="pagination" aria-label={tr(ctx, "Pagination")}>
 						{#if ctx.has_prev}
-							<a class="page-link icon-button" href={ctx.prev_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></a>
+							<a class="page-link icon-button" href={ctx.prev_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>{tr(ctx, "Newer")}</span></a>
 						{:else}
-							<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>Newer</span></span>
+							<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>{tr(ctx, "Newer")}</span></span>
 						{/if}
 						<span class="page-info">{ctx.page_label}</span>
 						{#if ctx.has_next}
-							<a class="page-link icon-button" href={ctx.next_href}><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+							<a class="page-link icon-button" href={ctx.next_href}><span>{tr(ctx, "Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 						{:else}
-							<span class="page-link is-disabled icon-button"><span>Older</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></span>
+							<span class="page-link is-disabled icon-button"><span>{tr(ctx, "Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></span>
 						{/if}
 					</nav>
 				{/if}

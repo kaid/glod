@@ -13,6 +13,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	telemetry_mw.configure(app.telemetry_enabled())
 	telemetry_mw.request_begin(req)
 	app.ensure_runtime()
+	server.set_local(req, "locale", app.site_locale())
 	app.analytics_before_request(req)
 	publish_span := telemetry.begin_child_named("jobs.publish_due")
 	app.publish_due_stories()
@@ -72,6 +73,12 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	if ext.run_middleware_phase(.Before_Dispatch, req, res, uid_now, role_now) do return true
 	if ext.dispatch_routes(req, res, uid_now, role_now) do return true
 	if ext.resolve_request_path(req, res, uid_now, role_now) do return true
+	// Public profile pages are retired from core: extensions can still claim /u/*
+	// via register_route (handled above); legacy links fall back to home.
+	if strings.has_prefix(req.path, "/u/") {
+		server.respond_redirect(res, "/", 301)
+		return true
+	}
 	theme_span := telemetry.begin_child_named("theme.dispatch")
 	theme_handled := app.setup_complete() && app.theme_handle_request(req, res)
 	telemetry.span_end(theme_span)

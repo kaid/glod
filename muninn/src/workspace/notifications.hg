@@ -23,6 +23,7 @@ Filter_Tab :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items:         []Notif_Item,
 	tabs:          []Filter_Tab,
 	empty:         bool,
@@ -160,7 +161,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.tabs = props.tabs
 	ctx.empty = len(props.items) == 0
@@ -260,17 +266,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap notif-wrap">
-		<a class="admin-back" href="/workspace/stories">← Workspace</a>
+		<a class="admin-back" href="/workspace/stories">{tr(ctx, "← Workspace")}</a>
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<h1 class="admin-title">Notifications</h1>
+				<h1 class="admin-title">{tr(ctx, "Notifications")}</h1>
 				<p class="admin-sub">{ctx.summary}</p>
 			</div>
 			{#if ctx.has_unread}
 				<form method="POST" action="/workspace/notifications" class="inline-flex m-0">
 					<input type="hidden" name="intent" value="read_all" />
 					<input type="hidden" name="return_href" value={ctx.current_href} />
-					<Button label="Mark all read" variant="default" size="sm" type="submit" />
+					<Button label={tr(ctx, "Mark all read")} variant="default" size="sm" type="submit" />
 				</form>
 			{/if}
 		</div>
@@ -290,19 +296,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
 			<div class="notif-search-field">
-				<SearchInput name="q" value={ctx.q_value} placeholder="Search notifications…" aria_label="Search notifications" input_class="notif-search-input" button_class="notif-search-btn" extra_class="notif-search-group" />
+				<SearchInput name="q" value={ctx.q_value} placeholder={tr(ctx, "Search notifications…")} aria_label="Search notifications" input_class="notif-search-input" button_class="notif-search-btn" extra_class="notif-search-group" />
 			</div>
 			{#if ctx.has_query}
-				<a class="notif-search-clear" href={ctx.clear_href}>Clear</a>
+				<a class="notif-search-clear" href={ctx.clear_href}>{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		<form class="bulk-form notif-bulk-form" method="POST" action="/workspace/notifications" data-bulk-form="1" data-bulk-noun="notification" data-bulk-plural="notifications">
 			<input type="hidden" name="notification_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
+				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<Button label="Mark selected read" variant="ghost" size="sm" extra_class="notif-bulk-btn" type="submit" name="intent" value="bulk_read" />
+				<Button label={tr(ctx, "Mark selected read")} variant="ghost" size="sm" extra_class="notif-bulk-btn" type="submit" name="intent" value="bulk_read" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -322,13 +328,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<span class="notif-date">{item.date}</span>
 					</div>
 					<div class="flex gap-2 items-center flex-wrap shrink-0">
-						<a class={ctx.action_class} href={item.story_href}>View</a>
+						<a class={ctx.action_class} href={item.story_href}>{tr(ctx, "View")}</a>
 						{#if item.unread}
 							<form method="POST" action="/workspace/notifications" class="inline-flex m-0">
 								<input type="hidden" name="intent" value="read" />
 								<input type="hidden" name="notification_id" value={item.id_raw} />
 								<input type="hidden" name="return_href" value={ctx.current_href} />
-								<Button label="Mark read" variant="ghost" size="sm" type="submit" />
+								<Button label={tr(ctx, "Mark read")} variant="ghost" size="sm" type="submit" />
 							</form>
 						{/if}
 					</div>

@@ -86,8 +86,9 @@ try {
 	assert(story.includes('Theme Story'));
 	assert(story.includes('A test dek'));
 	assert(story.includes('Hello <strong>world</strong>'), 'story body HTML should be emitted raw');
-	const profile = await (await fetch(base + '/u/ada')).text();
-	assert(profile.includes('Ada Lovelace') && profile.includes('Theme Story'));
+	const profileRedirect = await fetch(base + '/u/ada', { redirect: 'manual' });
+	assert.equal(profileRedirect.status, 301);
+	assert.equal(profileRedirect.headers.get('location'), '/');
 	const tag = await (await fetch(base + '/tag/atlas')).text();
 	assert(tag.includes('#atlas') && tag.includes('Theme Story'));
 

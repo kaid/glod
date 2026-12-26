@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	already:       bool,
 	error:         string,
 	site_name:     string,
@@ -57,7 +58,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.already = props.already
 	ctx.error = props.error
 	ctx.site_name = props.site_name
@@ -66,7 +72,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.storage_backend = props.storage_backend
 	backend := strings.to_lower(strings.trim_space(props.storage_backend), context.allocator)
 	ctx.backend_is_s3 = backend == "s3" || backend == "qingstor"
-	ctx.backend_label = backend == "qingstor" ? "QingCloud QingStor (S3-compatible)" : (backend == "s3" ? "S3-compatible object storage" : "Local filesystem")
+	ctx.backend_label = backend == "qingstor" ? app.tr(ctx.locale, "QingCloud QingStor (S3-compatible)") : (backend == "s3" ? app.tr(ctx.locale, "S3-compatible object storage") : app.tr(ctx.locale, "Local filesystem"))
 	ctx.fs_selected = !ctx.backend_is_s3
 	ctx.s3_selected = backend == "s3"
 	ctx.qingstor_selected = backend == "qingstor"
@@ -83,7 +89,7 @@ setup :: proc(ctx: ^State, props: Props) {
 
 @(form_action)
 setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
-	if app.setup_complete() do return server.Form_Result{status = 403, message = "Setup is already complete."}
+	if app.setup_complete() do return server.Form_Result{status = 403, message = app.tr(app.site_locale(), "Setup is already complete.")}
 	fd := hg.parse_form(req.body)
 	cfg := app.Runtime_Config{
 		setup_complete = false,
@@ -103,6 +109,7 @@ setup_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 		s3_secret_key = hg.form_get(&fd, "s3_secret_key"),
 		s3_prefix = app.trim(hg.form_get(&fd, "s3_prefix")),
 		s3_public_base = app.trim(hg.form_get(&fd, "s3_public_base")),
+		locale = app.site_locale(),
 	}
 	if len(cfg.storage_backend) == 0 do cfg.storage_backend = "filesystem"
 	uname := app.trim(hg.form_get(&fd, "admin_username"))
@@ -128,59 +135,59 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="setup-wrap">
 		{#if ctx.already}
 			<div class="setup-card">
-				<h1 class="setup-title">Setup complete</h1>
+				<h1 class="setup-title">{tr(ctx, "Setup complete")}</h1>
 				<p class="setup-sub">Muninn is already configured.</p>
-				<Button label="Go to home" href="/" />
+				<Button label={tr(ctx, "Go to home")} href="/" />
 			</div>
 		{:else}
 			<div class="setup-card">
-				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">First-run setup</span>
-				<h1 class="setup-title">Configure Muninn</h1>
+				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "First-run setup")}</span>
+				<h1 class="setup-title">{tr(ctx, "Configure Muninn")}</h1>
 				<p class="setup-sub">Set the site basics, choose where media is stored, and create the first admin account.</p>
 				{#if len(ctx.error) > 0}
 					<Alert variant="destructive" description={ctx.error} extra_class="setup-error" />
 				{/if}
 				<form method="POST" action="/setup" class="setup-form" data-ui-id="setup.create">
-					<h2 class="setup-section">Site</h2>
-					<Label text="Site name" for_id="setup-site" />
+					<h2 class="setup-section">{tr(ctx, "Site")}</h2>
+					<Label text={tr(ctx, "Site name")} for_id="setup-site" />
 					<Input id="setup-site" name="site_name" value={ctx.site_name} required="true" />
-					<Label text="Base URL (optional)" for_id="setup-base" />
+					<Label text={tr(ctx, "Base URL (optional)")} for_id="setup-base" />
 					<Input id="setup-base" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
-					<Label text="Database path" for_id="setup-db" />
+					<Label text={tr(ctx, "Database path")} for_id="setup-db" />
 					<Input id="setup-db" name="db_path" value={ctx.db_path} />
 					<Label text="Uploads directory" for_id="setup-uploads" />
 					<Input id="setup-uploads" name="uploads_dir" value="uploads" />
-					<h2 class="setup-section">Media storage backend</h2>
-					<Label text="Backend" for_id="setup-backend" />
-					<Select id="setup-backend" name="storage_backend" value={ctx.storage_backend} label={ctx.backend_label} placeholder="Choose a storage backend">
-						<SelectItem value="filesystem" selected={ctx.fs_selected}>Local filesystem</SelectItem>
-						<SelectItem value="s3" selected={ctx.s3_selected}>S3-compatible object storage</SelectItem>
-						<SelectItem value="qingstor" selected={ctx.qingstor_selected}>QingCloud QingStor (S3-compatible)</SelectItem>
+					<h2 class="setup-section">{tr(ctx, "Media storage backend")}</h2>
+					<Label text={tr(ctx, "Backend")} for_id="setup-backend" />
+					<Select id="setup-backend" name="storage_backend" value={ctx.storage_backend} label={ctx.backend_label} placeholder={tr(ctx, "Choose a storage backend")}>
+						<SelectItem value="filesystem" selected={ctx.fs_selected}>{tr(ctx, "Local filesystem")}</SelectItem>
+						<SelectItem value="s3" selected={ctx.s3_selected}>{tr(ctx, "S3-compatible object storage")}</SelectItem>
+						<SelectItem value="qingstor" selected={ctx.qingstor_selected}>{tr(ctx, "QingCloud QingStor (S3-compatible)")}</SelectItem>
 					</Select>
 					<div class="setup-s3" data-setup-s3="1" hidden={ctx.s3_hidden}>
-						<h3 class="setup-s3-title">Object storage settings</h3>
-						<Label text="S3 endpoint" for_id="setup-s3-endpoint" />
+						<h3 class="setup-s3-title">{tr(ctx, "Object storage settings")}</h3>
+						<Label text={tr(ctx, "S3 endpoint")} for_id="setup-s3-endpoint" />
 						<Input id="setup-s3-endpoint" name="s3_endpoint" value={ctx.s3_endpoint} placeholder="https://s3.<zone>.qsstor.com or http://127.0.0.1:9000" />
-						<Label text="Bucket" for_id="setup-s3-bucket" />
+						<Label text={tr(ctx, "Bucket")} for_id="setup-s3-bucket" />
 						<Input id="setup-s3-bucket" name="s3_bucket" value={ctx.s3_bucket} />
-						<Label text="Region" for_id="setup-s3-region" />
+						<Label text={tr(ctx, "Region")} for_id="setup-s3-region" />
 						<Input id="setup-s3-region" name="s3_region" value={ctx.s3_region} placeholder="us-east-1" />
 						<Label text="Access key" for_id="setup-s3-key" />
 						<Input id="setup-s3-key" name="s3_access_key" value={ctx.s3_access_key} />
-						<Label text="Secret key" for_id="setup-s3-secret" />
+						<Label text={tr(ctx, "Secret key")} for_id="setup-s3-secret" />
 						<Input id="setup-s3-secret" name="s3_secret_key" type="password" />
-						<Label text="Key prefix" for_id="setup-s3-prefix" />
+						<Label text={tr(ctx, "Key prefix")} for_id="setup-s3-prefix" />
 						<Input id="setup-s3-prefix" name="s3_prefix" value={ctx.s3_prefix} placeholder="uploads/" />
 					</div>
-					<h2 class="setup-section">Admin account</h2>
-					<Label text="Username" for_id="setup-admin" />
+					<h2 class="setup-section">{tr(ctx, "Admin account")}</h2>
+					<Label text={tr(ctx, "Username")} for_id="setup-admin" />
 					<Input id="setup-admin" name="admin_username" placeholder="admin" required="true" />
-					<Label text="Display name" for_id="setup-display" />
-					<Input id="setup-display" name="admin_display_name" placeholder="Site Admin" />
-					<Label text="Password" for_id="setup-password" />
-					<Input id="setup-password" name="admin_password" type="password" placeholder="At least 8 characters" required="true" />
+					<Label text={tr(ctx, "Display name")} for_id="setup-display" />
+					<Input id="setup-display" name="admin_display_name" placeholder={tr(ctx, "Site Admin")} />
+					<Label text={tr(ctx, "Password")} for_id="setup-password" />
+					<Input id="setup-password" name="admin_password" type="password" placeholder={tr(ctx, "At least 8 characters")} required="true" />
 					<div class="setup-actions">
-						<button class={ctx.submit_class} type="submit">Finish setup</button>
+						<button class={ctx.submit_class} type="submit">{tr(ctx, "Finish setup")}</button>
 					</div>
 				</form>
 			</div>

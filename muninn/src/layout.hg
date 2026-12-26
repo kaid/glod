@@ -1,6 +1,7 @@
 <script lang="odin">
 import app "muninn:lib"
 State :: struct {
+	locale: string,
 	logged_in:     bool,
 	display_name:  string,
 	signup_class:  string,
@@ -44,15 +45,16 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if logged {
 		if uid_val, uok := app.parse_i64(uid); uok do unread = app.unread_notification_count(uid_val)
 	}
-	inbox_label := "Inbox"
-	if unread > 0 do inbox_label = fmt.tprintf("Inbox (%d)", unread)
+	loc := app.site_locale()
+	inbox_label := app.tr(loc, "Inbox")
+	if unread > 0 do inbox_label = fmt.tprintf("%s (%d)", app.tr(loc, "Inbox"), unread)
 	public_theme := !strings.has_prefix(req.path, "/workspace") && !strings.has_prefix(req.path, "/setup")
 	theme_name := app.public_theme()
 	admin_shell := strings.has_prefix(req.path, "/workspace")
 	mode := app.registration_mode()
 	can_register := mode != "closed"
-	signup_label := "Get started"
-	if mode == "invite" do signup_label = "Join with invite"
+	signup_label := app.tr(loc, "Get started")
+	if mode == "invite" do signup_label = app.tr(loc, "Join with invite")
 	theme_class := "site admin-root"
 	if public_theme {
 		if theme_name == "swiss" do theme_class = "site theme-swiss"
@@ -77,7 +79,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.logged_in = props.logged_in
 	ctx.display_name = props.display_name
 	ctx.signup_class = app.button_classes_by_name("default", "sm", "")
@@ -103,35 +110,35 @@ setup :: proc(ctx: ^State, props: Props) {
 			<div class="header-inner flex items-center gap-2">
 				<div class="header-left flex items-center gap-3">
 					<a class="logo select-none" href="/">{ctx.brand_name}</a>
-					<Tooltip text="Search stories (⌘K)" side="bottom">
-						<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" data-ui-id="search.open" aria-label="Search stories">
+					<Tooltip text={tr(ctx, "Search stories (⌘K)")} side="bottom">
+						<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" data-ui-id="search.open" aria-label={tr(ctx, "Search stories")}>
 							<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
-							<span class="nav-command-label">Search</span>
-							<kbd class="nav-command-kbd">⌘K</kbd>
+							<span class="nav-command-label">{tr(ctx, "Search")}</span>
+							<kbd class="nav-command-kbd">{tr(ctx, "⌘K")}</kbd>
 						</button>
 					</Tooltip>
 				</div>
 				<nav class="nav">
 					{#if ctx.logged_in}
-						<a class="nav-link" href="/workspace/write" data-ui-id="nav.write">Write</a>
-						<a class="nav-link" href="/workspace" data-ui-id="nav.workspace">Workspace</a>
+						<a class="nav-link" href="/workspace/write" data-ui-id="nav.write">{tr(ctx, "Write")}</a>
+						<a class="nav-link" href="/workspace" data-ui-id="nav.workspace">{tr(ctx, "Workspace")}</a>
 						<a class="nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">{ctx.inbox_label}</a>
-						<a class="nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved</a>
+						<a class="nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">{tr(ctx, "Saved")}</a>
 						<Dropdown label={ctx.display_name} extra_class="account-dropdown" trigger_class="nav-link" menu_class="account-menu">
-							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account" data-ui-id="nav.account"><Icon name="settings" size="sm" /><span>Settings</span></a>
+							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account" data-ui-id="nav.account"><Icon name="settings" size="sm" /><span>{tr(ctx, "Settings")}</span></a>
 							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
-								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">Sign out</button>
+								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">{tr(ctx, "Sign out")}</button>
 							</form>
 						</Dropdown>
 					{:else}
-						<a class="nav-link" href="/login" data-ui-id="nav.signin">Sign in</a>
+						<a class="nav-link" href="/login" data-ui-id="nav.signin">{tr(ctx, "Sign in")}</a>
 						{#if ctx.can_register}
 						<a class={ctx.signup_class} href="/register">{ctx.signup_label}</a>
 						{/if}
 					{/if}
 				</nav>
-				<Tooltip text="Menu" side="bottom" extra_class="mobile-nav-tooltip">
-					<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label="Open navigation">
+				<Tooltip text={tr(ctx, "Menu")} side="bottom" extra_class="mobile-nav-tooltip">
+					<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label={tr(ctx, "Open navigation")}>
 						<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
 					</button>
 				</Tooltip>
@@ -139,42 +146,42 @@ setup :: proc(ctx: ^State, props: Props) {
 		</header>
 		{/if}
 		{#if !ctx.admin_shell}
-		<Dialog id="search-dialog" title="Search stories" close_label="Close search">
+		<Dialog id="search-dialog" title={tr(ctx, "Search stories")} close_label={tr(ctx, "Close search")}>
 			<form class="site-search-dialog-form" method="GET" action="/">
-				<label class="sr-only" for="site-search-q">Search stories</label>
+				<label class="sr-only" for="site-search-q">{tr(ctx, "Search stories")}</label>
 				<div class="site-search-dialog-row">
-					<input id="site-search-q" name="q" type="search" placeholder="Search stories, topics…" autocomplete="off" data-site-search-input="1" />
-					<button type="submit">Search</button>
+					<input id="site-search-q" name="q" type="search" placeholder={tr(ctx, "Search stories, topics…")} autocomplete="off" data-site-search-input="1" />
+					<button type="submit">{tr(ctx, "Search")}</button>
 				</div>
 			</form>
-			<p class="site-search-dialog-hint">Press Enter to search the archive · Esc to close</p>
+			<p class="site-search-dialog-hint">{tr(ctx, "Press Enter to search the archive · Esc to close")}</p>
 		</Dialog>
 		{/if}
 		{#if ctx.admin_shell}
-		<Dialog id="command-dialog" title="Command palette" close_label="Close command palette">
-			<Command placeholder="Jump to a page or action…" empty_text="No matching page or action.">
+		<Dialog id="command-dialog" title={tr(ctx, "Command palette")} close_label={tr(ctx, "Close command palette")}>
+			<Command placeholder={tr(ctx, "Jump to a page or action…")} empty_text="No matching page or action.">
 				<div data-command-group="1" class="py-1">
-					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">Home <span class="ml-auto text-xs text-muted-foreground">/</span></a>
+					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">{tr(ctx, "Home")} <span class="ml-auto text-xs text-muted-foreground">/</span></a>
 					{#if ctx.logged_in}
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">Write a story <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">Stories <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">Media library <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">{tr(ctx, "Write a story")} <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">{tr(ctx, "Stories")} <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/media">{tr(ctx, "Media library")} <span class="ml-auto text-xs text-muted-foreground">/workspace/media</span></a>
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/notifications">{ctx.inbox_label} <span class="ml-auto text-xs text-muted-foreground">/workspace/notifications</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/bookmarks">Saved stories <span class="ml-auto text-xs text-muted-foreground">/workspace/bookmarks</span></a>
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/account">Account settings <span class="ml-auto text-xs text-muted-foreground">/workspace/account</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/bookmarks">{tr(ctx, "Saved stories")} <span class="ml-auto text-xs text-muted-foreground">/workspace/bookmarks</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/account">{tr(ctx, "Account settings")} <span class="ml-auto text-xs text-muted-foreground">/workspace/account</span></a>
 						{#if ctx.is_staff}
-							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/overview">Workspace overview <span class="ml-auto text-xs text-muted-foreground">/workspace/overview</span></a>
-							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">Comments moderation <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
-							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">Reported comments <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
-							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">Tags <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/overview">{tr(ctx, "Workspace overview")} <span class="ml-auto text-xs text-muted-foreground">/workspace/overview</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/comments">{tr(ctx, "Comments moderation")} <span class="ml-auto text-xs text-muted-foreground">/workspace/comments</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/reports">{tr(ctx, "Reported comments")} <span class="ml-auto text-xs text-muted-foreground">/workspace/reports</span></a>
+							<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/tags">{tr(ctx, "Tags")} <span class="ml-auto text-xs text-muted-foreground">/workspace/tags</span></a>
 							{#if ctx.is_admin}
-								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">Workspace settings <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
-								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">Collaboration <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
-								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">Audit log <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings">{tr(ctx, "Workspace settings")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings</span></a>
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/settings/collaboration">{tr(ctx, "Collaboration")} <span class="ml-auto text-xs text-muted-foreground">/workspace/settings/collaboration</span></a>
+								<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/audit">{tr(ctx, "Audit log")} <span class="ml-auto text-xs text-muted-foreground">/workspace/audit</span></a>
 							{/if}
 						{/if}
 					{:else}
-						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/login">Sign in <span class="ml-auto text-xs text-muted-foreground">/login</span></a>
+						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/login">{tr(ctx, "Sign in")} <span class="ml-auto text-xs text-muted-foreground">/login</span></a>
 						{#if ctx.can_register}
 						<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/register">{ctx.signup_label} <span class="ml-auto text-xs text-muted-foreground">/register</span></a>
 						{/if}
@@ -184,19 +191,19 @@ setup :: proc(ctx: ^State, props: Props) {
 		</Dialog>
 		{/if}
 		{#if !ctx.admin_shell}
-		<Sheet id="mobile-nav" title="Menu" close_label="Close navigation">
-			<nav class="mobile-nav-list" aria-label="Mobile navigation">
+		<Sheet id="mobile-nav" title={tr(ctx, "Menu")} close_label={tr(ctx, "Close navigation")}>
+			<nav class="mobile-nav-list" aria-label={tr(ctx, "Mobile navigation")}>
 				{#if ctx.logged_in}
-					<a class="mobile-nav-link" href="/workspace/write" data-ui-id="nav.write">Write</a>
-					<a class="mobile-nav-link" href="/workspace" data-ui-id="nav.workspace">Workspace</a>
+					<a class="mobile-nav-link" href="/workspace/write" data-ui-id="nav.write">{tr(ctx, "Write")}</a>
+					<a class="mobile-nav-link" href="/workspace" data-ui-id="nav.workspace">{tr(ctx, "Workspace")}</a>
 					<a class="mobile-nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">{ctx.inbox_label}</a>
-					<a class="mobile-nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved</a>
-					<a class="mobile-nav-link" href="/workspace/account" data-ui-id="nav.account">Account settings</a>
+					<a class="mobile-nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">{tr(ctx, "Saved")}</a>
+					<a class="mobile-nav-link" href="/workspace/account" data-ui-id="nav.account">{tr(ctx, "Account settings")}</a>
 					<form method="POST" action="/api/logout" class="mobile-nav-form">
-						<button class="nav-btn mobile-nav-signout" type="submit">Sign out</button>
+						<button class="nav-btn mobile-nav-signout" type="submit">{tr(ctx, "Sign out")}</button>
 					</form>
 				{:else}
-					<a class="mobile-nav-link" href="/login" data-ui-id="nav.signin">Sign in</a>
+					<a class="mobile-nav-link" href="/login" data-ui-id="nav.signin">{tr(ctx, "Sign in")}</a>
 					{#if ctx.can_register}
 					<a class="mobile-nav-link" href="/register">{ctx.signup_label}</a>
 					{/if}

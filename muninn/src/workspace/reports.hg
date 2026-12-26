@@ -25,6 +25,7 @@ Filter_Tab :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items:         []Report_Item,
 	tabs:          []Filter_Tab,
 	filter:        string,
@@ -196,7 +197,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.tabs = props.tabs
 	ctx.filter = props.filter
@@ -295,7 +301,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
 				<h1 class="admin-title">Reports</h1>
-				<p class="admin-sub">Review reported responses and decide whether to hide them.</p>
+				<p class="admin-sub">{tr(ctx, "Review reported responses and decide whether to hide them.")}</p>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
 		</div>
@@ -314,19 +320,19 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if ctx.filter != "open"}
 				<input type="hidden" name="filter" value={ctx.filter} />
 			{/if}
-			<Label text="Search reports" for_id="report-filter-q" extra_class="sr-only" />
-			<Input id="report-filter-q" name="q" value={ctx.q_value} placeholder="Search comment or reason…" extra_class="report-filter-input report-filter-q" />
-			<Label text="Reporter" for_id="report-filter-reporter" extra_class="sr-only" />
-			<Input id="report-filter-reporter" name="reporter" value={ctx.reporter_value} placeholder="Reporter username" extra_class="report-filter-input" />
-			<Label text="Comment author" for_id="report-filter-author" extra_class="sr-only" />
-			<Input id="report-filter-author" name="author" value={ctx.author_value} placeholder="Comment author" extra_class="report-filter-input" />
-			<Button label="Filter" variant="ghost" size="sm" extra_class="report-filter-submit" type="submit" />
+			<Label text={tr(ctx, "Search reports")} for_id="report-filter-q" extra_class="sr-only" />
+			<Input id="report-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search comment or reason…")} extra_class="report-filter-input report-filter-q" />
+			<Label text={tr(ctx, "Reporter")} for_id="report-filter-reporter" extra_class="sr-only" />
+			<Input id="report-filter-reporter" name="reporter" value={ctx.reporter_value} placeholder={tr(ctx, "Reporter username")} extra_class="report-filter-input" />
+			<Label text={tr(ctx, "Comment author")} for_id="report-filter-author" extra_class="sr-only" />
+			<Input id="report-filter-author" name="author" value={ctx.author_value} placeholder={tr(ctx, "Comment author")} extra_class="report-filter-input" />
+			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="report-filter-submit" type="submit" />
 			{#if ctx.has_filters}
-				<a class="report-filter-clear" href={ctx.clear_all_href}>Clear</a>
+				<a class="report-filter-clear" href={ctx.clear_all_href}>{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="report-filter-chips" aria-label="Active filters">
+			<div class="report-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
 					<a class="report-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
@@ -342,10 +348,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="report_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<Checkbox extra_class="bulk-select-all" label="Select all open" data-select-all="1" />
+				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all open")} data-select-all="1" />
 				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<Button label="Hide & resolve selected" variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_hide" />
-				<Button label="Dismiss selected" variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss" />
+				<Button label={tr(ctx, "Hide & resolve selected")} variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_hide" />
+				<Button label={tr(ctx, "Dismiss selected")} variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -363,7 +369,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<div class="report-meta flex items-center gap-2 flex-wrap">
 							<span class={item.status_class}>{item.status}</span>
 							<span class="report-reporter">{item.reporter_name}</span>
-							<span class="text-muted-foreground">reported</span>
+							<span class="text-muted-foreground">{tr(ctx, "reported")}</span>
 							<a class="report-author" href={item.comment_href}>{item.comment_author}</a>
 							<a class="report-story" href={item.story_href}>{item.story_title}</a>
 							<span class="report-date text-muted-foreground">{item.date}</span>
@@ -377,12 +383,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label="Hide comment" variant="menu-danger" size="menu" extra_class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide" />
+									<Button label={tr(ctx, "Hide comment")} variant="menu-danger" size="menu" extra_class="report-menu-item report-menu-danger" type="submit" name="intent" value="hide" />
 								</form>
 								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label="Dismiss" variant="menu" size="menu" extra_class="report-menu-item" type="submit" name="intent" value="dismiss" />
+									<Button label={tr(ctx, "Dismiss")} variant="menu" size="menu" extra_class="report-menu-item" type="submit" name="intent" value="dismiss" />
 								</form>
 							</Dropdown>
 						</div>

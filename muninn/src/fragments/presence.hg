@@ -9,6 +9,7 @@ Avatar_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	error:             string,
 	lease_mine_attr:   string,
 	lease_user:        string,
@@ -55,7 +56,12 @@ join_names :: proc(people: []app.Presence_Person) -> string {
 	return strings.to_string(b)
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.lease_mine_attr = "0"
 	ctx.own_tabs_attr = "0"
 	uid, uok := app.parse_i64(props.uid)
@@ -160,13 +166,13 @@ presence_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 		{#if ctx.lease_other}
 			<div class="presence-lease" role="status">
 				<span>{ctx.lease_other_label}</span>
-				<button class="presence-takeover" type="button" data-presence-takeover="1">Take over</button>
+				<button class="presence-takeover" type="button" data-presence-takeover="1">{tr(ctx, "Take over")}</button>
 			</div>
 		{/if}
 		{#if ctx.lease_other_tab}
 			<div class="presence-multi-tab" role="status">
-				<span>This story is being edited in another tab.</span>
-				<button class="presence-tab-takeover" type="button" data-presence-use-tab="1">Edit in this tab</button>
+				<span>{tr(ctx, "This story is being edited in another tab.")}</span>
+				<button class="presence-tab-takeover" type="button" data-presence-use-tab="1">{tr(ctx, "Edit in this tab")}</button>
 			</div>
 		{/if}
 		{#if ctx.own_tabs_multi}

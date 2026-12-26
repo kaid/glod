@@ -2,11 +2,11 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	display_name:   string,
 	bio:            string,
 	avatar:         string,
 	username:       string,
-	profile_href:   string,
 	handle_text:    string,
 	email:          string,
 	email_verified: bool,
@@ -69,11 +69,13 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "bio"); has do bio = v
 	if v, has := hg.load_form_value(req, "avatar"); has do avatar = v
 	if v, has := hg.load_form_value(req, "email"); has do email = v
+	loc := hg.load_local(req, "locale")
+	if len(loc) == 0 do loc = app.site_locale()
 	email_flash := ""
-	if hg.load_query(req, "email_saved") == "1" do email_flash = "Email saved. Check your inbox to verify your address."
-	else if hg.load_query(req, "email_resent") == "1" do email_flash = "Verification email sent."
+	if hg.load_query(req, "email_saved") == "1" do email_flash = app.tr(loc, "Email saved. Check your inbox to verify your address.")
+	else if hg.load_query(req, "email_resent") == "1" do email_flash = app.tr(loc, "Verification email sent.")
 	prefs_flash := ""
-	if hg.load_query(req, "prefs_saved") == "1" do prefs_flash = "Notification preferences saved."
+	if hg.load_query(req, "prefs_saved") == "1" do prefs_flash = app.tr(loc, "Notification preferences saved.")
 	prefs := app.notification_prefs(uid)
 	return Props{
 		display_name = display_name,
@@ -93,17 +95,21 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		saved        = hg.load_query(req, "saved") == "1",
 		has_avatar   = len(avatar) > 0,
 		initial      = app.initial_of(display_name),
-		joined_text  = fmt.tprintf("Joined %s", app.format_date(user.created_at)),
-		joined_meta  = fmt.tprintf("Joined %s", app.format_date(user.created_at)),
+		joined_text  = fmt.tprintf("%s %s", app.tr(loc, "Joined"), app.format_date(user.created_at)),
+		joined_meta  = fmt.tprintf("%s %s", app.tr(loc, "Joined"), app.format_date(user.created_at)),
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.display_name = props.display_name
 	ctx.bio = props.bio
 	ctx.avatar = props.avatar
 	ctx.username = props.username
-	ctx.profile_href = fmt.tprintf("/u/%s", props.username)
 	ctx.handle_text = props.handle_text
 	ctx.email = props.email
 	ctx.email_verified = props.email_verified
@@ -204,15 +210,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="settings-wrap">
 		<div class="settings-head">
-			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">Account</span>
-			<h1 class="settings-title">Account settings</h1>
-			<p class="settings-sub">Manage your public profile, email address, and sign-in password.</p>
+			<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "Account")}</span>
+			<h1 class="settings-title">{tr(ctx, "Account settings")}</h1>
+			<p class="settings-sub">{tr(ctx, "Manage your author profile, email address, and sign-in password.")}</p>
 		</div>
 		{#if len(ctx.error) > 0}
 			<Alert variant="destructive" description={ctx.error} extra_class="settings-error" />
 		{/if}
 		{#if ctx.saved}
-			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">Profile saved.</div>
+			<div class="settings-saved" role="status" data-toast-message="Profile saved." data-toast-tone="success">{tr(ctx, "Profile saved.")}</div>
 		{/if}
 		{#if len(ctx.email_flash) > 0}
 			<div class="settings-saved" role="status">{ctx.email_flash}</div>
@@ -222,7 +228,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<section class="settings-card">
-				<h2 class="settings-section">Profile photo</h2>
+				<h2 class="settings-section">{tr(ctx, "Profile photo")}</h2>
 				<div class="avatar-row">
 					<div class="avatar-preview" data-avatar-preview="1">
 						{#if ctx.has_avatar}
@@ -234,23 +240,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="avatar-controls">
 						<input type="hidden" name="avatar" value={ctx.avatar} data-avatar-value="1" />
 						<Input extra_class="is-hidden" type="file" accept="image/*" data-avatar-input="1" />
-						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><Icon name="upload" size="sm" /><span>Upload photo</span></button>
-						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><Icon name="x" size="sm" /><span>Remove</span></button>
-						<p class="avatar-hint">PNG, JPEG, WebP or GIF, up to 5MB.</p>
+						<button class={ctx.ghost_class} type="button" data-avatar-pick="1"><Icon name="upload" size="sm" /><span>{tr(ctx, "Upload photo")}</span></button>
+						<button class={ctx.ghost_class} type="button" data-avatar-remove="1"><Icon name="x" size="sm" /><span>{tr(ctx, "Remove")}</span></button>
+						<p class="avatar-hint">{tr(ctx, "PNG, JPEG, WebP or GIF, up to 5MB.")}</p>
 					</div>
 				</div>
 			</section>
 			<section class="settings-card">
-				<h2 class="settings-section">Public profile</h2>
-				<p class="settings-section-note">This is how readers see you on stories and your profile page.</p>
-				<label class={ctx.label_class} for="settings-display">Display name</label>
+				<h2 class="settings-section">{tr(ctx, "Author profile")}</h2>
+				<p class="settings-section-note">{tr(ctx, "This is how readers see you on stories and bylines.")}</p>
+				<label class={ctx.label_class} for="settings-display">{tr(ctx, "Display name")}</label>
 				<Input id="settings-display" name="display_name" autocomplete="name" value={ctx.display_name} />
-				<label class={ctx.label_class} for="settings-bio">Short bio</label>
-				<Textarea id="settings-bio" name="bio" rows="4" placeholder="Write a sentence or two about yourself." value={ctx.bio} />
-				<p class="settings-note"><span>Username</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">·</span><span>{ctx.joined_meta}</span></p>
+				<label class={ctx.label_class} for="settings-bio">{tr(ctx, "Short bio")}</label>
+				<Textarea id="settings-bio" name="bio" rows="4" placeholder={tr(ctx, "Write a sentence or two about yourself.")} value={ctx.bio} />
+				<p class="settings-note"><span>{tr(ctx, "Username")}</span> <strong>{ctx.handle_text}</strong><span class="settings-dot">{tr(ctx, "·")}</span><span>{ctx.joined_meta}</span></p>
 				<div class="settings-actions">
-					<Button label="Save changes" variant="default" size="sm" type="submit" />
-					<a class={ctx.ghost_class} href={ctx.profile_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#user"></use></svg><span>View profile</span></a>
+					<Button label={tr(ctx, "Save changes")} variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -258,20 +263,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="intent" value="email" />
 			<section class="settings-card">
 				<div class="flex items-center justify-between gap-2">
-					<h2 class="settings-section">Email address</h2>
+					<h2 class="settings-section">{tr(ctx, "Email address")}</h2>
 					{#if len(ctx.email) > 0}
 						{#if ctx.email_verified}
-							<span class="email-status is-verified">Verified</span>
+							<span class="email-status is-verified">{tr(ctx, "Verified")}</span>
 						{:else}
-							<span class="email-status is-unverified">Not verified</span>
+							<span class="email-status is-unverified">{tr(ctx, "Not verified")}</span>
 						{/if}
 					{/if}
 				</div>
-				<p class="settings-section-note">Used for password recovery and important account notices. We will send a verification link when you change it.</p>
-				<label class={ctx.label_class} for="settings-email">Email</label>
+				<p class="settings-section-note">{tr(ctx, "Used for password recovery and important account notices. We will send a verification link when you change it.")}</p>
+				<label class={ctx.label_class} for="settings-email">{tr(ctx, "Email")}</label>
 				<Input id="settings-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" value={ctx.email} />
 				<div class="settings-actions">
-					<Button label="Save email" variant="default" size="sm" type="submit" />
+					<Button label={tr(ctx, "Save email")} variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -281,10 +286,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<section class="settings-card settings-card-compact">
 				<div class="settings-resend-row">
 					<div>
-						<h2 class="settings-section">Verify your email</h2>
-						<p class="settings-section-note">We sent a verification link to your inbox. Did not get it?</p>
+						<h2 class="settings-section">{tr(ctx, "Verify your email")}</h2>
+						<p class="settings-section-note">{tr(ctx, "We sent a verification link to your inbox. Did not get it?")}</p>
 					</div>
-					<Button label="Resend verification" variant="ghost" size="sm" type="submit" />
+					<Button label={tr(ctx, "Resend verification")} variant="ghost" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -292,23 +297,23 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<input type="hidden" name="intent" value="notifications" />
 			<section class="settings-card">
-				<h2 class="settings-section">Email notifications</h2>
-				<p class="settings-section-note">Choose which events send an email to your verified address. In-app notifications always stay in your inbox.</p>
+				<h2 class="settings-section">{tr(ctx, "Email notifications")}</h2>
+				<p class="settings-section-note">{tr(ctx, "Choose which events send an email to your verified address. In-app notifications always stay in your inbox.")}</p>
 				{#if ctx.show_email_missing}
-					<p class="prefs-warning">Add an email address above to receive notification emails.</p>
+					<p class="prefs-warning">{tr(ctx, "Add an email address above to receive notification emails.")}</p>
 				{:else}
 					{#if ctx.show_email_unverified}
-						<p class="prefs-warning">Verify your email address above to start receiving notification emails.</p>
+						<p class="prefs-warning">{tr(ctx, "Verify your email address above to start receiving notification emails.")}</p>
 					{/if}
 				{/if}
 				<div class="pref-list">
-					<Checkbox id="pref-comments" name="notify_comments" value="1" checked={ctx.pref_comments ? "1" : ""} label="Comments on my stories" description="New responses on stories you wrote." extra_class="pref-row" />
-					<Checkbox id="pref-replies" name="notify_replies" value="1" checked={ctx.pref_replies ? "1" : ""} label="Replies to my responses" description="When someone replies to a comment you posted." extra_class="pref-row" />
-					<Checkbox id="pref-mentions" name="notify_mentions" value="1" checked={ctx.pref_mentions ? "1" : ""} label="Mentions" description="When someone mentions you with @username in a response." extra_class="pref-row" />
-					<Checkbox id="pref-editorial" name="notify_editorial" value="1" checked={ctx.pref_editorial ? "1" : ""} label="Editorial updates" description="Review submissions, approvals, change requests, and editor assignments." extra_class="pref-row" />
+					<Checkbox id="pref-comments" name="notify_comments" value="1" checked={ctx.pref_comments ? "1" : ""} label={tr(ctx, "Comments on my stories")} description={tr(ctx, "New responses on stories you wrote.")} extra_class="pref-row" />
+					<Checkbox id="pref-replies" name="notify_replies" value="1" checked={ctx.pref_replies ? "1" : ""} label={tr(ctx, "Replies to my responses")} description={tr(ctx, "When someone replies to a comment you posted.")} extra_class="pref-row" />
+					<Checkbox id="pref-mentions" name="notify_mentions" value="1" checked={ctx.pref_mentions ? "1" : ""} label={tr(ctx, "Mentions")} description={tr(ctx, "When someone mentions you with @username in a response.")} extra_class="pref-row" />
+					<Checkbox id="pref-editorial" name="notify_editorial" value="1" checked={ctx.pref_editorial ? "1" : ""} label={tr(ctx, "Editorial updates")} description={tr(ctx, "Review submissions, approvals, change requests, and editor assignments.")} extra_class="pref-row" />
 				</div>
 				<div class="settings-actions">
-					<Button label="Save notification preferences" variant="default" size="sm" type="submit" />
+					<Button label={tr(ctx, "Save notification preferences")} variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>
@@ -316,17 +321,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="intent" value="password" />
 			<section class="settings-card">
 				<div class="flex items-center justify-between gap-2">
-					<h2 class="settings-section">Password</h2>
-					<Popover label="Password tips">
-						<p class="settings-tip-text">Use at least 8 characters. Changing your password signs out your other sessions.</p>
+					<h2 class="settings-section">{tr(ctx, "Password")}</h2>
+					<Popover label={tr(ctx, "Password tips")}>
+						<p class="settings-tip-text">{tr(ctx, "Use at least 8 characters. Changing your password signs out your other sessions.")}</p>
 					</Popover>
 				</div>
-				<label class={ctx.label_class} for="settings-current">Current password</label>
+				<label class={ctx.label_class} for="settings-current">{tr(ctx, "Current password")}</label>
 				<Input id="settings-current" name="current_password" type="password" autocomplete="current-password" />
-				<label class={ctx.label_class} for="settings-new">New password</label>
-				<Input id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+				<label class={ctx.label_class} for="settings-new">{tr(ctx, "New password")}</label>
+				<Input id="settings-new" name="new_password" type="password" autocomplete="new-password" placeholder={tr(ctx, "At least 8 characters")} />
 				<div class="settings-actions">
-					<Button label="Update password" variant="default" size="sm" type="submit" />
+					<Button label={tr(ctx, "Update password")} variant="default" size="sm" type="submit" />
 				</div>
 			</section>
 		</form>

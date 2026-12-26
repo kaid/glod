@@ -1,5 +1,7 @@
 <script lang="odin">
+import app "muninn:lib"
 State :: struct {
+	locale: string,
 	overview_class:   string,
 	general_class:    string,
 	collab_class:     string,
@@ -16,7 +18,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return Props{path = req.path}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.overview_class = "admin-settings-link"
 	ctx.general_class = "admin-settings-link"
 	ctx.collab_class = "admin-settings-link"
@@ -41,13 +48,13 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class="admin-settings-shell">
-		<nav class="admin-settings-tabs" aria-label="Settings sections">
-			<a class={ctx.overview_class} href="/workspace/settings" data-ui-id="settings.tab">Overview</a>
-			<a class={ctx.general_class} href="/workspace/settings/general" data-ui-id="settings.general">General</a>
-			<a class={ctx.collab_class} href="/workspace/settings/collaboration" data-ui-id="settings.collaboration">Collaboration</a>
-			<a class={ctx.advanced_class} href="/workspace/settings/advanced" data-ui-id="settings.advanced">Advanced</a>
-			<a class={ctx.themes_class} href="/workspace/settings/themes" data-ui-id="settings.themes">Themes</a>
-			<a class={ctx.telemetry_class} href="/workspace/settings/telemetry" data-ui-id="settings.telemetry">Telemetry</a>
+		<nav class="admin-settings-tabs" aria-label={tr(ctx, "Settings sections")}>
+			<a class={ctx.overview_class} href="/workspace/settings" data-ui-id="settings.tab">{tr(ctx, "Overview")}</a>
+			<a class={ctx.general_class} href="/workspace/settings/general" data-ui-id="settings.general">{tr(ctx, "General")}</a>
+			<a class={ctx.collab_class} href="/workspace/settings/collaboration" data-ui-id="settings.collaboration">{tr(ctx, "Collaboration")}</a>
+			<a class={ctx.advanced_class} href="/workspace/settings/advanced" data-ui-id="settings.advanced">{tr(ctx, "Advanced")}</a>
+			<a class={ctx.themes_class} href="/workspace/settings/themes" data-ui-id="settings.themes">{tr(ctx, "Themes")}</a>
+			<a class={ctx.telemetry_class} href="/workspace/settings/telemetry" data-ui-id="settings.telemetry">{tr(ctx, "Telemetry")}</a>
 		</nav>
 		<div class="admin-settings-content"><slot /></div>
 	</div>

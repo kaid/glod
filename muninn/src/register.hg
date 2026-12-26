@@ -2,6 +2,22 @@
 import app "muninn:lib"
 
 State :: struct {
+	t_closed_title:  string,
+	t_closed_sub:    string,
+	t_join:          string,
+	t_invite_needed: string,
+	t_sub:           string,
+	t_invite_label:  string,
+	t_display:       string,
+	t_username:      string,
+	t_email_opt:     string,
+	t_email_hint:    string,
+	t_password:      string,
+	t_password_ph:   string,
+	t_create:        string,
+	t_already:       string,
+	t_signin:        string,
+	head_title:      string,
 	username:     ^hg.Signal(string),
 	display_name: ^hg.Signal(string),
 	email:        ^hg.Signal(string),
@@ -18,6 +34,22 @@ State :: struct {
 }
 
 Props :: struct {
+	t_closed_title:  string,
+	t_closed_sub:    string,
+	t_join:          string,
+	t_invite_needed: string,
+	t_sub:           string,
+	t_invite_label:  string,
+	t_display:       string,
+	t_username:      string,
+	t_email_opt:     string,
+	t_email_hint:    string,
+	t_password:      string,
+	t_password_ph:   string,
+	t_create:        string,
+	t_already:       string,
+	t_signin:        string,
+	head_title:      string,
 	username:     string,
 	display_name: string,
 	email:        string,
@@ -57,7 +89,25 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	form_error := hg.load_form_error(req)
 	if len(form_error) == 0 do form_error = invite_error
+	loc := hg.load_local(req, "locale")
+	if len(loc) == 0 do loc = app.site_locale()
 	return Props{
+		t_closed_title = app.tr(loc, "Registration is closed"),
+		t_closed_sub = app.tr(loc, "This publication is not accepting new accounts right now. If you already have an account, sign in below."),
+		t_join = app.tr(loc, "Join Muninn"),
+		t_invite_needed = app.tr(loc, "An invitation link is required to create an account. Ask an admin to invite you by email."),
+		t_sub = app.tr(loc, mode == "invite" ? "You've been invited to join. Create your account and start telling your story." : "Create an account and start telling your story."),
+		t_invite_label = fmt.tprintf("%s ", app.tr(loc, "Invitation for")),
+		t_display = app.tr(loc, "Display name"),
+		t_username = app.tr(loc, "Username"),
+		t_email_opt = app.tr(loc, "Email (optional)"),
+		t_email_hint = app.tr(loc, "For password recovery and email verification."),
+		t_password = app.tr(loc, "Password"),
+		t_password_ph = app.tr(loc, "At least 8 characters"),
+		t_create = app.tr(loc, "Create account"),
+		t_already = app.tr(loc, "Already have an account?"),
+		t_signin = app.tr(loc, "Sign in"),
+		head_title = fmt.tprintf("%s — Muninn", app.tr(loc, "Create account")),
 		username = username,
 		display_name = display_name,
 		email = email,
@@ -74,6 +124,22 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.t_closed_title = props.t_closed_title
+	ctx.t_closed_sub = props.t_closed_sub
+	ctx.t_join = props.t_join
+	ctx.t_invite_needed = props.t_invite_needed
+	ctx.t_sub = props.t_sub
+	ctx.t_invite_label = props.t_invite_label
+	ctx.t_display = props.t_display
+	ctx.t_username = props.t_username
+	ctx.t_email_opt = props.t_email_opt
+	ctx.t_email_hint = props.t_email_hint
+	ctx.t_password = props.t_password
+	ctx.t_password_ph = props.t_password_ph
+	ctx.t_create = props.t_create
+	ctx.t_already = props.t_already
+	ctx.t_signin = props.t_signin
+	ctx.head_title = props.head_title
 	ctx.username = hg.create_signal(props.username)
 	ctx.display_name = hg.create_signal(props.display_name)
 	ctx.email = hg.create_signal(props.email)
@@ -156,32 +222,31 @@ register_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 	return server.Form_Result{redirect = "/workspace/write"}
 }
 page_head :: proc(ctx: ^State) -> hg.Head {
-	_ = ctx
-	return hg.Head{title = "Create account — Muninn"}
+	return hg.Head{title = ctx.head_title}
 }
 </script>
 <template>
 	<div class="auth-wrap auth-wrap-register">
 		<div class="auth-card">
 			{#if ctx.closed}
-			<h1 class="auth-title">Registration is closed</h1>
-			<p class="auth-sub">This publication is not accepting new accounts right now. If you already have an account, sign in below.</p>
+			<h1 class="auth-title">{ctx.t_closed_title}</h1>
+			<p class="auth-sub">{ctx.t_closed_sub}</p>
 			{#if len(ctx.error) > 0}
 				<div class={ctx.error_class}>{ctx.error}</div>
 			{/if}
-			<p class="auth-foot"><a href="/login">Sign in</a></p>
+			<p class="auth-foot"><a href="/login">{ctx.t_signin}</a></p>
 			{:else}
-			<h1 class="auth-title">Join Muninn</h1>
+			<h1 class="auth-title">{ctx.t_join}</h1>
 			{#if ctx.invite_required && ctx.invite_invalid}
-				<p class="auth-sub">An invitation link is required to create an account. Ask an admin to invite you by email.</p>
+				<p class="auth-sub">{ctx.t_invite_needed}</p>
 				{#if len(ctx.error) > 0}
 					<div class={ctx.error_class}>{ctx.error}</div>
 				{/if}
-				<p class="auth-foot"><a href="/login">Sign in</a></p>
+				<p class="auth-foot"><a href="/login">{ctx.t_signin}</a></p>
 			{:else}
-				<p class="auth-sub">{ctx.invite_required ? "You've been invited to join. Create your account and start telling your story." : "Create an account and start telling your story."}</p>
+				<p class="auth-sub">{ctx.t_sub}</p>
 				{#if ctx.invite_required}
-					<p class="auth-invite">Invitation for <strong>{ctx.invite_email}</strong></p>
+					<p class="auth-invite">{ctx.t_invite_label}<strong>{ctx.invite_email}</strong></p>
 				{/if}
 				{#if len(ctx.error) > 0}
 					<div class={ctx.error_class}>{ctx.error}</div>
@@ -190,20 +255,20 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					{#if ctx.invite_required}
 						<input type="hidden" name="invite" value={ctx.invite_token} />
 					{/if}
-					<label class={ctx.label_class} for="reg-display">Display name</label>
+					<label class={ctx.label_class} for="reg-display">{ctx.t_display}</label>
 					<input class={ctx.input_class} id="reg-display" name="display_name" autocomplete="name" placeholder="Ada Lovelace" bind:value={ctx.display_name} />
-					<label class={ctx.label_class} for="reg-username">Username</label>
+					<label class={ctx.label_class} for="reg-username">{ctx.t_username}</label>
 					<input class={ctx.input_class} id="reg-username" name="username" autocomplete="username" placeholder="ada" bind:value={ctx.username} />
 					{#if !ctx.invite_required}
-						<label class={ctx.label_class} for="reg-email">Email (optional)</label>
+						<label class={ctx.label_class} for="reg-email">{ctx.t_email_opt}</label>
 						<input class={ctx.input_class} id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" bind:value={ctx.email} />
-						<p class="auth-hint">For password recovery and email verification.</p>
+						<p class="auth-hint">{ctx.t_email_hint}</p>
 					{/if}
-					<label class={ctx.label_class} for="reg-password">Password</label>
-					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
-					<button class={ctx.submit_class} type="submit">Create account</button>
+					<label class={ctx.label_class} for="reg-password">{ctx.t_password}</label>
+					<input class={ctx.input_class} id="reg-password" name="password" type="password" autocomplete="new-password" placeholder={ctx.t_password_ph} />
+					<button class={ctx.submit_class} type="submit">{ctx.t_create}</button>
 				</form>
-				<p class="auth-foot">Already have an account? <a href="/login">Sign in</a></p>
+				<p class="auth-foot">{ctx.t_already} <a href="/login">{ctx.t_signin}</a></p>
 			{/if}
 			{/if}
 		</div>

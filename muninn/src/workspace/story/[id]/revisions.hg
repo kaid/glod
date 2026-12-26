@@ -15,6 +15,7 @@ Revision_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	items:      []Revision_Item,
 	empty:      bool,
 	story_title: string,
@@ -74,7 +75,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.items = props.items
 	ctx.empty = len(props.items) == 0
 	ctx.story_title = props.story_title
@@ -107,14 +113,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="admin-wrap">
-		<a class="admin-back" href={ctx.edit_href}>← Edit story</a>
-		<h1 class="admin-title">Revision history</h1>
+		<a class="admin-back" href={ctx.edit_href}>{tr(ctx, "← Edit story")}</a>
+		<h1 class="admin-title">{tr(ctx, "Revision history")}</h1>
 		<p class="admin-sub">{ctx.story_title}</p>
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
 		{#if ctx.empty}
-			<EmptyState title="No revisions yet." description="Revisions are captured as you edit." extra_class="admin-empty is-compact" />
+			<EmptyState title={tr(ctx, "No revisions yet.")} description={tr(ctx, "Revisions are captured as you edit.")} extra_class="admin-empty is-compact" />
 		{/if}
 		<div class="revision-list">
 			{#each ctx.items as item (item.id_raw)}
@@ -128,11 +134,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<p class="revision-meta">{item.meta_text}</p>
 					</div>
 					<div class="revision-actions">
-						<a class={ctx.action_class} href={item.compare_href}><span>Compare</span></a>
+						<a class={ctx.action_class} href={item.compare_href}><span>{tr(ctx, "Compare")}</span></a>
 						<form method="POST" action={ctx.restore_action}>
 							<input type="hidden" name="story_id" value={ctx.story_id_raw} />
 							<input type="hidden" name="revision_id" value={item.id_raw} />
-							<button class={ctx.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>Restore</span></button>
+							<button class={ctx.action_class} type="submit"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#restore"></use></svg><span>{tr(ctx, "Restore")}</span></button>
 						</form>
 					</div>
 				</article>

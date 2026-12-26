@@ -2,6 +2,7 @@
 import app "muninn:lib"
 
 State :: struct {
+	locale: string,
 	story_id:    string,
 	total_text:  string,
 	mine_text:   string,
@@ -44,7 +45,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}, ""
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.story_id = props.story_id
 	ctx.total_text = props.total_text
 	ctx.mine_text = props.mine_text
@@ -76,12 +82,12 @@ clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		{#if len(ctx.error) > 0}
 			<span class="clap-hint">{ctx.error}</span>
 		{:else}
-			<button class={ctx.btn_class} type="button" data-clap-button="1" data-story-id={ctx.story_id} data-clap-count={ctx.total_text} data-clap-mine={ctx.mine_text} data-clap-max="50" aria-label="Clap for this story" aria-pressed={ctx.pressed_text}>
+			<button class={ctx.btn_class} type="button" data-clap-button="1" data-story-id={ctx.story_id} data-clap-count={ctx.total_text} data-clap-mine={ctx.mine_text} data-clap-max="50" aria-label={tr(ctx, "Clap for this story")} aria-pressed={ctx.pressed_text}>
 				<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
-				<span class="clap-label">Clap</span>
+				<span class="clap-label">{tr(ctx, "Clap")}</span>
 			</button>
 			<span class="clap-count" data-clap-total="1">{ctx.total_text}</span>
-			<span class="clap-hint">up to 50 claps</span>
+			<span class="clap-hint">{tr(ctx, "up to 50 claps")}</span>
 		{/if}
 	</div>
 </template>
