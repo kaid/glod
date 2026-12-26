@@ -139,7 +139,7 @@ const shot = async name => {
 		if (!document.getElementById('__shot_freeze')) {
 			const st = document.createElement('style');
 			st.id = '__shot_freeze';
-			st.textContent = '*,*::before,*::after,*::backdrop{animation:none!important;transition:none!important;caret-color:transparent!important}';
+			st.textContent = 'html{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}*,*::before,*::after,*::backdrop{animation:none!important;transition:none!important;caret-color:transparent!important}';
 			document.head.appendChild(st);
 		}
 		if (!window.__shotRestore) {
