@@ -172,11 +172,11 @@ import app "muninn:lib"
 										<input type="hidden" name="story_id" value={item.id_raw} />
 										<input type="hidden" name="return_href" value={ctx.current_href} />
 										<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
-										<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
+										<Button label={tr(ctx, item.is_pinned ? "Unpin from home" : "Pin to home")} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
 								<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="admin-menu-item" />
-								<Button label={tr(ctx, "Preview")} href={item.view_href} variant="menu" size="menu" extra_class="admin-menu-item" />
+								<Button label={tr(ctx, "View")} href={item.view_href} variant="menu" size="menu" extra_class="admin-menu-item" />
 								<form class="admin-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value={ctx.filter} />
@@ -307,7 +307,7 @@ import app "muninn:lib"
 							<span class="story-assigned">{item.assigned_label}</span>
 							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
-						<a class="story-title-link" href={item.view_href}><h2 class="admin-story-title">{item.title}</h2></a>
+						<a class="story-title-link" href={item.edit_href}><h2 class="admin-story-title">{item.title}</h2></a>
 						<p class="stories-excerpt story-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="story-actions">
@@ -339,7 +339,7 @@ import app "muninn:lib"
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
 									<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
-									<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									<Button label={tr(ctx, item.is_pinned ? "Unpin from home" : "Pin to home")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
 							<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />

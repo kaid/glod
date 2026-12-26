@@ -698,4 +698,6 @@ ZH_TRANSLATIONS := map[string]string{
 	"Convert its legacy HTML into the editable content model to edit the body. Tables and embedded iframes may be simplified." = "将其旧版 HTML 转换为可编辑内容模型后即可编辑正文；表格和内嵌 iframe 可能被简化。",
 	"Convert to editable content" = "转换为可编辑内容",
 	"Imported content is now editable." = "导入内容现在可以编辑了。",
+	"Pin to home" = "置顶",
+	"Unpin from home" = "取消置顶",
 }
