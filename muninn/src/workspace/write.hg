@@ -489,6 +489,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>{tr(ctx, "Replace")}</span></button>
 				<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>{tr(ctx, "Remove")}</span></button>
 			</div>
+			<div class="editor-footer">
+				<span class="editor-hint">{tr(ctx, "Autosaves as a draft while you write.")}</span>
+			</div>
+		</form>
+		{#if len(ctx.story_id) > 0}
+		<aside class="editor-sidebar">
 			{#if len(ctx.story_id) > 0}
 			<section class="editor-modules" data-editor-modules="1" data-story-id={ctx.story_id}
 				data-label-save={tr(ctx, "Save module")}
@@ -504,10 +510,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="editor-modules-list" data-editor-modules-list="1"></div>
 			</section>
 			{/if}
-			<div class="editor-footer">
-				<span class="editor-hint">{tr(ctx, "Autosaves as a draft while you write.")}</span>
-			</div>
-		</form>
+		</aside>
+		{/if}
 	</div>
 </template>
 

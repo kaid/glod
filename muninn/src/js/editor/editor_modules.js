@@ -24,26 +24,44 @@
     return el;
   }
 
-  function renderModuleField(field, value, onChange, labels) {
-    var wrap = moduleEl('div', 'editor-module-field');
-    var lab = moduleEl('label', 'editor-module-label', (field.label || field.name) + (field.required ? ' *' : ''));
-    wrap.appendChild(lab);
+  function renderModuleField(field, value, onChange, labels, compact) {
     var kind = field.kind;
+    var wrap = moduleEl('div', 'editor-module-field is-kind-' + kind + (compact ? ' is-compact' : ''));
+    if (!compact) {
+      var lab = moduleEl('label', 'editor-module-label', (field.label || field.name) + (field.required ? ' *' : ''));
+      wrap.appendChild(lab);
+    }
     if (kind === 'list') {
       var items = Array.isArray(value) ? value.slice() : [];
       var list = moduleEl('div', 'editor-module-list');
+      var subFields = field.fields || [];
+      var gridCols = subFields.map(function (sub) {
+        return (sub.kind === 'number' || sub.kind === 'scale') ? '78px' : 'minmax(0, 1fr)';
+      });
+      gridCols.push('30px');
+      var gridStyle = gridCols.join(' ');
       var draw = function () {
         list.innerHTML = '';
+        if (subFields.length > 0) {
+          var head = moduleEl('div', 'editor-module-list-head');
+          head.style.gridTemplateColumns = gridStyle;
+          subFields.forEach(function (sub) {
+            head.appendChild(moduleEl('div', 'editor-module-list-head-cell is-kind-' + sub.kind, (sub.label || sub.name) + (sub.required ? ' *' : '')));
+          });
+          head.appendChild(moduleEl('div', 'editor-module-list-head-cell'));
+          list.appendChild(head);
+        }
         items.forEach(function (item, idx) {
           var row = moduleEl('div', 'editor-module-list-row');
+          row.style.gridTemplateColumns = gridStyle;
           var fields = moduleEl('div', 'editor-module-list-fields');
           var obj = (item && typeof item === 'object' && !Array.isArray(item)) ? Object.assign({}, item) : moduleDefaults(field.fields);
-          (field.fields || []).forEach(function (sub) {
+          subFields.forEach(function (sub) {
             fields.appendChild(renderModuleField(sub, obj[sub.name], function (v) {
               obj[sub.name] = v;
               items[idx] = obj;
               onChange(items.slice());
-            }, labels));
+            }, labels, true));
           });
           row.appendChild(fields);
           var rm = moduleEl('button', 'editor-module-row-remove', '×');
@@ -238,7 +256,7 @@
 
   function initEditorModules() {
     document.querySelectorAll('[data-editor-modules]').forEach(function (root) {
-      var form = root.closest('form[data-editor-form]');
+      var form = root.closest('form[data-editor-form]') || document.querySelector('form[data-editor-form]');
       if (!form) return;
       initEditorModuleForm(form, root);
     });
