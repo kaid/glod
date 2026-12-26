@@ -1,0 +1,44 @@
+<script lang="odin">
+import app "muninn:lib"
+import server "huginn:server"
+
+Props :: struct {
+	body_html: string,
+	title:     string,
+	found:     bool,
+}
+
+State :: struct {
+	body_html: string,
+	title:     string,
+	found:     bool,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	page := hg.load_param(req, "page")
+	if len(page) == 0 do return Props{}, ""
+	uid := app.parse_i64_or_zero(hg.load_local(req, "uid"))
+	role := hg.load_local(req, "role")
+	sreq := server.Request{path = req.path, query = req.query, locals = req.locals}
+	body, title, ok := app.extension_workspace_view(page, &sreq, uid, role)
+	if !ok do return Props{}, ""
+	if len(title) == 0 do title = page
+	return Props{body_html = body, title = title, found = true}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.body_html = props.body_html
+	ctx.title = props.title
+	ctx.found = props.found
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	title := ctx.title
+	if len(title) == 0 do title = "Workspace"
+	return hg.Head{title = fmt.tprintf("%s — %s", title, app.site_name())}
+}
+</script>
+
+<template>
+	<div class="workspace-extension-view" data-workspace-view="1">{@html ctx.body_html}</div>
+</template>

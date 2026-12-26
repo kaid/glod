@@ -653,6 +653,40 @@ Workspace_Nav_Item :: struct {
 	order: int,
 }
 
+// Workspace views render extension-authored HTML fragments inside the core
+// WorkspaceLayout (sidebar + topbar). Registering a view keeps extension pages
+// visually consistent with built-in workspace pages.
+Workspace_View_Run :: proc(req: ^server.Request, user_id: i64, role: string) -> (body: string, title: string)
+Workspace_View_Def :: struct {
+	id:   string,
+	role: string, // "", "staff", "admin"
+	run:  Workspace_View_Run,
+}
+
+@(private = "file")
+g_workspace_views: [dynamic]Workspace_View_Def
+
+register_workspace_view :: proc(def: Workspace_View_Def) {
+	if len(def.id) == 0 || def.run == nil do return
+	for existing in g_workspace_views {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.role = strings.clone(def.role)
+	append(&g_workspace_views, d)
+}
+
+render_workspace_view :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (body: string, title: string, ok: bool) {
+	for def in g_workspace_views {
+		if def.id != id do continue
+		if !workspace_role_allows(role, def.role) do return "", "", false
+		b, t := def.run(req, user_id, role)
+		return b, t, true
+	}
+	return "", "", false
+}
+
 @(private = "file")
 g_workspace_pages: [dynamic]Workspace_Page_Def
 

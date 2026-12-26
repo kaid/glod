@@ -3,6 +3,7 @@ package app
 
 import ext "../ext"
 import "core:strings"
+import server "huginn:server"
 
 workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item {
 	items := ext.workspace_nav_items(role)
@@ -22,4 +23,8 @@ workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item {
 		}
 	}
 	return out
+}
+
+extension_workspace_view :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (string, string, bool) {
+	return ext.render_workspace_view(id, req, user_id, role)
 }
