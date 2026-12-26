@@ -421,6 +421,8 @@
   background-color: var(--admin-panel);
 }
 
+.admin-settings-page > form + form { margin-top: 16px; }
+.email-settings-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .account-ext-card { margin: 14px 0; }
 .account-ext-links { display: flex; flex-wrap: wrap; gap: 10px; }
 .account-ext-link { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--admin-ink); border-radius: 0; background: var(--admin-panel); color: var(--admin-ink); font-size: 12px; font-weight: 600; text-decoration: none; }

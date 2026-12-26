@@ -25,6 +25,17 @@ State :: struct {
 	error:     string,
 	saved:     bool,
 	submit_class: string,
+	email_host: string,
+	email_port: string,
+	email_user: string,
+	email_from: string,
+	email_tls: string,
+	email_tls_label: string,
+	email_has_password: bool,
+	email_configured: bool,
+	email_summary: string,
+	email_saved: bool,
+	password_placeholder: string,
 }
 
 Props :: struct {
@@ -47,6 +58,16 @@ Props :: struct {
 	locale:    string,
 	error:     string,
 	saved:     bool,
+	email_host: string,
+	email_port: string,
+	email_user: string,
+	email_from: string,
+	email_tls: string,
+	email_tls_label: string,
+	email_has_password: bool,
+	email_configured: bool,
+	email_summary: string,
+	email_saved: bool,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -82,6 +103,17 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		themes[i] = opt
 		themes[i].selected = opt.slug == public_theme
 	}
+	es := app.email_settings()
+	eh := es.host
+	ep := es.port
+	eu := es.user
+	ef := es.from
+	et := es.tls_mode
+	if v, has := hg.load_form_value(req, "smtp_host"); has do eh = v
+	if v, has := hg.load_form_value(req, "smtp_port"); has do ep = v
+	if v, has := hg.load_form_value(req, "smtp_user"); has do eu = v
+	if v, has := hg.load_form_value(req, "smtp_from"); has do ef = v
+	if v, has := hg.load_form_value(req, "smtp_tls"); has do et = app.normalize_smtp_tls(v)
 	return Props{
 		site_name = site_name,
 		site_tagline = site_tagline,
@@ -97,6 +129,10 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		locale = locale,
 		error = hg.load_form_error(req),
 		saved = hg.load_query(req, "saved") == "1",
+		email_host = eh, email_port = ep, email_user = eu, email_from = ef, email_tls = et,
+		email_tls_label = et == "ssl" ? "SMTPS (implicit TLS)" : (et == "none" ? "None (plain SMTP)" : "STARTTLS"),
+		email_has_password = es.has_password, email_configured = es.configured, email_summary = es.summary,
+		email_saved = hg.load_query(req, "email_saved") == "1",
 	}, ""
 }
 
@@ -133,6 +169,17 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.error = props.error
 	ctx.saved = props.saved
 	ctx.submit_class = app.button_classes_by_name("default", "default", "")
+	ctx.email_host = props.email_host
+	ctx.email_port = props.email_port
+	ctx.email_user = props.email_user
+	ctx.email_from = props.email_from
+	ctx.email_tls = props.email_tls
+	ctx.email_tls_label = props.email_tls_label
+	ctx.email_has_password = props.email_has_password
+	ctx.email_configured = props.email_configured
+	ctx.email_summary = props.email_summary
+	ctx.email_saved = props.email_saved
+	ctx.password_placeholder = props.email_has_password ? app.tr(ctx.locale, "Leave blank to keep current") : "SMTP password"
 }
 
 @(form_action)
@@ -142,6 +189,25 @@ settings_general_action :: proc(req: ^server.Request, res: ^server.Response) -> 
 	uid, uok := app.parse_i64(uid_raw)
 	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
 	fd := hg.parse_form(req.body)
+	if hg.form_get(&fd, "intent") == "update_email_settings" {
+		host := app.trim(hg.form_get(&fd, "smtp_host"))
+		port := app.trim(hg.form_get(&fd, "smtp_port"))
+		user := app.trim(hg.form_get(&fd, "smtp_user"))
+		password := hg.form_get(&fd, "smtp_password")
+		from_addr := app.trim(hg.form_get(&fd, "smtp_from"))
+		tls_mode := hg.form_get(&fd, "smtp_tls")
+		eerr := app.update_email_settings(uid, host, port, user, password, from_addr, tls_mode)
+		if len(eerr) > 0 {
+			values := make([]server.Form_Value, 5)
+			values[0] = server.Form_Value{name = "smtp_host", value = host}
+			values[1] = server.Form_Value{name = "smtp_port", value = port}
+			values[2] = server.Form_Value{name = "smtp_user", value = user}
+			values[3] = server.Form_Value{name = "smtp_from", value = from_addr}
+			values[4] = server.Form_Value{name = "smtp_tls", value = tls_mode}
+			return server.Form_Result{status = 400, message = eerr, values = values}
+		}
+		return server.Form_Result{redirect = "/workspace/settings/general?email_saved=1"}
+	}
 	site_name := hg.form_get(&fd, "site_name")
 	base_url := hg.form_get(&fd, "base_url")
 	site_tagline := hg.form_get(&fd, "site_tagline")
@@ -296,6 +362,56 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<strong>{tr(ctx, "Environment overrides")}</strong>
 				<span>{tr(ctx, "Values set through")} <code>{tr(ctx, "MUNINN_SITE_NAME")}</code>, <code>{tr(ctx, "MUNINN_SITE_TAGLINE")}</code>, <code>{tr(ctx, "MUNINN_SITE_DESCRIPTION")}</code>, <code>{tr(ctx, "MUNINN_BASE_URL")}</code> {tr(ctx, "or feature flags like")} <code>{tr(ctx, "MUNINN_COMMENTS_ENABLED")}</code> / <code>{tr(ctx, "MUNINN_CLAPS_ENABLED")}</code> / <code>{tr(ctx, "MUNINN_ANALYTICS_ENABLED")}</code> {tr(ctx, "take precedence over what is saved here.")}</span>
 			</div>
+		</form>
+		<form class="admin-settings-form email-settings-form-page" method="POST" action="/workspace/settings/general">
+			<input type="hidden" name="intent" value="update_email_settings" />
+			<section class="admin-settings-card email-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Email delivery")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Configure how the publication sends invitations and account emails.")}</p>
+				</div>
+				<div class="email-settings-status">
+					<span class="admin-settings-hint">{ctx.email_summary}</span>
+					<span class="email-mode">{ctx.email_configured ? tr(ctx, "SMTP delivery configured") : tr(ctx, "Local outbox mode")}</span>
+				</div>
+				{#if ctx.email_saved}
+					<Alert title={tr(ctx, "Email settings saved.")} description={tr(ctx, "Invitation and account emails now use the updated delivery settings.")} extra_class="admin-settings-saved" />
+				{/if}
+				<p class="admin-settings-hint">{tr(ctx, "When SMTP is configured, invitations and account emails are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode; invite links can still be copied from Collaboration.")}</p>
+				<div class="email-settings-form">
+					<div class="email-field">
+						<Label text={tr(ctx, "SMTP host")} for_id="smtp-host" />
+						<Input id="smtp-host" name="smtp_host" value={ctx.email_host} placeholder="smtp.example.com" extra_class="email-input" />
+					</div>
+					<div class="email-field email-field-small">
+						<Label text={tr(ctx, "Port")} for_id="smtp-port" />
+						<Input id="smtp-port" name="smtp_port" value={ctx.email_port} placeholder="587" extra_class="email-input" />
+					</div>
+					<div class="email-field">
+						<Label text={tr(ctx, "Username")} for_id="smtp-user" />
+						<Input id="smtp-user" name="smtp_user" value={ctx.email_user} autocomplete="off" extra_class="email-input" />
+					</div>
+					<div class="email-field">
+						<Label text={tr(ctx, "Password")} for_id="smtp-password" />
+						<Input extra_class="email-input email-password" id="smtp-password" name="smtp_password" type="password" autocomplete="new-password" placeholder={ctx.password_placeholder} />
+					</div>
+					<div class="email-field">
+						<Label text={tr(ctx, "From address")} for_id="smtp-from" />
+						<Input id="smtp-from" name="smtp_from" value={ctx.email_from} placeholder="no-reply@example.com" extra_class="email-input" />
+					</div>
+					<div class="email-field">
+						<Label text={tr(ctx, "Security")} for_id="smtp-tls" />
+						<Select id="smtp-tls" name="smtp_tls" value={ctx.email_tls} label={ctx.email_tls_label} placeholder={tr(ctx, "Choose transport security")}>
+							<SelectItem value="starttls" selected={ctx.email_tls == "starttls"}>{tr(ctx, "STARTTLS")}</SelectItem>
+							<SelectItem value="ssl" selected={ctx.email_tls == "ssl"}>{tr(ctx, "SMTPS (implicit TLS)")}</SelectItem>
+							<SelectItem value="none" selected={ctx.email_tls == "none"}>{tr(ctx, "None (plain SMTP)")}</SelectItem>
+						</Select>
+					</div>
+					<div class="email-actions">
+						<Button label={tr(ctx, "Save email settings")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+					</div>
+				</div>
+			</section>
 		</form>
 	</div>
 </template>

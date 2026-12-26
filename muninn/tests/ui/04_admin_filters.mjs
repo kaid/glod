@@ -7,6 +7,7 @@
 	await goto(base + '/workspace/settings/general');
 	await wait(`!!document.querySelector('.admin-settings-form #admin-site-name') && document.querySelector('#admin-site-name').value === 'Muninn'`);
 	assert(await ev(`!!document.querySelector('.admin-settings-form #admin-site-tagline') && !!document.querySelector('.admin-settings-form #admin-site-description')`), 'general settings should expose tagline and description');
+	assert(await ev(`!!document.querySelector('.email-card .email-settings-form input[name="smtp_host"]') && !!document.querySelector('#smtp-tls')?.closest('[data-andvari-select]') && document.querySelector('.email-card')?.textContent.includes('Local outbox')`), 'general settings should expose email delivery settings and custom TLS Select');
 	assert(await ev(`!!document.querySelector('#admin-registration-mode') && document.querySelector('#admin-registration-mode').closest('[data-andvari-select]')?.querySelector('input[name="registration_mode"]')?.value === 'open'`), 'general settings should expose custom registration mode Select');
 	const expectedTheme = process.env.MUNINN_PUBLIC_THEME === 'swiss' ? 'swiss' : (process.env.MUNINN_PUBLIC_THEME === 'marathon' ? 'marathon' : 'neobrutalism');
 	assert(await ev(`!!document.querySelector('#admin-public-theme') && document.querySelector('#admin-public-theme').closest('[data-andvari-select]')?.querySelector('input[name="public_theme"]')?.value === '${expectedTheme}'`), 'general settings should expose the public theme Select');
@@ -109,7 +110,7 @@
 	assert(await ev(`!document.querySelector('.story-react') && !document.querySelector('.clap-btn') && !document.querySelector('.bookmark-btn')`), 'signed-out story page should hide clap and bookmark controls');
 	await send('Network.setCookie', { name: 'muninn_session', value: session[1], domain: '127.0.0.1', path: '/' });
 	await goto(base + '/workspace/settings/collaboration');
-	await wait(`!!document.querySelector('.email-card')`, 5000);
+	await wait(`!!document.querySelector('.permission-card')`, 5000);
 	assert(await ev(`!document.querySelector('.invite-create-form') && !document.querySelector('.invite-list') && !document.body.innerText.includes('Invites & registration')`), 'closed registration should hide invite management controls');
 	await goto(base + '/workspace/settings/general');
 	await wait(`!!document.querySelector('#admin-registration-mode')`);
@@ -186,7 +187,7 @@
 	assert(await ev(`document.querySelector('.invite-row .invite-status')?.textContent.trim() === 'Sent'`), 'local outbox invite should show Sent status');
 	assert(await ev(`document.querySelector('.invite-link')?.value.includes('/register?invite=')`), 'invite row should show copyable fallback link');
 	assert(await ev(`!!document.querySelector('.invite-link-row .invite-copy-btn')`), 'invite row should expose copy link action');
-	assert(await ev(`!!document.querySelector('.email-settings-form input[name="smtp_host"]') && !!document.querySelector('#smtp-tls')?.closest('[data-andvari-select]') && document.querySelector('.email-card')?.textContent.includes('Local outbox')`), 'collaboration page should expose email delivery settings and custom TLS Select');
+	assert(await ev(`!document.querySelector('.email-card') && !document.querySelector('.email-settings-form')`), 'collaboration page should not expose email delivery settings');
 	await goto(base + '/workspace/stories');
 	await wait(`!!document.querySelector('.story-row') && Array.from(document.querySelectorAll('.admin-story-title')).some(e => e.textContent === 'Rich Story With Images')`);
 	assert.equal(await ev(`document.querySelector('.stories-scope-link.is-active')?.textContent.trim()`), 'All stories', 'staff stories page should default to All stories scope');

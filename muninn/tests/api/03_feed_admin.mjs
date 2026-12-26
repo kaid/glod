@@ -302,7 +302,9 @@
 	const collabInvites = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(collabInvites.includes('Invites &amp; registration'), 'collaboration page should include invite management');
 	assert(collabInvites.includes('Send invite'), 'collaboration page should expose email invite creation');
-	assert(collabInvites.includes('Email delivery'), 'collaboration page should include email delivery settings');
+	assert(!collabInvites.includes('Email delivery'), 'collaboration page should not include email delivery settings');
+	const generalEmail = await (await fetch(base + '/workspace/settings/general', { headers: { Cookie: ada } })).text();
+	assert(generalEmail.includes('Email delivery') && generalEmail.includes('name="smtp_host"'), 'general settings should include email delivery settings');
 	assert(collabInvites.includes('name="email"') && collabInvites.includes('data-andvari-input-group="1"'), 'invite creation should use the email InputGroup');
 	let badInviteEmail = await postForm('/workspace/settings/collaboration', { intent: 'create_invite', email: 'not-an-email', note: 'Bad' }, ada);
 	assert.equal(badInviteEmail.status, 400);
@@ -392,13 +394,13 @@
 	assert.match(regRevoked.text, /invalid, used, or revoked/);
 
 	// Email delivery settings persist to muninn.toml and validate input; empty host restores local outbox mode.
-	let badEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '99999', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
+	let badEmailSettings = await postForm('/workspace/settings/general', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '99999', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
 	assert.equal(badEmailSettings.status, 400);
 	assert.match(badEmailSettings.text, /SMTP port must be between 1 and 65535/);
-	let saveEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '2525', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
+	let saveEmailSettings = await postForm('/workspace/settings/general', { intent: 'update_email_settings', smtp_host: 'smtp.test.local', smtp_port: '2525', smtp_user: 'mailer', smtp_password: 'secret', smtp_from: 'invites@example.com', smtp_tls: 'starttls' }, ada);
 	assert.equal(saveEmailSettings.status, 303);
-	assert.equal(saveEmailSettings.res.headers.get('location'), '/workspace/settings/collaboration?email_saved=1');
-	const collabEmailSaved = await (await fetch(base + '/workspace/settings/collaboration?email_saved=1', { headers: { Cookie: ada } })).text();
+	assert.equal(saveEmailSettings.res.headers.get('location'), '/workspace/settings/general?email_saved=1');
+	const collabEmailSaved = await (await fetch(base + '/workspace/settings/general?email_saved=1', { headers: { Cookie: ada } })).text();
 	assert(collabEmailSaved.includes('Email settings saved.'));
 	assert(collabEmailSaved.includes('smtp.test.local') && collabEmailSaved.includes('invites@example.com'));
 	assert.equal(queryDb("SELECT value FROM settings WHERE key = 'smtp_host'"), 'smtp.test.local', 'SMTP host should persist in DB settings');
@@ -407,9 +409,9 @@
 	assert(!cfgText.includes('smtp_host'), 'runtime settings should not be written to muninn.toml');
 	const advancedEmail = await (await fetch(base + '/workspace/settings/advanced', { headers: { Cookie: ada } })).text();
 	assert(advancedEmail.includes('smtp.test.local:2525'), 'advanced settings should show SMTP summary');
-	let clearEmailSettings = await postForm('/workspace/settings/collaboration', { intent: 'update_email_settings', smtp_host: '', smtp_port: '587', smtp_user: '', smtp_password: '', smtp_from: '', smtp_tls: 'starttls' }, ada);
+	let clearEmailSettings = await postForm('/workspace/settings/general', { intent: 'update_email_settings', smtp_host: '', smtp_port: '587', smtp_user: '', smtp_password: '', smtp_from: '', smtp_tls: 'starttls' }, ada);
 	assert.equal(clearEmailSettings.status, 303);
-	const collabEmailCleared = await (await fetch(base + '/workspace/settings/collaboration?email_saved=1', { headers: { Cookie: ada } })).text();
+	const collabEmailCleared = await (await fetch(base + '/workspace/settings/general?email_saved=1', { headers: { Cookie: ada } })).text();
 	assert(collabEmailCleared.includes('Local outbox'), 'clearing SMTP host should restore local outbox mode');
 
 	let sawInvite429 = false;
@@ -438,7 +440,9 @@
 	const closedCollab = await (await fetch(base + '/workspace/settings/collaboration', { headers: { Cookie: ada } })).text();
 	assert(!/<form[^>]*class="invite-create-form"/.test(closedCollab) && !closedCollab.includes('Send invite'), 'closed registration should hide invite creation controls');
 	assert(!closedCollab.includes('Invites &amp; registration'), 'closed registration should hide invite management panel');
-	assert(closedCollab.includes('Email delivery'), 'email delivery settings should remain available when registration is closed');
+	assert(!closedCollab.includes('Email delivery'), 'collaboration page should not include email delivery settings when registration is closed');
+	const closedGeneral = await (await fetch(base + '/workspace/settings/general', { headers: { Cookie: ada } })).text();
+	assert(closedGeneral.includes('Email delivery') && closedGeneral.includes('name="smtp_host"'), 'email delivery settings should remain available in general settings when registration is closed');
 	let regClosed = await postForm('/register', { username: 'closedprobe', display_name: 'Closed', password: 'secret12' });
 	assert.equal(regClosed.status, 400);
 	assert.match(regClosed.text, /Registration is currently closed/);

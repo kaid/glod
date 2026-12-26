@@ -252,6 +252,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
+				<span class="stories-kicker">{tr(ctx, "System")}</span>
 				<h1 class="admin-title">{tr(ctx, "Audit log")}</h1>
 				<p class="admin-sub">{tr(ctx, "Every staff action, in order.")}</p>
 			</div>

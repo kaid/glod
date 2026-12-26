@@ -123,6 +123,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap tags-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
+				<span class="stories-kicker">{tr(ctx, "Content")}</span>
 				<h1 class="admin-title">{tr(ctx, "Tags")}</h1>
 				<p class="admin-sub">{tr(ctx, "Rename, merge, or clean up topic tags across stories.")}</p>
 			</div>

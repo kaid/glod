@@ -195,6 +195,7 @@ ZH_TRANSLATIONS := map[string]string{
 	// Overview
 	"Dashboard" = "仪表盘",
 	"Content" = "内容",
+	"Moderation" = "审核",
 	"Good to see you" = "欢迎回来",
 	"Here's what's happening across your publication." = "这是你的站点当前概况。",
 	// Common
@@ -676,7 +677,12 @@ ZH_TRANSLATIONS := map[string]string{
 	"Site settings, collaboration and passwords, all stories, moderation, editorial workflow and audit history." = "站点设置、协作者与密码、所有文章、评论管理、编辑流程和操作日志。",
 	"Storage backend credentials and paths are configured through the first-run wizard or environment overrides. Backups use" = "存储后端凭据和路径通过首次初始化向导或环境变量配置。备份使用",
 	"Themes are compiled into this binary from built-in packages or compile-time extensions. Activate one for the public site." = "主题在编译时从内置包或编译期扩展打包进二进制。启用其中一个用于公开站点。",
-	"When SMTP is configured, invitations are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode, where the invite link below can be copied instead." = "配置 SMTP 后，邀请会进入发件队列，由后台任务带重试退避地发送。SMTP 主机留空则使用本地发件箱模式，可复制下方邀请链接。",
+	"When SMTP is configured, invitations and account emails are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode; invite links can still be copied from Collaboration." = "配置 SMTP 后，邀请和账号邮件会进入发件队列，由后台任务带重试退避地发送。SMTP 主机留空则使用本地发件箱模式；邀请链接仍可在协作页复制。",
+	"Configure how the publication sends invitations and account emails." = "配置站点发送邀请和账号邮件的方式。",
+	"Invitation and account emails now use the updated delivery settings." = "邀请和账号邮件将使用更新后的发送设置。",
+	"SMTP delivery configured" = "已配置 SMTP 发送",
+	"Local outbox mode" = "本地发件箱模式",
+	"Leave blank to keep current" = "留空则保持当前密码",
 	"Full access. Manages site settings, staff roles, password resets, all stories and moderation." = "完全访问权限：管理站点设置、成员角色、密码重置、所有文章与评论管理。",
 	"Editorial staff. Can review, approve, edit and publish stories, moderate comments and reports, and view the audit log. Cannot manage site settings or staff accounts." = "编辑人员：可审核、批准、编辑和发布文章，管理评论与举报，查看操作日志；不能管理站点设置或成员账号。",
 	"Author. Can write and manage their own stories, invite co-authors, keep editorial notes, upload media and join conversations." = "作者：可撰写和管理自己的文章、邀请共同作者、保存编辑备注、上传媒体并参与讨论。",

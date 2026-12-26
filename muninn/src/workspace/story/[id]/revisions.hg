@@ -114,6 +114,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 <template>
 	<div class="admin-wrap">
 		<a class="admin-back" href={ctx.edit_href}>{tr(ctx, "← Edit story")}</a>
+		<span class="stories-kicker">{tr(ctx, "Content")}</span>
 		<h1 class="admin-title">{tr(ctx, "Revision history")}</h1>
 		<p class="admin-sub">{ctx.story_title}</p>
 		{#if len(ctx.error) > 0}
