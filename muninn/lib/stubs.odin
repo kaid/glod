@@ -205,3 +205,5 @@ content_document_is_locked :: proc(raw: string) -> bool { _ = raw; return false 
 content_document_to_html :: proc(raw: string, story_id: i64) -> (string, bool) { _ = raw; _ = story_id; return "", false }
 workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item { _ = role; _ = path; return nil }
 theme_asset_url :: proc(path: string) -> string { return path }
+
+unlock_story_content :: proc(story_id, actor_id: i64) -> string { _ = story_id; _ = actor_id; return "unavailable in wasm" }

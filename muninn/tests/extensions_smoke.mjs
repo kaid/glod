@@ -269,6 +269,16 @@ try {
 	const lockedWriteHtml = await (await fetch(base + `/workspace/write?id=${plainId}`, { headers: { Cookie: ada } })).text();
 	assert(lockedWriteHtml.includes('data-editor-locked-preview'), 'write page exposes locked preview field');
 	assert(lockedWriteHtml.includes('locked-note') && lockedWriteHtml.includes('Locked note body'), 'locked preview rendered by extension for read-only editor');
+	assert(lockedWriteHtml.includes('data-editor-unlock-banner') && lockedWriteHtml.includes('intent\" value=\"unlock_content'), 'editor exposes explicit unlock action for locked content');
+	const unlockRes = await postForm('/workspace/write', { id: String(plainId), intent: 'unlock_content' }, ada);
+	assert.equal(unlockRes.status, 303, 'unlock action redirects back to editor');
+	assert((unlockRes.res.headers.get('location') || '').includes('unlocked=1'), 'unlock action marks editor as unlocked');
+	const storedUnlocked = JSON.parse(queryDb(`SELECT content_json FROM stories WHERE id=${plainId}`));
+	assert.notEqual(storedUnlocked.locked, true, 'unlocked document is editable');
+	assert(storedUnlocked.blocks.every(b => b.type !== 'extension'), 'legacy extension block converted to standard blocks');
+	assert(storedUnlocked.blocks.some(b => (b.html || '').includes('Locked note body')), 'legacy content preserved in editable blocks');
+	const unlockedWire = await (await fetch(base + `/story/${plainId}`)).text();
+	assert(unlockedWire.includes('Locked note body'), 'unlocked story still renders its content');
 	// restore normal content for the remaining story assertions
 	execFileSync('sqlite3', [path.join(tmp, 'muninn.db'), `UPDATE stories SET content_json='${JSON.stringify({ version: 1, blocks: [{ id: 'p1', type: 'paragraph', html: 'Just a normal article' }] }).replaceAll("'", "''")}' WHERE id=${plainId};`]);
 

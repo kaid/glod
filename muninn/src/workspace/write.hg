@@ -9,6 +9,8 @@ State :: struct {
 	body:       string,
 	content_json: string,
 	locked_preview_html: string,
+	content_locked: bool,
+	unlock_notice: string,
 	error:      string,
 	story_id:  string,
 	published: bool,
@@ -40,6 +42,8 @@ Props :: struct {
 	body:     string,
 	content_json: string,
 	locked_preview_html: string,
+	content_locked: bool,
+	unlock_notice: string,
 	status:      string,
 	error:       string,
 	cover_image: string,
@@ -75,6 +79,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	body := ""
 	content_json := ""
 	locked_preview_html := ""
+	content_locked := false
 	status := "draft"
 	cover_image := ""
 	if len(story_id) > 0 {
@@ -100,6 +105,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	}
 	if v, has := hg.load_form_value(req, "content_json"); has do content_json = v
 	if app.content_document_is_locked(content_json) {
+		content_locked = true
 		if preview_html, pok := app.content_document_to_html(content_json, app.parse_i64_or_zero(story_id)); pok do locked_preview_html = preview_html
 	}
 	if v, has := hg.load_form_value(req, "cover_image"); has do cover_image = v
@@ -134,6 +140,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		body     = body,
 		content_json = content_json,
 		locked_preview_html = locked_preview_html,
+		content_locked = content_locked,
+		unlock_notice = hg.load_query(req, "unlocked") == "1" ? app.tr(loc, "Imported content is now editable.") : "",
 		status      = status,
 		error       = hg.load_form_error(req),
 		cover_image = cover_image,
@@ -168,6 +176,8 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.body = props.body
 	ctx.content_json = props.content_json
 	ctx.locked_preview_html = props.locked_preview_html
+	ctx.content_locked = props.content_locked
+	ctx.unlock_notice = props.unlock_notice
 	ctx.error = props.error
 	ctx.story_id = props.story_id
 	ctx.published = props.published
@@ -208,6 +218,12 @@ write_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	cover_image := hg.form_get(&fd, "cover_image")
 	scheduled_raw := hg.form_get(&fd, "scheduled_at")
 	sid, _ := app.parse_i64(id_raw)
+	if intent == "unlock_content" {
+		if sid <= 0 do return server.Form_Result{status = 400, message = "Story not found."}
+		uerr := app.unlock_story_content(sid, uid)
+		if len(uerr) > 0 do return server.Form_Result{status = 400, message = uerr}
+		return server.Form_Result{redirect = app.admin_append_query(app.write_path(sid), "unlocked=1")}
+	}
 	if intent == "unschedule" {
 		if sid > 0 {
 			cerr := app.cancel_scheduled_story(sid, uid)
@@ -373,6 +389,22 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 </script>
 <template>
 	<div class="editor-page">
+		{#if ctx.content_locked}
+			<div class="editor-unlock-banner" data-editor-unlock-banner="1">
+				<div>
+					<strong>{tr(ctx, "Imported article is read-only")}</strong>
+					<span>{tr(ctx, "Convert its legacy HTML into the editable content model to edit the body. Tables and embedded iframes may be simplified.")}</span>
+				</div>
+				<form method="POST" action="/workspace/write" data-huginn-native="1">
+					<input type="hidden" name="id" value={ctx.story_id} />
+					<input type="hidden" name="intent" value="unlock_content" />
+					<Button label={tr(ctx, "Convert to editable content")} variant="default" size="sm" type="submit" />
+				</form>
+			</div>
+		{/if}
+		{#if len(ctx.unlock_notice) > 0}
+			<div class="auth-notice" role="status">{ctx.unlock_notice}</div>
+		{/if}
 		<form method="POST" action={ctx.form_action} class="editor-form" data-editor-form="1" data-ui-id="editor.form">
 			<input type="hidden" name="id" id="story-id-field" value={ctx.story_id} />
 			<div class="editor-topbar">

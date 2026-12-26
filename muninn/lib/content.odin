@@ -724,6 +724,36 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 	return strings.to_string(out), true
 }
 
+
+// Convert a locked/imported content document into the editable block model.
+// Used explicitly from the workspace editor after the author confirms; legacy
+// extension blocks are rendered once and re-parsed into standard blocks.
+unlock_story_content :: proc(story_id, actor_id: i64) -> string {
+	if actor_id <= 0 do return "Not signed in."
+	st, ok := get_story(story_id)
+	if !ok do return "Story not found."
+	if !can_edit_story(actor_id, story_id) do return "You can only edit your own stories."
+	if !content_document_is_locked(st.content_json) do return ""
+	rendered, rok := content_document_to_html(st.content_json, st.id)
+	if !rok || len(strings.trim_space(rendered)) == 0 do rendered = st.body
+	unlocked := content_document_from_html(rendered)
+	if len(unlocked) == 0 do return "Could not convert imported content."
+	new_body, bok := content_document_to_html(unlocked, st.id)
+	if !bok || len(strings.trim_space(new_body)) == 0 do new_body = story_html(rendered)
+	record_revision(story_id, actor_id, "unlock imported content")
+	up := db_prepare("UPDATE stories SET content_json = ?1, body = ?2, updated_at = ?3 WHERE id = ?4")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	stmt_bind_text(up, 1, unlocked)
+	stmt_bind_text(up, 2, new_body)
+	_ = sqlite3_bind_int64(up, 3, now_unix())
+	_ = sqlite3_bind_int64(up, 4, story_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not unlock content."
+	sync_story_fts(story_id)
+	record_audit(actor_id, "story_unlock_content", "story", story_id, "")
+	return ""
+}
+
 // Canonical save input: a client-supplied content document wins; otherwise
 // plain body HTML/markdown is converted when a document is not supplied. Returns
 // (canonical content_json, sanitized body HTML, error).
