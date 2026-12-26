@@ -79,6 +79,14 @@
 	assert(storyHtml.includes('href="/tag/%E5%86%99%E4%BD%9C"'), 'unicode tag link encoded');
 	let unicodeTag = await (await fetch(base + '/?tag=%E5%86%99%E4%BD%9C')).text();
 	assert(unicodeTag.includes('Safe Title'), 'unicode tag filter matches after query decoding');
+	const chineseBody = '<p>' + '压电拾音器还是键盘、信号通路将音源信号'.repeat(8) + '</p>';
+	const cnAuto = await postForm('/api/autosave', { id: '', title: 'Unicode Excerpt Story', subtitle: '', tags: '', body: chineseBody, cover_image: '' }, ada);
+	const cnId = JSON.parse(cnAuto.text).id;
+	let cnPub = await postForm('/workspace/write', { id: String(cnId), intent: 'publish', title: 'Unicode Excerpt Story', subtitle: '', tags: '', body: chineseBody, cover_image: '' }, ada);
+	assert.equal(cnPub.status, 303);
+	const cnHome = await (await fetch(base + '/')).text();
+	assert(!cnHome.includes('\uFFFD'), 'Chinese excerpts must truncate on a UTF-8 boundary');
+	assert(cnHome.includes('压电拾音器还是键盘'), 'Chinese excerpt text should render intact');
 
 	// ---- Media library: listing, safe delete, auth ----
 	const unusedUp = await fetch(base + '/api/uploads', { method: 'POST', headers: { Cookie: ada, 'Content-Type': 'image/png' }, body: png });

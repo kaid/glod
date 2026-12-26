@@ -401,8 +401,8 @@ set_media_meta :: proc(actor_id: i64, name, alt, caption: string) -> string {
 	if !can_manage_media(actor_id, name) do return "You can only manage your own media."
 	a := strings.trim_space(alt)
 	c := strings.trim_space(caption)
-	if len(a) > 200 do a = a[:200]
-	if len(c) > 500 do c = c[:500]
+	if len(a) > 200 do a = truncate_utf8(a, 200)
+	if len(c) > 500 do c = truncate_utf8(c, 500)
 	now := now_unix()
 	stmt := db_prepare("INSERT INTO media_meta (name, alt, caption, uploader_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(name) DO UPDATE SET alt = ?2, caption = ?3, updated_at = ?5")
 	if stmt == nil do return "Database error."

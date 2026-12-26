@@ -31,7 +31,7 @@ report_comment :: proc(comment_id, reporter_id: i64, reason: string) -> string {
 		_ = sqlite3_finalize(dup)
 	}
 	r := strings.trim_space(reason)
-	if len(r) > 500 do r = r[:500]
+	if len(r) > 500 do r = truncate_utf8(r, 500)
 	ins := db_prepare("INSERT INTO comment_reports (comment_id, reporter_id, reason, status, created_at) VALUES (?1, ?2, ?3, 'open', ?4)")
 	if ins == nil do return "Database error."
 	defer _ = sqlite3_finalize(ins)

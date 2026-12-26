@@ -261,6 +261,14 @@ markdown_to_html :: proc(body: string) -> string {
 	return strings.to_string(out)
 }
 
+truncate_utf8 :: proc(s: string, max_len: int) -> string {
+	if max_len <= 0 do return ""
+	if len(s) <= max_len do return s
+	cut := max_len
+	for cut > 0 && (s[cut] & 0xC0) == 0x80 do cut -= 1
+	return s[:cut]
+}
+
 excerpt :: proc(body: string, max_len := 160) -> string {
 	source := looks_like_html(body) ? strip_html_tags(body) : body
 	bare := strings.builder_make()
@@ -278,7 +286,7 @@ excerpt :: proc(body: string, max_len := 160) -> string {
 		}
 	}
 	text := strings.trim_space(strings.to_string(bare))
-	if len(text) > max_len do return strings.concatenate([]string{text[:max_len], "…"}, context.allocator)
+	if len(text) > max_len do return strings.concatenate([]string{truncate_utf8(text, max_len), "…"}, context.allocator)
 	return text
 }
 
