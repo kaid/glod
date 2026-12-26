@@ -138,6 +138,32 @@ setup_initialize :: proc(cfg: Runtime_Config, admin_username, admin_display, adm
 	return user_id, ""
 }
 
+// Initialize schema + site settings without creating a bootstrap admin user.
+// Used by migration tooling when the legacy database already contains admin
+// accounts that will be imported right afterwards.
+setup_initialize_schema :: proc(cfg: Runtime_Config) -> string {
+	if setup_complete() do return "Setup is already complete."
+	name := strings.trim_space(cfg.site_name)
+	if len(name) == 0 do return "Site name is required."
+	if len(name) > 80 do return "Site name is too long (max 80 characters)."
+	backend := strings.to_lower(strings.trim_space(cfg.storage_backend), context.allocator)
+	if backend != "filesystem" && backend != "s3" && backend != "qingstor" do return "Choose a storage backend (filesystem, s3 or qingstor)."
+	init_cfg := cfg
+	init_cfg.site_name = name
+	init_cfg.storage_backend = backend
+	init_cfg.setup_complete = false
+	if len(init_cfg.db) == 0 do init_cfg.db = "muninn.db"
+	if len(init_cfg.uploads) == 0 do init_cfg.uploads = "uploads"
+	if !save_bootstrap_config(init_cfg) do return "Could not write runtime configuration."
+	reset_db_connection()
+	if !db_ensure() do return strings.concatenate([]string{"Cannot open database: ", db_last_error()}, context.allocator)
+	if !settings_write_from_config(init_cfg, false) do return "Could not write site settings."
+	serr := storage_test_current()
+	if len(serr) > 0 do return serr
+	if !setting_put("setup_complete", "true") do return "Could not finalize runtime configuration."
+	return ""
+}
+
 update_site_settings :: proc(actor_id: i64, site_name, base_url, site_tagline, site_description: string, comments_enabled, claps_enabled, analytics_enabled: bool, prefetch_enabled: bool, registration_mode, public_theme: string, locale := "") -> string {
 	actor, ok := find_user_by_id(actor_id)
 	if !ok || !is_admin_role(actor.role) do return "Only admins can change site settings."

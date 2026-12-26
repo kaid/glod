@@ -390,36 +390,35 @@
   font-size: 12px;
 }
 
-/* Workspace Switch uses the same square, ink-bordered control language as the
-   rest of the admin shell instead of Andvari's default rounded pill. */
+/* Workspace Switch stays flat, square and monochrome like the rest of the
+   admin shell instead of Andvari's default rounded pill or raised shadow. */
 .admin-content [data-slot="switch"] {
   gap: 10px;
 }
 .admin-content [data-slot="switch"] [data-slot="switch-track"] {
-  width: 38px;
+  width: 36px;
   height: 20px;
-  padding: 3px;
+  padding: 2px;
   align-items: center;
   border-radius: 0;
   border: 1.5px solid var(--admin-ink);
   background-color: var(--admin-panel);
-  box-shadow: 2px 2px 0 var(--admin-ink);
-  transition: background-color .12s ease, transform .12s ease;
-}
-.admin-content [data-slot="switch"]:hover [data-slot="switch-track"] {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--admin-ink);
+  box-shadow: none;
+  transition: background-color .12s ease;
 }
 .admin-content [data-slot="switch"][data-state="checked"] [data-slot="switch-track"] {
-  background-color: var(--admin-ochre);
+  background-color: var(--admin-ink);
 }
 .admin-content [data-slot="switch"] [data-slot="switch-thumb"] {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 0;
   background-color: var(--admin-ink);
   box-shadow: none;
-  transition: transform .12s ease;
+  transition: transform .12s ease, background-color .12s ease;
+}
+.admin-content [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
+  background-color: var(--admin-panel);
 }
 
 .users-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }

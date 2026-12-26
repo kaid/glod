@@ -49,6 +49,40 @@ cli_user_reset_password :: proc(args: []string) -> bool {
 	return true
 }
 
+cli_init :: proc(args: []string) -> bool {
+	_ = args
+	cfg := runtime_config()
+	cfg.site_name = site_name()
+	cfg.base_url = base_url()
+	cfg.site_tagline = site_tagline()
+	cfg.site_description = site_description()
+	cfg.comments_enabled = comments_enabled()
+	cfg.claps_enabled = claps_enabled()
+	cfg.analytics_enabled = analytics_enabled()
+	cfg.prefetch_enabled = prefetch_enabled()
+	cfg.registration_mode = registration_mode()
+	cfg.public_theme = public_theme()
+	cfg.locale = site_locale()
+	cfg.db = db_path()
+	cfg.uploads = uploads_dir()
+	cfg.storage_backend = storage_backend()
+	ep, bucket, region, access, secret, prefix, public_base := s3_config()
+	cfg.s3_endpoint = ep
+	cfg.s3_bucket = bucket
+	cfg.s3_region = region
+	cfg.s3_access_key = access
+	cfg.s3_secret_key = secret
+	cfg.s3_prefix = prefix
+	cfg.s3_public_base = public_base
+	err := setup_initialize_schema(cfg)
+	if len(err) > 0 {
+		fmt.eprintfln("muninn init: %s", err)
+		return false
+	}
+	fmt.printfln("initialized %s without a bootstrap admin account", db_path())
+	return true
+}
+
 cli_assets_sync :: proc(args: []string) -> bool {
 	if len(args) < 3 || args[2] != "sync" {
 		fmt.eprintln("usage: muninn assets sync")
@@ -65,6 +99,10 @@ cli_assets_sync :: proc(args: []string) -> bool {
 
 cli_main :: proc(args: []string) -> bool {
 	if len(args) < 2 do return false
+	if args[1] == "init" {
+		if !cli_init(args) do os.exit(1)
+		return true
+	}
 	if args[1] == "assets" {
 		if !cli_assets_sync(args) do os.exit(1)
 		return true
