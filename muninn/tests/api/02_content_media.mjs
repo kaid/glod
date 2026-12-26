@@ -175,15 +175,15 @@
 	assert.equal(clapA.status, 200);
 	assert.equal(htmlAttr(clapA.text, 'data-clap-count'), '5');
 	assert.equal(htmlAttr(clapA.text, 'data-clap-mine'), '5');
-	assert.equal(htmlAttr(clapA.text, 'data-clap-max'), '50');
+	assert(!clapA.text.includes('data-clap-max'), 'claps have no upper limit');
 	assert(clapA.text.includes('data-clap-controls="1"') && clapA.text.includes('<huginn-island'), 'claps should return an island HTML fragment');
 	let clapA2 = await clapPost({ story_id: String(storyId), count: '60' }, ada);
 	assert.equal(clapA2.status, 200);
-	assert.equal(htmlAttr(clapA2.text, 'data-clap-count'), '50');
-	assert.equal(htmlAttr(clapA2.text, 'data-clap-mine'), '50');
+	assert.equal(htmlAttr(clapA2.text, 'data-clap-count'), '65');
+	assert.equal(htmlAttr(clapA2.text, 'data-clap-mine'), '65');
 	let clapB = await clapPost({ story_id: String(storyId), count: '3' }, bob);
 	assert.equal(clapB.status, 200);
-	assert.equal(htmlAttr(clapB.text, 'data-clap-count'), '53');
+	assert.equal(htmlAttr(clapB.text, 'data-clap-count'), '68');
 	assert.equal(htmlAttr(clapB.text, 'data-clap-mine'), '3');
 	let clapMissing = await clapPost({ story_id: '99999', count: '1' }, ada);
 	assert.equal(clapMissing.status, 400);
@@ -209,7 +209,7 @@
 	assert(!commented.includes('<script>alert(1)</script> thoughtful response'));
 	assert(!commented.includes('data-clap-total'), 'signed-out story page should hide clap controls');
 	const commentedAuthed = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
-	assert(commentedAuthed.includes('data-clap-total="1">53<'), 'story page renders clap total');
+	assert(commentedAuthed.includes('data-clap-total="1">68<'), 'story page renders clap total');
 
 	// ---- Profile settings: name, bio, avatar, validation ----
 	let settingsGet = await fetch(base + '/workspace/account', { headers: { Cookie: ada }, redirect: 'manual' });

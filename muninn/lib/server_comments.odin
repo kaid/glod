@@ -312,19 +312,14 @@ add_clap :: proc(story_id, user_id: i64, count: int) -> (total, mine: int, err: 
 	if !found || st.status != "published" do return 0, 0, "Story not found."
 	cnt := count
 	if cnt < 1 do cnt = 1
-	if cnt > CLAP_MAX do cnt = CLAP_MAX
 	existing := clap_mine(story_id, user_id)
-	allowed := cnt
-	if existing + allowed > CLAP_MAX do allowed = CLAP_MAX - existing
-	if allowed > 0 {
-		new_count := existing + allowed
-		stmt := db_prepare("INSERT OR REPLACE INTO claps (story_id, user_id, count) VALUES (?1, ?2, ?3)")
-		if stmt == nil do return 0, 0, "Database error."
-		defer _ = sqlite3_finalize(stmt)
-		_ = sqlite3_bind_int64(stmt, 1, story_id)
-		_ = sqlite3_bind_int64(stmt, 2, user_id)
-		_ = sqlite3_bind_int64(stmt, 3, i64(new_count))
-		if sqlite3_step(stmt) != SQLITE_DONE do return 0, 0, "Could not save clap."
-	}
+	new_count := existing + cnt
+	stmt := db_prepare("INSERT OR REPLACE INTO claps (story_id, user_id, count) VALUES (?1, ?2, ?3)")
+	if stmt == nil do return 0, 0, "Database error."
+	defer _ = sqlite3_finalize(stmt)
+	_ = sqlite3_bind_int64(stmt, 1, story_id)
+	_ = sqlite3_bind_int64(stmt, 2, user_id)
+	_ = sqlite3_bind_int64(stmt, 3, i64(new_count))
+	if sqlite3_step(stmt) != SQLITE_DONE do return 0, 0, "Could not save clap."
 	return clap_total(story_id), clap_mine(story_id, user_id), ""
 }

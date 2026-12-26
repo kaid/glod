@@ -692,4 +692,6 @@ ZH_TRANSLATIONS := map[string]string{
 	"reader" = "读者",
 	"admin" = "管理员",
 	"No matching page or action..." = "没有匹配的页面或操作…",
+	"No limit" = "不限次数",
+
 }

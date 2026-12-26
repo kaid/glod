@@ -35,7 +35,6 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	mine := app.clap_mine(sid, uid)
 	btn_class := "clap-btn"
 	if mine > 0 do btn_class = "clap-btn is-clapped"
-	if mine >= app.CLAP_MAX do btn_class = "clap-btn is-clapped is-maxed"
 	return Props{
 		story_id = app.i64_string(sid),
 		total_text = app.i64_string(i64(total)),
@@ -82,12 +81,12 @@ clap_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_
 		{#if len(ctx.error) > 0}
 			<span class="clap-hint">{ctx.error}</span>
 		{:else}
-			<button class={ctx.btn_class} type="button" data-clap-button="1" data-story-id={ctx.story_id} data-clap-count={ctx.total_text} data-clap-mine={ctx.mine_text} data-clap-max="50" aria-label={tr(ctx, "Clap for this story")} aria-pressed={ctx.pressed_text}>
+			<button class={ctx.btn_class} type="button" data-clap-button="1" data-story-id={ctx.story_id} data-clap-count={ctx.total_text} data-clap-mine={ctx.mine_text} aria-label={tr(ctx, "Clap for this story")} aria-pressed={ctx.pressed_text}>
 				<svg class="icon" aria-hidden="true"><use href="/icons.svg#clap"></use></svg>
 				<span class="clap-label">{tr(ctx, "Clap")}</span>
 			</button>
 			<span class="clap-count" data-clap-total="1">{ctx.total_text}</span>
-			<span class="clap-hint">{tr(ctx, "up to 50 claps")}</span>
+			<span class="clap-hint">{tr(ctx, "No limit")}</span>
 		{/if}
 	</div>
 </template>

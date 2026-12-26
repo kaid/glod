@@ -11,7 +11,6 @@ session_cookie_secure :: proc() -> bool {
 	return strings.has_prefix(base_url(), "https://")
 }
 SESSION_MAX_AGE :: 604800
-CLAP_MAX :: 50
 
 i64_string :: proc(v: i64) -> string {
 	return fmt.aprintf("%d", v)
