@@ -51,20 +51,32 @@ cli_user_reset_password :: proc(args: []string) -> bool {
 
 cli_init :: proc(args: []string) -> bool {
 	_ = args
-	cfg := runtime_config()
-	cfg.site_name = site_name()
-	cfg.base_url = base_url()
-	cfg.site_tagline = site_tagline()
-	cfg.site_description = site_description()
-	cfg.comments_enabled = comments_enabled()
-	cfg.claps_enabled = claps_enabled()
-	cfg.analytics_enabled = analytics_enabled()
-	cfg.prefetch_enabled = prefetch_enabled()
-	cfg.registration_mode = registration_mode()
-	cfg.public_theme = public_theme()
-	cfg.locale = site_locale()
-	cfg.db = db_path()
-	cfg.uploads = uploads_dir()
+	base := runtime_config()
+	env_or :: proc(name, fallback: string) -> string {
+		v := strings.trim_space(os.get_env(name, context.allocator))
+		if len(v) > 0 do return v
+		return fallback
+	}
+	env_bool_or :: proc(name: string, fallback: bool) -> bool {
+		v := strings.to_lower(strings.trim_space(os.get_env(name, context.allocator)), context.allocator)
+		if len(v) == 0 do return fallback
+		if v == "0" || v == "false" || v == "no" || v == "off" do return false
+		return true
+	}
+	cfg := base
+	cfg.site_name = env_or("MUNINN_SITE_NAME", base.site_name)
+	cfg.base_url = env_or("MUNINN_BASE_URL", base.base_url)
+	cfg.site_tagline = env_or("MUNINN_SITE_TAGLINE", base.site_tagline)
+	cfg.site_description = env_or("MUNINN_SITE_DESCRIPTION", base.site_description)
+	cfg.comments_enabled = env_bool_or("MUNINN_COMMENTS_ENABLED", base.comments_enabled)
+	cfg.claps_enabled = env_bool_or("MUNINN_CLAPS_ENABLED", base.claps_enabled)
+	cfg.analytics_enabled = env_bool_or("MUNINN_ANALYTICS_ENABLED", base.analytics_enabled)
+	cfg.prefetch_enabled = env_bool_or("MUNINN_PREFETCH_ENABLED", base.prefetch_enabled)
+	cfg.registration_mode = normalize_registration_mode(env_or("MUNINN_REGISTRATION_MODE", base.registration_mode))
+	cfg.public_theme = normalize_public_theme(env_or("MUNINN_PUBLIC_THEME", base.public_theme))
+	cfg.locale = normalize_locale(env_or("MUNINN_LOCALE", base.locale))
+	cfg.db = env_or("MUNINN_DB", len(base.db) > 0 ? base.db : "muninn.db")
+	cfg.uploads = env_or("MUNINN_UPLOADS", len(base.uploads) > 0 ? base.uploads : "uploads")
 	cfg.storage_backend = storage_backend()
 	ep, bucket, region, access, secret, prefix, public_base := s3_config()
 	cfg.s3_endpoint = ep

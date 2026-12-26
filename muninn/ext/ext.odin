@@ -507,6 +507,7 @@ Content_Block_Def :: struct {
 	read_only:       bool,
 	locks_document:  bool,
 	max_data_bytes:  int, // 0 => 64 KB default
+	fields:          []Field_Def,
 	validate:        proc(data_json: string) -> string,
 	render:          proc(ctx: ^Content_Block_Context, data_json: string) -> Render_Result,
 }
@@ -522,6 +523,7 @@ register_content_block :: proc(def: Content_Block_Def) {
 	d := def
 	d.id = strings.clone(def.id)
 	d.label = strings.clone(def.label)
+	d.fields = clone_fields(def.fields)
 	append(&g_content_blocks, d)
 }
 
@@ -628,6 +630,27 @@ register_theme_script :: proc(def: Theme_Script_Def) {
 
 list_theme_scripts :: proc() -> []Theme_Script_Def {
 	return g_theme_scripts[:]
+}
+
+// ---------------------------------------------------------------------------
+// Content Security Policy frame sources (for trusted embed plugins)
+// ---------------------------------------------------------------------------
+
+@(private = "file")
+g_csp_frame_sources: [dynamic]string
+
+register_csp_frame_source :: proc(origin: string) {
+	v := strings.trim_space(origin)
+	if len(v) == 0 do return
+	if !strings.has_prefix(v, "https://") && !strings.has_prefix(v, "http://") do return
+	for existing in g_csp_frame_sources {
+		if existing == v do return
+	}
+	append(&g_csp_frame_sources, strings.clone(v))
+}
+
+csp_frame_sources :: proc() -> []string {
+	return g_csp_frame_sources[:]
 }
 
 // ---------------------------------------------------------------------------

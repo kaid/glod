@@ -560,6 +560,10 @@
       triggerImagePicker(form);
       return;
     }
+    if (kind && kind.indexOf('ext:') === 0) {
+      if (typeof insertExtensionBlock === 'function') insertExtensionBlock(form, kind.slice(4));
+      return;
+    }
     formatEditor(form, kind);
   }
 

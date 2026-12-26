@@ -119,7 +119,23 @@ after_response :: proc(req: ^server.Request, res: ^server.Response) {
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")
 	server.set_header(res, "Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	server.set_header(res, "Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; script-src-attr 'none'; connect-src 'self'; font-src 'self'; media-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'")
+	frame_sources := ext.csp_frame_sources()
+	frame_src := "frame-src 'none'"
+	if len(frame_sources) > 0 {
+		fb := strings.builder_make()
+		strings.write_string(&fb, "frame-src 'self'")
+		for source in frame_sources {
+			strings.write_byte(&fb, ' ')
+			strings.write_string(&fb, source)
+		}
+		frame_src = strings.to_string(fb)
+	}
+	csp := strings.concatenate([]string{
+		"default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; script-src-attr 'none'; connect-src 'self'; font-src 'self'; media-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; ",
+		frame_src,
+		"; frame-ancestors 'none'",
+	}, context.allocator)
+	server.set_header(res, "Content-Security-Policy", csp)
 	if strings.has_prefix(app.base_url(), "https://") {
 		server.set_header(res, "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}

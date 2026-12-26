@@ -303,6 +303,7 @@
         el.textContent = 'Extension content: ' + (b.block_type || '');
         el.setAttribute('title', 'Extension content block');
         el.__extensionBlock = JSON.parse(JSON.stringify(b));
+        if (typeof decorateExtensionBlock === 'function') decorateExtensionBlock(el, b);
       }
       if (!el) return;
       if (b.id) el.setAttribute('data-content-block-id', String(b.id));
@@ -335,7 +336,7 @@
 
   function isEditorEmpty(content) {
     var text = (content.innerText || content.textContent || '').replace(/\u200b/g, '').trim();
-    return text.length === 0 && !content.querySelector('hr, ul li, ol li, [data-content-module-id], [data-content-module-type], img');
+    return text.length === 0 && !content.querySelector('hr, ul li, ol li, [data-content-module-id], [data-content-module-type], [data-content-extension-type], img');
   }
 
   function syncSource(form) {

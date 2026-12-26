@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:strings"
 import hg "huginn:core"
 import app "muninn:lib"
+import ext "muninn:ext"
 import server "huginn:server"
 
 json_string :: proc(b: ^strings.Builder, s: string) {
@@ -46,6 +47,85 @@ module_json :: proc(m: app.Module_Instance) -> string {
 	return strings.to_string(b)
 }
 
+field_kind_name :: proc(kind: ext.Field_Kind) -> string {
+	switch kind {
+	case .Text: return "text"
+	case .Textarea: return "textarea"
+	case .Number: return "number"
+	case .Scale: return "scale"
+	case .Select: return "select"
+	case .Toggle: return "toggle"
+	case .List: return "list"
+	case .Group: return "group"
+	case .Image: return "image"
+	case .Item_Ref: return "item_ref"
+	}
+	return "text"
+}
+
+field_def_json :: proc(b: ^strings.Builder, f: ext.Field_Def) {
+	strings.write_string(b, `{"name":`)
+	json_string(b, f.name)
+	strings.write_string(b, `,"label":`)
+	json_string(b, f.label)
+	strings.write_string(b, `,"kind":`)
+	json_string(b, field_kind_name(f.kind))
+	strings.write_string(b, `,"required":`)
+	strings.write_string(b, f.required ? "true" : "false")
+	strings.write_string(b, `,"min":`)
+	fmt.sbprintf(b, "%g", f.min_value)
+	strings.write_string(b, `,"max":`)
+	fmt.sbprintf(b, "%g", f.max_value)
+	strings.write_string(b, `,"step":`)
+	fmt.sbprintf(b, "%g", f.step)
+	strings.write_string(b, `,"max_items":`)
+	fmt.sbprintf(b, "%d", f.max_items)
+	strings.write_string(b, `,"options":[`)
+	for opt, i in f.options {
+		if i > 0 do strings.write_byte(b, ',')
+		strings.write_string(b, `{"value":`)
+		json_string(b, opt.value)
+		strings.write_string(b, `,"label":`)
+		json_string(b, opt.label)
+		strings.write_byte(b, '}')
+	}
+	strings.write_string(b, `],"fields":[`)
+	for sub, i in f.fields {
+		if i > 0 do strings.write_byte(b, ',')
+		field_def_json(b, sub)
+	}
+	strings.write_string(b, `]}`)
+}
+
+module_def_json :: proc(def: ext.Module_Def) -> string {
+	b := strings.builder_make()
+	strings.write_string(&b, `{"id":`)
+	json_string(&b, def.id)
+	strings.write_string(&b, `,"name":`)
+	json_string(&b, def.name)
+	strings.write_string(&b, `,"schema_version":`)
+	fmt.sbprintf(&b, "%d", def.schema_version)
+	strings.write_string(&b, `,"cardinality":`)
+	json_string(&b, def.cardinality == .Single ? "single" : "multi")
+	strings.write_string(&b, `,"hosts":[`)
+	for h, i in def.hosts {
+		if i > 0 do strings.write_byte(&b, ',')
+		json_string(&b, h == .Attachment ? "attachment" : "content")
+	}
+	strings.write_string(&b, `],"placements":[`)
+	for placement, i in def.placements {
+		if i > 0 do strings.write_byte(&b, ',')
+		json_string(&b, placement)
+	}
+	strings.write_string(&b, `],"fields":[`)
+	for f, i in def.fields {
+		if i > 0 do strings.write_byte(&b, ',')
+		field_def_json(&b, f)
+	}
+	strings.write_string(&b, `]}`)
+	return strings.to_string(b)
+}
+
 handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) {
 	_ = params
 	uid_raw := server.get_local(req, "uid")
@@ -70,6 +150,14 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		for m, i in mods {
 			if i > 0 do strings.write_byte(&b, ',')
 			strings.write_string(&b, module_json(m))
+		}
+		strings.write_string(&b, `],"definitions":[`)
+		first_def := true
+		for def in ext.list_modules() {
+			if !ext.module_allows_host(def, ext.Module_Host_Attachment) do continue
+			if !first_def do strings.write_byte(&b, ',')
+			first_def = false
+			strings.write_string(&b, module_def_json(def))
 		}
 		strings.write_string(&b, `]}`)
 		server.respond_json(res, 200, strings.to_string(b))

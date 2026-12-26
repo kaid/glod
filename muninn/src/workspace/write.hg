@@ -489,6 +489,21 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>{tr(ctx, "Replace")}</span></button>
 				<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>{tr(ctx, "Remove")}</span></button>
 			</div>
+			{#if len(ctx.story_id) > 0}
+			<section class="editor-modules" data-editor-modules="1" data-story-id={ctx.story_id}
+				data-label-save={tr(ctx, "Save module")}
+				data-label-delete={tr(ctx, "Delete module")}
+				data-label-add-item={tr(ctx, "Add item")}
+				data-label-remove={tr(ctx, "Remove")}
+				data-label-saved={tr(ctx, "Module saved.")}
+				data-label-saving={tr(ctx, "Saving…")}>
+				<div class="editor-modules-head">
+					<h2 class="editor-modules-title">{tr(ctx, "Story modules")}</h2>
+					<span class="editor-modules-hint">{tr(ctx, "Extension modules attached to this story")}</span>
+				</div>
+				<div class="editor-modules-list" data-editor-modules-list="1"></div>
+			</section>
+			{/if}
 			<div class="editor-footer">
 				<span class="editor-hint">{tr(ctx, "Autosaves as a draft while you write.")}</span>
 			</div>

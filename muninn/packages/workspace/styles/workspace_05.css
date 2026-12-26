@@ -380,3 +380,15 @@
   color: var(--admin-ink-70, var(--text-muted));
 }
 
+
+.editor-extension-block.editor-embed-block { padding: 0; border-style: solid; background: var(--admin-panel); overflow: hidden; }
+.editor-embed-bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--admin-ink-15, var(--line)); background: var(--admin-panel-2, var(--page)); font-family: var(--admin-sans, var(--sans)); font-size: 11px; }
+.editor-embed-label { color: var(--admin-ink, var(--ink)); font-size: 12px; }
+.editor-embed-meta { color: var(--admin-ink-50, var(--text-muted)); font-family: var(--admin-mono, var(--font-mono)); font-size: 9.5px; margin-right: auto; }
+.editor-embed-btn { height: 26px; padding: 0 8px; border: 1px solid var(--admin-ink, var(--ink)); border-radius: 0; background: var(--admin-panel, var(--paper)); color: var(--admin-ink, var(--ink)); font: inherit; font-size: 11px; cursor: pointer; }
+.editor-embed-btn:hover { background: var(--admin-ochre, var(--ochre)); }
+.editor-embed-remove { border-color: #b3261e; color: #b3261e; }
+.editor-embed-preview { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #111; }
+.editor-embed-preview iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+.editor-embed-preview.is-music { aspect-ratio: auto; height: 86px; background: transparent; }
+.editor-embed-preview.is-invalid { aspect-ratio: auto; min-height: 48px; padding: 12px; background: var(--admin-panel-2, var(--page)); color: var(--admin-ink-70, var(--text-muted)); font-family: var(--admin-sans, var(--sans)); font-size: 12px; }
