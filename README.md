@@ -103,18 +103,9 @@ Or from `muninn/`:
 docker compose up -d --build
 ```
 
-## Theme packages
+## Themes
 
-Muninn's built-in public themes (`neobrutalism`, `swiss`, `marathon`) are embedded template packages under `muninn/themes/`. Custom themes are template-only `.tar.gz` packages stored in SQLite and can be installed from the CLI or `/workspace/settings/themes`:
-
-```sh
-cd muninn
-./build/app theme init my-theme --name "My Theme"
-./build/app theme check my-theme
-./build/app theme pack my-theme -o my-theme-0.1.0.tar.gz
-./build/app theme install my-theme-0.1.0.tar.gz --activate
-./build/app theme preview my-theme --port 8095
-```
+Muninn's public themes are compile-time packages: built-in themes (`neobrutalism`, `swiss`, `marathon`) live under `muninn/themes/`, and external projects register additional themes from compile-time extension packages via `register_embedded_theme`. A theme package may ship `theme.toml`, `theme.hg`, `theme.css` and a theme-owned `theme.js` asset. There is no runtime theme upload, SQLite theme storage, theme-pack CLI, or filesystem dev override; activate a compiled theme from `/workspace/settings/themes`.
 
 ## License
 

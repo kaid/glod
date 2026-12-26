@@ -7,7 +7,7 @@ import "core:strings"
 import "core:time"
 
 // ---------------------------------------------------------------------------
-// Theme packages: manifest, DB storage, validation, runtime compilation.
+// Theme packages: manifest parsing, compile-time embedded themes, validation and runtime compilation.
 // Built-in and compile-time embedded themes live in app code / extension code.
 // ---------------------------------------------------------------------------
 
