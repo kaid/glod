@@ -238,10 +238,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								{/if}
 							</div>
 							<div class="story-actions">
-								<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
+								<Dropdown label={tr(ctx, "Actions")} extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
 									<Button label={tr(ctx, "Edit")} href={p.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{#if p.is_published}
-										<Button label="View ↗" href={p.public_href} variant="menu" size="menu" extra_class="story-menu-item" />
+										<Button label={tr(ctx, "View ↗")} href={p.public_href} variant="menu" size="menu" extra_class="story-menu-item" />
 									{/if}
 									<Button label={tr(ctx, "Delete page")} variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="button" data-dialog-open="page-delete-dialog" data-confirm-id={p.id_raw} />
 								</Dropdown>
@@ -303,7 +303,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<div class="slash-menu is-hidden" data-slash-menu="1">
 						<button class="slash-item" type="button" data-slash="h2"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading2"></use></svg><span>{tr(ctx, "Heading")}</span></button>
 						<button class="slash-item" type="button" data-slash="h3"><svg class="icon" aria-hidden="true"><use href="/icons.svg#heading3"></use></svg><span>{tr(ctx, "Subheading")}</span></button>
-						<button class="slash-item" type="button" data-slash="quote"><svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"></use></svg><span>Quote</span></button>
+						<button class="slash-item" type="button" data-slash="quote"><svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"></use></svg><span>{tr(ctx, "Quote")}</span></button>
 						<button class="slash-item" type="button" data-slash="code"><svg class="icon" aria-hidden="true"><use href="/icons.svg#code-block"></use></svg><span>{tr(ctx, "Code block")}</span></button>
 						<button class="slash-item" type="button" data-slash="ul"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg><span>{tr(ctx, "Bullet list")}</span></button>
 						<button class="slash-item" type="button" data-slash="ol"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-ordered"></use></svg><span>{tr(ctx, "Numbered list")}</span></button>
@@ -323,11 +323,11 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 					<div class="image-toolbar is-hidden" data-image-toolbar="1">
 						<button type="button" data-img-action="alt"><Icon name="edit" size="sm" /><span>{tr(ctx, "Alt")}</span></button>
-						<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>Replace</span></button>
+						<button type="button" data-img-action="replace"><Icon name="upload" size="sm" /><span>{tr(ctx, "Replace")}</span></button>
 						<button type="button" data-img-action="remove"><Icon name="trash" size="sm" /><span>{tr(ctx, "Remove")}</span></button>
 					</div>
 					<div class="editor-footer">
-						<span class="editor-hint">Saved when you publish or save draft. Formatting and images use the same editor as stories.</span>
+						<span class="editor-hint">{tr(ctx, "Saved when you publish or save draft. Formatting and images use the same editor as stories.")}</span>
 					</div>
 				</form>
 				<Dialog id="page-delete-dialog" title={tr(ctx, "Delete page?")} close_label={tr(ctx, "Close delete dialog")}>

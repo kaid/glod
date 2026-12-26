@@ -300,7 +300,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-wrap">
 		<div class="flex items-end justify-between gap-4 flex-wrap mb-5">
 			<div>
-				<h1 class="admin-title">Reports</h1>
+				<h1 class="admin-title">{tr(ctx, "Reports")}</h1>
 				<p class="admin-sub">{tr(ctx, "Review reported responses and decide whether to hide them.")}</p>
 			</div>
 			<span class="text-sm text-muted-foreground">{ctx.count_text}</span>
@@ -334,13 +334,13 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.has_filters}
 			<div class="report-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
-					<a class="report-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="report-filter-chip" href={ctx.clear_q_href}><span>{tr(ctx, "Search:")} <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.reporter_value) > 0}
-					<a class="report-filter-chip" href={ctx.clear_reporter_href}><span>Reporter: <strong>{ctx.reporter_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="report-filter-chip" href={ctx.clear_reporter_href}><span>{tr(ctx, "Reporter:")} <strong>{ctx.reporter_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.author_value) > 0}
-					<a class="report-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="report-filter-chip" href={ctx.clear_author_href}><span>{tr(ctx, "Author:")} <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
@@ -349,7 +349,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all open")} data-select-all="1" />
-				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
 				<Button label={tr(ctx, "Hide & resolve selected")} variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_hide" />
 				<Button label={tr(ctx, "Dismiss selected")} variant="ghost" size="sm" extra_class="report-bulk-btn" type="submit" name="intent" value="bulk_dismiss" />
 			</div>
@@ -379,7 +379,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 					{#if item.is_open}
 						<div class="report-actions">
-							<Dropdown label="Actions" extra_class="report-actions-menu" trigger_class="report-actions-trigger" menu_class="report-actions-dropdown">
+							<Dropdown label={tr(ctx, "Actions")} extra_class="report-actions-menu" trigger_class="report-actions-trigger" menu_class="report-actions-dropdown">
 								<form class="report-action-form" method="POST" action="/workspace/reports">
 									<input type="hidden" name="report_id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />

@@ -203,12 +203,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</div>
 				<div class="admin-settings-field">
 					<Label text={tr(ctx, "Site tagline")} for_id="admin-site-tagline" />
-					<Input id="admin-site-tagline" name="site_tagline" value={ctx.site_tagline} placeholder="Stories worth reading" />
+					<Input id="admin-site-tagline" name="site_tagline" value={ctx.site_tagline} placeholder={tr(ctx, "Stories worth reading")} />
 					<p class="admin-settings-hint">{tr(ctx, "Short line used in the footer and across sharing surfaces.")}</p>
 				</div>
 				<div class="admin-settings-field">
 					<Label text={tr(ctx, "Site description")} for_id="admin-site-description" />
-					<Textarea id="admin-site-description" name="site_description" value={ctx.site_description} rows="3" placeholder="A quiet place for thoughtful stories." />
+					<Textarea id="admin-site-description" name="site_description" value={ctx.site_description} rows="3" placeholder={tr(ctx, "A quiet place for thoughtful stories.")} />
 					<p class="admin-settings-hint">{tr(ctx, "Used as the homepage hero subtitle and default meta description.")}</p>
 				</div>
 				<div class="admin-settings-field">

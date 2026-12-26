@@ -307,7 +307,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
-				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
 				<Button label={tr(ctx, "Mark selected read")} variant="ghost" size="sm" extra_class="notif-bulk-btn" type="submit" name="intent" value="bulk_read" />
 			</div>
 		</form>

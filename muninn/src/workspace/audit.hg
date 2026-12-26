@@ -296,7 +296,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.has_filters}
 			<div class="audit-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
-					<a class="audit-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_q_href}><span>{tr(ctx, "Search:")} <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.actor_value) > 0}
 					<a class="audit-filter-chip" href={ctx.clear_actor_href}><span>{tr(ctx, "Actor:")} <strong>{ctx.actor_value}</strong></span><span aria-hidden="true">×</span></a>
@@ -308,7 +308,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a class="audit-filter-chip" href={ctx.clear_target_href}><span>{tr(ctx, "Target:")} <strong>{ctx.target_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if ctx.period_value != "all"}
-					<a class="audit-filter-chip" href={ctx.clear_period_href}><span>Range: <strong>{ctx.period_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="audit-filter-chip" href={ctx.clear_period_href}><span>{tr(ctx, "Range:")} <strong>{ctx.period_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.from_value) > 0}
 					<a class="audit-filter-chip" href={ctx.clear_from_href}><span>{tr(ctx, "From:")} <strong>{ctx.from_value}</strong></span><span aria-hidden="true">×</span></a>

@@ -136,14 +136,14 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{#if ctx.already}
 			<div class="setup-card">
 				<h1 class="setup-title">{tr(ctx, "Setup complete")}</h1>
-				<p class="setup-sub">Muninn is already configured.</p>
+				<p class="setup-sub">{tr(ctx, "Muninn is already configured.")}</p>
 				<Button label={tr(ctx, "Go to home")} href="/" />
 			</div>
 		{:else}
 			<div class="setup-card">
 				<span class="text-xs font-bold uppercase tracking-widest text-muted-foreground">{tr(ctx, "First-run setup")}</span>
 				<h1 class="setup-title">{tr(ctx, "Configure Muninn")}</h1>
-				<p class="setup-sub">Set the site basics, choose where media is stored, and create the first admin account.</p>
+				<p class="setup-sub">{tr(ctx, "Set the site basics, choose where media is stored, and create the first admin account.")}</p>
 				{#if len(ctx.error) > 0}
 					<Alert variant="destructive" description={ctx.error} extra_class="setup-error" />
 				{/if}
@@ -155,7 +155,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<Input id="setup-base" name="base_url" value={ctx.base_url} placeholder="https://example.com" />
 					<Label text={tr(ctx, "Database path")} for_id="setup-db" />
 					<Input id="setup-db" name="db_path" value={ctx.db_path} />
-					<Label text="Uploads directory" for_id="setup-uploads" />
+					<Label text={tr(ctx, "Uploads directory")} for_id="setup-uploads" />
 					<Input id="setup-uploads" name="uploads_dir" value="uploads" />
 					<h2 class="setup-section">{tr(ctx, "Media storage backend")}</h2>
 					<Label text={tr(ctx, "Backend")} for_id="setup-backend" />
@@ -172,7 +172,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						<Input id="setup-s3-bucket" name="s3_bucket" value={ctx.s3_bucket} />
 						<Label text={tr(ctx, "Region")} for_id="setup-s3-region" />
 						<Input id="setup-s3-region" name="s3_region" value={ctx.s3_region} placeholder="us-east-1" />
-						<Label text="Access key" for_id="setup-s3-key" />
+						<Label text={tr(ctx, "Access key")} for_id="setup-s3-key" />
 						<Input id="setup-s3-key" name="s3_access_key" value={ctx.s3_access_key} />
 						<Label text={tr(ctx, "Secret key")} for_id="setup-s3-secret" />
 						<Input id="setup-s3-secret" name="s3_secret_key" type="password" />
@@ -181,7 +181,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					</div>
 					<h2 class="setup-section">{tr(ctx, "Admin account")}</h2>
 					<Label text={tr(ctx, "Username")} for_id="setup-admin" />
-					<Input id="setup-admin" name="admin_username" placeholder="admin" required="true" />
+					<Input id="setup-admin" name="admin_username" placeholder={tr(ctx, "admin")} required="true" />
 					<Label text={tr(ctx, "Display name")} for_id="setup-display" />
 					<Input id="setup-display" name="admin_display_name" placeholder={tr(ctx, "Site Admin")} />
 					<Label text={tr(ctx, "Password")} for_id="setup-password" />

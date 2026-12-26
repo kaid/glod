@@ -68,7 +68,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<a class="admin-settings-card" href="/workspace/settings/general">
 				<span class="admin-settings-card-kicker">{tr(ctx, "General")}</span>
 				<h2 class="admin-settings-card-title">{tr(ctx, "Site basics")}</h2>
-				<p class="admin-settings-card-desc">Publication name, tagline, description and canonical base URL.</p>
+				<p class="admin-settings-card-desc">{tr(ctx, "Publication name, tagline, description and canonical base URL.")}</p>
 				<dl class="admin-settings-facts">
 					<div><dt>{tr(ctx, "Site name")}</dt><dd>{ctx.site_name}</dd></div>
 					<div><dt>{tr(ctx, "Base URL")}</dt><dd>{ctx.base_url}</dd></div>
@@ -97,7 +97,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</a>
 			<a class="admin-settings-card" href="/workspace/settings/themes">
 				<span class="admin-settings-card-kicker">{tr(ctx, "Themes")}</span>
-				<h2 class="admin-settings-card-title">Public appearance</h2>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Public appearance")}</h2>
 				<p class="admin-settings-card-desc">{tr(ctx, "Activate a built-in or compile-time theme.")}</p>
 				<dl class="admin-settings-facts">
 					<div><dt>{tr(ctx, "Active theme")}</dt><dd>{ctx.active_theme}</dd></div>

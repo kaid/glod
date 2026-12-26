@@ -100,7 +100,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<div class="admin-dash-grid">
 		<div class="admin-command-wrap">
 			<div class="admin-command-head"><span class="admin-panel-idx">01</span><h2 class="admin-command-label">{tr(ctx, "Quick jump")}</h2></div>
-			<Command placeholder={tr(ctx, "Jump to workspace page…")} empty_text="No matching workspace page.">
+			<Command placeholder={tr(ctx, "Jump to workspace page…")} empty_text={tr(ctx, "No matching workspace page.")}>
 				<div data-command-group="1" class="py-1">
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/write">{tr(ctx, "Write a story")} <span class="ml-auto text-xs text-muted-foreground">/workspace/write</span></a>
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/workspace/stories">{tr(ctx, "Stories")} <span class="ml-auto text-xs text-muted-foreground">/workspace/stories</span></a>

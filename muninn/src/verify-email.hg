@@ -56,7 +56,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{:else}
 				<h1 class="auth-title auth-title-verify">{tr(ctx, "Verification link problem")}</h1>
 				<p class="auth-sub">{ctx.message}</p>
-				<p class="auth-sub">If you still need to verify your email, sign in and request a new link from account settings.</p>
+				<p class="auth-sub">{tr(ctx, "If you still need to verify your email, sign in and request a new link from account settings.")}</p>
 			{/if}
 			<a class={ctx.button_class} href={ctx.target_href}>{ctx.target_label}</a>
 			<p class="auth-foot auth-foot-verify"><a href="/">{tr(ctx, "Back to home")}</a></p>

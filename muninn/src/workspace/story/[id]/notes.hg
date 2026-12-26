@@ -175,7 +175,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="intent" value="add" />
 			<Textarea name="body" rows="3" placeholder={tr(ctx, "Leave a note for the author or editors…")} required="true" extra_class="notes-add-input" />
 			<div class="notes-add-actions">
-				<Button label="Add note" variant="default" size="sm" type="submit" />
+				<Button label={tr(ctx, "Add note")} variant="default" size="sm" type="submit" />
 			</div>
 		</form>
 		{/if}

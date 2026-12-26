@@ -156,6 +156,20 @@
 	assert(adminTagMatch.includes('Safe Title'), 'tag filter should match normalized tag slug');
 	const adminTagMiss = await (await fetch(base + '/workspace/stories?tag=zzznope', { headers: { Cookie: ada } })).text();
 	assert(!adminTagMiss.includes('Safe Title'), 'tag filter should exclude stories without the tag');
+	// Admin all-stories list pages server-side and reports total pages.
+	const pagedSql = [];
+	const pagedBase = Math.floor(Date.now() / 1000) + 500;
+	for (let i = 0; i < 25; i++) {
+		pagedSql.push(`INSERT INTO stories (author_id, title, body, content_json, status, created_at, updated_at, published_at) VALUES (1, 'Paginated Admin Story ${i}', '<p>page body</p>', '', 'draft', ${pagedBase + i}, ${pagedBase + i}, 0)`);
+	}
+	queryDb(pagedSql.join(';'));
+	const adminPagedAll = await (await fetch(base + '/workspace/stories', { headers: { Cookie: ada } })).text();
+	assert(adminPagedAll.includes('Page 1 of 2'), 'admin stories page should paginate');
+	assert(adminPagedAll.includes('href="/workspace/stories?page=2"'), 'admin stories page should link to next page');
+	assert.equal((adminPagedAll.match(/class="stories-row story-row"/g) || []).length, 20, 'admin stories page should render 20 rows');
+	const adminPaged2 = await (await fetch(base + '/workspace/stories?page=2', { headers: { Cookie: ada } })).text();
+	assert(adminPaged2.includes('Page 2 of 2') && adminPaged2.includes('Paginated Admin Story 0'), 'admin stories page 2 should show older stories');
+	queryDb("DELETE FROM stories WHERE title LIKE 'Paginated Admin Story %'");
 	const adminTitleSort = await (await fetch(base + '/workspace/stories?sort=title', { headers: { Cookie: ada } })).text();
 	assert(adminTitleSort.includes('Safe Title'));
 	assert(adminTitleSort.includes('Title A–Z'), 'sort filter should show selected sort label');

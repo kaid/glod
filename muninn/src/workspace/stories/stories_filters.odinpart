@@ -41,10 +41,10 @@ filter_count :: proc(filter: string) -> int {
 }
 
 my_filter_label :: proc(filter: string) -> string {
-	if filter == "all" || len(filter) == 0 do return "All statuses"
+	if filter == "all" || len(filter) == 0 do return app.tr(app.site_locale(), "All statuses")
 	b := strings.builder_make()
 	keys := [4]string{"drafts", "review", "scheduled", "published"}
-	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	labels := [4]string{app.tr(app.site_locale(), "Drafts"), app.tr(app.site_locale(), "Review"), app.tr(app.site_locale(), "Scheduled"), app.tr(app.site_locale(), "Published")}
 	for k, i in keys {
 		if !filter_has(filter, k) do continue
 		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
@@ -52,7 +52,7 @@ my_filter_label :: proc(filter: string) -> string {
 	}
 	if filter_has(filter, "trash") {
 		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
-		strings.write_string(&b, "Trash")
+		strings.write_string(&b, app.tr(app.site_locale(), "Trash"))
 	}
 	return strings.builder_len(b) > 0 ? strings.to_string(b) : "All statuses"
 }
@@ -67,10 +67,10 @@ valid_my_sort :: proc(raw: string) -> string {
 
 my_sort_label :: proc(sort: string) -> string {
 	switch sort {
-	case "newest": return "Newest first"
-	case "title": return "Title A–Z"
+	case "newest": return app.tr(app.site_locale(), "Newest first")
+	case "title": return app.tr(app.site_locale(), "Title A–Z")
 	}
-	return "Recently updated"
+	return app.tr(app.site_locale(), "Recently updated")
 }
 
 valid_admin_status :: proc(raw: string) -> string {
@@ -95,10 +95,10 @@ valid_admin_status :: proc(raw: string) -> string {
 }
 
 admin_status_label :: proc(status: string) -> string {
-	if len(status) == 0 do return "All statuses"
+	if len(status) == 0 do return app.tr(app.site_locale(), "All statuses")
 	b := strings.builder_make()
 	keys := [4]string{"draft", "review", "scheduled", "published"}
-	labels := [4]string{"Drafts", "Review", "Scheduled", "Published"}
+	labels := [4]string{app.tr(app.site_locale(), "Drafts"), app.tr(app.site_locale(), "Review"), app.tr(app.site_locale(), "Scheduled"), app.tr(app.site_locale(), "Published")}
 	for k, i in keys {
 		if !filter_has(status, k) do continue
 		if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
@@ -120,16 +120,16 @@ status_display_label :: proc(status: string) -> string {
 	case "published": return "Published"
 	case "scheduled": return "Scheduled"
 	}
-	return "All statuses"
+	return app.tr(app.site_locale(), "All statuses")
 }
 
 sort_display_label :: proc(sort: string) -> string {
 	switch sort {
-	case "newest": return "Newest first"
+	case "newest": return app.tr(app.site_locale(), "Newest first")
 	case "oldest": return "Oldest first"
-	case "title": return "Title A–Z"
+	case "title": return app.tr(app.site_locale(), "Title A–Z")
 	}
-	return "Recently updated"
+	return app.tr(app.site_locale(), "Recently updated")
 }
 
 total_count :: proc(drafts, review, scheduled, published, trash: int) -> int {

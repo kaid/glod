@@ -284,7 +284,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="admin-flash" role="status">{ctx.flash_text}</div>
 		{/if}
 		{#if ctx.comments_disabled}
-			<div class="admin-comments-note" role="status">Comments are disabled site-wide. Existing comments can still be moderated; enable comments in General settings to reopen responses.</div>
+			<div class="admin-comments-note" role="status">{tr(ctx, "Comments are disabled site-wide. Existing comments can still be moderated; enable comments in General settings to reopen responses.")}</div>
 		{/if}
 		<form class="comment-filter-form" method="GET" action="/workspace/comments">
 			<Label text={tr(ctx, "Status")} for_id="comment-filter-status" extra_class="sr-only" />
@@ -295,8 +295,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</Combobox>
 			<Label text={tr(ctx, "Search comments")} for_id="comment-filter-q" extra_class="sr-only" />
 			<Input id="comment-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search comment text…")} extra_class="comment-filter-input comment-filter-q" />
-			<Label text="Author" for_id="comment-filter-author" extra_class="sr-only" />
-			<Input id="comment-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="comment-filter-input" />
+			<Label text={tr(ctx, "Author")} for_id="comment-filter-author" extra_class="sr-only" />
+			<Input id="comment-filter-author" name="author" value={ctx.author_value} placeholder={tr(ctx, "Author username")} extra_class="comment-filter-input" />
 			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="comment-filter-submit" type="submit" />
 			{#if ctx.has_filters}
 				<a class="comment-filter-clear" href="/workspace/comments">{tr(ctx, "Clear")}</a>
@@ -308,10 +308,10 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 					<a class="comment-filter-chip" href={ctx.clear_status_href}><span>{tr(ctx, "Status:")} <strong>{ctx.status_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.q_value) > 0}
-					<a class="comment-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="comment-filter-chip" href={ctx.clear_q_href}><span>{tr(ctx, "Search:")} <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.author_value) > 0}
-					<a class="comment-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="comment-filter-chip" href={ctx.clear_author_href}><span>{tr(ctx, "Author:")} <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
@@ -320,7 +320,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
 				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
-				<span class="bulk-count" data-bulk-count="1">0 selected</span>
+				<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
 				<Button label={tr(ctx, "Hide selected")} variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_hide" />
 				<Button label={tr(ctx, "Unhide selected")} variant="ghost" size="sm" extra_class="comment-bulk-btn" type="submit" name="intent" value="bulk_unhide" />
 			</div>

@@ -66,7 +66,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">{tr(ctx, "Settings · Advanced")}</span>
 			<h1 class="admin-settings-title">{tr(ctx, "Runtime & storage")}</h1>
-			<p class="admin-settings-sub">Read-only configuration resolved from environment variables and <code>muninn.toml</code>.</p>
+			<p class="admin-settings-sub">{tr(ctx, "Read-only configuration resolved from environment variables and")} <code>muninn.toml</code>.</p>
 		</header>
 		<section class="admin-settings-card">
 			<h2 class="admin-settings-section-title">{tr(ctx, "Resolved runtime")}</h2>
@@ -74,7 +74,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div><dt>{tr(ctx, "Site name")}</dt><dd>{ctx.site_name}</dd></div>
 				<div><dt>{tr(ctx, "Base URL")}</dt><dd>{ctx.base_url}</dd></div>
 				<div><dt>{tr(ctx, "Database")}</dt><dd><code>{ctx.db}</code></dd></div>
-				<div><dt>Uploads directory</dt><dd><code>{ctx.uploads}</code></dd></div>
+				<div><dt>{tr(ctx, "Uploads directory")}</dt><dd><code>{ctx.uploads}</code></dd></div>
 				<div><dt>{tr(ctx, "Session store")}</dt><dd><code>{ctx.session_file}</code></dd></div>
 				<div><dt>{tr(ctx, "Media backend")}</dt><dd>{ctx.storage_backend}</dd></div>
 				<div><dt>{tr(ctx, "Max upload")}</dt><dd>{ctx.max_upload}</dd></div>
@@ -83,12 +83,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</section>
 		<section class="admin-settings-card">
 			<h2 class="admin-settings-section-title">{tr(ctx, "Operations")}</h2>
-			<p class="admin-settings-hint">Storage backend credentials and paths are configured through the first-run wizard or environment overrides. Backups use <code>{tr(ctx, "scripts/backup.sh")}</code> {tr(ctx, "against the SQLite WAL database.")}</p>
+			<p class="admin-settings-hint">{tr(ctx, "Storage backend credentials and paths are configured through the first-run wizard or environment overrides. Backups use")} <code>{tr(ctx, "scripts/backup.sh")}</code> {tr(ctx, "against the SQLite WAL database.")}</p>
 			<div class="admin-settings-links">
 				<a class="admin-ops-link" href="/healthz">{tr(ctx, "Health check JSON →")}</a>
 				<a class="admin-ops-link" href="/workspace/media">{tr(ctx, "Media library →")}</a>
 				<a class="admin-ops-link" href="/setup">{tr(ctx, "Setup wizard →")}</a>
-				<a class="admin-ops-link" href="/workspace/audit">Audit log →</a>
+				<a class="admin-ops-link" href="/workspace/audit">{tr(ctx, "Audit log →")}</a>
 				<a class="admin-ops-link" href="/workspace/settings/telemetry">{tr(ctx, "Trace explorer →")}</a>
 			</div>
 		</section>

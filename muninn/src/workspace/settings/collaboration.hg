@@ -84,17 +84,19 @@ Props :: struct {
 	email_saved: bool,
 }
 
-role_description :: proc(role: string) -> string {
+role_description :: proc(role: string, loc: string) -> string {
 	switch role {
-	case "admin": return "Full access. Manages site settings, staff roles, password resets, all stories and moderation."
-	case "editor": return "Editorial staff. Can review, approve, edit and publish stories, moderate comments and reports, and view the audit log. Cannot manage site settings or staff accounts."
-	case: return "Author. Can write and manage their own stories, invite co-authors, keep editorial notes, upload media and join conversations."
+	case "admin": return app.tr(loc, "Full access. Manages site settings, staff roles, password resets, all stories and moderation.")
+	case "editor": return app.tr(loc, "Editorial staff. Can review, approve, edit and publish stories, moderate comments and reports, and view the audit log. Cannot manage site settings or staff accounts.")
+	case: return app.tr(loc, "Author. Can write and manage their own stories, invite co-authors, keep editorial notes, upload media and join conversations.")
 	}
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
 	if !app.is_admin_role(role) do return {}, "Forbidden."
+	loc := hg.load_local(req, "locale")
+	if len(loc) == 0 do loc = app.site_locale()
 	q := app.trim(hg.load_query(req, "q"))
 	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
 	if page < 1 do page = 1
@@ -111,11 +113,11 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			username = u.username,
 			display_name = u.display_name,
 			initial = app.initial_of(u.display_name),
-			role = u.role,
+			role = app.tr(loc, u.role),
 			role_class = cls,
-			role_desc = role_description(u.role),
+			role_desc = role_description(u.role, loc),
 			created_text = app.format_date(u.created_at),
-			meta_text = fmt.tprintf("@%s · Joined %s", u.username, app.format_date(u.created_at)),
+			meta_text = fmt.tprintf("@%s · %s %s", u.username, app.tr(loc, "Joined"), app.format_date(u.created_at)),
 		}
 	}
 	inv_rows := app.list_invites()
@@ -140,13 +142,13 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			active = inv.active,
 		}
 	}
-	mode_label := "Open registration"
-	if app.registration_mode() == "invite" do mode_label = "Invite only"
-	else if app.registration_mode() == "closed" do mode_label = "Closed"
+	mode_label := app.tr(loc, "Open registration")
+	if app.registration_mode() == "invite" do mode_label = app.tr(loc, "Invite only")
+	else if app.registration_mode() == "closed" do mode_label = app.tr(loc, "Closed")
 	flash := ""
-	if hg.load_query(req, "invite_created") == "1" do flash = "Invitation sent. The invite link is shown below as a fallback."
-	else if hg.load_query(req, "invite_resent") == "1" do flash = "Invitation resent with a fresh single-use link."
-	else if hg.load_query(req, "invite_revoked") == "1" do flash = "Invite revoked."
+	if hg.load_query(req, "invite_created") == "1" do flash = app.tr(loc, "Invitation sent. The invite link is shown below as a fallback.")
+	else if hg.load_query(req, "invite_resent") == "1" do flash = app.tr(loc, "Invitation resent with a fresh single-use link.")
+	else if hg.load_query(req, "invite_revoked") == "1" do flash = app.tr(loc, "Invite revoked.")
 	es := app.email_settings()
 	eh := es.host
 	ep := es.port
@@ -160,8 +162,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if v, has := hg.load_form_value(req, "smtp_tls"); has do et = app.normalize_smtp_tls(v)
 	pages := (total_users + 49) / 50
 	if pages < 1 do pages = 1
-	page_label := fmt.tprintf("Page %d of %d", cur_page, pages)
-	count_text := fmt.tprintf("%d team member%s", total_users, total_users == 1 ? "" : "s")
+	page_label := app.normalize_locale(loc) == "zh-CN" ? fmt.tprintf("第 %d / %d 页", cur_page, pages) : fmt.tprintf("Page %d of %d", cur_page, pages)
+	count_text := app.normalize_locale(loc) == "zh-CN" ? fmt.tprintf("%d 位成员", total_users) : fmt.tprintf("%d team member%s", total_users, total_users == 1 ? "" : "s")
 	return Props{
 		items = items, invites = invites, q = q, page = cur_page, page_label = page_label,
 		prev_href = app.collaboration_href(q, cur_page - 1),
@@ -305,17 +307,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="permission-col">
 					<span class="role-badge role-admin">admin</span>
 					<h3>{tr(ctx, "Run the publication")}</h3>
-					<p>Site settings, collaboration and passwords, all stories, moderation, editorial workflow and audit history.</p>
+					<p>{tr(ctx, "Site settings, collaboration and passwords, all stories, moderation, editorial workflow and audit history.")}</p>
 				</div>
 				<div class="permission-col">
 					<span class="role-badge role-editor">{tr(ctx, "editor")}</span>
 					<h3>{tr(ctx, "Shape the editorial desk")}</h3>
-					<p>Review, approve, edit and publish any story, assign editors and co-authors, moderate comments and reports, view audit history.</p>
+					<p>{tr(ctx, "Review, approve, edit and publish any story, assign editors and co-authors, moderate comments and reports, view audit history.")}</p>
 				</div>
 				<div class="permission-col">
 					<span class="role-badge role-author">{tr(ctx, "author")}</span>
 					<h3>{tr(ctx, "Write and collaborate")}</h3>
-					<p>Create and manage own stories, invite co-authors, keep editorial notes, upload media, bookmark and join conversations.</p>
+					<p>{tr(ctx, "Create and manage own stories, invite co-authors, keep editorial notes, upload media, bookmark and join conversations.")}</p>
 				</div>
 			</div>
 			<p class="permission-foot">{tr(ctx, "Site settings, staff management and password resets stay with admins.")}</p>
@@ -366,7 +368,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="q" value={ctx.q} />
 								<input type="hidden" name="page" value={ctx.page_raw} />
-								<Button label="Author" variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="author" />
+								<Button label={tr(ctx, "Author")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="author" />
 								<Button label={tr(ctx, "Editor")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="editor" />
 								<Button label={tr(ctx, "Admin")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="admin" />
 							</form>
@@ -374,7 +376,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</section>
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">{tr(ctx, "Reset password")}</h3>
-							<p class="user-sheet-desc">Set a new temporary password for this person. They can change it later in account settings.</p>
+							<p class="user-sheet-desc">{tr(ctx, "Set a new temporary password for this person. They can change it later in account settings.")}</p>
 							<form class="reset-form" method="POST" action="/workspace/settings/collaboration">
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="q" value={ctx.q} />
@@ -396,12 +398,12 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<section class="invite-card">
 			<div class="staff-card-head">
 				<h2 class="staff-card-title">{tr(ctx, "Invites & registration")}</h2>
-				<span class="staff-card-count">Registration mode: <span>{ctx.reg_mode_label}</span></span>
+				<span class="staff-card-count">{tr(ctx, "Registration mode:")} <span>{ctx.reg_mode_label}</span></span>
 			</div>
 			{#if len(ctx.flash_text) > 0}
 				<div class="invite-flash">{ctx.flash_text}</div>
 			{/if}
-			<p class="permission-foot">Set who can join under General settings, then invite people by email. Each invite link works once and expires after 7 days.</p>
+			<p class="permission-foot">{tr(ctx, "Set who can join under General settings, then invite people by email. Each invite link works once and expires after 7 days.")}</p>
 			<form class="invite-create-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="create_invite" />
 				<div class="invite-create-field invite-email-field">
@@ -465,7 +467,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			{#if ctx.email_saved}
 				<div class="invite-flash">{tr(ctx, "Email settings saved.")}</div>
 			{/if}
-			<p class="permission-foot">When SMTP is configured, invitations are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode, where the invite link below can be copied instead.</p>
+			<p class="permission-foot">{tr(ctx, "When SMTP is configured, invitations are queued in the outbox and sent by the background worker with retry backoff. Leave SMTP host empty for local outbox mode, where the invite link below can be copied instead.")}</p>
 			<form class="email-settings-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="update_email_settings" />
 				<div class="email-field">

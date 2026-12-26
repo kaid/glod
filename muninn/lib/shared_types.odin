@@ -233,11 +233,13 @@ admin_comments_href :: proc(status, q, author: string, page: int) -> string {
 }
 
 Admin_Story_Filter :: struct {
-	status: string,
-	author: string,
-	tag:    string,
-	q:      string,
-	sort:   string,
+	status:   string,
+	author:   string,
+	tag:      string,
+	q:        string,
+	sort:     string,
+	page:     int,
+	per_page: int,
 }
 
 admin_append_query :: proc(href, query: string) -> string {
@@ -259,7 +261,7 @@ admin_bulk_redirect :: proc(count: int) -> string {
 	return fmt.tprintf("/workspace/stories?bulk=done&count=%d", count)
 }
 
-admin_stories_href :: proc(status, author, tag, q, sort: string) -> string {
+admin_stories_href :: proc(status, author, tag, q, sort: string, page := 1) -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "/workspace/stories")
 	sep := false
@@ -279,6 +281,7 @@ admin_stories_href :: proc(status, author, tag, q, sort: string) -> string {
 	if len(tag) > 0 do add(&b, &sep, "tag", tag)
 	if len(q) > 0 do add(&b, &sep, "q", q)
 	if len(sort) > 0 && sort != "updated" do add(&b, &sep, "sort", sort)
+	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
 	return strings.to_string(b)
 }
 

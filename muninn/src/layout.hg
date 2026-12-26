@@ -159,7 +159,7 @@ setup :: proc(ctx: ^State, props: Props) {
 		{/if}
 		{#if ctx.admin_shell}
 		<Dialog id="command-dialog" title={tr(ctx, "Command palette")} close_label={tr(ctx, "Close command palette")}>
-			<Command placeholder={tr(ctx, "Jump to a page or action…")} empty_text="No matching page or action.">
+			<Command placeholder={tr(ctx, "Jump to a page or action…")} empty_text={tr(ctx, "No matching page or action.")}>
 				<div data-command-group="1" class="py-1">
 					<a data-command-item="1" class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none" href="/">{tr(ctx, "Home")} <span class="ml-auto text-xs text-muted-foreground">/</span></a>
 					{#if ctx.logged_in}

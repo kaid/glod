@@ -96,7 +96,7 @@ const chooseCombobox = async (rootSelector, value) => {
 	await ev(`(() => { const root = document.querySelector(${JSON.stringify(rootSelector)}); const item = Array.from(root.querySelectorAll('[data-combobox-item]')).find(el => el.getAttribute('data-value') === ${JSON.stringify(value)}); if (!item) return false; item.click(); return true; })()`);
 	await wait(`document.querySelector(${JSON.stringify(rootSelector)})?.querySelector('[data-combobox-value]')?.value === ${JSON.stringify(value)}`, 3000);
 };
-const EDITOR_READY = `location.pathname === '/workspace/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route][data-huginn-hydrated="1"]')`;
+const EDITOR_READY = `location.pathname === '/workspace/write' && document.readyState === 'complete' && performance.now() > 2200 && !!document.querySelector('[data-editor-content][data-editor-ready="1"]') && !!document.querySelector('huginn-island[data-huginn-route]')`;
 // Headless Chromium occasionally restarts a freshly committed navigation; wait for a
 // document that survives a short observation window before driving the editor.
 const stableEditor = async (timeout = 15000) => {

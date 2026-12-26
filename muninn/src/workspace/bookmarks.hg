@@ -100,7 +100,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 							<p class="bookmark-tags">{item.tags_text}</p>
 						{/if}
 					</div>
-					<a class="read-link icon-button" href={item.href}><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+					<a class="read-link icon-button" href={item.href}><span>{tr(ctx, "Read")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 				</article>
 			{/each}
 		</div>

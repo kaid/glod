@@ -202,7 +202,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{/if}
 						<div class="tag-story-foot">
 							<span class="tag-read-time">{story.read_time}</span>
-							<a class="tag-read-link" href={story.href}>Read →</a>
+							<a class="tag-read-link" href={story.href}>{tr(ctx, "Read →")}</a>
 						</div>
 					</article>
 				{/each}

@@ -34,10 +34,10 @@ setup :: proc(ctx: ^State, props: Props) {
 		<header class="analytics-head admin-settings-head">
 			<span class="analytics-kicker admin-settings-kicker">{tr(ctx, "Workspace · Analytics")}</span>
 			<h1 class="analytics-title admin-settings-title">{tr(ctx, "Audience")}</h1>
-			<p class="analytics-sub admin-settings-sub">Privacy-friendly visitor stats. No raw IP addresses, query strings or form inputs are stored.</p>
+			<p class="analytics-sub admin-settings-sub">{tr(ctx, "Privacy-friendly visitor stats. No raw IP addresses, query strings or form inputs are stored.")}</p>
 		</header>
 		{#if !ctx.enabled}
-			<div class="analytics-disabled">Visitor analytics is currently disabled. Enable it in Settings → General to start collecting data.</div>
+			<div class="analytics-disabled">{tr(ctx, "Visitor analytics is currently disabled. Enable it in Settings → General to start collecting data.")}</div>
 		{/if}
 		<div class="analytics-viewer" data-analytics-viewer="1">
 			<p class="analytics-loading">{tr(ctx, "Loading analytics…")}</p>

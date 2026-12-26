@@ -47,6 +47,7 @@ View_Item :: struct {
 }
 
 State :: struct {
+	locale: string,
 	my_items:         []Story_Item,
 	all_items:        []Story_Item,
 	tabs:             []Tab,

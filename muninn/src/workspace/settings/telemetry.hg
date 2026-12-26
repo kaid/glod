@@ -41,7 +41,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">{tr(ctx, "Settings · Telemetry")}</span>
 			<h1 class="admin-settings-title">{tr(ctx, "Trace explorer")}</h1>
-			<p class="admin-settings-sub">In-process request telemetry: topology, latency percentiles, slow traces and span waterfalls. Set <code>{tr(ctx, "MUNINN_TELEMETRY=1")}</code> {tr(ctx, "to enable collection.")}</p>
+			<p class="admin-settings-sub">{tr(ctx, "In-process request telemetry: topology, latency percentiles, slow traces and span waterfalls. Set")} <code>{tr(ctx, "MUNINN_TELEMETRY=1")}</code> {tr(ctx, "to enable collection.")}</p>
 		</header>
 		<div id="telemetry-app" data-telemetry-ui="1" data-endpoint={ctx.data_url} data-enabled={ctx.enabled ? "1" : "0"}></div>
 	</div>

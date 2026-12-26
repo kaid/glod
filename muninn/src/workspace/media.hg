@@ -229,7 +229,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class={ctx.newest_class} href={ctx.newest_href}>{tr(ctx, "Newest")}</a>
 				<a class={ctx.oldest_class} href={ctx.oldest_href}>{tr(ctx, "Oldest")}</a>
 				<a class={ctx.name_class} href={ctx.name_href}>{tr(ctx, "Name")}</a>
-				<a class={ctx.size_class} href={ctx.size_href}>Largest</a>
+				<a class={ctx.size_class} href={ctx.size_href}>{tr(ctx, "Largest")}</a>
 			</div>
 		</div>
 		{#if ctx.empty}
@@ -272,7 +272,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						</Popover>
 						<Tooltip text={tr(ctx, "Replace with the same image format")} extra_class="media-replace-tooltip">
 							<label class="media-replace-label">
-								<span>Replace image</span>
+								<span>{tr(ctx, "Replace image")}</span>
 								<Input extra_class="media-replace-input sr-only" type="file" accept="image/*" data-media-replace={item.name} />
 							</label>
 						</Tooltip>

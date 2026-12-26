@@ -12,18 +12,18 @@ import app "muninn:lib"
 	<div class="stories-page">
 		<header class="stories-head">
 			<div>
-				<span class="stories-kicker">Content</span>
-				<h1 class="stories-title">Stories</h1>
+				<span class="stories-kicker">{tr(ctx, "Content")}</span>
+				<h1 class="stories-title">{tr(ctx, "Stories")}</h1>
 				<p class="stories-sub">{ctx.page_sub}</p>
 			</div>
 			<div class="stories-head-actions">
 				{#if ctx.is_staff}
-					<div class="stories-scope" role="tablist" aria-label="Story scope">
-						<a class={ctx.scope_all_class} href="/workspace/stories">All stories</a>
-						<a class={ctx.scope_mine_class} href="/workspace/stories?scope=mine">My stories</a>
+					<div class="stories-scope" role="tablist" aria-label={tr(ctx, "Story scope")}>
+						<a class={ctx.scope_all_class} href="/workspace/stories">{tr(ctx, "All stories")}</a>
+						<a class={ctx.scope_mine_class} href="/workspace/stories?scope=mine">{tr(ctx, "My stories")}</a>
 					</div>
 				{/if}
-				<Button label="New story" href="/workspace/write" />
+				<Button label={tr(ctx, "New story")} href="/workspace/write" />
 			</div>
 		</header>
 		{#if len(ctx.error) > 0}
@@ -36,49 +36,49 @@ import app "muninn:lib"
 			<div class="stories-body">
 		<form class="stories-filter-form me-filter-form" method="GET" action="/workspace/stories">
 			<input type="hidden" name="scope" value="mine" />
-			<Label text="Status" for_id="me-filter-status" extra_class="sr-only" />
-			<Combobox name="filter" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter me-status-filter">
+			<Label text={tr(ctx, "Status")} for_id="me-filter-status" extra_class="sr-only" />
+			<Combobox name="filter" value={ctx.status_value} label={ctx.status_label} placeholder={tr(ctx, "All statuses")} search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter me-status-filter">
 				{#each ctx.tabs as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} data-label={opt.label} class="relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}<span class="lib-count">{opt.count_text}</span></div>
 				{/each}
 			</Combobox>
-			<Label text="Search your stories" for_id="me-filter-q" extra_class="sr-only" />
-			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input me-filter-input me-filter-q" />
-			<Label text="Tag" for_id="me-filter-tag" extra_class="sr-only" />
-			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="stories-tag-filter me-tag-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
+			<Label text={tr(ctx, "Search your stories")} for_id="me-filter-q" extra_class="sr-only" />
+			<Input id="me-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search title or body…")} extra_class="stories-filter-input me-filter-input me-filter-q" />
+			<Label text={tr(ctx, "Tag")} for_id="me-filter-tag" extra_class="sr-only" />
+			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder={tr(ctx, "All tags")} search_placeholder={tr(ctx, "Search tags…")} empty_text="No tag found." extra_class="stories-tag-filter me-tag-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All tags")}</div>
 				{#each ctx.tags as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
 				{/each}
 			</Combobox>
-			<Label text="Sort" for_id="me-filter-sort" extra_class="sr-only" />
-			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="me-sort-filter">
-				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
-				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
-				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
+			<Label text={tr(ctx, "Sort")} for_id="me-filter-sort" extra_class="sr-only" />
+			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder={tr(ctx, "Recently updated")} search_placeholder="Search sort…" empty_text="No sort found." extra_class="me-sort-filter">
+				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Recently updated")}</div>
+				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Newest first")}</div>
+				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Title A–Z")}</div>
 			</Combobox>
-			<Button label="Filter" variant="ghost" size="sm" extra_class="stories-filter-submit me-filter-submit" type="submit" />
+			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="stories-filter-submit me-filter-submit" type="submit" />
 			{#if ctx.has_filters}
-				<a class="stories-filter-clear me-filter-clear" href={ctx.clear_all_href}>Clear</a>
+				<a class="stories-filter-clear me-filter-clear" href={ctx.clear_all_href}>{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="stories-filter-chips me-filter-chips" aria-label="Active filters">
+			<div class="stories-filter-chips me-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
-					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_q_href}><span>{tr(ctx, "Search:")} <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.tag_value) > 0}
-					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_tag_href}><span>{tr(ctx, "Tag:")} <strong>{ctx.tag_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if ctx.sort_value != "updated"}
-					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip me-filter-chip" href={ctx.clear_sort_href}><span>{tr(ctx, "Sort:")} <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
-		<section class="stories-saved-views me-saved-views" aria-label="Saved views">
+		<section class="stories-saved-views me-saved-views" aria-label={tr(ctx, "Saved views")}>
 			<div class="stories-saved-views-head me-saved-views-head">
-				<h2 class="stories-saved-views-title me-saved-views-title">Saved views</h2>
-				<span class="stories-saved-views-hint me-saved-views-hint">Reusable filter shortcuts</span>
+				<h2 class="stories-saved-views-title me-saved-views-title">{tr(ctx, "Saved views")}</h2>
+				<span class="stories-saved-views-hint me-saved-views-hint">{tr(ctx, "Reusable filter shortcuts")}</span>
 			</div>
 			{#if ctx.has_views}
 				<div class="stories-saved-views-list me-saved-views-list">
@@ -98,9 +98,9 @@ import app "muninn:lib"
 			<form class="stories-saved-view-form me-saved-view-form" method="POST" action="/workspace/stories">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
-				<Label text="Save view name" for_id="me-view-name" extra_class="sr-only" />
+				<Label text={tr(ctx, "Save view name")} for_id="me-view-name" extra_class="sr-only" />
 				<div class="saved-view-field">
-					<InputGroup id="me-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input me-saved-view-input" button_class="stories-saved-view-save me-saved-view-save" />
+					<InputGroup id="me-view-name" name="view_name" value="" placeholder={tr(ctx, "Save this view as…")} autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input me-saved-view-input" button_class="stories-saved-view-save me-saved-view-save" />
 				</div>
 			</form>
 		</section>
@@ -108,11 +108,11 @@ import app "muninn:lib"
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
-				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<Button label="Submit for review" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review" />
-				<Button label="Trash selected" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash" />
-				<Button label="Restore selected" variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_restore" />
+				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
+				<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
+				<Button label={tr(ctx, "Submit for review")} variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_submit_review" />
+				<Button label={tr(ctx, "Trash selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_trash" />
+				<Button label={tr(ctx, "Restore selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn me-bulk-btn" type="submit" name="intent" value="bulk_restore" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -125,7 +125,7 @@ import app "muninn:lib"
 					<div class="stories-main my-main">
 						<div class="stories-meta my-meta">
 							<span class={item.badge_class}>{item.status}</span>
-							{#if item.is_pinned}<span class="status-badge status-pinned">Pinned</span>{/if}
+							{#if item.is_pinned}<span class="status-badge status-pinned">{tr(ctx, "Pinned")}</span>{/if}
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
 							<span class="story-assigned">{item.assigned_label}</span>
@@ -141,22 +141,22 @@ import app "muninn:lib"
 						<p class="stories-excerpt my-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="my-actions">
-						<Dropdown label="Actions" extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
+						<Dropdown label={tr(ctx, "Actions")} extra_class="my-actions-menu" trigger_class="my-actions-trigger" menu_class="my-actions-dropdown">
 							{#if item.is_trash}
 								<form class="admin-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value="trash" />
 									<input type="hidden" name="intent" value="restore" />
-									<Button label="Restore" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
+									<Button label={tr(ctx, "Restore")} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 								</form>
-								<Button label="Delete forever" variant="menu-danger" size="menu" extra_class="admin-menu-item admin-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw} />
+								<Button label={tr(ctx, "Delete forever")} variant="menu-danger" size="menu" extra_class="admin-menu-item admin-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw} />
 							{:else}
 								{#if item.is_draft}
 									<form class="admin-menu-form" method="POST" action="/workspace/stories">
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="submit_review" />
-										<Button label="Submit for review" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
+										<Button label={tr(ctx, "Submit for review")} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
 								{#if item.can_preview}
@@ -164,7 +164,7 @@ import app "muninn:lib"
 										<input type="hidden" name="id" value={item.id_raw} />
 										<input type="hidden" name="filter" value={ctx.filter} />
 										<input type="hidden" name="intent" value="preview_link" />
-										<Button label="Preview link" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
+										<Button label={tr(ctx, "Preview link")} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
 								{#if item.can_pin}
@@ -175,13 +175,13 @@ import app "muninn:lib"
 										<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 									</form>
 								{/if}
-								<Button label="Edit" href={item.edit_href} variant="menu" size="menu" extra_class="admin-menu-item" />
-								<Button label="Preview" href={item.view_href} variant="menu" size="menu" extra_class="admin-menu-item" />
+								<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="admin-menu-item" />
+								<Button label={tr(ctx, "Preview")} href={item.view_href} variant="menu" size="menu" extra_class="admin-menu-item" />
 								<form class="admin-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="filter" value={ctx.filter} />
 									<input type="hidden" name="intent" value="trash" />
-									<Button label="Trash" variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
+									<Button label={tr(ctx, "Trash")} variant="menu" size="menu" extra_class="admin-menu-item" type="submit" />
 								</form>
 							{/if}
 						</Dropdown>
@@ -192,69 +192,69 @@ import app "muninn:lib"
 		{#if ctx.has_prev || ctx.has_next}
 			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
 		{/if}
-		<Dialog id="delete-dialog" title="Delete forever?" close_label="Close delete dialog">
-			<p class="confirm-copy">This permanently removes the story, its responses, claps, and tags. This cannot be undone.</p>
+		<Dialog id="delete-dialog" title={tr(ctx, "Delete forever?")} close_label={tr(ctx, "Close delete dialog")}>
+			<p class="confirm-copy">{tr(ctx, "This permanently removes the story, its responses, claps, and tags. This cannot be undone.")}</p>
 			<form slot="footer" method="POST" action="/workspace/stories" class="confirm-actions">
 				<input type="hidden" name="id" value="" data-confirm-id="1" />
 				<input type="hidden" name="filter" value="trash" />
 				<input type="hidden" name="return_href" value={ctx.current_href} />
 				<input type="hidden" name="intent" value="purge" />
-				<Button label="Cancel" variant="ghost" size="sm" type="button" data-dialog-close="1" />
-				<Button label="Delete forever" variant="destructive" size="sm" type="submit" />
+				<Button label={tr(ctx, "Cancel")} variant="ghost" size="sm" type="button" data-dialog-close="1" />
+				<Button label={tr(ctx, "Delete forever")} variant="destructive" size="sm" type="submit" />
 			</form>
 		</Dialog>
 			</div>
 		{:else}
 			<div class="stories-body">
 		<form class="stories-filter-form admin-filter-form" method="GET" action="/workspace/stories">
-			<Label text="Status" for_id="admin-filter-status" extra_class="sr-only" />
-			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder="All statuses" search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter admin-status-filter">
+			<Label text={tr(ctx, "Status")} for_id="admin-filter-status" extra_class="sr-only" />
+			<Combobox name="status" value={ctx.status_value} label={ctx.status_label} placeholder={tr(ctx, "All statuses")} search_placeholder="Search statuses…" empty_text="No status found." multiple="1" extra_class="stories-status-filter admin-status-filter">
 				{#each ctx.tabs as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} data-label={opt.label} class="relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}<span class="lib-count">{opt.count_text}</span></div>
 				{/each}
 			</Combobox>
-			<Label text="Search" for_id="admin-filter-q" extra_class="sr-only" />
-			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder="Search title or body…" extra_class="stories-filter-input admin-filter-input admin-filter-q" />
-			<Label text="Author" for_id="admin-filter-author" extra_class="sr-only" />
-			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder="Author username" extra_class="stories-filter-input admin-filter-input" />
-			<Label text="Tag" for_id="admin-filter-tag" extra_class="sr-only" />
-			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder="All tags" search_placeholder="Search tags…" empty_text="No tag found." extra_class="stories-tag-filter admin-tag-filter">
-				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">All tags</div>
+			<Label text={tr(ctx, "Search")} for_id="admin-filter-q" extra_class="sr-only" />
+			<Input id="admin-filter-q" name="q" value={ctx.q_value} placeholder={tr(ctx, "Search title or body…")} extra_class="stories-filter-input admin-filter-input admin-filter-q" />
+			<Label text={tr(ctx, "Author")} for_id="admin-filter-author" extra_class="sr-only" />
+			<Input id="admin-filter-author" name="author" value={ctx.author_value} placeholder={tr(ctx, "Author username")} extra_class="stories-filter-input admin-filter-input" />
+			<Label text={tr(ctx, "Tag")} for_id="admin-filter-tag" extra_class="sr-only" />
+			<Combobox name="tag" value={ctx.tag_value} label={ctx.tag_label} placeholder={tr(ctx, "All tags")} search_placeholder={tr(ctx, "Search tags…")} empty_text="No tag found." extra_class="stories-tag-filter admin-tag-filter">
+				<div data-combobox-item="1" data-value="" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "All tags")}</div>
 				{#each ctx.tags as opt (opt.value)}
 					<div data-combobox-item="1" data-value={opt.value} class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{opt.label}</div>
 				{/each}
 			</Combobox>
-			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder="Recently updated" search_placeholder="Search sort…" empty_text="No sort found." extra_class="admin-sort-filter">
-				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Recently updated</div>
-				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Newest first</div>
-				<div data-combobox-item="1" data-value="oldest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Oldest first</div>
-				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">Title A–Z</div>
+			<Combobox name="sort" value={ctx.sort_value} label={ctx.sort_label} placeholder={tr(ctx, "Recently updated")} search_placeholder="Search sort…" empty_text="No sort found." extra_class="admin-sort-filter">
+				<div data-combobox-item="1" data-value="updated" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Recently updated")}</div>
+				<div data-combobox-item="1" data-value="newest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Newest first")}</div>
+				<div data-combobox-item="1" data-value="oldest" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Oldest first")}</div>
+				<div data-combobox-item="1" data-value="title" class="relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none">{tr(ctx, "Title A–Z")}</div>
 			</Combobox>
-			<Button label="Filter" variant="ghost" size="sm" extra_class="stories-filter-submit admin-filter-submit" type="submit" />
+			<Button label={tr(ctx, "Filter")} variant="ghost" size="sm" extra_class="stories-filter-submit admin-filter-submit" type="submit" />
 			{#if ctx.has_filters}
-				<a class="stories-filter-clear admin-filter-clear" href={ctx.clear_all_href}>Clear</a>
+				<a class="stories-filter-clear admin-filter-clear" href={ctx.clear_all_href}>{tr(ctx, "Clear")}</a>
 			{/if}
 		</form>
 		{#if ctx.has_filters}
-			<div class="stories-filter-chips admin-filter-chips" aria-label="Active filters">
+			<div class="stories-filter-chips admin-filter-chips" aria-label={tr(ctx, "Active filters")}>
 				{#if len(ctx.q_value) > 0}
-					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_q_href}><span>Search: <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_q_href}><span>{tr(ctx, "Search:")} <strong>{ctx.q_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.author_value) > 0}
-					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_author_href}><span>Author: <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_author_href}><span>{tr(ctx, "Author:")} <strong>{ctx.author_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if len(ctx.tag_value) > 0}
-					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_tag_href}><span>Tag: <strong>{ctx.tag_value}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_tag_href}><span>{tr(ctx, "Tag:")} <strong>{ctx.tag_value}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 				{#if ctx.sort_value != "updated"}
-					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_sort_href}><span>Sort: <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
+					<a class="stories-filter-chip admin-filter-chip" href={ctx.clear_sort_href}><span>{tr(ctx, "Sort:")} <strong>{ctx.sort_label}</strong></span><span aria-hidden="true">×</span></a>
 				{/if}
 			</div>
 		{/if}
-		<section class="stories-saved-views saved-views" aria-label="Saved views">
+		<section class="stories-saved-views saved-views" aria-label={tr(ctx, "Saved views")}>
 			<div class="stories-saved-views-head saved-views-head">
-				<h2 class="stories-saved-views-title saved-views-title">Saved views</h2>
-				<span class="stories-saved-views-hint saved-views-hint">Reusable filter shortcuts</span>
+				<h2 class="stories-saved-views-title saved-views-title">{tr(ctx, "Saved views")}</h2>
+				<span class="stories-saved-views-hint saved-views-hint">{tr(ctx, "Reusable filter shortcuts")}</span>
 			</div>
 			{#if ctx.has_views}
 				<div class="stories-saved-views-list saved-views-list">
@@ -274,9 +274,9 @@ import app "muninn:lib"
 			<form class="stories-saved-view-form saved-view-form" method="POST" action="/workspace/stories">
 				<input type="hidden" name="intent" value="save_view" />
 				<input type="hidden" name="view_href" value={ctx.current_href} />
-				<Label text="Save view name" for_id="admin-view-name" extra_class="sr-only" />
+				<Label text={tr(ctx, "Save view name")} for_id="admin-view-name" extra_class="sr-only" />
 				<div class="saved-view-field">
-					<InputGroup id="admin-view-name" name="view_name" value="" placeholder="Save this view as…" autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input saved-view-input" button_class="stories-saved-view-save saved-view-save" />
+					<InputGroup id="admin-view-name" name="view_name" value="" placeholder={tr(ctx, "Save this view as…")} autocomplete="off" aria_label="Save view name" button_label="Save view" input_class="stories-saved-view-input saved-view-input" button_class="stories-saved-view-save saved-view-save" />
 				</div>
 			</form>
 		</section>
@@ -284,11 +284,11 @@ import app "muninn:lib"
 			<input type="hidden" name="story_ids" value="" data-bulk-ids="1" />
 			<input type="hidden" name="return_href" value={ctx.current_href} />
 			<div class="bulk-toolbar">
-				<Checkbox extra_class="bulk-select-all" label="Select all" data-select-all="1" />
-				<span class="bulk-count" data-bulk-count="1">0 selected</span>
-				<Button label="Approve selected" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve" />
-				<Button label="Request changes" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes" />
-				<Button label="Assign to me" variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me" />
+				<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
+				<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
+				<Button label={tr(ctx, "Approve selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve" />
+				<Button label={tr(ctx, "Request changes")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes" />
+				<Button label={tr(ctx, "Assign to me")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -301,7 +301,7 @@ import app "muninn:lib"
 					<div class="stories-main story-main">
 						<div class="stories-meta story-meta">
 							<span class={item.status_class}>{item.status}</span>
-							{#if item.is_pinned}<span class="status-badge status-pinned">Pinned</span>{/if}
+							{#if item.is_pinned}<span class="status-badge status-pinned">{tr(ctx, "Pinned")}</span>{/if}
 							<a class="story-author" href={item.author_href}>{item.author_name}</a>
 							<span class="story-date">{item.date}</span>
 							<span class="story-assigned">{item.assigned_label}</span>
@@ -311,19 +311,19 @@ import app "muninn:lib"
 						<p class="stories-excerpt story-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="story-actions">
-						<Dropdown label="Actions" extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
+						<Dropdown label={tr(ctx, "Actions")} extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
 							{#if item.is_review}
 								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="approve" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label="Approve" variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
+									<Button label={tr(ctx, "Approve")} variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
 								</form>
 								<form class="story-menu-form" method="POST" action="/workspace/stories">
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="request_changes" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label="Request changes" variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									<Button label={tr(ctx, "Request changes")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
 							{#if !item.assigned_me}
@@ -331,7 +331,7 @@ import app "muninn:lib"
 									<input type="hidden" name="story_id" value={item.id_raw} />
 									<input type="hidden" name="intent" value="assign_me" />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label="Assign to me" variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									<Button label={tr(ctx, "Assign to me")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
 							{#if item.can_pin}
@@ -342,13 +342,16 @@ import app "muninn:lib"
 									<Button label={item.is_pinned ? "Unpin from home" : "Pin to home"} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
 								</form>
 							{/if}
-							<Button label="Edit" href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
-							<Button label="View" href={item.view_href} variant="menu" size="menu" extra_class="story-menu-item" />
+							<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
+							<Button label={tr(ctx, "View")} href={item.view_href} variant="menu" size="menu" extra_class="story-menu-item" />
 						</Dropdown>
 					</div>
 				</article>
 			{/each}
 		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
+		{/if}
 			</div>
 		{/if}
 	</div>

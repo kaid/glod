@@ -7,14 +7,19 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	return load_my_stories(req, is_staff)
 }
 
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
 setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
 	ctx.my_items = props.my_items
 	ctx.all_items = props.all_items
 	ctx.tabs = props.tabs
 	ctx.filter = props.filter
 	ctx.scope_mine = props.scope_mine
 	ctx.is_staff = props.is_staff
-	ctx.page_sub = props.scope_mine ? "Your drafts, reviews, and published work." : "Review, assign, and publish every story across the publication."
+	ctx.page_sub = props.scope_mine ? app.tr(ctx.locale, "Your drafts, reviews, and published work.") : app.tr(ctx.locale, "Review, assign, and publish every story across the publication.")
 	ctx.scope_all_class = props.scope_mine ? "stories-scope-link" : "stories-scope-link is-active"
 	ctx.scope_mine_class = props.scope_mine ? "stories-scope-link is-active" : "stories-scope-link"
 	ctx.display_name = props.display_name

@@ -265,8 +265,8 @@ admin_stats :: proc() -> (users, stories, published, comments: int) {
 	return
 }
 
-list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story {
-	out := make([dynamic]Story, 0, 16)
+list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, total: int) {
+	rows := make([dynamic]Story, 0, 20)
 	clauses := make([dynamic]string, 0, 8)
 	args := make([dynamic]string, 0, 8)
 	append(&clauses, "s.deleted_at = 0")
@@ -312,24 +312,49 @@ list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story {
 		append(&args, pat)
 		append(&args, pat)
 	}
+	where_sql := strings.join(clauses[:], " AND ", context.allocator)
+	cstmt := db_prepare(fmt.tprintf("SELECT COUNT(*) FROM stories s JOIN users u ON u.id = s.author_id WHERE %s", where_sql))
+	if cstmt != nil {
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
+		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
+		_ = sqlite3_finalize(cstmt)
+	}
+	page := filter.page
+	if page < 1 do page = 1
+	per_page := filter.per_page
+	if per_page <= 0 do per_page = 20
+	if per_page > 100 do per_page = 100
+	pages := (total + per_page - 1) / per_page
+	if pages < 1 do pages = 1
+	if page > pages do page = pages
+	offset := (page - 1) * per_page
 	order := "ORDER BY s.updated_at DESC, s.id DESC"
 	switch strings.trim_space(filter.sort) {
 	case "newest": order = "ORDER BY s.created_at DESC, s.id DESC"
 	case "oldest": order = "ORDER BY s.created_at ASC, s.id ASC"
 	case "title": order = "ORDER BY s.title COLLATE NOCASE ASC, s.id DESC"
 	}
-	where_sql := strings.join(clauses[:], " AND ", context.allocator)
-	sql := fmt.tprintf("%sWHERE %s %s LIMIT 200", STORY_SELECT, where_sql, order)
+	sql := fmt.tprintf("%sWHERE %s %s LIMIT ? OFFSET ?", STORY_SELECT, where_sql, order)
 	stmt := db_prepare(sql)
-	if stmt == nil do return out[:]
+	if stmt == nil do return rows[:], total
 	defer _ = sqlite3_finalize(stmt)
 	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
+	next_idx := len(args) + 1
+	_ = sqlite3_bind_int64(stmt, i32(next_idx), i64(per_page))
+	_ = sqlite3_bind_int64(stmt, i32(next_idx + 1), i64(offset))
 	for sqlite3_step(stmt) == SQLITE_ROW {
-		append(&out, story_from_row(stmt))
+		st := story_from_row(stmt)
+		attach_story_tags(&st)
+		append(&rows, st)
 	}
 	delete(clauses)
 	delete(args)
-	return out[:]
+	return rows[:], total
+}
+
+list_all_stories_query :: proc(filter: Admin_Story_Filter) -> []Story {
+	stories, _ := list_all_stories_page(filter)
+	return stories
 }
 
 list_all_stories_filtered :: proc(status: string) -> []Story {

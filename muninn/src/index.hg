@@ -368,7 +368,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 						{/if}
 						<div class="story-foot">
 							<span class="read-time">{story.read_time}</span>
-							<a class="read-link icon-button" href={story.href}><span>Read</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+							<a class="read-link icon-button" href={story.href}><span>{tr(ctx, "Read")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
 						</div>
 					</article>
 				{/each}

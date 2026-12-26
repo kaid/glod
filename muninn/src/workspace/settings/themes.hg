@@ -65,8 +65,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	<div class="admin-settings-page">
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">{tr(ctx, "Settings · Themes")}</span>
-			<h1 class="admin-settings-title">Public themes</h1>
-			<p class="admin-settings-sub">Themes are compiled into this binary from built-in packages or compile-time extensions. Activate one for the public site.</p>
+			<h1 class="admin-settings-title">{tr(ctx, "Public themes")}</h1>
+			<p class="admin-settings-sub">{tr(ctx, "Themes are compiled into this binary from built-in packages or compile-time extensions. Activate one for the public site.")}</p>
 		</header>
 		{#if ctx.activated}
 			<Alert title={tr(ctx, "Theme activated")} description={tr(ctx, "The public site now uses the selected theme.")} extra_class="admin-settings-saved" />
