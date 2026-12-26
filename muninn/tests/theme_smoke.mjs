@@ -95,7 +95,7 @@ try {
 	// Fragment navigation uses the same envelope as compiled routes.
 	const frag = await (await fetch(base + `/story/${storyId}`, { headers: { 'X-Huginn-Fragment': '1' } })).text();
 	assert(frag.includes('<template data-huginn-head>'));
-	assert(frag.includes('name="huginn-fragment-layouts" content="ThemeLayout"'));
+	assert(frag.includes('name="huginn-fragment-layouts" content="ThemeNeobrutalismLayout"'));
 	assert(frag.includes('name="huginn-theme-fragments"'));
 	assert(frag.includes('data-huginn-route="1"'));
 	assert(!frag.includes('<!doctype html>'), 'fragment responses should not include a full document shell');

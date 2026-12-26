@@ -10,6 +10,7 @@ port = 8090
 collection = "huginn"
 app_collection = "muninn"
 app_path = "."
+component_paths = "themes/neobrutalism/components"
 
 [runes]
 content = "lib,themes"

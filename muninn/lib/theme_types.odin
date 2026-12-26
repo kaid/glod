@@ -88,8 +88,6 @@ register_embedded_theme :: proc(manifest_text, template_source: string, assets: 
 	if len(rerr) > 0 do return rerr
 	if serr := theme_validate_styles(eff_tpl); len(serr) > 0 do return serr
 	emb := Embedded_Theme{slug = slug, manifest_text = strings.clone(manifest_text), template_source = strings.clone(template_source)}
-	hash_input := strings.concatenate([]string{manifest_text, "\n", template_source}, context.allocator)
-	emb.hash = sha256_hex(transmute([]u8)hash_input)
 	if len(assets) > 128 do return "embedded theme has too many assets"
 	total := 0
 	for a in assets {
@@ -101,6 +99,17 @@ register_embedded_theme :: proc(manifest_text, template_source: string, assets: 
 		copy(content, a.content)
 		append(&emb.assets, Theme_Asset{path = strings.clone(a.path), content = content})
 	}
+	hash_b := strings.builder_make()
+	strings.write_string(&hash_b, manifest_text)
+	strings.write_string(&hash_b, "\n")
+	strings.write_string(&hash_b, template_source)
+	for a in emb.assets {
+		strings.write_string(&hash_b, "\n")
+		strings.write_string(&hash_b, a.path)
+		strings.write_byte(&hash_b, 0)
+		strings.write_string(&hash_b, string(a.content))
+	}
+	emb.hash = sha256_hex(transmute([]u8)strings.to_string(hash_b))
 	append(&g_embedded_themes, emb)
 	theme_cache_invalidate()
 	return ""
@@ -162,7 +171,7 @@ theme_strip_quotes :: proc(s: string) -> string {
 parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 	m.api = 1
 	m.version = "0.1.0"
-	m.template = "theme.hg"
+	m.template = ""
 	m.tokens = make(map[string]string)
 	section := ""
 	for raw_line in strings.split_lines(text) {
@@ -205,8 +214,7 @@ parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 	}
 	if m.api != 1 do return m, fmt.aprintf("unsupported theme API version %d (expected 1)", m.api)
 	if !theme_slug_valid(m.slug) do return m, "manifest slug must be lowercase a-z, 0-9 and single hyphens (max 48 chars)"
-	if len(strings.trim_space(m.template)) == 0 do return m, "manifest template filename is empty"
-	if strings.contains(m.template, "..") || strings.has_prefix(m.template, "/") || strings.contains(m.template, "\\") {
+	if len(strings.trim_space(m.template)) > 0 && (strings.contains(m.template, "..") || strings.has_prefix(m.template, "/") || strings.contains(m.template, "\\")) {
 		return m, "manifest template must be a relative filename inside the theme directory"
 	}
 	if len(strings.trim_space(m.name)) == 0 do m.name = m.slug

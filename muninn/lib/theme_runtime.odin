@@ -45,6 +45,11 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 	} else if emb, eok := embedded_theme_get(slug); eok {
 		manifest_text = emb.manifest_text
 		template_source = emb.template_source
+		if css_asset, _, found := theme_asset_get(slug, "theme.css"); found {
+			scoped_css := strings.builder_make()
+			css_scope_into(&scoped_css, string(css_asset), fmt.tprintf(".theme-%s", slug))
+			extra_css = strings.to_string(scoped_css)
+		}
 		hash = emb.hash
 		rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", builtin = false}
 		ok = true

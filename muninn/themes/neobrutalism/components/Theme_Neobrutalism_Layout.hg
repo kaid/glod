@@ -1,0 +1,263 @@
+<script lang="odin">
+import app "muninn:lib"
+import andvari "andvari:andvari"
+
+THEME_SLUG :: "neobrutalism"
+THEME_PAGE :: "layout"
+
+Props :: struct {
+	locale:                string,
+	theme_class:           string,
+	prefetch:              string,
+	icons:                 string,
+	settings_icon_href:    string,
+	close_icon_href:       string,
+	site_name:             string,
+	tagline:               string,
+	has_tagline:           bool,
+	home_nav_class:        string,
+	logged_in:             bool,
+	display_name:          string,
+	inbox_label:           string,
+	can_register:          bool,
+	signup_label:          string,
+	signup_class:          string,
+	header_tooltip_class:  string,
+	tooltip_content_class: string,
+	mobile_tooltip_class:  string,
+	dropdown_class:        string,
+	dropdown_trigger_class: string,
+	dropdown_menu_class:   string,
+	dialog_panel_class:    string,
+	sheet_panel_class:     string,
+	footer_est:            string,
+}
+
+State :: struct {
+	locale:                string,
+	theme_class:           string,
+	prefetch:              string,
+	icons:                 string,
+	settings_icon_href:    string,
+	close_icon_href:       string,
+	site_name:             string,
+	tagline:               string,
+	has_tagline:           bool,
+	home_nav_class:        string,
+	logged_in:             bool,
+	display_name:          string,
+	inbox_label:           string,
+	can_register:          bool,
+	signup_label:          string,
+	signup_class:          string,
+	header_tooltip_class:  string,
+	tooltip_content_class: string,
+	mobile_tooltip_class:  string,
+	dropdown_class:        string,
+	dropdown_trigger_class: string,
+	dropdown_menu_class:   string,
+	dialog_panel_class:    string,
+	sheet_panel_class:     string,
+	footer_est:            string,
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	uid := app.parse_i64_or_zero(hg.load_local(req, "uid"))
+	logged_in := false
+	display_name := ""
+	inbox_label := app.tr(loc, "Inbox")
+	if uid > 0 {
+		if u, ok := app.find_user_by_id(uid); ok {
+			logged_in = true
+			display_name = len(u.display_name) > 0 ? u.display_name : u.username
+			unread := app.unread_notification_count(uid)
+			if unread > 0 do inbox_label = fmt.tprintf(app.tr(loc, "Inbox (%d)"), unread)
+		}
+	}
+	can_register := app.registration_mode() != "closed"
+	signup_label := app.tr(loc, app.registration_mode() == "invite" ? "Join with invite" : "Get started")
+	home_active := req.path == "/" || len(req.path) == 0
+	theme_class := fmt.tprintf("site theme-%s", app.public_theme())
+	tagline := strings.trim_space(app.site_tagline())
+	return Props{
+		locale = loc,
+		theme_class = theme_class,
+		prefetch = app.prefetch_enabled() ? "on" : "off",
+		icons = app.asset_url("/icons.svg"),
+		settings_icon_href = fmt.tprintf("%s#settings", app.asset_url("/icons.svg")),
+		close_icon_href = fmt.tprintf("%s#x", app.asset_url("/icons.svg")),
+		site_name = app.site_name(),
+		tagline = tagline,
+		has_tagline = len(tagline) > 0,
+		home_nav_class = home_active ? "nav-link is-active" : "nav-link",
+		logged_in = logged_in,
+		display_name = display_name,
+		inbox_label = inbox_label,
+		can_register = can_register,
+		signup_label = signup_label,
+		signup_class = app.button_classes_by_name("default", "sm", ""),
+		header_tooltip_class = andvari.tooltip_class(""),
+		tooltip_content_class = app.theme_tooltip_content_class(true),
+		mobile_tooltip_class = andvari.tooltip_class("mobile-nav-tooltip"),
+		dropdown_class = andvari.dropdown_class("account-dropdown"),
+		dropdown_trigger_class = andvari.dropdown_trigger_class("nav-link"),
+		dropdown_menu_class = andvari.dropdown_menu_class("account-menu"),
+		dialog_panel_class = andvari.dialog_panel_class(""),
+		sheet_panel_class = andvari.sheet_panel_class(""),
+		footer_est = fmt.tprintf("EST. %d", app.site_year()),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = props.locale
+	ctx.theme_class = props.theme_class
+	ctx.prefetch = props.prefetch
+	ctx.icons = props.icons
+	ctx.settings_icon_href = props.settings_icon_href
+	ctx.close_icon_href = props.close_icon_href
+	ctx.site_name = props.site_name
+	ctx.tagline = props.tagline
+	ctx.has_tagline = props.has_tagline
+	ctx.home_nav_class = props.home_nav_class
+	ctx.logged_in = props.logged_in
+	ctx.display_name = props.display_name
+	ctx.inbox_label = props.inbox_label
+	ctx.can_register = props.can_register
+	ctx.signup_label = props.signup_label
+	ctx.signup_class = props.signup_class
+	ctx.header_tooltip_class = props.header_tooltip_class
+	ctx.tooltip_content_class = props.tooltip_content_class
+	ctx.mobile_tooltip_class = props.mobile_tooltip_class
+	ctx.dropdown_class = props.dropdown_class
+	ctx.dropdown_trigger_class = props.dropdown_trigger_class
+	ctx.dropdown_menu_class = props.dropdown_menu_class
+	ctx.dialog_panel_class = props.dialog_panel_class
+	ctx.sheet_panel_class = props.sheet_panel_class
+	ctx.footer_est = props.footer_est
+}
+</script>
+
+<template>
+<div class={ctx.theme_class} id="top" data-huginn-prefetch={ctx.prefetch}>
+	<div class="scroll-progress" data-scroll-progress="1" aria-hidden="true"></div>
+	<header class="site-header" data-topbar="1">
+		<div class="header-inner flex items-center gap-2">
+			<div class="header-left flex items-center gap-3">
+				<a class="logo select-none" href="/">{ctx.site_name}</a>
+				{#if ctx.has_tagline}<span class="brand-tag">{ctx.tagline}</span>{/if}
+				<span class={ctx.header_tooltip_class}>
+					<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label={tr(ctx, "Search stories")}>
+						<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+						<span class="nav-command-label">{tr(ctx, "Search")}</span>
+						<kbd class="nav-command-kbd">⌘K</kbd>
+					</button>
+					<span class={ctx.tooltip_content_class} role="tooltip">{tr(ctx, "Search stories (⌘K)")}</span>
+				</span>
+			</div>
+			<nav class="nav">
+				<a class={ctx.home_nav_class} href="/" data-ui-id="nav.home">{tr(ctx, "Home")}</a>
+				{#if ctx.logged_in}
+					<a class="nav-link" href="/workspace/write" data-ui-id="nav.write">{tr(ctx, "Write")}</a>
+					<a class="nav-link" href="/workspace" data-ui-id="nav.workspace">{tr(ctx, "Workspace")}</a>
+					<a class="nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">{ctx.inbox_label}</a>
+					<a class="nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">{tr(ctx, "Saved")}</a>
+					<details class={ctx.dropdown_class} data-andvari-dropdown="1">
+						<summary class={ctx.dropdown_trigger_class}>
+							<span>{ctx.display_name}</span>
+							<svg class="icon icon-sm opacity-60" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+						</summary>
+						<div class={ctx.dropdown_menu_class}>
+							<a class="nav-link icon-button flex items-center gap-2 rounded-md px-2 py-1.5 text-sm" href="/workspace/account">
+								<svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href={ctx.settings_icon_href}></use></svg>
+								<span>{tr(ctx, "Settings")}</span>
+							</a>
+							<form method="POST" action="/api/logout" class="inline-form m-0" data-huginn-native="1">
+								<button class="nav-btn w-full rounded-md px-2 py-1.5 text-left text-sm" type="submit">{tr(ctx, "Sign out")}</button>
+							</form>
+						</div>
+					</details>
+				{:else}
+					<a class="nav-link" href="/login" data-ui-id="nav.signin">{tr(ctx, "Sign in")}</a>
+					{#if ctx.can_register}<a class={ctx.signup_class} href="/register">{ctx.signup_label}</a>{/if}
+				{/if}
+			</nav>
+			<button class="icon-btn theme-toggle" type="button" data-theme-toggle="1" aria-label={tr(ctx, "Toggle colour theme")} title={tr(ctx, "Toggle colour theme")}>
+				<svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><circle cx="12" cy="12" r="4"></circle><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M19.4 4.6l-2.1 2.1M6.7 17.3l-2.1 2.1"></path></svg>
+				<svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"></path></svg>
+			</button>
+			<span class={ctx.mobile_tooltip_class}>
+				<button class="mobile-nav-trigger" type="button" data-dialog-open="mobile-nav" aria-label={tr(ctx, "Open navigation")}>
+					<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+				</button>
+				<span class={ctx.tooltip_content_class} role="tooltip">{tr(ctx, "Menu")}</span>
+			</span>
+		</div>
+	</header>
+	<dialog id="search-dialog" class="m-auto w-[min(460px,92vw)] max-w-none border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1">
+		<div class={ctx.dialog_panel_class}>
+			<div class="andvari-dialog-head flex flex-col gap-1.5 text-left pr-6">
+				<h2 class="andvari-dialog-title m-0 text-lg font-semibold leading-none tracking-tight">{tr(ctx, "Search stories")}</h2>
+			</div>
+			<button class="andvari-dialog-close absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100" type="button" data-dialog-close="1" aria-label={tr(ctx, "Close search")}>
+				<svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href={ctx.close_icon_href}></use></svg>
+			</button>
+			<div class="andvari-dialog-body mt-3 text-muted-foreground text-sm leading-[1.55]">
+				<form class="site-search-dialog-form" method="GET" action="/" data-ui-id="search.submit">
+					<label class="sr-only" for="site-search-q">{tr(ctx, "Search stories")}</label>
+					<div class="site-search-dialog-row">
+						<input id="site-search-q" name="q" type="search" placeholder={tr(ctx, "Search stories, topics…")} autocomplete="off" data-site-search-input="1" />
+						<button type="submit">{tr(ctx, "Search")}</button>
+					</div>
+				</form>
+				<p class="site-search-dialog-hint">{tr(ctx, "Press Enter to search the archive · Esc to close")}</p>
+			</div>
+			<div class="andvari-dialog-footer mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"></div>
+		</div>
+	</dialog>
+	<dialog id="mobile-nav" class="andvari-sheet m-0 ml-auto h-screen max-h-screen max-w-none w-[min(420px,100vw)] border-0 bg-transparent p-0 [color:inherit]" data-andvari-dialog="1" data-andvari-sheet="1">
+		<div class={ctx.sheet_panel_class}>
+			<div class="flex items-center justify-between gap-4">
+				<h2 class="text-lg font-semibold leading-none tracking-tight">{tr(ctx, "Menu")}</h2>
+				<button class="andvari-sheet-close inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent text-inherit cursor-pointer text-[20px] leading-none opacity-70 transition-opacity hover:opacity-100" type="button" data-dialog-close="1" aria-label={tr(ctx, "Close navigation")}>
+					<svg class="icon icon-sm" aria-hidden="true" focusable="false"><use href={ctx.close_icon_href}></use></svg>
+				</button>
+			</div>
+			<div class="text-sm text-muted-foreground">
+				<nav class="mobile-nav-list" aria-label={tr(ctx, "Mobile navigation")}>
+					{#if ctx.logged_in}
+						<a class="mobile-nav-link" href="/workspace/write" data-ui-id="nav.write">{tr(ctx, "Write")}</a>
+						<a class="mobile-nav-link" href="/workspace" data-ui-id="nav.workspace">{tr(ctx, "Workspace")}</a>
+						<a class="mobile-nav-link" href="/workspace/notifications" data-ui-id="nav.notifications">{ctx.inbox_label}</a>
+						<a class="mobile-nav-link" href="/workspace/bookmarks" data-ui-id="nav.bookmarks">{tr(ctx, "Saved")}</a>
+						<a class="mobile-nav-link" href="/workspace/account" data-ui-id="nav.account">{tr(ctx, "Account settings")}</a>
+						<form method="POST" action="/api/logout" class="mobile-nav-form" data-huginn-native="1"><button class="nav-btn mobile-nav-signout" type="submit">{tr(ctx, "Sign out")}</button></form>
+					{:else}
+						<a class="mobile-nav-link" href="/login" data-ui-id="nav.signin">{tr(ctx, "Sign in")}</a>
+						{#if ctx.can_register}<a class="mobile-nav-link" href="/register">{ctx.signup_label}</a>{/if}
+					{/if}
+				</nav>
+			</div>
+			<div class="mt-auto flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"></div>
+		</div>
+	</dialog>
+	<main class="site-main"><slot /></main>
+	<footer class="site-footer footer" data-brand={ctx.site_name}>
+		<div class="footer-brand">{ctx.site_name}</div>
+		<div class="footer-meta">
+			{#if ctx.has_tagline}<span>{ctx.tagline}</span> <span>—</span> {/if}<span>{ctx.footer_est}</span>
+		</div>
+		<div class="footer-links">
+			<a class="link-btn" href="#top">{tr(ctx, "Back to top ↑")}</a>
+			<span class="footer-dot" aria-hidden="true">●</span>
+			<a class="nav-link" href="/feed.xml">RSS</a>
+		</div>
+	</footer>
+	<div class="curtain" data-curtain="1" aria-hidden="true"><span class="curtain-label" data-curtain-label="1">MUNINN</span></div>
+	<div class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none" data-andvari-toast-region="1" aria-live="polite"></div>
+</div>
+</template>

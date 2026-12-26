@@ -44,6 +44,18 @@ theme_asset_map_js :: proc() -> string {
 	return strings.to_string(b)
 }
 
+theme_component_lookup_effective :: proc(slug, page: string) -> (server.Theme_Component_Def, bool) {
+	current := slug
+	for depth in 0..<8 {
+		if def, ok := server.theme_component_lookup(current, page); ok do return def, true
+		cache := theme_runtime_get(current)
+		parent := strings.trim_space(cache.manifest.extends)
+		if len(parent) == 0 || parent == current do break
+		current = parent
+	}
+	return {}, false
+}
+
 theme_tooltip_content_class :: proc(bottom: bool) -> string {
 	base := "andvari-tooltip-content pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 z-80 whitespace-nowrap rounded-md bg-primary text-primary-foreground px-2 py-1 text-[12px] leading-[1.2] font-medium opacity-0 invisible transition-opacity duration-100 group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible"
 	if bottom do return strings.concatenate([]string{base, " is-bottom bottom-auto top-full mt-1.5 mb-0"}, context.allocator)
@@ -283,7 +295,7 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	cache := theme_runtime_get(slug)
 	if len(cache.err) > 0 || !cache.template.ok do return false
 	tpl := cache.template
-	sfc_def, has_sfc_page := server.theme_component_lookup(slug, page_frag)
+	sfc_def, has_sfc_page := theme_component_lookup_effective(slug, page_frag)
 	if !has_sfc_page && !(page_frag in tpl.fragments) do return false
 	root_val := root
 	theme_prepare_root(&root_val, slug)
@@ -332,7 +344,7 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	layout_island := strings.builder_make()
 	layout_name := "ThemeLayout"
 	has_sfc_layout := false
-	if ldef, lok := server.theme_component_lookup(slug, "layout"); lok && ldef.is_layout && ldef.render_layout != nil {
+	if ldef, lok := theme_component_lookup_effective(slug, "layout"); lok && ldef.is_layout && ldef.render_layout != nil {
 		has_sfc_layout = true
 		layout_name = ldef.name
 		lres, lresok := ldef.render_layout(req, params, strings.to_string(route_island), &layout_island)
@@ -477,6 +489,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	if builtin {
 		strings.write_string(&b, "<body>")
 		strings.write_string(&b, strings.to_string(layout_island))
+		if has_sfc_layout {
+			strings.write_string(&b, layout_slots["scripts"])
+		}
 		strings.write_string(&b, "</body></html>")
 	} else {
 		strings.write_string(&b, "<body class=\"site theme-")
