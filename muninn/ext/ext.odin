@@ -687,6 +687,64 @@ render_workspace_view :: proc(id: string, req: ^server.Request, user_id: i64, ro
 	return "", "", false
 }
 
+// Account settings plugin pages render extension-authored HTML fragments
+// inside the workspace layout under /workspace/account/<id>.
+Account_Page_Run :: Workspace_View_Run
+Account_Page_Def :: struct {
+	id:    string,
+	label: string,
+	href:  string,
+	role:  string, // "", "staff", "admin"
+	order: int,
+	run:   Account_Page_Run,
+}
+
+Account_Page_Item :: struct {
+	id:    string,
+	label: string,
+	href:  string,
+	order: int,
+}
+
+@(private = "file")
+g_account_pages: [dynamic]Account_Page_Def
+
+register_account_page :: proc(def: Account_Page_Def) {
+	if len(def.id) == 0 || len(def.label) == 0 || def.run == nil do return
+	for existing in g_account_pages {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.label = strings.clone(def.label)
+	d.href = len(def.href) > 0 ? strings.clone(def.href) : strings.concatenate([]string{"/workspace/account/", d.id}, context.allocator)
+	d.role = strings.clone(def.role)
+	append(&g_account_pages, d)
+}
+
+account_page_items :: proc(role: string) -> []Account_Page_Item {
+	out := make([dynamic]Account_Page_Item, 0, 4)
+	for def in g_account_pages {
+		if !workspace_role_allows(role, def.role) do continue
+		append(&out, Account_Page_Item{id = def.id, label = def.label, href = def.href, order = def.order})
+	}
+	slice.sort_by(out[:], proc(a, b: Account_Page_Item) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+	return out[:]
+}
+
+render_account_page :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (body: string, title: string, ok: bool) {
+	for def in g_account_pages {
+		if def.id != id do continue
+		if !workspace_role_allows(role, def.role) do return "", "", false
+		b, t := def.run(req, user_id, role)
+		return b, t, true
+	}
+	return "", "", false
+}
+
 @(private = "file")
 g_workspace_pages: [dynamic]Workspace_Page_Def
 

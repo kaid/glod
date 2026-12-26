@@ -28,3 +28,32 @@ workspace_extension_nav :: proc(role, path: string) -> []Workspace_Nav_Item {
 extension_workspace_view :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (string, string, bool) {
 	return ext.render_workspace_view(id, req, user_id, role)
 }
+
+Account_Ext_Link :: struct {
+	id:    string,
+	label: string,
+	href:  string,
+	ui_id: string,
+	class: string,
+}
+
+account_extension_links :: proc(role, path: string) -> []Account_Ext_Link {
+	items := ext.account_page_items(role)
+	out := make([]Account_Ext_Link, len(items))
+	for item, i in items {
+		cls := "account-ext-link"
+		if path == item.href do cls = "account-ext-link is-active"
+		out[i] = Account_Ext_Link{
+			id = item.id,
+			label = item.label,
+			href = item.href,
+			ui_id = strings.concatenate([]string{"account.", item.id}, context.allocator),
+			class = cls,
+		}
+	}
+	return out
+}
+
+extension_account_page :: proc(id: string, req: ^server.Request, user_id: i64, role: string) -> (string, string, bool) {
+	return ext.render_account_page(id, req, user_id, role)
+}

@@ -1,8 +1,16 @@
 <script lang="odin">
 import app "muninn:lib"
 
+Account_Ext_Link :: struct {
+	label: string,
+	href:  string,
+	ui_id: string,
+	class: string,
+}
+
 State :: struct {
 	locale: string,
+	ext_links:      []Account_Ext_Link,
 	display_name:   string,
 	bio:            string,
 	avatar:         string,
@@ -33,6 +41,7 @@ State :: struct {
 }
 
 Props :: struct {
+	ext_links:      []Account_Ext_Link,
 	display_name:   string,
 	bio:            string,
 	avatar:         string,
@@ -77,7 +86,12 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	prefs_flash := ""
 	if hg.load_query(req, "prefs_saved") == "1" do prefs_flash = app.tr(loc, "Notification preferences saved.")
 	prefs := app.notification_prefs(uid)
+	role := hg.load_local(req, "role")
+	links_raw := app.account_extension_links(role, req.path)
+	ext_links := make([]Account_Ext_Link, len(links_raw))
+	for link, i in links_raw do ext_links[i] = Account_Ext_Link{label = link.label, href = link.href, ui_id = link.ui_id, class = link.class}
 	return Props{
+		ext_links    = ext_links,
 		display_name = display_name,
 		bio          = bio,
 		avatar       = avatar,
@@ -106,6 +120,7 @@ tr :: proc(ctx: ^State, key: string) -> string {
 
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.locale = app.site_locale()
+	ctx.ext_links = props.ext_links
 	ctx.display_name = props.display_name
 	ctx.bio = props.bio
 	ctx.avatar = props.avatar
@@ -225,6 +240,17 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		{/if}
 		{#if len(ctx.prefs_flash) > 0}
 			<div class="settings-saved" role="status">{ctx.prefs_flash}</div>
+		{/if}
+		{#if len(ctx.ext_links) > 0}
+		<section class="settings-card account-ext-card">
+			<h2 class="settings-section">{tr(ctx, "Sign-in & connections")}</h2>
+			<p class="settings-section-note">{tr(ctx, "Manage your mobile number and linked social accounts.")}</p>
+			<div class="account-ext-links">
+				{#each ctx.ext_links as link (link.href)}
+					<a class={link.class} href={link.href} data-ui-id={link.ui_id}><span>{link.label}</span><span aria-hidden="true">→</span></a>
+				{/each}
+			</div>
+		</section>
 		{/if}
 		<form class="settings-form" method="POST" action="/workspace/account">
 			<section class="settings-card">

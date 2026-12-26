@@ -787,4 +787,6 @@ ZH_TRANSLATIONS := map[string]string{
 	"topic" = "主题",
 	"A story on Muninn." = "一篇 Muninn 文章。",
 	"Story not found — Muninn" = "文章不存在 — Muninn",
+	"Sign-in & connections" = "登录与关联",
+	"Manage your mobile number and linked social accounts." = "管理手机号码与已关联的社交账号。",
 }
