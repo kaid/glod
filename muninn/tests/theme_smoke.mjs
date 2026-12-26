@@ -74,6 +74,7 @@ try {
 	const builtinCssText = await builtinCssRes.text();
 	assert(builtinCssText.includes('.theme-neobrutalism'), 'active theme CSS should contain its rules');
 	assert(!builtinCssText.includes('.theme-swiss') && !builtinCssText.includes('.theme-marathon'), 'active theme CSS should not bundle inactive themes');
+	assert(homeHtml.includes('name="ThemeNeobrutalismHome"') && homeHtml.includes('name="ThemeNeobrutalismLayout"'), 'home should render through the SFC home and layout components');
 	const themeScript = /<script[^>]*src="(\/theme-packages\/neobrutalism\.js\?v=[0-9a-f]+)"[^>]*>/.exec(homeHtml);
 	assert(themeScript, 'active theme should load its own package script');
 	const themeScriptRes = await fetch(base + themeScript[1]);

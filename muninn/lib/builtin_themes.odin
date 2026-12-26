@@ -8,23 +8,20 @@ import "core:strings"
 // theme_render (shared base/editorial styles stay in Muninn's theme.css).
 
 BUILTIN_NEOBRUTALISM_MANIFEST :: #load("../themes/neobrutalism/theme.toml")
-BUILTIN_NEOBRUTALISM_TEMPLATE :: #load("../themes/neobrutalism/theme.hg")
 BUILTIN_NEOBRUTALISM_CSS :: #load("../themes/neobrutalism/theme.css")
 BUILTIN_SWISS_MANIFEST :: #load("../themes/swiss/theme.toml")
-BUILTIN_SWISS_TEMPLATE :: #load("../themes/swiss/theme.hg")
 BUILTIN_SWISS_CSS :: #load("../themes/swiss/theme.css")
 BUILTIN_MARATHON_MANIFEST :: #load("../themes/marathon/theme.toml")
-BUILTIN_MARATHON_TEMPLATE :: #load("../themes/marathon/theme.hg")
 BUILTIN_MARATHON_CSS :: #load("../themes/marathon/theme.css")
 
 theme_builtin_source :: proc(slug: string) -> (manifest_text, template_source: string, ok: bool) {
 	switch strings.trim_space(slug) {
 	case "neobrutalism":
-		return string(BUILTIN_NEOBRUTALISM_MANIFEST), string(BUILTIN_NEOBRUTALISM_TEMPLATE), true
+		return string(BUILTIN_NEOBRUTALISM_MANIFEST), "", true
 	case "swiss":
-		return string(BUILTIN_SWISS_MANIFEST), string(BUILTIN_SWISS_TEMPLATE), true
+		return string(BUILTIN_SWISS_MANIFEST), "", true
 	case "marathon":
-		return string(BUILTIN_MARATHON_MANIFEST), string(BUILTIN_MARATHON_TEMPLATE), true
+		return string(BUILTIN_MARATHON_MANIFEST), "", true
 	}
 	return "", "", false
 }

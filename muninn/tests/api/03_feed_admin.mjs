@@ -22,7 +22,7 @@
 	assert(home.includes('Page 1 of 2'), 'home shows page count');
 	assert(home.includes('href="/?page=2"'), 'home shows older page link');
 	// Generated posters: deterministic SVG skeleton, semantic palette roles, no hardcoded demo asset files.
-	const posterRe = /<span class="panel-art pg-art[^"]*"[^>]*>(<svg[\s\S]*?<\/svg>)<\/span>/;
+	const posterRe = /<span[^>]*class="panel-art pg-art[^"]*"[^>]*>(<svg[\s\S]*?<\/svg>)<\/span>/;
 	const posterA = posterRe.exec(home);
 	assert(posterA && home.includes('pg-palette-') && posterA[1].includes('var(--pg-'), 'home hero should render generated poster SVG with palette roles');
 	const homeAgain = await (await fetch(base + '/')).text();

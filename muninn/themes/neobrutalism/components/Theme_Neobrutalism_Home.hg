@@ -1,0 +1,699 @@
+<script lang="odin">
+import app "muninn:lib"
+
+THEME_SLUG :: "neobrutalism"
+THEME_PAGE :: "home"
+
+Tag_Item :: struct {
+	name:         string,
+	slug:         string,
+	href:         string,
+	filter_href:  string,
+	count_label:  string,
+	pressed:      string,
+	button_class: string,
+}
+
+Featured_Item :: struct {
+	href:                 string,
+	panel_class:          string,
+	panel_index:          string,
+	tags_join:            string,
+	panel_selected:       string,
+	cover_image:          string,
+	has_cover:            bool,
+	art_class:            string,
+	poster_svg:           string,
+	pinned:               bool,
+	panel_meta:           string,
+	title:                string,
+	primary_tag:          string,
+	has_tag:              bool,
+	excerpt:              string,
+}
+
+Story_Item :: struct {
+	href:         string,
+	tags_join:    string,
+	row_style:    string,
+	title:        string,
+	title_html:   string,
+	excerpt:      string,
+	excerpt_html: string,
+	pinned:       bool,
+	primary_tag:  string,
+	has_tag:      bool,
+	date:         string,
+}
+
+Ticker_Item :: struct {
+	text: string,
+}
+
+Props :: struct {
+	poster_profile:        string,
+	has_featured:          bool,
+	featured:              []Featured_Item,
+	ticker_items:          []Ticker_Item,
+	ticker_html:           string,
+	ticker_tags:           string,
+	tagline:               string,
+	site_name:             string,
+	count_label:           string,
+	show_heading:          bool,
+	heading:               string,
+	tags_param:            string,
+	tag_mode:              string,
+	tags_selected_count:   string,
+	tag_all_class:         string,
+	tag_all_href:          string,
+	tag_all_pressed:       string,
+	top_tags:              []Tag_Item,
+	extra_tags:            []Tag_Item,
+	show_tag_mode_toggle:  bool,
+	tag_mode_title:        string,
+	tag_mode_label:        string,
+	tag_mode_toggle_href:  string,
+	all_tag_count_label:   string,
+	tags:                  []Tag_Item,
+	tag_selected_text:     string,
+	tag_mode_or_href:      string,
+	tag_mode_or_pressed:   string,
+	tag_mode_and_href:     string,
+	tag_mode_and_pressed:  string,
+	empty:                 bool,
+	empty_title:           string,
+	empty_text:            string,
+	has_filter:            bool,
+	searching:             bool,
+	stories:               []Story_Item,
+	has_prev:              bool,
+	prev_href:             string,
+	has_next:              bool,
+	next_href:             string,
+	page_label:            string,
+	has_manifest:          bool,
+	manifest_title:        string,
+	manifest_label_title:  string,
+	manifest_about_text:   string,
+	manifest_body:         string,
+	manifest_meta:         string,
+	manifest_href:         string,
+	head_title:            string,
+	meta_description:      string,
+	canonical:             string,
+}
+
+State :: struct {
+	locale:               string,
+	poster_profile:       string,
+	has_featured:         bool,
+	featured:             []Featured_Item,
+	ticker_items:         []Ticker_Item,
+	ticker_html:          string,
+	ticker_tags:          string,
+	tagline:              string,
+	site_name:            string,
+	count_label:          string,
+	show_heading:         bool,
+	heading:              string,
+	tags_param:           string,
+	tag_mode:             string,
+	tags_selected_count:  string,
+	tag_all_class:        string,
+	tag_all_href:         string,
+	tag_all_pressed:      string,
+	top_tags:             []Tag_Item,
+	extra_tags:           []Tag_Item,
+	show_tag_mode_toggle: bool,
+	tag_mode_title:       string,
+	tag_mode_label:       string,
+	tag_mode_toggle_href: string,
+	all_tag_count_label:  string,
+	tags:                 []Tag_Item,
+	tag_selected_text:    string,
+	tag_mode_or_href:     string,
+	tag_mode_or_pressed:  string,
+	tag_mode_and_href:    string,
+	tag_mode_and_pressed: string,
+	empty:                bool,
+	empty_title:          string,
+	empty_text:           string,
+	has_filter:           bool,
+	searching:            bool,
+	stories:              []Story_Item,
+	has_prev:             bool,
+	prev_href:            string,
+	has_next:             bool,
+	next_href:            string,
+	page_label:           string,
+	has_manifest:         bool,
+	manifest_title:       string,
+	manifest_label_title: string,
+	manifest_about_text:  string,
+	manifest_body:        string,
+	manifest_meta:        string,
+	manifest_href:        string,
+	head_title:           string,
+	meta_description:     string,
+	canonical:            string,
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
+str_field :: proc(v: app.Value, key: string) -> string {
+	return app.value_to_string(app.obj_field(v, key))
+}
+
+bool_field :: proc(v: app.Value, key: string) -> bool {
+	return app.value_truthy(app.obj_field(v, key))
+}
+
+tag_item_from_value :: proc(v: app.Value) -> Tag_Item {
+	return Tag_Item{
+		name = str_field(v, "name"),
+		slug = str_field(v, "slug"),
+		href = str_field(v, "href"),
+		filter_href = str_field(v, "filter_href"),
+		count_label = str_field(v, "count_label"),
+		pressed = str_field(v, "pressed"),
+		button_class = str_field(v, "button_class"),
+	}
+}
+
+story_item_from_value :: proc(v: app.Value) -> Story_Item {
+	pinned := bool_field(v, "pinned")
+	primary := str_field(v, "primary_tag")
+	return Story_Item{
+		href = str_field(v, "href"),
+		tags_join = str_field(v, "tags_join"),
+		row_style = str_field(v, "row_style"),
+		title = str_field(v, "title"),
+		title_html = str_field(v, "title_html"),
+		excerpt = str_field(v, "excerpt"),
+		excerpt_html = str_field(v, "excerpt_html"),
+		pinned = pinned,
+		primary_tag = primary,
+		has_tag = len(primary) > 0,
+		date = str_field(v, "date"),
+	}
+}
+
+featured_item_from_value :: proc(v: app.Value) -> Featured_Item {
+	cover := str_field(v, "cover_image")
+	primary := str_field(v, "primary_tag")
+	poster_class := str_field(v, "poster_wrapper_class")
+	return Featured_Item{
+		href = str_field(v, "href"),
+		panel_class = str_field(v, "panel_class"),
+		panel_index = str_field(v, "panel_index"),
+		tags_join = str_field(v, "tags_join"),
+		panel_selected = str_field(v, "panel_selected"),
+		cover_image = cover,
+		has_cover = len(cover) > 0,
+		art_class = len(poster_class) > 0 ? fmt.tprintf("panel-art pg-art %s", poster_class) : "panel-art pg-art",
+		poster_svg = str_field(v, "poster_svg"),
+		pinned = bool_field(v, "pinned"),
+		panel_meta = str_field(v, "panel_meta"),
+		title = str_field(v, "title"),
+		primary_tag = primary,
+		has_tag = len(primary) > 0,
+		excerpt = str_field(v, "excerpt"),
+	}
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	q := strings.trim_space(hg.load_query(req, "q"))
+	legacy_tag := strings.trim_space(hg.load_query(req, "tag"))
+	author := strings.trim_space(hg.load_query(req, "author"))
+	sort := strings.to_lower(strings.trim_space(hg.load_query(req, "sort")), context.allocator)
+	if sort != "popular" do sort = ""
+	tag_mode := strings.to_lower(strings.trim_space(hg.load_query(req, "tag_mode")), context.allocator)
+	if tag_mode != "and" do tag_mode = "or"
+	page := int(app.parse_i64_or_zero(strings.trim_space(hg.load_query(req, "page"))))
+	if page < 1 do page = 1
+	selected_tags := app.theme_parse_home_tags(req.query)
+	tags_csv := app.theme_tag_list_csv(selected_tags)
+	selected_count := len(selected_tags)
+	h_raw := hg.load_query(req, "tag")
+	_ = h_raw
+	stories_raw, total, cur_page := app.feed_query(page, app.PAGE_SIZE, "", q, author, sort, selected_tags, tag_mode)
+	stories_dyn := make([dynamic]Story_Item, 0, len(stories_raw))
+	for s in stories_raw {
+		card := app.theme_card_values(s)
+		app.obj_put(&card, "row_style", app.v_str(fmt.tprintf("--i:%d", len(stories_dyn))))
+		append(&stories_dyn, story_item_from_value(card))
+	}
+	stories := stories_dyn[:]
+	poster_profile := app.theme_active_poster_profile()
+	featured_dyn := make([dynamic]Featured_Item)
+	unfiltered := len(q) == 0 && selected_count == 0 && len(author) == 0 && sort == "" && page == 1
+	if unfiltered && total > 0 {
+		seen_ids := make(map[i64]bool)
+		pinned := app.list_pinned_stories(5)
+		for s in pinned {
+			if len(featured_dyn) >= 5 do break
+			if seen_ids[s.id] do continue
+			seen_ids[s.id] = true
+			fv := app.theme_featured_card(s, len(featured_dyn), poster_profile)
+			append(&featured_dyn, featured_item_from_value(fv))
+		}
+		for s in stories_raw {
+			if len(featured_dyn) >= 5 do break
+			if seen_ids[s.id] do continue
+			seen_ids[s.id] = true
+			fv := app.theme_featured_card(s, len(featured_dyn), poster_profile)
+			append(&featured_dyn, featured_item_from_value(fv))
+		}
+	}
+	featured := featured_dyn[:]
+	tags_raw := app.list_public_tags()
+	top_count := len(tags_raw) < 5 ? len(tags_raw) : 5
+	tag_label_b := strings.builder_make()
+	tag_heading_b := strings.builder_make()
+	for slug, si in selected_tags {
+		label := slug
+		for t in tags_raw {
+			if t.slug == slug {
+				label = t.name
+				break
+			}
+		}
+		if si > 0 {
+			strings.write_string(&tag_label_b, " + ")
+			strings.write_string(&tag_heading_b, " + ")
+		}
+		strings.write_string(&tag_label_b, label)
+		strings.write_byte(&tag_heading_b, '#')
+		strings.write_string(&tag_heading_b, label)
+	}
+	tag_label := strings.to_string(tag_label_b)
+	tag_heading := strings.to_string(tag_heading_b)
+	tag_vals_dyn := make([dynamic]Tag_Item, 0, len(tags_raw) + len(selected_tags))
+	extra_dyn := make([dynamic]Tag_Item)
+	for t, i in tags_raw {
+		selected := app.theme_tag_list_contains(selected_tags, t.slug)
+		toggled := app.theme_tag_list_toggle(selected_tags, t.slug)
+		toggled_csv := app.theme_tag_list_csv(toggled)
+		toggled_mode := len(toggled) >= 2 ? tag_mode : "or"
+		filter_href := app.theme_home_filter_href(q, toggled_csv, toggled_mode, author, sort, 1)
+		button_class := "tag-btn"
+		if selected do button_class = "tag-btn is-active"
+		if selected && i >= top_count do button_class = "tag-btn is-active is-extra"
+		item := Tag_Item{
+			name = t.name,
+			slug = t.slug,
+			href = app.tag_href(t.slug),
+			filter_href = filter_href,
+			count_label = fmt.tprintf("%02d", t.count),
+			pressed = selected ? "true" : "false",
+			button_class = button_class,
+		}
+		append(&tag_vals_dyn, item)
+		if selected && i >= top_count do append(&extra_dyn, item)
+	}
+	for slug in selected_tags {
+		found := false
+		for t in tags_raw {
+			if t.slug == slug {
+				found = true
+				break
+			}
+		}
+		if found do continue
+		toggled := app.theme_tag_list_toggle(selected_tags, slug)
+		toggled_csv := app.theme_tag_list_csv(toggled)
+		toggled_mode := len(toggled) >= 2 ? tag_mode : "or"
+		filter_href := app.theme_home_filter_href(q, toggled_csv, toggled_mode, author, sort, 1)
+		item := Tag_Item{
+			name = slug,
+			slug = slug,
+			href = app.tag_href(slug),
+			filter_href = filter_href,
+			count_label = "00",
+			pressed = "true",
+			button_class = "tag-btn is-active is-extra",
+		}
+		append(&tag_vals_dyn, item)
+		append(&extra_dyn, item)
+	}
+	tag_vals := tag_vals_dyn[:]
+	top_tags := tag_vals[:top_count]
+	extra_tags := extra_dyn[:]
+	ticker_dyn := make([dynamic]Ticker_Item)
+	ticker_tags_b := strings.builder_make()
+	tagline := strings.trim_space(app.site_tagline())
+	if len(tagline) > 0 do append(&ticker_dyn, Ticker_Item{text = tagline})
+	for t, ti in tags_raw {
+		if ti >= 5 do break
+		if ti > 0 do strings.write_byte(&ticker_tags_b, ',')
+		strings.write_string(&ticker_tags_b, t.name)
+		append(&ticker_dyn, Ticker_Item{text = fmt.tprintf("# %s", t.name)})
+	}
+	ticker_site := strings.trim_space(app.site_name())
+	if len(ticker_site) == 0 do ticker_site = "MUNINN"
+	append(&ticker_dyn, Ticker_Item{text = ticker_site})
+	ticker_items := ticker_dyn[:]
+	ticker_tags := strings.to_string(ticker_tags_b)
+	ticker_html_b := strings.builder_make()
+	for item in ticker_items {
+		strings.write_string(&ticker_html_b, "<span>")
+		strings.write_string(&ticker_html_b, app.html_escape_text(item.text))
+		strings.write_string(&ticker_html_b, "</span><i aria-hidden=\"true\">✳</i>")
+	}
+	ticker_html := strings.to_string(ticker_html_b)
+	stats_text := fmt.tprintf(app.tr(loc, "%02d stories · %02d tags"), total, len(tag_vals))
+	pages := (total + app.PAGE_SIZE - 1) / app.PAGE_SIZE
+	if pages < 1 do pages = 1
+	heading := app.tr(loc, "Latest stories")
+	if len(q) > 0 {
+		heading = fmt.tprintf(app.tr(loc, "Search results for “%s”"), q)
+	} else if selected_count > 0 {
+		heading = fmt.tprintf("#%s", tag_heading)
+	} else if len(author) > 0 {
+		heading = fmt.tprintf(app.tr(loc, "Stories by @%s"), author)
+	} else if sort == "popular" {
+		heading = app.tr(loc, "Popular stories")
+	}
+	desc := strings.trim_space(app.site_description())
+	if len(desc) == 0 do desc = app.tr(loc, "A quiet place for thoughtful stories, written by people like you.")
+	head_title := app.site_name()
+	if len(q) > 0 {
+		head_title = fmt.tprintf(app.tr(loc, "Search: %s — %s"), q, app.site_name())
+	} else if selected_count > 0 {
+		head_title = fmt.tprintf("%s — %s", tag_heading, app.site_name())
+	}
+	has_filter := len(q) > 0 || selected_count > 0 || len(author) > 0
+	has_selected := selected_count > 0
+	tag_all_href := app.theme_home_filter_href(q, "", "", author, sort, 1)
+	latest_href := app.theme_query_href("/", q, tags_csv, tag_mode, author, "", 1)
+	popular_href := app.theme_query_href("/", q, tags_csv, tag_mode, author, "popular", 1)
+	prev_href := app.theme_query_href("/", q, tags_csv, tag_mode, author, sort, cur_page - 1)
+	next_href := app.theme_query_href("/", q, tags_csv, tag_mode, author, sort, cur_page + 1)
+	mode_or_href := app.theme_home_filter_href(q, tags_csv, "or", author, sort, 1)
+	mode_and_href := app.theme_home_filter_href(q, tags_csv, "and", author, sort, 1)
+	mode_toggle_href := app.theme_home_filter_href(q, tags_csv, tag_mode == "and" ? "or" : "and", author, sort, 1)
+	has_manifest := false
+	manifest_title := ""
+	manifest_body := ""
+	manifest_meta := ""
+	manifest_href := ""
+	if mv, mok := app.theme_manifest_value(stats_text); mok {
+		has_manifest = true
+		manifest_title = str_field(mv, "title")
+		manifest_body = str_field(mv, "body_html")
+		manifest_meta = str_field(mv, "meta")
+		manifest_href = str_field(mv, "href")
+	}
+	_ = legacy_tag
+	_ = has_selected
+	_ = latest_href
+	_ = popular_href
+	return Props{
+		poster_profile = poster_profile,
+		has_featured = len(featured) > 0,
+		featured = featured,
+		ticker_items = ticker_items,
+		ticker_html = ticker_html,
+		ticker_tags = ticker_tags,
+		tagline = app.site_tagline(),
+		site_name = app.site_name(),
+		count_label = fmt.tprintf("%02d", len(stories)),
+		show_heading = has_filter || sort == "popular",
+		heading = heading,
+		tags_param = tags_csv,
+		tag_mode = tag_mode,
+		tags_selected_count = fmt.tprintf("%d", selected_count),
+		tag_all_class = selected_count == 0 ? "tag-btn tag-all is-active" : "tag-btn tag-all",
+		tag_all_href = tag_all_href,
+		tag_all_pressed = selected_count == 0 ? "true" : "false",
+		top_tags = top_tags,
+		extra_tags = extra_tags,
+		show_tag_mode_toggle = selected_count >= 2,
+		tag_mode_title = app.tr(loc, tag_mode == "and" ? "Match all tags (AND)" : "Match any tags (OR)"),
+		tag_mode_label = tag_mode == "and" ? "AND" : "OR",
+		tag_mode_toggle_href = mode_toggle_href,
+		all_tag_count_label = fmt.tprintf("%02d", len(tag_vals)),
+		tags = tag_vals,
+		tag_selected_text = selected_count > 0 ? fmt.tprintf(app.tr(loc, "%d selected"), selected_count) : app.tr(loc, "No tags selected"),
+		tag_mode_or_href = mode_or_href,
+		tag_mode_or_pressed = tag_mode == "or" ? "true" : "false",
+		tag_mode_and_href = mode_and_href,
+		tag_mode_and_pressed = tag_mode == "and" ? "true" : "false",
+		empty = total == 0,
+		empty_title = app.tr(loc, has_filter ? "No matching stories." : "Nothing published yet."),
+		empty_text = app.tr(loc, has_filter ? "Try a different search or topic." : "Be the first to put something thoughtful into the world."),
+		has_filter = has_filter,
+		searching = len(q) > 0,
+		stories = stories,
+		has_prev = cur_page > 1,
+		prev_href = prev_href,
+		has_next = cur_page < pages,
+		next_href = next_href,
+		page_label = fmt.tprintf(app.tr(loc, "Page %d of %d"), cur_page, pages),
+		has_manifest = has_manifest,
+		manifest_title = manifest_title,
+		manifest_label_title = app.tr(loc, "Manifesto"),
+		manifest_about_text = fmt.tprintf("%s %s", app.tr(loc, "About"), app.site_name()),
+		manifest_body = manifest_body,
+		manifest_meta = manifest_meta,
+		manifest_href = manifest_href,
+		head_title = head_title,
+		meta_description = desc,
+		canonical = "/",
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
+	ctx.poster_profile = props.poster_profile
+	ctx.has_featured = props.has_featured
+	ctx.featured = props.featured
+	ctx.ticker_items = props.ticker_items
+	ctx.ticker_html = props.ticker_html
+	ctx.ticker_tags = props.ticker_tags
+	ctx.tagline = props.tagline
+	ctx.site_name = props.site_name
+	ctx.count_label = props.count_label
+	ctx.show_heading = props.show_heading
+	ctx.heading = props.heading
+	ctx.tags_param = props.tags_param
+	ctx.tag_mode = props.tag_mode
+	ctx.tags_selected_count = props.tags_selected_count
+	ctx.tag_all_class = props.tag_all_class
+	ctx.tag_all_href = props.tag_all_href
+	ctx.tag_all_pressed = props.tag_all_pressed
+	ctx.top_tags = props.top_tags
+	ctx.extra_tags = props.extra_tags
+	ctx.show_tag_mode_toggle = props.show_tag_mode_toggle
+	ctx.tag_mode_title = props.tag_mode_title
+	ctx.tag_mode_label = props.tag_mode_label
+	ctx.tag_mode_toggle_href = props.tag_mode_toggle_href
+	ctx.all_tag_count_label = props.all_tag_count_label
+	ctx.tags = props.tags
+	ctx.tag_selected_text = props.tag_selected_text
+	ctx.tag_mode_or_href = props.tag_mode_or_href
+	ctx.tag_mode_or_pressed = props.tag_mode_or_pressed
+	ctx.tag_mode_and_href = props.tag_mode_and_href
+	ctx.tag_mode_and_pressed = props.tag_mode_and_pressed
+	ctx.empty = props.empty
+	ctx.empty_title = props.empty_title
+	ctx.empty_text = props.empty_text
+	ctx.has_filter = props.has_filter
+	ctx.searching = props.searching
+	ctx.stories = props.stories
+	ctx.has_prev = props.has_prev
+	ctx.prev_href = props.prev_href
+	ctx.has_next = props.has_next
+	ctx.next_href = props.next_href
+	ctx.page_label = props.page_label
+	ctx.has_manifest = props.has_manifest
+	ctx.manifest_title = props.manifest_title
+	ctx.manifest_label_title = props.manifest_label_title
+	ctx.manifest_about_text = props.manifest_about_text
+	ctx.manifest_body = props.manifest_body
+	ctx.manifest_meta = props.manifest_meta
+	ctx.manifest_href = props.manifest_href
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+	ctx.canonical = props.canonical
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical}
+}
+</script>
+
+<template>
+<div class="home-page" data-theme-home="1" data-poster-profile={ctx.poster_profile}>
+	{#if ctx.has_featured}
+	<section class="hero" id="featured" aria-labelledby="sel-title">
+		<div class="sel-head">
+			<div class="sel-title-wrap">
+				<p class="eyebrow">{tr(ctx, "Opening pages")}</p>
+				<h1 class="sel-title" id="sel-title"><span>{tr(ctx, "Opening pages")}</span></h1>
+			</div>
+		</div>
+		<div class="sel-stage" data-sel="1">
+			{#each ctx.featured as story}
+				<a class={story.panel_class} href={story.href} data-index={story.panel_index} data-tags={story.tags_join} role="tab" aria-selected={story.panel_selected}>
+					{#if story.has_cover}
+						<img class="panel-art" src={story.cover_image} alt="" decoding="async" />
+					{:else}
+						<span class={story.art_class} aria-hidden="true">{@html story.poster_svg}</span>
+					{/if}
+					<span class="panel-grid" aria-hidden="true"></span>
+					<span class="panel-top">
+						{#if story.pinned}<span class="story-pin">{tr(ctx, "Pinned")}</span>{/if}
+						<span class="panel-meta">{story.panel_meta}</span>
+					</span>
+					<span class="panel-side" aria-hidden="true">{story.title}</span>
+					<span class="panel-row" aria-hidden="true">
+						<span class="panel-row-title">{story.title}</span>
+						<span class="panel-row-arrow">→</span>
+					</span>
+					<span class="panel-body">
+						{#if story.has_tag}<span class="panel-tag">{story.primary_tag}</span>{/if}
+						<span class="panel-title">{story.title}</span>
+						<span class="panel-desc">{story.excerpt}</span>
+						<span class="panel-open"><span>{tr(ctx, "Open")}</span> <span class="arrow" aria-hidden="true">→</span></span>
+					</span>
+				</a>
+			{/each}
+		</div>
+	</section>
+	{/if}
+	<div class="ticker" aria-hidden="true" data-tagline={ctx.tagline} data-site-name={ctx.site_name} data-tags={ctx.ticker_tags}>
+		<div class="ticker-track" data-ticker-track="1">
+			<div class="ticker-group">{@html ctx.ticker_html}</div>
+			<div class="ticker-group" aria-hidden="true">{@html ctx.ticker_html}</div>
+		</div>
+	</div>
+	<section class="latest" id="latest" aria-labelledby="latest-title">
+		<div class="latest-head">
+			<div class="latest-title-wrap">
+				<p class="eyebrow">{tr(ctx, "New chapters")}</p>
+				<h2 class="latest-title" id="latest-title"><span>{tr(ctx, "New chapters")}</span><span class="count-badge" data-total-count="1">{ctx.count_label}</span></h2>
+				{#if ctx.show_heading}<p class="latest-heading">{ctx.heading}</p>{/if}
+			</div>
+			<div class="tag-filter" data-tag-filter="1" data-tags={ctx.tags_param} data-tag-mode={ctx.tag_mode} data-selected-count={ctx.tags_selected_count}>
+				<div class="tag-bar" data-tag-bar="1" role="group" aria-label={tr(ctx, "Filter by tags")}>
+					<a class={ctx.tag_all_class} href={ctx.tag_all_href} data-tag-all="1" aria-pressed={ctx.tag_all_pressed}><span>{tr(ctx, "All")}</span> <span class="n">{ctx.count_label}</span></a>
+					{#each ctx.top_tags as tag}
+						<a class={tag.button_class} href={tag.filter_href} data-tag={tag.slug} data-tag-name={tag.name} aria-pressed={tag.pressed}><span>{tag.name}</span> <span class="n">{tag.count_label}</span></a>
+					{/each}
+					{#each ctx.extra_tags as tag}
+						<a class={tag.button_class} href={tag.filter_href} data-tag={tag.slug} data-tag-name={tag.name} aria-pressed={tag.pressed}><span>{tag.name}</span> <span class="n">{tag.count_label}</span></a>
+					{/each}
+					{#if ctx.show_tag_mode_toggle}
+						<a class="tag-btn tag-mode" href={ctx.tag_mode_toggle_href} data-tag-mode-toggle="1" aria-label={tr(ctx, "Toggle tag match mode")} title={ctx.tag_mode_title}>{ctx.tag_mode_label}</a>
+					{/if}
+					<button class="tag-btn tag-more" type="button" data-tag-more="1" aria-expanded="false" aria-controls="all-tags-panel"><span>{tr(ctx, "All tags")}</span> <span class="n">{ctx.all_tag_count_label}</span> <span class="caret" aria-hidden="true">▾</span></button>
+				</div>
+				<div class="tag-panel" id="all-tags-panel" data-tag-panel="1" hidden="hidden" role="dialog" aria-label={tr(ctx, "All tags")}>
+					<div class="tag-panel-head">
+						<div class="tag-search-wrap">
+							<input class="tag-search" data-tag-search="1" type="search" placeholder={tr(ctx, "Search tags…")} aria-label={tr(ctx, "Search tags")} autocomplete="off" />
+							<button class="tag-search-clear" type="button" data-tag-search-clear="1" aria-label={tr(ctx, "Clear search")} hidden="hidden">×</button>
+						</div>
+						<a class="tag-clear" href={ctx.tag_all_href} data-tag-all="1">{tr(ctx, "Clear")}</a>
+					</div>
+					<div class="tag-panel-list" data-tag-panel-list="1">
+						{#each ctx.tags as tag}
+							<a class="tag-choice" href={tag.filter_href} data-tag={tag.slug} data-tag-name={tag.name} aria-pressed={tag.pressed}><span class="tag-choice-name"><span class="tag-tick" aria-hidden="true">✓</span><span>{tag.name}</span></span><span class="tag-choice-count">{tag.count_label}</span></a>
+						{/each}
+						<div class="tag-empty" data-tag-search-empty="1" hidden="hidden">{tr(ctx, "No matching tags")}</div>
+					</div>
+					<div class="tag-panel-foot">
+						<div class="tag-mode-group" role="group" aria-label={tr(ctx, "Tag matching")}>
+							<span class="tag-foot-label">{tr(ctx, "Match")}</span>
+							<a class="tag-mode-opt" href={ctx.tag_mode_or_href} data-tag-mode="or" aria-pressed={ctx.tag_mode_or_pressed}>{tr(ctx, "Any OR")}</a>
+							<a class="tag-mode-opt" href={ctx.tag_mode_and_href} data-tag-mode="and" aria-pressed={ctx.tag_mode_and_pressed}>{tr(ctx, "All AND")}</a>
+						</div>
+						<span data-tag-selected="1">{ctx.tag_selected_text}</span>
+					</div>
+				</div>
+			</div>
+		</div>
+		{#if ctx.empty}
+			<div class="andvari-empty rows-empty empty-state" data-slot="empty-state" role="status">
+				<h2 class="andvari-empty-title">{ctx.empty_title}</h2>
+				<p class="andvari-empty-description">{ctx.empty_text}</p>
+				<div class="andvari-empty-actions">
+					{#if ctx.has_filter}
+						<a class="btn btn-square" href="/">{tr(ctx, "Clear filters")}</a>
+					{:else}
+						<a class="btn btn-square" href="/workspace/write">{tr(ctx, "Write the first story")}</a>
+					{/if}
+				</div>
+			</div>
+		{/if}
+		<div class="rows feed" data-rows="1">
+			{#each ctx.stories as story}
+				<a class="row story-card" href={story.href} data-tags={story.tags_join} style={story.row_style}>
+					<span class="row-main">
+						{#if ctx.searching}
+							<span class="row-t story-title">{@html story.title_html}</span>
+							<span class="row-alt story-excerpt">{@html story.excerpt_html}</span>
+						{:else}
+							<span class="row-t story-title">{story.title}</span>
+							<span class="row-alt story-excerpt">{story.excerpt}</span>
+						{/if}
+					</span>
+					<span class="row-meta">
+						{#if story.pinned}<span class="story-pin">{tr(ctx, "Pinned")}</span>{/if}
+						{#if story.has_tag}<span class="row-cat">{story.primary_tag}</span>{/if}
+						<span class="row-date">{story.date}</span>
+						<span class="row-arrow" aria-hidden="true">↗</span>
+					</span>
+				</a>
+			{/each}
+		</div>
+		<div class="rows-empty" data-rows-empty="1" hidden="hidden">
+			<p data-rows-empty-text="1">{tr(ctx, "No stories match the selected tags.")}</p>
+			<a class="btn btn-square" href={ctx.tag_all_href} data-tag-all="1">{tr(ctx, "Clear tags")}</a>
+		</div>
+		{#if ctx.has_prev || ctx.has_next}
+			<nav class="pagination" aria-label={tr(ctx, "Pagination")}>
+				{#if ctx.has_prev}
+					<a class="page-link icon-button" href={ctx.prev_href}><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>{tr(ctx, "Newer")}</span></a>
+				{:else}
+					<span class="page-link is-disabled icon-button"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg><span>{tr(ctx, "Newer")}</span></span>
+				{/if}
+				<span class="page-info">{ctx.page_label}</span>
+				{#if ctx.has_next}
+					<a class="page-link icon-button" href={ctx.next_href}><span>{tr(ctx, "Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></a>
+				{:else}
+					<span class="page-link is-disabled icon-button"><span>{tr(ctx, "Older")}</span><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg></span>
+				{/if}
+			</nav>
+		{/if}
+		<div class="latest-foot">
+			<a class="btn btn-square" href="#top"><span>{tr(ctx, "Back to top")}</span> <span aria-hidden="true">↑</span></a>
+		</div>
+	</section>
+	{#if ctx.has_manifest}
+	<section class="manifesto manifesto-strip" id="manifesto" aria-labelledby="manifesto-title">
+		<div class="manifesto-grid">
+			<div class="manifesto-label">
+				<span>{ctx.manifest_label_title}<br />{ctx.manifest_about_text}</span>
+			</div>
+			<div class="manifesto-copy">
+				<h2 class="manifesto-lead" id="manifesto-title" data-reveal="1">{ctx.manifest_title}</h2>
+				<div class="manifesto-body" data-reveal="1">{@html ctx.manifest_body}</div>
+				<div class="manifesto-actions" data-reveal="1">
+					<span class="manifesto-meta">{ctx.manifest_meta}</span>
+					<div class="manifesto-cta">
+						<a class="btn btn-accent" href="#latest"><span>{tr(ctx, "Browse new chapters")}</span> <span aria-hidden="true">↗</span></a>
+						<a class="manifesto-link" href={ctx.manifest_href}>{tr(ctx, "Read the full page →")}</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+	{/if}
+</div>
+</template>
