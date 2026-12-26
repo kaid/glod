@@ -11,6 +11,14 @@ Theme_Option :: struct {
 	selected:    bool,
 }
 
+Workspace_Nav_Item :: struct {
+	id:    string,
+	label: string,
+	href:  string,
+	class: string,
+	ui_id: string,
+}
+
 Runtime_Summary :: struct {
 	site_name:       string,
 	base_url:        string,

@@ -535,3 +535,188 @@ find_content_block :: proc(id: string) -> (Content_Block_Def, bool) {
 list_content_blocks :: proc() -> []Content_Block_Def {
 	return g_content_blocks[:]
 }
+
+// ---------------------------------------------------------------------------
+// Theme slots + scripts (generic chrome hooks for extensions/plugins)
+// ---------------------------------------------------------------------------
+
+Theme_Slot_Context :: struct {
+	req:        ^server.Request,
+	path:       string,
+	page_kind:  string,
+	slot:       string,
+	story_id:   i64,
+	user_id:    i64,
+	role:       string,
+	theme_slug: string,
+}
+
+Theme_Slot_Def :: struct {
+	id:    string,
+	slot:  string,
+	order: int,
+	run:   proc(ctx: ^Theme_Slot_Context) -> Render_Result,
+}
+
+Theme_Script_Def :: struct {
+	id:    string,
+	src:   string,
+	order: int,
+}
+
+@(private = "file")
+g_theme_slots: [dynamic]Theme_Slot_Def
+@(private = "file")
+g_theme_scripts: [dynamic]Theme_Script_Def
+
+register_theme_slot :: proc(def: Theme_Slot_Def) {
+	if len(def.id) == 0 || len(def.slot) == 0 || def.run == nil do return
+	for existing in g_theme_slots {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.slot = strings.clone(def.slot)
+	append(&g_theme_slots, d)
+	slice.sort_by(g_theme_slots[:], proc(a, b: Theme_Slot_Def) -> bool {
+		if a.slot != b.slot do return a.slot < b.slot
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+list_theme_slot_names :: proc() -> []string {
+	out := make([dynamic]string, 0, len(g_theme_slots))
+	for def in g_theme_slots {
+		seen := false
+		for name in out {
+			if name == def.slot {
+				seen = true
+				break
+			}
+		}
+		if !seen do append(&out, def.slot)
+	}
+	return out[:]
+}
+
+render_theme_slot :: proc(slot: string, ctx: ^Theme_Slot_Context) -> string {
+	b := strings.builder_make()
+	for def in g_theme_slots {
+		if def.slot != slot do continue
+		if ctx != nil do ctx.slot = slot
+		res := def.run(ctx)
+		if len(res.html) > 0 do strings.write_string(&b, res.html)
+	}
+	return strings.to_string(b)
+}
+
+register_theme_script :: proc(def: Theme_Script_Def) {
+	if len(def.id) == 0 || len(def.src) == 0 do return
+	for existing in g_theme_scripts {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.src = strings.clone(def.src)
+	append(&g_theme_scripts, d)
+	slice.sort_by(g_theme_scripts[:], proc(a, b: Theme_Script_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+list_theme_scripts :: proc() -> []Theme_Script_Def {
+	return g_theme_scripts[:]
+}
+
+// ---------------------------------------------------------------------------
+// Workspace plugin pages + sidebar navigation
+// ---------------------------------------------------------------------------
+
+Workspace_Page_Def :: struct {
+	id:        string,
+	method:    server.Method,
+	pattern:   string,
+	role:      string, // "", "staff", "admin"
+	run:       Route_Run,
+	nav_label: string,
+	nav_href:  string,
+	nav_order: int,
+}
+
+Workspace_Nav_Item :: struct {
+	id:    string,
+	label: string,
+	href:  string,
+	role:  string,
+	order: int,
+}
+
+@(private = "file")
+g_workspace_pages: [dynamic]Workspace_Page_Def
+
+register_workspace_page :: proc(def: Workspace_Page_Def) {
+	if len(def.id) == 0 || len(def.pattern) == 0 || def.run == nil do return
+	for existing in g_workspace_pages {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	d.pattern = strings.clone(def.pattern)
+	d.role = strings.clone(def.role)
+	d.nav_label = strings.clone(def.nav_label)
+	d.nav_href = strings.clone(def.nav_href)
+	append(&g_workspace_pages, d)
+}
+
+@(private = "file")
+workspace_role_allows :: proc(role, required: string) -> bool {
+	if len(required) == 0 || string(required) == "any" do return true
+	if required == "admin" do return role == "admin"
+	if required == "staff" do return role == "admin" || role == "editor"
+	return true
+}
+
+dispatch_workspace_pages :: proc(req: ^server.Request, res: ^server.Response, user_id: i64, role: string) -> bool {
+	if req == nil || res == nil do return false
+	params_buf: [8]Route_Param
+	for def in g_workspace_pages {
+		if def.method != server.Method.Unknown && def.method != req.method do continue
+		n, ok := ext_route_match(def.pattern, req.path, params_buf[:])
+		if !ok do continue
+		if !workspace_role_allows(role, def.role) {
+			server.respond_redirect(res, "/workspace/stories", 303)
+			return true
+		}
+		ctx := Middleware_Context{req = req, res = res, user_id = user_id, role = role}
+		def.run(&ctx, params_buf[:n])
+		return true
+	}
+	return false
+}
+
+workspace_nav_items :: proc(role: string) -> []Workspace_Nav_Item {
+	out := make([dynamic]Workspace_Nav_Item, 0, 4)
+	for def in g_workspace_pages {
+		if len(def.nav_label) == 0 || len(def.nav_href) == 0 do continue
+		if !workspace_role_allows(role, def.role) do continue
+		seen := false
+		for item in out {
+			if item.href == def.nav_href do seen = true
+		}
+		if seen do continue
+		append(&out, Workspace_Nav_Item{
+			id = def.id,
+			label = def.nav_label,
+			href = def.nav_href,
+			role = def.role,
+			order = def.nav_order,
+		})
+	}
+	slice.sort_by(out[:], proc(a, b: Workspace_Nav_Item) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+	return out[:]
+}

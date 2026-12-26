@@ -11,6 +11,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 - Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
 - Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus installable template-only theme packages stored in SQLite
 - Theme CLI: `muninn theme init|check|pack|install|list|activate|preview`
+- Extension plugin hooks: compile-time extensions can register story/content modules, routes, middleware, path resolvers/permalinks, theme slots (`register_theme_slot`), theme scripts (`register_theme_script`) and workspace plugin pages/nav (`register_workspace_page`)
 - SQLite-backed settings, sessions, themes and full-text search (FTS5)
 - Single native binary; production Dockerfile, systemd units, backup/restore scripts
 

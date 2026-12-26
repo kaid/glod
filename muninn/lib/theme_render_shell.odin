@@ -7,6 +7,7 @@ import andvari "andvari:andvari"
 import telemetry "huginn:telemetry"
 import "core:time"
 import server "huginn:server"
+import ext "../ext"
 theme_collect_fragments :: proc(rc: ^Render_Context, name: string, seen: ^map[string]bool, out: ^[dynamic]string) {
 	if seen^[name] do return
 	seen^[name] = true
@@ -184,6 +185,13 @@ theme_shell_slots :: proc(root: Value) -> map[string]string {
 		strings.write_string(&scripts, analytics_src)
 		strings.write_string(&scripts, `" defer></script>`)
 	}
+	for def in ext.list_theme_scripts() {
+		src := asset_url(def.src)
+		if len(src) == 0 do continue
+		strings.write_string(&scripts, `<script src="`)
+		strings.write_string(&scripts, html_escape_text(src))
+		strings.write_string(&scripts, `"></script>`)
+	}
 	slots["scripts"] = strings.to_string(scripts)
 	return slots
 }
@@ -197,6 +205,28 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	if !(page_frag in tpl.fragments) do return false
 	root_val := root
 	theme_prepare_root(&root_val, slug)
+	// Generic extension theme slots: each registered slot name is rendered once
+	// per page and exposed as `ctx.slots.<name>` to the active theme template.
+	slot_ctx := ext.Theme_Slot_Context{
+		req = req,
+		path = req.path,
+		page_kind = page_frag,
+		user_id = parse_i64_or_zero(server.get_local(req, "uid")),
+		role = server.get_local(req, "role"),
+		theme_slug = slug,
+	}
+	if page_frag == "story" {
+		sv := get_value_path(root_val, "story")
+		if sv.kind == .Object {
+			idv := obj_field(sv, "id")
+			if idv.kind == .Int do slot_ctx.story_id = idv.i
+		}
+	}
+	slots_val := v_obj()
+	for slot_name in ext.list_theme_slot_names() {
+		obj_put(&slots_val, slot_name, v_str(ext.render_theme_slot(slot_name, &slot_ctx)))
+	}
+	obj_put(&root_val, "slots", slots_val)
 	rc := Render_Context{root = root_val, fragments = tpl.fragments}
 	page_out := strings.builder_make()
 	if !tmpl_render_fragment(page_frag, &rc, nil, &page_out, nil) do return false

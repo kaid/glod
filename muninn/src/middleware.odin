@@ -100,6 +100,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 			server.respond_redirect(res, "/workspace/stories")
 			return true
 		}
+		if ext.dispatch_workspace_pages(req, res, uid_now, role) do return true
 	}
 	if telemetry_mw.handle_request(req, res) do return true
 	return false

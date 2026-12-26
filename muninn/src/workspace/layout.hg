@@ -63,6 +63,7 @@ State :: struct {
 	brand_href:      string,
 	active_nav:      Active_Nav,
 	workspace_css:   string,
+	ext_nav:         []app.Workspace_Nav_Item,
 }
 
 Props :: struct {
@@ -71,6 +72,7 @@ Props :: struct {
 	role:         string,
 	is_staff:     bool,
 	is_admin:     bool,
+	ext_nav:      []app.Workspace_Nav_Item,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
@@ -81,6 +83,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		role = role,
 		is_staff = app.is_staff_role(role),
 		is_admin = app.is_admin_role(role),
+		ext_nav = app.workspace_extension_nav(role, req.path),
 	}, ""
 }
 
@@ -94,6 +97,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.brand_href = props.is_staff ? "/workspace/overview" : "/workspace/stories"
 	ctx.active_nav = active_nav_for(props.path)
 	ctx.workspace_css = app.asset_url("/theme-packages/workspace.css")
+	ctx.ext_nav = props.ext_nav
 }
 </script>
 <template>
@@ -132,6 +136,9 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="list" size="sm" /><span>Audit log</span></a>
 				</div>
 				{/if}
+				{#each ctx.ext_nav as item}
+					<a class={item.class} href={item.href} data-ui-id={item.ui_id}><Icon name="list" size="sm" /><span>{item.label}</span></a>
+				{/each}
 			</nav>
 			<div class="admin-sidebar-footer">
 				<div class="admin-site-state">
@@ -194,6 +201,9 @@ setup :: proc(ctx: ^State, props: Props) {
 				<a class={nav_class(ctx.active_nav, .Inbox)} href="/workspace/notifications" data-ui-id="nav.notifications">Notifications</a>
 				<a class={nav_class(ctx.active_nav, .Saved)} href="/workspace/bookmarks" data-ui-id="nav.bookmarks">Saved stories</a>
 				<a class="admin-nav-link" href="/workspace/account" data-ui-id="nav.account">Account settings</a>
+				{#each ctx.ext_nav as item}
+					<a class={item.class} href={item.href} data-ui-id={item.ui_id}>{item.label}</a>
+				{/each}
 			</nav>
 		</Sheet>
 	</div>
