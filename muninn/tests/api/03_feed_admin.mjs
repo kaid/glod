@@ -67,7 +67,7 @@
 	assert(!tagAndMiss.includes('Safe Title') && !tagAndMiss.includes('Search Needle Story'), 'AND tag filter should exclude stories missing one tag');
 	assert(tagAndMiss.includes('No matching stories.'), 'empty AND result should render the empty state');
 	let tagFrag = await (await fetch(base + '/?tags=security', { headers: { 'X-Huginn-Fragment': '1' } })).text();
-	assert(tagFrag.includes('<template data-huginn-head>') && tagFrag.includes('huginn-theme-fragments'), 'home tag filter should be available as a theme fragment');
+	assert(tagFrag.includes('<template data-huginn-head>') && tagFrag.includes('huginn-fragment-layouts'), 'home tag filter should be available as a theme fragment');
 	assert(tagFrag.includes('data-tag="security"') && tagFrag.includes('Safe Title'), 'home tag fragment should carry the filtered state');
 	let tagUnknown = await (await fetch(base + '/?tags=zzz-no-such-tag')).text();
 	assert(tagUnknown.includes('data-tag="zzz-no-such-tag"') && tagUnknown.includes('No matching stories.'), 'unknown selected tag should still render a removable active chip');

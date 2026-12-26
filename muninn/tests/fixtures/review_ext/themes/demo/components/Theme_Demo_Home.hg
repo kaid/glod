@@ -1,0 +1,46 @@
+<script lang="odin">
+import app "muninn:lib"
+THEME_SLUG :: "demo"
+THEME_PAGE :: "home"
+Story_Item :: struct { href: string, title: string }
+Props :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string }
+State :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string }
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	_ = req
+	loc := app.site_locale()
+	stories, _, _ := app.feed_query(1, 5, "", "", "", "")
+	items := make([]Story_Item, len(stories))
+	for s, i in stories {
+		title := s.title
+		if len(title) == 0 do title = app.tr(loc, "Untitled")
+		items[i] = Story_Item{href = app.story_path(s.id), title = title}
+	}
+	return Props{
+		site_name = app.site_name(),
+		featured = items,
+		has_featured = len(items) > 0,
+		head_title = app.site_name(),
+		meta_description = app.site_description(),
+		canonical = "/",
+	}, ""
+}
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.site_name = props.site_name
+	ctx.featured = props.featured
+	ctx.has_featured = props.has_featured
+	ctx.head_title = props.head_title
+	ctx.meta_description = props.meta_description
+	ctx.canonical = props.canonical
+}
+page_head :: proc(ctx: ^State) -> hg.Head { return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical} }
+</script>
+<template>
+<div class="demo-theme-home">
+	<h1 class="demo-theme-title">{ctx.site_name}</h1>
+	{#if ctx.has_featured}
+		{#each ctx.featured as story}
+			<a class="demo-theme-story-link" href={story.href}>{story.title}</a>
+		{/each}
+	{/if}
+</div>
+</template>

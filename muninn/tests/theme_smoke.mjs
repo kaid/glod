@@ -99,8 +99,7 @@ try {
 	const frag = await (await fetch(base + `/story/${storyId}`, { headers: { 'X-Huginn-Fragment': '1' } })).text();
 	assert(frag.includes('<template data-huginn-head>'));
 	assert(frag.includes('name="huginn-fragment-layouts" content="ThemeNeobrutalismLayout"'));
-	assert(frag.includes('name="huginn-theme-fragments"'));
-	assert(frag.includes('data-huginn-route="1"'));
+		assert(frag.includes('data-huginn-route="1"'));
 	assert(!frag.includes('<!doctype html>'), 'fragment responses should not include a full document shell');
 
 	// Admin themes page lists compile-time themes and has no runtime upload/remove UI.

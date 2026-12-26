@@ -1,0 +1,18 @@
+<script lang="odin">
+import app "muninn:lib"
+THEME_SLUG :: "demo"
+THEME_PAGE :: "tag"
+Props :: struct { name: string, head_title: string }
+State :: struct { name: string, head_title: string }
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	slug := app.trim(hg.load_param(req, "slug"))
+	tag, ok := app.tag_by_slug(slug)
+	if !ok do return Props{}, "not found"
+	return Props{name = tag.name, head_title = fmt.tprintf("#%s — %s", tag.name, app.site_name())}, ""
+}
+setup :: proc(ctx: ^State, props: Props) { ctx.name = props.name; ctx.head_title = props.head_title }
+page_head :: proc(ctx: ^State) -> hg.Head { return hg.Head{title = ctx.head_title} }
+</script>
+<template>
+<div class="demo-theme-tag">{ctx.name}</div>
+</template>

@@ -18,7 +18,6 @@ Theme_Manifest :: struct {
 	version:     string,
 	description: string,
 	extends:     string,
-	template:    string,
 	poster:      string,
 	tokens:      map[string]string,
 }
@@ -43,7 +42,6 @@ Theme_Cache :: struct {
 	hash:     string,
 	record:   Theme_Record,
 	manifest: Theme_Manifest,
-	template: Compiled_Template,
 	css:      string,
 	err:      string,
 }
@@ -53,7 +51,6 @@ g_theme_cache: Theme_Cache
 Embedded_Theme :: struct {
 	slug:            string,
 	manifest_text:   string,
-	template_source: string,
 	hash:            string,
 	assets:          [dynamic]Theme_Asset,
 }
@@ -73,21 +70,16 @@ is_embedded_theme :: proc(slug: string) -> bool {
 }
 
 // Register a theme package embedded in a compile-time extension package.
-// This is the external-project counterpart of the built-in themes: the theme's
-// manifest/template/assets live in the extension project and are loaded via
-// `#load`/register() during startup.
-register_embedded_theme :: proc(manifest_text, template_source: string, assets: []Theme_Asset = nil) -> string {
+// Theme packages ship a manifest, CSS/JS assets and compile-time SFC components.
+register_embedded_theme :: proc(manifest_text: string, assets: []Theme_Asset = nil) -> string {
 	m, perr := parse_theme_manifest(manifest_text)
 	if len(perr) > 0 do return perr
 	slug := strings.trim_space(m.slug)
 	if !theme_slug_valid(slug) do return "invalid embedded theme slug"
 	if is_builtin_theme(slug) do return "embedded theme slug collides with a built-in theme"
 	if is_embedded_theme(slug) do return "embedded theme is already registered"
-	if len(template_source) > 512 * 1024 do return "theme template is too large (max 512 KB)"
-	_, eff_tpl, rerr := theme_resolve_effective(slug, manifest_text, template_source)
-	if len(rerr) > 0 do return rerr
-	if serr := theme_validate_styles(eff_tpl); len(serr) > 0 do return serr
-	emb := Embedded_Theme{slug = slug, manifest_text = strings.clone(manifest_text), template_source = strings.clone(template_source)}
+	if _, rerr := theme_resolve_manifest(slug, manifest_text); len(rerr) > 0 do return rerr
+	emb := Embedded_Theme{slug = slug, manifest_text = strings.clone(manifest_text)}
 	if len(assets) > 128 do return "embedded theme has too many assets"
 	total := 0
 	for a in assets {
@@ -101,8 +93,6 @@ register_embedded_theme :: proc(manifest_text, template_source: string, assets: 
 	}
 	hash_b := strings.builder_make()
 	strings.write_string(&hash_b, manifest_text)
-	strings.write_string(&hash_b, "\n")
-	strings.write_string(&hash_b, template_source)
 	for a in emb.assets {
 		strings.write_string(&hash_b, "\n")
 		strings.write_string(&hash_b, a.path)
@@ -171,7 +161,6 @@ theme_strip_quotes :: proc(s: string) -> string {
 parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 	m.api = 1
 	m.version = "0.1.0"
-	m.template = ""
 	m.tokens = make(map[string]string)
 	section := ""
 	for raw_line in strings.split_lines(text) {
@@ -204,7 +193,7 @@ parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 			case "version": m.version = val
 			case "description": m.description = val
 			case "extends": m.extends = val
-			case "template": m.template = val
+			case "template": // legacy key ignored
 			case "poster": m.poster = val
 			case: return m, fmt.aprintf("unknown manifest key %q", key)
 			}
@@ -214,9 +203,6 @@ parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 	}
 	if m.api != 1 do return m, fmt.aprintf("unsupported theme API version %d (expected 1)", m.api)
 	if !theme_slug_valid(m.slug) do return m, "manifest slug must be lowercase a-z, 0-9 and single hyphens (max 48 chars)"
-	if len(strings.trim_space(m.template)) > 0 && (strings.contains(m.template, "..") || strings.has_prefix(m.template, "/") || strings.contains(m.template, "\\")) {
-		return m, "manifest template must be a relative filename inside the theme directory"
-	}
 	if len(strings.trim_space(m.name)) == 0 do m.name = m.slug
 	return m, ""
 }
@@ -252,18 +238,16 @@ theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {
 	return strings.to_string(b)
 }
 
-theme_resolve_effective :: proc(slug, manifest_text, template_source: string, depth := 0) -> (manifest: Theme_Manifest, tpl: Compiled_Template, err: string) {
-	if depth > 8 do return manifest, tpl, "theme extends chain is too deep"
+theme_resolve_manifest :: proc(slug, manifest_text: string, depth := 0) -> (manifest: Theme_Manifest, err: string) {
+	if depth > 8 do return manifest, "theme extends chain is too deep"
 	manifest, err = parse_theme_manifest(manifest_text)
-	if len(err) > 0 do return manifest, tpl, err
-	own := compile_template_file(template_source)
-	if !own.ok do return manifest, own, own.err
+	if len(err) > 0 do return manifest, err
 	parent_slug := strings.trim_space(manifest.extends)
 	if len(parent_slug) > 0 && parent_slug != slug {
-		pman_text, ptpl_source, pok := theme_source_raw(parent_slug)
-		if !pok do return manifest, own, fmt.aprintf("extends unknown theme %q", parent_slug)
-		pman, ptpl, perr := theme_resolve_effective(parent_slug, pman_text, ptpl_source, depth + 1)
-		if len(perr) > 0 do return manifest, own, perr
+		pman_text, pok := theme_source_raw(parent_slug)
+		if !pok do return manifest, fmt.aprintf("extends unknown theme %q", parent_slug)
+		pman, perr := theme_resolve_manifest(parent_slug, pman_text, depth + 1)
+		if len(perr) > 0 do return manifest, perr
 		merged_tokens := make(map[string]string)
 		for k, v in pman.tokens do merged_tokens[k] = v
 		for k, v in manifest.tokens do merged_tokens[k] = v
@@ -272,29 +256,6 @@ theme_resolve_effective :: proc(slug, manifest_text, template_source: string, de
 		if len(manifest.version) == 0 do manifest.version = pman.version
 		if len(manifest.description) == 0 do manifest.description = pman.description
 		if len(strings.trim_space(manifest.poster)) == 0 do manifest.poster = pman.poster
-		frags := make(map[string]string)
-		for k, v in ptpl.fragments do frags[k] = v
-		for k, v in own.fragments do frags[k] = v
-		own.fragments = frags
-		styles := make([dynamic]Template_Style)
-		for st in ptpl.styles do append(&styles, st)
-		for st in own.styles do append(&styles, st)
-		own.styles = styles[:]
 	}
-	return manifest, own, ""
-}
-
-theme_validate_styles :: proc(tpl: Compiled_Template) -> string {
-	for style in tpl.styles {
-		if derr := css_looks_dangerous(style.css); len(derr) > 0 do return derr
-		if len(style.name) > 0 {
-			okname := true
-			for i in 0..<len(style.name) {
-				ch := style.name[i]
-				if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == ':' || ch == '_') do okname = false
-			}
-			if !okname do return fmt.aprintf("invalid style name %q", style.name)
-		}
-	}
-	return ""
+	return manifest, ""
 }

@@ -4,12 +4,12 @@ package app
 import "core:fmt"
 import "core:strings"
 
-theme_source_raw :: proc(slug: string) -> (manifest_text, template_source: string, ok: bool) {
+theme_source_raw :: proc(slug: string) -> (manifest_text: string, ok: bool) {
 	if is_builtin_theme(slug) {
-		if m, t, bok := theme_builtin_source(normalize_public_theme(slug)); bok do return m, t, true
+		if m, bok := theme_builtin_source(normalize_public_theme(slug)); bok do return m, true
 	}
-	if emb, eok := embedded_theme_get(strings.trim_space(slug)); eok do return emb.manifest_text, emb.template_source, true
-	return "", "", false
+	if emb, eok := embedded_theme_get(strings.trim_space(slug)); eok do return emb.manifest_text, true
+	return "", false
 }
 
 theme_exists :: proc(slug: string) -> bool {

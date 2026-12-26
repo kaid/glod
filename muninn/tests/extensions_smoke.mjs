@@ -98,7 +98,7 @@ try {
 	const toDemo = await postForm('/workspace/settings/general', { ...settingsBase, public_theme: 'demo' }, ada);
 	assert(toDemo.status === 303 || toDemo.status === 302, 'embedded theme can be activated');
 	const demoHome = await (await fetch(base + '/')).text();
-	assert(demoHome.includes('data-embedded-theme="demo"') && demoHome.includes('demo-theme-home'), 'embedded theme home template rendered');
+	assert(demoHome.includes('data-embedded-theme="demo"') && demoHome.includes('demo-theme-home') && demoHome.includes('name="ThemeDemoHome"'), 'embedded theme SFC home rendered');
 	const themeCssMatch = /\/themes\/demo\/[0-9a-f]+\/theme\.css/.exec(demoHome);
 	assert(themeCssMatch, 'embedded theme stylesheet URL emitted');
 	const themeCss = await fetch(base + themeCssMatch[0]);

@@ -1,0 +1,14 @@
+<script lang="odin">
+import app "muninn:lib"
+THEME_SLUG :: "demo"
+THEME_PAGE :: "layout"
+Props :: struct { site_name: string }
+State :: struct { site_name: string }
+load :: proc(req: ^hg.Load_Request) -> (Props, string) { _ = req; return Props{site_name = app.site_name()}, "" }
+setup :: proc(ctx: ^State, props: Props) { ctx.site_name = props.site_name }
+</script>
+<template>
+<div class="site theme-demo" data-embedded-theme="demo">
+	<main><slot /></main>
+</div>
+</template>

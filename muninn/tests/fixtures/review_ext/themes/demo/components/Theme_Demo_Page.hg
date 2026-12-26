@@ -1,0 +1,21 @@
+<script lang="odin">
+import app "muninn:lib"
+THEME_SLUG :: "demo"
+THEME_PAGE :: "page"
+Props :: struct { title: string, body_html: string }
+State :: struct { title: string, body_html: string }
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	slug := app.trim(hg.load_param(req, "slug"))
+	doc, ok := app.get_page_by_slug(slug, true)
+	if !ok do return Props{}, "not found"
+	body_html := app.enhance_img_srcset(app.story_html(doc.body), "(min-width: 760px) 720px, 100vw")
+	return Props{title = len(doc.title) > 0 ? doc.title : app.tr(app.site_locale(), "Page"), body_html = body_html}, ""
+}
+setup :: proc(ctx: ^State, props: Props) { ctx.title = props.title; ctx.body_html = props.body_html }
+</script>
+<template>
+<div class="demo-theme-page">
+	<h1>{ctx.title}</h1>
+	<div>{@html ctx.body_html}</div>
+</div>
+</template>

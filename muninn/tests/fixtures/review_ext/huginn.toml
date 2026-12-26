@@ -1,0 +1,29 @@
+[project]
+name = "review_ext"
+src = "../../../src"
+gen = "gen"
+bin = "build/app"
+port = 8097
+
+[huginn]
+collection = "huginn"
+app_collection = "muninn"
+app_path = "../../.."
+component_paths = "themes/demo/components,../../../themes/neobrutalism/components"
+
+[runes]
+content = "../../../lib,../../../themes"
+theme = "../../../theme.css"
+theme_packages = "../../../themes,../../../packages"
+
+[assets]
+"/andvari.js" = "andvari:ui/andvari.js"
+"/icons.svg" = "andvari:icons/andvari.svg"
+
+[deps]
+huginn = { source = "path:../../../../huginn" }
+runes = { source = "path:../../../../runes" }
+andvari = { source = "path:../../../../andvari" }
+
+[extensions]
+review = { path = "ext", package = "review_ext" }

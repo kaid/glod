@@ -1,0 +1,32 @@
+<script lang="odin">
+import app "muninn:lib"
+THEME_SLUG :: "demo"
+THEME_PAGE :: "story"
+Props :: struct { title: string, body_html: string, head_title: string, canonical: string }
+State :: struct { title: string, body_html: string, head_title: string, canonical: string }
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	loc := app.site_locale()
+	id, ok := app.parse_i64(app.trim(hg.load_param(req, "id")))
+	if !ok do return Props{}, "not found"
+	st, found := app.get_story(id)
+	if !found do return Props{}, "not found"
+	title := len(st.title) > 0 ? st.title : app.tr(loc, "Untitled")
+	body := app.story_content_html(st)
+	body_html, _, _ := app.theme_toc_prepare(body, true)
+	canonical := app.story_path(st.id)
+	return Props{title = title, body_html = body_html, head_title = fmt.tprintf("%s — %s", title, app.site_name()), canonical = canonical}, ""
+}
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.title = props.title
+	ctx.body_html = props.body_html
+	ctx.head_title = props.head_title
+	ctx.canonical = props.canonical
+}
+page_head :: proc(ctx: ^State) -> hg.Head { return hg.Head{title = ctx.head_title, canonical = ctx.canonical} }
+</script>
+<template>
+<div class="demo-theme-story">
+	<h1 class="demo-theme-story-title">{ctx.title}</h1>
+	<div class="demo-theme-story-body">{@html ctx.body_html}</div>
+</div>
+</template>

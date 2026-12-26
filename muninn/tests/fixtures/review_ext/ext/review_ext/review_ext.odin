@@ -99,8 +99,8 @@ ext_route_session_login :: proc(ctx: ^ext.Middleware_Context, params: []ext.Rout
 	server.respond_redirect(ctx.res, "/", 303)
 }
 
-DEMO_THEME_MANIFEST :: #load("../themes/demo/theme.toml")
-DEMO_THEME_TEMPLATE :: #load("../themes/demo/theme.hg")
+DEMO_THEME_MANIFEST :: #load("../../themes/demo/theme.toml")
+DEMO_THEME_CSS :: #load("../../themes/demo/theme.css")
 
 locked_note_validate :: proc(data_json: string) -> string {
 	if !strings.contains(data_json, "\"text\"") do return "locked note requires text"
@@ -118,7 +118,9 @@ locked_note_render :: proc(ctx: ^ext.Content_Block_Context, data_json: string) -
 }
 
 register :: proc() {
-	_ = app.register_embedded_theme(string(DEMO_THEME_MANIFEST), string(DEMO_THEME_TEMPLATE))
+	assets := make([]app.Theme_Asset, 1)
+	assets[0] = app.Theme_Asset{path = "theme.css", content = transmute([]u8)string(DEMO_THEME_CSS)}
+	_ = app.register_embedded_theme(string(DEMO_THEME_MANIFEST), assets)
 	ext.register_content_block(ext.Content_Block_Def{
 		id = "test.locked_note",
 		label = "Locked note",

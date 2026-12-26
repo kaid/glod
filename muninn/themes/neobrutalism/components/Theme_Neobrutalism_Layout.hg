@@ -102,7 +102,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		signup_label = signup_label,
 		signup_class = app.button_classes_by_name("default", "sm", ""),
 		header_tooltip_class = andvari.tooltip_class(""),
-		tooltip_content_class = app.theme_tooltip_content_class(true),
+		tooltip_content_class = "andvari-tooltip-content pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 z-80 whitespace-nowrap rounded-md bg-primary text-primary-foreground px-2 py-1 text-[12px] leading-[1.2] font-medium opacity-0 invisible transition-opacity duration-100 group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible is-bottom bottom-auto top-full mt-1.5 mb-0",
 		mobile_tooltip_class = andvari.tooltip_class("mobile-nav-tooltip"),
 		dropdown_class = andvari.dropdown_class("account-dropdown"),
 		dropdown_trigger_class = andvari.dropdown_trigger_class("nav-link"),
