@@ -143,6 +143,23 @@ clone_module_def :: proc(def: Module_Def) -> Module_Def {
 	return out
 }
 
+// Extension hook invoked after core story tags are replaced so plugins that own
+// derived/grouped tags can keep their tag memberships in sync.
+Story_Tags_Hook :: proc(story_id: i64)
+
+@(private = "file")
+g_story_tags_hooks: [dynamic]Story_Tags_Hook
+
+register_story_tags_hook :: proc(fn: Story_Tags_Hook) {
+	if fn == nil do return
+	append(&g_story_tags_hooks, fn)
+}
+
+run_story_tags_hooks :: proc(story_id: i64) {
+	if story_id <= 0 do return
+	for fn in g_story_tags_hooks do fn(story_id)
+}
+
 register_module :: proc(def: Module_Def) {
 	if len(def.id) == 0 do return
 	if def.schema_version <= 0 do return

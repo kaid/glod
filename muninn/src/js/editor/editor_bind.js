@@ -61,6 +61,10 @@
         if (window.history && history.replaceState) {
           history.replaceState({}, '', '/workspace/write?id=' + encodeURIComponent(data.id));
         }
+        document.querySelectorAll('[data-editor-modules]').forEach(function (root) {
+          root.setAttribute('data-story-id', String(data.id));
+        });
+        document.dispatchEvent(new CustomEvent('huginn:editor-id', { detail: { id: String(data.id) } }));
       }
       if (data.id) {
         form.querySelectorAll('[data-editor-story-link]').forEach(function (el) { el.classList.remove('is-hidden'); });

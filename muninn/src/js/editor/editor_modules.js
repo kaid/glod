@@ -281,10 +281,14 @@
   }
 
   function initEditorModuleForm(form, root) {
-    var storyId = root.getAttribute('data-story-id') || '';
     var idField = form ? form.querySelector('input[name="id"]') : null;
-    if (!storyId && idField) storyId = idField.value || '';
-    if (!storyId) return;
+    var initialStoryId = root.getAttribute('data-story-id') || '';
+    if (!initialStoryId && idField) initialStoryId = idField.value || '';
+    function currentStoryId() {
+      var sid = root.getAttribute('data-story-id') || '';
+      if (!sid && idField) sid = idField.value || '';
+      return String(sid || '').trim();
+    }
     var list = root.querySelector('[data-editor-modules-list]');
     var picker = root.querySelector('[data-editor-modules-picker]');
     if (!list) return;
@@ -346,11 +350,18 @@
       var saveModuleNow = function () {
         if (saving) { saveQueued = true; return; }
         if (!cardStatus) return;
+        var sid = currentStoryId();
+        if (!sid) {
+          card.__pendingSave = saveModuleNow;
+          if (typeof scheduleAutosave === 'function' && form) scheduleAutosave(form);
+          return;
+        }
+        card.__pendingSave = null;
         saving = true;
         cardStatus.textContent = labels.saving;
         var params = new URLSearchParams();
         params.set('intent', 'save');
-        params.set('story_id', String(storyId));
+        params.set('story_id', sid);
         params.set('id', existing && existing.id ? existing.id : '');
         params.set('host', 'attachment');
         params.set('module_type', def.id);
@@ -449,7 +460,7 @@
         if (!existing || !existing.id) { scheduleModuleSave(); return; }
         var params = new URLSearchParams();
         params.set('intent', 'disabled');
-        params.set('story_id', String(storyId));
+        params.set('story_id', currentStoryId());
         params.set('id', existing.id);
         params.set('disabled', nextDisabled ? '1' : '0');
         fetch('/api/story-modules', {
@@ -492,7 +503,7 @@
         if (!window.confirm(labels.del + '?')) return;
         var params = new URLSearchParams();
         params.set('intent', 'delete');
-        params.set('story_id', String(storyId));
+        params.set('story_id', currentStoryId());
         params.set('id', existing.id);
         fetch('/api/story-modules', {
           method: 'POST',
@@ -511,6 +522,13 @@
       });
 
       card.__saveNow = saveModuleNow;
+      card.__retrySave = function () {
+        if (card.__pendingSave) {
+          var fn = card.__pendingSave;
+          card.__pendingSave = null;
+          fn();
+        }
+      };
       return card;
     }
 
@@ -524,11 +542,11 @@
       return card;
     }
 
-    fetch('/api/story-modules?story_id=' + encodeURIComponent(storyId), { credentials: 'same-origin' })
+    fetch('/api/story-modules?story_id=' + encodeURIComponent(currentStoryId()), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.ok) return;
-        if (!root.isConnected || root.__editorModulesReady !== storyId) return;
+        if (!root.isConnected || !root.__editorModulesReady) return;
         defs = data.definitions || [];
         var mods = data.modules || [];
         if (!defs.length) { root.style.display = 'none'; return; }
@@ -546,16 +564,18 @@
       }).catch(function () {});
   }
 
+  document.addEventListener('huginn:editor-id', function () {
+    document.querySelectorAll('.editor-module-card').forEach(function (card) {
+      if (typeof card.__retrySave === 'function') card.__retrySave();
+    });
+  });
+
   function initEditorModules() {
     document.querySelectorAll('[data-editor-modules]').forEach(function (root) {
       var form = root.closest('form[data-editor-form]') || document.querySelector('form[data-editor-form]');
       if (!form) return;
-      var storyId = root.getAttribute('data-story-id') || '';
-      var idField = form.querySelector('input[name="id"]');
-      if (!storyId && idField) storyId = idField.value || '';
-      if (!storyId) return;
-      if (root.isConnected && root.__editorModulesReady === storyId) return;
-      root.__editorModulesReady = storyId;
+      if (root.isConnected && root.__editorModulesReady) return;
+      root.__editorModulesReady = true;
       initEditorModuleForm(form, root);
     });
   }

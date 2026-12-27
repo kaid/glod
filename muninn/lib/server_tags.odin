@@ -3,6 +3,7 @@ package app
 
 import "core:fmt"
 import "core:strings"
+import ext "../ext"
 
 list_tags_with_counts :: proc() -> []Tag_Info {
 	out := make([dynamic]Tag_Info, 0, 8)
@@ -312,6 +313,7 @@ write_story_tags :: proc(id: i64, refs: []Tag_Ref) -> string {
 		}
 	}
 	_ = db_commit()
+	ext.run_story_tags_hooks(id)
 	return ""
 }
 

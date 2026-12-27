@@ -143,16 +143,22 @@ handle :: proc(req: ^server.Request, res: ^server.Response, params: []hg.Param) 
 		return
 	}
 	if req.method == .GET {
-		story_id, sok := app.parse_i64(strings.trim_space(app.theme_query_param(req.query, "story_id")))
-		if !sok || story_id <= 0 {
-			server.respond_json(res, 400, `{"ok":false,"error":"story_id is required"}`)
-			return
+		story_raw := strings.trim_space(app.theme_query_param(req.query, "story_id"))
+		story_id := i64(0)
+		if len(story_raw) > 0 {
+			parsed, sok := app.parse_i64(story_raw)
+			if !sok || parsed < 0 {
+				server.respond_json(res, 400, `{"ok":false,"error":"story_id is required"}`)
+				return
+			}
+			story_id = parsed
 		}
-		if !app.can_edit_story(uid, story_id) {
+		if story_id > 0 && !app.can_edit_story(uid, story_id) {
 			server.respond_json(res, 403, `{"ok":false,"error":"forbidden"}`)
 			return
 		}
-		mods := app.list_story_modules(story_id)
+		mods := make([]app.Module_Instance, 0)
+		if story_id > 0 do mods = app.list_story_modules(story_id)
 		b := strings.builder_make()
 		strings.write_string(&b, `{"ok":true,"modules":[`)
 		for m, i in mods {

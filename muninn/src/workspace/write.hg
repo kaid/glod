@@ -502,9 +502,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<span class="editor-hint">{tr(ctx, "Autosaves as a draft while you write.")}</span>
 			</div>
 		</form>
-		{#if len(ctx.story_id) > 0}
 		<aside class="editor-sidebar">
-			{#if len(ctx.story_id) > 0}
 			<section class="editor-modules" data-editor-modules="1" data-story-id={ctx.story_id}
 				data-label-save={tr(ctx, "Save module")}
 				data-label-delete={tr(ctx, "Delete module")}
@@ -524,9 +522,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<div class="editor-modules-list" data-editor-modules-list="1"></div>
 				<div class="editor-modules-picker" data-editor-modules-picker="1"></div>
 			</section>
-			{/if}
 		</aside>
-		{/if}
 	</div>
 </template>
 
