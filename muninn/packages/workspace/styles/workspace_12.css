@@ -479,7 +479,8 @@ textarea.editor-module-input { height: auto; min-height: 64px; padding: 7px 8px;
 .editor-page:has(.editor-sidebar) > .editor-unlock-banner,
 .editor-page:has(.editor-sidebar) > .auth-notice { grid-column: 1 / -1; }
 .editor-page:has(.editor-sidebar) > .editor-form { min-width: 0; }
-.editor-sidebar { position: sticky; top: 78px; align-self: start; max-height: calc(100vh - 94px); overflow-y: auto; padding: 1px; }
+.editor-sidebar { align-self: start; overflow: visible; padding: 1px; z-index: 15; }
+.editor-sidebar.is-sticky { position: sticky; top: 78px; }
 .editor-sidebar .editor-modules { margin-top: 0; padding-top: 0; border-top: 0; }
 @media (max-width: 1050px) {
   .editor-page:has(.editor-sidebar) { display: block; max-width: 960px; }

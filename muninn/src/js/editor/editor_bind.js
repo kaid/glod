@@ -708,9 +708,18 @@
     if (form) syncSource(form);
   }, true);
 
+  function updateEditorSidebars() {
+    document.querySelectorAll('.editor-sidebar').forEach(function (sidebar) {
+      var fits = sidebar.scrollHeight <= window.innerHeight - 94;
+      sidebar.classList.toggle('is-sticky', fits);
+    });
+  }
+  window.addEventListener('resize', updateEditorSidebars);
   ensureEditors();
+  updateEditorSidebars();
   setInterval(function () {
     ensureEditors();
+    updateEditorSidebars();
     document.querySelectorAll('form[data-editor-form]').forEach(function (form) {
       var c = form.querySelector('[data-editor-content]');
       if (c && c.getAttribute('data-editor-ready') === '1') updateMeta(form);
