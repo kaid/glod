@@ -1,0 +1,34 @@
+<script lang="odin">
+PLUGIN_MODULE_RENDER :: "test.review_radar"
+
+Props :: struct {
+	module_id:    string,
+	placement:    string,
+	data_preview: string,
+}
+
+State :: struct {
+	module_id:    string,
+	placement:    string,
+	data_preview: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{
+		module_id = hg.load_local(req, "module_id"),
+		placement = hg.load_local(req, "placement"),
+		data_preview = hg.load_local(req, "data_json"),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.module_id = props.module_id
+	ctx.placement = props.placement
+	ctx.data_preview = props.data_preview
+}
+</script>
+<template>
+<aside class="review-radar" data-review-ext="1" data-sfc="1" data-module-id={ctx.module_id} data-placement={ctx.placement}>
+	<pre class="review-radar-data">{ctx.data_preview}</pre>
+</aside>
+</template>

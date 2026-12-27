@@ -457,9 +457,16 @@ run_project :: proc(args: []string) -> bool {
 					if pv, pok := parse_const_string(src_text, "PLUGIN_VIEW"); pok do mc.plugin_view = pv
 					if pr, pok := parse_const_string(src_text, "PLUGIN_ROLE"); pok do mc.plugin_role = pr
 					if pt, pok := parse_const_string(src_text, "PLUGIN_TITLE"); pok do mc.plugin_title = pt
+					if pm, pok := parse_const_string(src_text, "PLUGIN_MODULE_RENDER"); pok do mc.plugin_module_render = pm
+					if pb, pok := parse_const_string(src_text, "PLUGIN_BLOCK_RENDER"); pok do mc.plugin_block_render = pb
 					if po, pok := parse_const_int(src_text, "PLUGIN_ORDER"); pok do mc.plugin_order = po
-					if len(mc.plugin_slot) > 0 && len(mc.plugin_view) > 0 {
-						fmt.eprintfln("huginc: %s: plugin SFC cannot declare both PLUGIN_SLOT and PLUGIN_VIEW", c.file)
+					target_count := 0
+					if len(mc.plugin_slot) > 0 do target_count += 1
+					if len(mc.plugin_view) > 0 do target_count += 1
+					if len(mc.plugin_module_render) > 0 do target_count += 1
+					if len(mc.plugin_block_render) > 0 do target_count += 1
+					if target_count > 1 {
+						fmt.eprintfln("huginc: %s: plugin SFC can declare only one of PLUGIN_SLOT / PLUGIN_VIEW / PLUGIN_MODULE_RENDER / PLUGIN_BLOCK_RENDER", c.file)
 						return false
 					}
 					if mc.interactive {

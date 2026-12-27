@@ -176,9 +176,9 @@ try {
 
 	// Render: review story shows the sidebar module; plain story has no sidebar slot.
 	const reviewHtml = await (await fetch(base + `/story/${reviewId}`)).text();
-	assert(reviewHtml.includes('review-radar'), 'sidebar module rendered');
+	assert(reviewHtml.includes('review-radar') && reviewHtml.includes('data-sfc="1"'), 'sidebar module rendered via plugin SFC renderer');
 	assert(reviewHtml.includes('data-placement="sidebar"'), 'placement passed to renderer');
-	assert(reviewHtml.includes('"battery"'), 'module data rendered');
+	assert(reviewHtml.includes('battery'), 'module data rendered');
 	assert(reviewHtml.includes('data-mb-placement="sidebar"'), 'generic sidebar slot rendered');
 	assert(reviewHtml.includes('has-aside'), 'layout has aside class');
 	const plainHtml = await (await fetch(base + `/story/${plainId}`)).text();
@@ -270,7 +270,7 @@ try {
 	assert.equal(storedLocked.blocks[0].block_type, 'test.locked_note');
 	assert.deepEqual(storedLocked.blocks[0].data, { text: 'Locked note body' });
 	const lockedPage = await (await fetch(base + `/articles/${plainId}`)).text();
-	assert(lockedPage.includes('class="locked-note"') && lockedPage.includes('data-locked-note="1"'), 'locked content rendered by extension block renderer');
+	assert(lockedPage.includes('class="locked-note"') && lockedPage.includes('data-locked-note="1"') && lockedPage.includes('data-sfc="1"'), 'locked content rendered by plugin SFC block renderer');
 	const lockedWriteHtml = await (await fetch(base + `/workspace/write?id=${plainId}`, { headers: { Cookie: ada } })).text();
 	assert(lockedWriteHtml.includes('data-editor-locked-preview'), 'write page exposes locked preview field');
 	assert(lockedWriteHtml.includes('locked-note') && lockedWriteHtml.includes('Locked note body'), 'locked preview rendered by extension for read-only editor');

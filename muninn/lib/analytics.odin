@@ -71,7 +71,13 @@ analytics_db_ensure :: proc() -> bool {
 		g_analytics_db = nil
 		return false
 	}
-	_ = sqlite3_busy_timeout(g_analytics_db, 5000)
+	_ = sqlite3_busy_timeout(g_analytics_db, 10000)
+	pragma := "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;"
+	cpragma, _ := strings.clone_to_cstring(pragma, context.allocator)
+	perrmsg: cstring
+	if sqlite3_exec(g_analytics_db, cpragma, nil, nil, &perrmsg) != SQLITE_OK {
+		if perrmsg != nil do sqlite3_free(rawptr(perrmsg))
+	}
 	schema := `
 CREATE TABLE IF NOT EXISTS analytics_pageviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

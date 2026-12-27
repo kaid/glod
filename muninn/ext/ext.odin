@@ -177,6 +177,23 @@ find_module :: proc(id: string) -> (Module_Def, bool) {
 	return {}, false
 }
 
+Module_Renderer_Proc :: proc(ctx: ^Render_Context, data_json: string) -> Render_Result
+
+@(private = "file")
+g_module_renderers: map[string]Module_Renderer_Proc
+
+register_module_renderer :: proc(module_type: string, fn: Module_Renderer_Proc) {
+	if len(module_type) == 0 || fn == nil do return
+	if g_module_renderers == nil do g_module_renderers = make(map[string]Module_Renderer_Proc)
+	g_module_renderers[strings.clone(module_type)] = fn
+}
+
+find_module_renderer :: proc(module_type: string) -> (Module_Renderer_Proc, bool) {
+	if g_module_renderers == nil do return nil, false
+	fn, ok := g_module_renderers[module_type]
+	return fn, ok && fn != nil
+}
+
 list_modules :: proc() -> []Module_Def {
 	return g_modules[:]
 }
@@ -554,6 +571,23 @@ find_content_block :: proc(id: string) -> (Content_Block_Def, bool) {
 		if def.id == id do return def, true
 	}
 	return {}, false
+}
+
+Content_Block_Renderer_Proc :: proc(ctx: ^Content_Block_Context, data_json: string) -> Render_Result
+
+@(private = "file")
+g_content_block_renderers: map[string]Content_Block_Renderer_Proc
+
+register_content_block_renderer :: proc(block_type: string, fn: Content_Block_Renderer_Proc) {
+	if len(block_type) == 0 || fn == nil do return
+	if g_content_block_renderers == nil do g_content_block_renderers = make(map[string]Content_Block_Renderer_Proc)
+	g_content_block_renderers[strings.clone(block_type)] = fn
+}
+
+find_content_block_renderer :: proc(block_type: string) -> (Content_Block_Renderer_Proc, bool) {
+	if g_content_block_renderers == nil do return nil, false
+	fn, ok := g_content_block_renderers[block_type]
+	return fn, ok && fn != nil
 }
 
 list_content_blocks :: proc() -> []Content_Block_Def {

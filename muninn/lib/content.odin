@@ -707,7 +707,10 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 		case "extension":
 			block_type := strings.trim_space(content_obj_string(obj, "block_type"))
 			def, found := ext.find_content_block(block_type)
-			if !found || def.render == nil do continue
+			if !found do continue
+			renderer := def.render
+			if ov, ok := ext.find_content_block_renderer(block_type); ok do renderer = ov
+			if renderer == nil do continue
 			data_val, has_data := obj["data"]
 			if !has_data do continue
 			data_json := content_value_canonical(data_val)
@@ -717,7 +720,7 @@ content_document_to_html :: proc(content_json: string, story_id: i64 = 0) -> (st
 				block_id = content_obj_string(obj, "id"),
 				block_type = block_type,
 			}
-			result := def.render(&block_ctx, data_json)
+			result := renderer(&block_ctx, data_json)
 			if len(result.html) > 0 do strings.write_string(&out, result.html)
 		}
 	}

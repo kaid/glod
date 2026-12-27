@@ -110,7 +110,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) { ... }
 setup :: proc(ctx: ^State, props: Props) { ... }
 ```
 
-The generated slot adapter provides `req.path`/`req.query` and `req.locals` entries for `path`, `query`, `page_kind`, `slot`, `story_id`, `user_id`, `uid`, `role` and `theme_slug`. The component's scoped `<style>` is emitted alongside its HTML.
+The generated slot adapter provides `req.path`/`req.query` and `req.locals` entries for `path`, `query`, `page_kind`, `slot`, `story_id`, `user_id`, `uid`, `role` and `theme_slug`. `PLUGIN_SLOT` may also be a comma-separated list of slots when one component serves several placements (read `req.locals["slot"]` to branch). The component's scoped `<style>` is emitted alongside its HTML.
 
 **Workspace view component**
 
@@ -127,6 +127,15 @@ setup :: proc(ctx: ^State, props: Props) { ... }
 ```
 
 Workspace view components run inside the core workspace layout. `req.locals` carries `path`, `query`, `role`, `user_id` and `uid`. Components without `PLUGIN_SLOT`/`PLUGIN_VIEW` are reusable child components. Plugin SFCs are currently SSR-only; client-side behavior stays in the extension's JS assets (loaded with the workspace/theme), and server mutations stay on the extension's registered routes.
+
+**Module / content block renderers**
+
+```odin
+PLUGIN_MODULE_RENDER :: "exound.review_scores"   // replaces Module_Def.render at render time
+PLUGIN_BLOCK_RENDER :: "exound.video_embed"      // replaces Content_Block_Def.render at render time
+```
+
+The generated module adapter passes `data_json`, `story_id`, `story_title`, `module_id`, `module_type`, `host` and `placement` via `req.locals`. The content-block adapter passes `data_json`, `story_id`, `block_id` and `block_type`. Extensions still register the module/block definition (id, fields, validation) normally; the plugin component overrides its renderer without HTML string builders.
 
 ## Themes
 

@@ -119,14 +119,36 @@
 	background: var(--admin-panel);
 	box-shadow: none;
 }
-.admin-content .editor-presence,
-.admin-content .presence-lease {
+.admin-content .editor-presence {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	border: 0;
+	background: transparent;
+	padding: 0;
+	box-shadow: none;
+}
+.admin-content .editor-presence:empty { display: none; }
+.admin-content .presence-lease,
+.admin-content .presence-multi-tab {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 8px 10px;
 	border: 1.5px solid var(--admin-ink);
 	border-radius: 0;
 	background: var(--admin-panel-2);
 	color: var(--admin-ink);
 	box-shadow: none;
+	font-family: var(--admin-sans);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.4;
 }
+.admin-content .presence-multi-tab { background: var(--admin-panel); }
 
 /* dialogs, sheets, popovers in workspace */
 .admin-shell [data-slot="dialog-content"],

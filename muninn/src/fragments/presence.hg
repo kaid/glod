@@ -174,8 +174,7 @@ presence_action :: proc(req: ^server.Request, res: ^server.Response) -> server.F
 				<span>{tr(ctx, "This story is being edited in another tab.")}</span>
 				<button class="presence-tab-takeover" type="button" data-presence-use-tab="1">{tr(ctx, "Edit in this tab")}</button>
 			</div>
-		{/if}
-		{#if ctx.own_tabs_multi}
+		{:else if ctx.own_tabs_multi}
 			<div class="presence-multi-tab" role="status"><span>{ctx.own_tabs_text}</span></div>
 		{/if}
 		{#if len(ctx.active) > 0}

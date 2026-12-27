@@ -258,7 +258,10 @@ delete_story_module :: proc(actor_id, story_id: i64, module_id: string) -> strin
 story_module_render_html :: proc(inst: Module_Instance, story_title := "") -> string {
 	if inst.disabled do return ""
 	def, found := ext.find_module(inst.module_type)
-	if !found || def.render == nil do return ""
+	if !found do return ""
+	renderer := def.render
+	if ov, ok := ext.find_module_renderer(inst.module_type); ok do renderer = ov
+	if renderer == nil do return ""
 	ctx := ext.Render_Context{
 		story_id = inst.story_id,
 		story_title = story_title,
@@ -267,7 +270,7 @@ story_module_render_html :: proc(inst: Module_Instance, story_title := "") -> st
 		host = inst.host,
 		placement = inst.placement,
 	}
-	result := def.render(&ctx, inst.data_json)
+	result := renderer(&ctx, inst.data_json)
 	return result.html
 }
 

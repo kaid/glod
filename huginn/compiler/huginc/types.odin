@@ -79,6 +79,8 @@ Project_Comp :: struct {
 	plugin_view:     string,
 	plugin_role:     string,
 	plugin_title:    string,
+	plugin_module_render: string,
+	plugin_block_render:  string,
 }
 
 Project_Source :: struct {

@@ -381,6 +381,77 @@
     if (!isFinite(max) || max <= 0) max = 5;
     var placeholder = root.getAttribute('data-tag-placeholder') || '';
     var tags = [];
+    var suggestUrl = root.getAttribute('data-tag-suggestions-url') || '';
+    var suggestEl = null;
+    var suggestItems = [];
+    var activeSuggest = -1;
+    var suggestSeq = 0;
+    var suggestTimer = null;
+    if (suggestUrl) {
+      root.style.position = 'relative';
+      suggestEl = document.createElement('div');
+      suggestEl.className = 'andvari-tag-suggest';
+      suggestEl.setAttribute('data-tag-suggest', '1');
+      suggestEl.setAttribute('role', 'listbox');
+      suggestEl.hidden = true;
+      root.appendChild(suggestEl);
+      suggestEl.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      suggestEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tag-suggestion]') : null;
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var name = btn.getAttribute('data-tag-suggestion') || '';
+        if (name) commit(name);
+        field.value = '';
+        hideSuggest();
+      });
+    }
+    function hideSuggest() {
+      if (!suggestEl) return;
+      if (suggestTimer) { clearTimeout(suggestTimer); suggestTimer = null; }
+      suggestSeq++;
+      suggestEl.hidden = true;
+      suggestItems = [];
+      activeSuggest = -1;
+    }
+    function setActive(idx) {
+      if (!suggestEl) return;
+      suggestItems = Array.prototype.slice.call(suggestEl.querySelectorAll('[data-tag-suggest-item]'));
+      if (suggestItems.length === 0) { activeSuggest = -1; return; }
+      if (idx < 0) idx = suggestItems.length - 1;
+      if (idx >= suggestItems.length) idx = 0;
+      activeSuggest = idx;
+      suggestItems.forEach(function (el, i) {
+        el.classList.toggle('is-active', i === idx);
+        el.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+      });
+      try { suggestItems[idx].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    function fetchSuggest() {
+      if (!suggestEl || !suggestUrl) return;
+      if (tags.length >= max) { hideSuggest(); return; }
+      var seq = ++suggestSeq;
+      var url = suggestUrl + (suggestUrl.indexOf('?') >= 0 ? '&' : '?') + 'q=' + encodeURIComponent(String(field.value || '').trim()) + '&selected=' + encodeURIComponent(tags.join(','));
+      fetch(url, { credentials: 'same-origin', headers: { 'X-Huginn-Fragment': '1' } }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function (html) {
+        if (seq !== suggestSeq || !suggestEl) return;
+        suggestEl.innerHTML = html || '';
+        suggestItems = Array.prototype.slice.call(suggestEl.querySelectorAll('[data-tag-suggest-item]'));
+        activeSuggest = suggestItems.length ? 0 : -1;
+        if (activeSuggest >= 0) setActive(0);
+        suggestEl.hidden = false;
+      }).catch(function () {
+        if (seq === suggestSeq && suggestEl) hideSuggest();
+      });
+    }
+    function scheduleSuggest() {
+      if (!suggestEl) return;
+      if (suggestTimer) clearTimeout(suggestTimer);
+      suggestTimer = setTimeout(function () { suggestTimer = null; fetchSuggest(); }, 120);
+    }
     function addTag(raw) {
       var label = String(raw || '').trim().replace(/^#+/, '').trim();
       if (!label || tags.length >= max) return false;
@@ -398,6 +469,7 @@
         hidden.dispatchEvent(new Event('input', { bubbles: true }));
         hidden.dispatchEvent(new Event('change', { bubbles: true }));
       }
+      if (tags.length >= max) hideSuggest();
     }
     function render() {
       chipsEl.innerHTML = '';
@@ -424,6 +496,7 @@
           render();
           sync(true);
           field.focus();
+          if (suggestEl) scheduleSuggest();
         });
         chip.appendChild(remove);
         chipsEl.appendChild(chip);
@@ -438,17 +511,49 @@
       }
       return false;
     }
+    field.addEventListener('focus', function () {
+      if (suggestEl) scheduleSuggest();
+    });
     field.addEventListener('keydown', function (ev) {
+      if (suggestEl && !suggestEl.hidden) {
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          if (activeSuggest < 0) setActive(0);
+          else setActive(activeSuggest + 1);
+          return;
+        }
+        if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (activeSuggest < 0) setActive(suggestItems.length - 1);
+          else setActive(activeSuggest - 1);
+          return;
+        }
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          hideSuggest();
+          return;
+        }
+        if (ev.key === 'Enter' && activeSuggest >= 0 && suggestItems[activeSuggest]) {
+          ev.preventDefault();
+          var picked = suggestItems[activeSuggest].getAttribute('data-tag-suggestion') || '';
+          if (picked) commit(picked);
+          field.value = '';
+          hideSuggest();
+          return;
+        }
+      }
       if (ev.key === 'Enter' || ev.key === ',') {
         ev.preventDefault();
         if (field.value.trim()) {
           commit(field.value);
           field.value = '';
+          if (suggestEl) scheduleSuggest();
         }
       } else if (ev.key === 'Backspace' && !field.value && tags.length > 0) {
         tags.pop();
         render();
         sync(true);
+        if (suggestEl) scheduleSuggest();
       }
     });
     field.addEventListener('blur', function () {
@@ -456,6 +561,9 @@
         commit(field.value);
         field.value = '';
       }
+      setTimeout(function () {
+        if (!root.contains(document.activeElement)) hideSuggest();
+      }, 100);
     });
     field.addEventListener('paste', function (ev) {
       var text = ev.clipboardData && ev.clipboardData.getData('text');
@@ -466,6 +574,7 @@
         if (i === parts.length - 1) field.value = part;
         else commit(part);
       });
+      if (suggestEl) scheduleSuggest();
     });
     field.addEventListener('input', function () {
       if (field.value.indexOf(',') >= 0) {
@@ -473,10 +582,10 @@
         field.value = parts.pop();
         parts.forEach(commit);
       }
+      if (suggestEl) scheduleSuggest();
     });
     root.addEventListener('click', function (ev) {
       if (ev.target === root || ev.target === chipsEl || ev.target === field) field.focus();
     });
     render();
   }
-

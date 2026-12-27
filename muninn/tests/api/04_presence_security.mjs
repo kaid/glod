@@ -28,7 +28,7 @@
 	assert.equal(htmlAttr(pAdaOther.text, 'data-own-editing-tabs'), '2', 'second own editor tab should be counted');
 	assert.equal(htmlAttr(pAdaOther.text, 'data-lease-mine'), '1');
 	assert.equal(htmlAttr(pAdaOther.text, 'data-lease-tab'), 'tab-ada', 'lease should stay on the original tab');
-	assert(pAdaOther.text.includes('Also open in 1 other tab'), 'multi-tab hint should render');
+	assert(pAdaOther.text.includes('This story is being edited in another tab.') && pAdaOther.text.includes('data-presence-use-tab="1"'), 'multi-tab lease hint should render');
 	let pAdaOtherTake = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', editing: '1', wants_lease: '1', takeover: '1' });
 	assert.equal(htmlAttr(pAdaOtherTake.text, 'data-lease-tab'), 'tab-ada-2', 'same-user tab takeover should move the lease');
 	let pAdaOtherLeave = await presencePost(ada, { story_id: String(storyId), tab_id: 'tab-ada-2', leave: '1' });

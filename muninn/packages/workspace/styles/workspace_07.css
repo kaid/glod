@@ -17,11 +17,11 @@
 
 
 
-.presence-takeover:hover { background: #fff2cf; }
+.presence-takeover:hover { background: var(--admin-ochre); }
 
 
 
-.presence-tab-takeover:hover { background: #e7f0ff; }
+.presence-tab-takeover:hover { background: var(--admin-ochre); }
 
 
 

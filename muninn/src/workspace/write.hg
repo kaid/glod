@@ -413,7 +413,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<a class="editor-back icon-button" href="/workspace/stories" data-ui-id="editor.back"><Icon name="arrow-left" size="sm" /><span>{tr(ctx, "Stories")}</span></a>
 				<span class="editor-status" data-save-status="1">{ctx.save_note}</span>
 				<span class="editor-words" data-word-count="1">{ctx.meta}</span>
-				<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>
 				<div class="editor-actions">
 					<a class={ctx.story_links_class} href={ctx.history_href} data-editor-story-link="1" data-editor-history="1">{tr(ctx, "History")}</a>
 					<a class={ctx.story_links_class} href={ctx.notes_href} data-editor-story-link="1" data-editor-notes="1">{tr(ctx, "Notes")}</a>
@@ -438,7 +437,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="editor-meta-row">
 				<label class="editor-tags-label" for="editor-tags">{tr(ctx, "Tags")}</label>
 				<div class="editor-tags-wrap">
-					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder={tr(ctx, "Add tags…")} max="12" extra_class="editor-tags-input" />
+					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder={tr(ctx, "Add tags…")} max="12" extra_class="editor-tags-input" suggestions_url="/fragments/tag_suggestions" />
 				</div>
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">
@@ -503,6 +502,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			</div>
 		</form>
 		<aside class="editor-sidebar">
+			<div class="editor-presence" data-editor-presence="1" aria-live="polite"></div>
 			<section class="editor-modules" data-editor-modules="1" data-story-id={ctx.story_id}
 				data-label-save={tr(ctx, "Save module")}
 				data-label-delete={tr(ctx, "Delete module")}

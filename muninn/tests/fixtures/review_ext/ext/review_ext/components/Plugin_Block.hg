@@ -1,0 +1,28 @@
+<script lang="odin">
+PLUGIN_BLOCK_RENDER :: "test.locked_note"
+
+Props :: struct {
+	block_id:    string,
+	data_preview: string,
+}
+
+State :: struct {
+	block_id:    string,
+	data_preview: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	return Props{
+		block_id = hg.load_local(req, "block_id"),
+		data_preview = hg.load_local(req, "data_json"),
+	}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.block_id = props.block_id
+	ctx.data_preview = props.data_preview
+}
+</script>
+<template>
+<div class="locked-note" data-locked-note="1" data-sfc="1" data-block-id={ctx.block_id}>{ctx.data_preview}</div>
+</template>

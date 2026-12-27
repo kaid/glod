@@ -129,7 +129,7 @@ db_ensure :: proc() -> bool {
 		g_db = nil
 		return false
 	}
-	_ = sqlite3_busy_timeout(g_db, 5000)
+	_ = sqlite3_busy_timeout(g_db, 10000)
 	_ = db_exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
 	schema := `
 CREATE TABLE IF NOT EXISTS users (
