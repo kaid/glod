@@ -215,4 +215,4 @@ Huginn's native server can terminate TLS directly (OpenSSL memory BIOs, no rever
 - `HUGINN_HTTP_PORT`: optional plain HTTP listener that returns `301` to the HTTPS URL.
 - Build/link dependency: `libssl-dev` at build time and `libssl3` at runtime.
 
-Exound's `ext/certs` extension handles Let's Encrypt via `lego` DNS-01 (Cloudflare) as a background task, publishes live files under `MUNINN_CERTS_DIR/live/`, exports a fixed bundle under `MUNINN_CERTS_DIR/export/exound.com/` for manual QingCloud CDN upload, and exposes a workspace page at `/workspace/ext/certs`.
+Exound's `ext/certs` extension handles Let's Encrypt with a built-in in-process ACME v2 client (DNS-01 via Cloudflare API, OpenSSL + libcurl) as a background task, keeps state in SQLite, publishes live files under `MUNINN_CERTS_DIR/live/`, exports a fixed bundle under `MUNINN_CERTS_DIR/export/exound.com/` for manual QingCloud CDN upload, and exposes a workspace page at `/workspace/ext/certs`.
