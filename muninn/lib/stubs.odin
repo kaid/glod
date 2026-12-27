@@ -20,7 +20,7 @@ list_published_by_author :: proc(author_id: i64) -> []Story { _ = author_id; ret
 list_stories_by_author :: proc(author_id: i64) -> []Story { _ = author_id; return nil }
 list_stories_filtered :: proc(author_id: i64, filter := "all") -> []Story { _ = author_id; _ = filter; return nil }
 list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Story, int) { _ = author_id; _ = filter; return nil, 0 }
-admin_story_counts :: proc() -> (all, drafts, review, scheduled, published: int) { return 0, 0, 0, 0, 0 }
+admin_story_counts :: proc() -> (all, drafts, review, scheduled, published, trash: int) { return 0, 0, 0, 0, 0, 0 }
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) { _ = author_id; return 0, 0, 0, 0, 0, 0 }
 list_pinned_stories :: proc(limit := 5) -> []Story { _ = limit; return nil }
 set_story_pinned :: proc(story_id, actor_id: i64, pinned: bool) -> string { _ = story_id; _ = actor_id; _ = pinned; return "unavailable in wasm" }
@@ -61,7 +61,8 @@ assign_story_editor :: proc(story_id, actor_id, editor_id: i64) -> string { _ = 
 assigned_editor_name :: proc(story_id: i64) -> string { _ = story_id; return "" }
 hide_comment :: proc(comment_id, actor_id: i64) -> string { _ = comment_id; _ = actor_id; return "unavailable in wasm" }
 list_users :: proc() -> []User { return nil }
-list_users_page :: proc(page := 1, per_page := 50, query := "") -> (out: []User, total: int, effective_page: int) { _ = page; _ = per_page; _ = query; return nil, 0, 1 }
+list_users_page :: proc(page := 1, per_page := 50, query := "", role_filter := "") -> (out: []User, total: int, effective_page: int) { _ = page; _ = per_page; _ = query; _ = role_filter; return nil, 0, 1 }
+set_user_disabled :: proc(actor_id, target_id: i64, disabled: bool) -> string { _ = actor_id; _ = target_id; _ = disabled; return "unavailable in wasm" }
 set_user_role :: proc(actor_id, target_id: i64, role: string) -> string { _ = actor_id; _ = target_id; _ = role; return "unavailable in wasm" }
 admin_stats :: proc() -> (users, stories, published, comments: int) { return 0, 0, 0, 0 }
 list_all_stories :: proc() -> []Story { return nil }

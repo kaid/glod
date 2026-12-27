@@ -52,6 +52,11 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			label = app.tr(app.site_locale(), "Scheduled")
 			cls = "status-badge status-scheduled"
 		}
+		is_trash := status_filter == "trash"
+		if is_trash {
+			label = app.tr(app.site_locale(), "In trash")
+			cls = "status-badge status-trash"
+		}
 		assigned := app.assigned_editor_name(s.id)
 		assigned_label := app.tr(app.site_locale(), "Unassigned")
 		if len(assigned) > 0 do assigned_label = fmt.tprintf("%s %s", app.tr(app.site_locale(), "Assigned to"), assigned)
@@ -66,26 +71,28 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			date = app.format_date(s.published_at > 0 ? s.published_at : s.updated_at),
 			edit_href = app.write_path(s.id),
 			view_href = app.story_path(s.id),
-			is_review = s.status == "review",
+			is_trash = is_trash,
+			is_review = !is_trash && s.status == "review",
 			is_pinned = s.pinned_at > 0,
-			can_pin = s.status == "published",
+			can_pin = !is_trash && s.status == "published",
 			assigned_label = assigned_label,
 			assigned_me = s.assigned_editor_id == uid && uid > 0,
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
-	all_count, draft_count, review_count, scheduled_count, published_count := app.admin_story_counts()
-	tabs := make([]Tab, 4)
+	all_count, draft_count, review_count, scheduled_count, published_count, trash_count := app.admin_story_counts()
+	tabs := make([]Tab, 5)
 	Tab_Def :: struct {
 		label: string,
 		key:   string,
 		count: int,
 	}
-	tab_defs := [4]Tab_Def{
+	tab_defs := [5]Tab_Def{
 		{label = app.tr(app.site_locale(), "Drafts"), key = "draft", count = draft_count},
 		{label = app.tr(app.site_locale(), "Review"), key = "review", count = review_count},
 		{label = app.tr(app.site_locale(), "Scheduled"), key = "scheduled", count = scheduled_count},
 		{label = app.tr(app.site_locale(), "Published"), key = "published", count = published_count},
+		{label = app.tr(app.site_locale(), "Trash"), key = "trash", count = trash_count},
 	}
 	for d, i in tab_defs {
 		cls := fmt.tprintf("lib-tab %s", app.tab_item_class(filter_has(status_filter, d.key)))

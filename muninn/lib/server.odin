@@ -143,6 +143,7 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL,
   email TEXT NOT NULL DEFAULT '',
   email_verified INTEGER NOT NULL DEFAULT 0,
+  disabled INTEGER NOT NULL DEFAULT 0,
   notify_email_comments INTEGER NOT NULL DEFAULT 1,
   notify_email_replies INTEGER NOT NULL DEFAULT 1,
   notify_email_mentions INTEGER NOT NULL DEFAULT 1,
@@ -438,7 +439,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 	alter_tag_desc := "ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''"
 	csql_alter_tag_desc, _ := strings.clone_to_cstring(alter_tag_desc, context.allocator)
 	_ = sqlite3_exec(g_db, csql_alter_tag_desc, nil, nil, nil)
-	for alter_sql in ([20]string{
+	for alter_sql in ([21]string{
 		"ALTER TABLE stories ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE story_revisions ADD COLUMN content_json TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE invites ADD COLUMN email TEXT NOT NULL DEFAULT ''",
@@ -452,6 +453,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_slug ON pages(slug);
 		"ALTER TABLE users ADD COLUMN notify_email_replies INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE users ADD COLUMN notify_email_mentions INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE users ADD COLUMN notify_email_editorial INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE media_meta ADD COLUMN uploader_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE stories ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0",

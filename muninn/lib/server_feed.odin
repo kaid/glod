@@ -363,24 +363,26 @@ list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Sto
 	return out[:], total
 }
 
-admin_story_counts :: proc() -> (all, drafts, review, scheduled, published: int) {
+admin_story_counts :: proc() -> (all, drafts, review, scheduled, published, trash: int) {
 	stmt := db_prepare(`SELECT
 		COALESCE(SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'review' THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'scheduled' THEN 1 ELSE 0 END), 0),
-		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END), 0)
+		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'published' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN deleted_at > 0 THEN 1 ELSE 0 END), 0)
 		FROM stories`)
-	if stmt == nil do return 0, 0, 0, 0, 0
+	if stmt == nil do return 0, 0, 0, 0, 0, 0
 	defer _ = sqlite3_finalize(stmt)
 	if sqlite3_step(stmt) == SQLITE_ROW {
 		return int(sqlite3_column_int64(stmt, 0)),
 			int(sqlite3_column_int64(stmt, 1)),
 			int(sqlite3_column_int64(stmt, 2)),
 			int(sqlite3_column_int64(stmt, 3)),
-			int(sqlite3_column_int64(stmt, 4))
+			int(sqlite3_column_int64(stmt, 4)),
+			int(sqlite3_column_int64(stmt, 5))
 	}
-	return 0, 0, 0, 0, 0
+	return 0, 0, 0, 0, 0, 0
 }
 
 story_counts :: proc(author_id: i64) -> (all, drafts, review, scheduled, published, trash: int) {
@@ -417,12 +419,11 @@ story_meta :: proc(id: i64) -> (author_id: i64, status: string, deleted: bool, o
 }
 
 trash_story :: proc(id, author_id: i64) -> string {
-	owner, status, deleted, ok := story_meta(id)
+	owner, _, deleted, ok := story_meta(id)
 	if !ok do return "Story not found."
 	if !can_edit_story(author_id, id) do return "You can only edit your own stories."
 	if deleted do return "Story is already in trash."
-	if status == "published" do return "Unpublish the story before moving it to trash."
-	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1, scheduled_at = 0, pre_schedule_status = 'draft' WHERE id = ?2 AND deleted_at = 0")
+	stmt := db_prepare("UPDATE stories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at = 0")
 	if stmt == nil do return "Database error."
 	defer _ = sqlite3_finalize(stmt)
 	now := now_unix()

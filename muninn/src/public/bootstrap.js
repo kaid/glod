@@ -53,3 +53,59 @@
     observer.observe(document.documentElement || document, { childList: true, subtree: true });
   }
 })();
+
+/* Preserve the workspace sidebar scroll position across full and soft navigations. */
+(function () {
+  'use strict';
+  var KEY = 'huginn-admin-nav-scroll';
+  var storedTop = 0;
+  try {
+    var initial = window.sessionStorage.getItem(KEY);
+    if (initial !== null) storedTop = parseInt(initial, 10) || 0;
+  } catch (err) {}
+  var currentNav = null;
+  var restoring = false;
+  function nav() { return document.querySelector('.admin-nav'); }
+  function persist() {
+    try { window.sessionStorage.setItem(KEY, String(storedTop)); } catch (err) {}
+  }
+  function bindNav() {
+    var n = nav();
+    if (!n || n === currentNav) return;
+    currentNav = n;
+    if (storedTop <= 0) return;
+    restoring = true;
+    var apply = function () {
+      if (currentNav !== n) return;
+      var max = Math.max(0, n.scrollHeight - n.clientHeight);
+      n.scrollTop = Math.min(storedTop, max);
+    };
+    apply();
+    requestAnimationFrame(apply);
+    setTimeout(apply, 80);
+    setTimeout(function () { apply(); restoring = false; }, 260);
+  }
+  document.addEventListener('scroll', function (ev) {
+    var t = ev.target;
+    if (!t || !t.classList || !t.classList.contains('admin-nav')) return;
+    if (t !== currentNav || restoring) return;
+    storedTop = t.scrollTop || 0;
+    persist();
+  }, true);
+  window.addEventListener('pagehide', function () {
+    var n = nav();
+    if (n && !restoring) {
+      storedTop = n.scrollTop || 0;
+      persist();
+    }
+  });
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(bindNav).observe(document.documentElement || document, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindNav);
+  else bindNav();
+  window.addEventListener('huginn:navigate', function () {
+    setTimeout(bindNav, 0);
+    setTimeout(bindNav, 100);
+  });
+})();

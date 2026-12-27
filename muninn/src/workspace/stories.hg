@@ -289,6 +289,8 @@ import app "muninn:lib"
 				<Button label={tr(ctx, "Approve selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_approve" />
 				<Button label={tr(ctx, "Request changes")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_request_changes" />
 				<Button label={tr(ctx, "Assign to me")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_assign_me" />
+				<Button label={tr(ctx, "Delete selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_trash" />
+				<Button label={tr(ctx, "Restore selected")} variant="ghost" size="sm" extra_class="stories-bulk-btn story-btn" type="submit" name="intent" value="bulk_restore" />
 			</div>
 		</form>
 		{#if ctx.empty}
@@ -307,43 +309,63 @@ import app "muninn:lib"
 							<span class="story-assigned">{item.assigned_label}</span>
 							<span class="story-presence" data-presence-story={item.id_raw}></span>
 						</div>
-						<a class="story-title-link" href={item.edit_href}><h2 class="admin-story-title">{item.title}</h2></a>
+						{#if item.is_trash}
+							<h2 class="admin-story-title is-muted">{item.title}</h2>
+						{:else}
+							<a class="story-title-link" href={item.edit_href}><h2 class="admin-story-title">{item.title}</h2></a>
+						{/if}
 						<p class="stories-excerpt story-excerpt">{item.excerpt}</p>
 					</div>
 					<div class="story-actions">
 						<Dropdown label={tr(ctx, "Actions")} extra_class="story-actions-menu" trigger_class="story-actions-trigger" menu_class="story-actions-dropdown">
-							{#if item.is_review}
+							{#if item.is_trash}
 								<form class="story-menu-form" method="POST" action="/workspace/stories">
-									<input type="hidden" name="story_id" value={item.id_raw} />
-									<input type="hidden" name="intent" value="approve" />
+									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label={tr(ctx, "Approve")} variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
+									<input type="hidden" name="intent" value="restore" />
+									<Button label={tr(ctx, "Restore")} variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
 								</form>
+								<Button label={tr(ctx, "Delete forever")} variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="button" data-dialog-open="delete-dialog" data-confirm-id={item.id_raw} />
+							{:else}
+								{#if item.is_review}
+									<form class="story-menu-form" method="POST" action="/workspace/stories">
+										<input type="hidden" name="story_id" value={item.id_raw} />
+										<input type="hidden" name="intent" value="approve" />
+										<input type="hidden" name="return_href" value={ctx.current_href} />
+										<Button label={tr(ctx, "Approve")} variant="menu" size="menu" extra_class="story-menu-item story-menu-primary" type="submit" />
+									</form>
+									<form class="story-menu-form" method="POST" action="/workspace/stories">
+										<input type="hidden" name="story_id" value={item.id_raw} />
+										<input type="hidden" name="intent" value="request_changes" />
+										<input type="hidden" name="return_href" value={ctx.current_href} />
+										<Button label={tr(ctx, "Request changes")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									</form>
+								{/if}
+								{#if !item.assigned_me}
+									<form class="story-menu-form" method="POST" action="/workspace/stories">
+										<input type="hidden" name="story_id" value={item.id_raw} />
+										<input type="hidden" name="intent" value="assign_me" />
+										<input type="hidden" name="return_href" value={ctx.current_href} />
+										<Button label={tr(ctx, "Assign to me")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									</form>
+								{/if}
+								{#if item.can_pin}
+									<form class="story-menu-form" method="POST" action="/workspace/stories">
+										<input type="hidden" name="story_id" value={item.id_raw} />
+										<input type="hidden" name="return_href" value={ctx.current_href} />
+										<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
+										<Button label={tr(ctx, item.is_pinned ? "Unpin from home" : "Pin to home")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									</form>
+								{/if}
+								<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
+								<Button label={tr(ctx, "View")} href={item.view_href} variant="menu" size="menu" extra_class="story-menu-item" />
 								<form class="story-menu-form" method="POST" action="/workspace/stories">
-									<input type="hidden" name="story_id" value={item.id_raw} />
-									<input type="hidden" name="intent" value="request_changes" />
+									<input type="hidden" name="id" value={item.id_raw} />
 									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label={tr(ctx, "Request changes")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
+									<input type="hidden" name="intent" value="trash" />
+									<Button label={tr(ctx, "Delete")} variant="menu-danger" size="menu" extra_class="story-menu-item story-menu-danger" type="submit" />
 								</form>
 							{/if}
-							{#if !item.assigned_me}
-								<form class="story-menu-form" method="POST" action="/workspace/stories">
-									<input type="hidden" name="story_id" value={item.id_raw} />
-									<input type="hidden" name="intent" value="assign_me" />
-									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<Button label={tr(ctx, "Assign to me")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
-								</form>
-							{/if}
-							{#if item.can_pin}
-								<form class="story-menu-form" method="POST" action="/workspace/stories">
-									<input type="hidden" name="story_id" value={item.id_raw} />
-									<input type="hidden" name="return_href" value={ctx.current_href} />
-									<input type="hidden" name="intent" value={item.is_pinned ? "unpin" : "pin"} />
-									<Button label={tr(ctx, item.is_pinned ? "Unpin from home" : "Pin to home")} variant="menu" size="menu" extra_class="story-menu-item" type="submit" />
-								</form>
-							{/if}
-							<Button label={tr(ctx, "Edit")} href={item.edit_href} variant="menu" size="menu" extra_class="story-menu-item" />
-							<Button label={tr(ctx, "View")} href={item.view_href} variant="menu" size="menu" extra_class="story-menu-item" />
 						</Dropdown>
 					</div>
 				</article>
@@ -352,6 +374,17 @@ import app "muninn:lib"
 		{#if ctx.has_prev || ctx.has_next}
 			<Pagination prev_href={ctx.prev_href} next_href={ctx.next_href} label={ctx.page_label} has_prev={ctx.has_prev} has_next={ctx.has_next} extra_class="mt-6" />
 		{/if}
+		<Dialog id="delete-dialog" title={tr(ctx, "Delete forever?")} close_label={tr(ctx, "Close delete dialog")}>
+			<p class="confirm-copy">{tr(ctx, "This permanently removes the story, its responses, claps, and tags. This cannot be undone.")}</p>
+			<form slot="footer" method="POST" action="/workspace/stories" class="confirm-actions">
+				<input type="hidden" name="id" value="" data-confirm-id="1" />
+				<input type="hidden" name="filter" value="trash" />
+				<input type="hidden" name="return_href" value={ctx.current_href} />
+				<input type="hidden" name="intent" value="purge" />
+				<Button label={tr(ctx, "Cancel")} variant="ghost" size="sm" type="button" data-dialog-close="1" />
+				<Button label={tr(ctx, "Delete forever")} variant="destructive" size="sm" type="submit" />
+			</form>
+		</Dialog>
 			</div>
 		{/if}
 	</div>

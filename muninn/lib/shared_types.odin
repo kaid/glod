@@ -141,7 +141,7 @@ notifications_href :: proc(filter, q: string, page: int) -> string {
 }
 
 
-collaboration_href :: proc(q: string, page: int) -> string {
+collaboration_href :: proc(q: string, page: int, role := "") -> string {
 	b := strings.builder_make()
 	strings.write_string(&b, "/workspace/settings/collaboration")
 	sep := false
@@ -157,6 +157,7 @@ collaboration_href :: proc(q: string, page: int) -> string {
 		sep^ = true
 	}
 	if len(q) > 0 do add(&b, &sep, "q", q)
+	if len(role) > 0 do add(&b, &sep, "role", role)
 	if page > 1 do add(&b, &sep, "page", fmt.tprintf("%d", page))
 	return strings.to_string(b)
 }
@@ -301,6 +302,7 @@ User :: struct {
 	created_at:     i64,
 	email:          string,
 	email_verified: bool,
+	disabled:       bool,
 }
 
 Story :: struct {
@@ -647,3 +649,9 @@ tags_input_value :: proc(tags: []Tag_Ref) -> string {
 	return strings.to_string(b)
 }
 
+
+admin_bulk_done_href :: proc(return_href: string, count: int) -> string {
+	base := strings.trim_space(return_href)
+	if len(base) == 0 do base = "/workspace/settings/collaboration"
+	return admin_append_query(base, fmt.tprintf("bulk=done&count=%d", count))
+}

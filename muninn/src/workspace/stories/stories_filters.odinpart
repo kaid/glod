@@ -76,6 +76,7 @@ my_sort_label :: proc(sort: string) -> string {
 valid_admin_status :: proc(raw: string) -> string {
 	seen: [4]bool
 	order := [4]string{"draft", "review", "scheduled", "published"}
+	saw_trash := false
 	for part in strings.split(raw, ",", context.temp_allocator) {
 		t := strings.to_lower(strings.trim_space(part), context.temp_allocator)
 		switch t {
@@ -83,8 +84,10 @@ valid_admin_status :: proc(raw: string) -> string {
 		case "review": seen[1] = true
 		case "scheduled": seen[2] = true
 		case "published": seen[3] = true
+		case "trash", "deleted": saw_trash = true
 		}
 	}
+	if saw_trash do return "trash"
 	b := strings.builder_make()
 	for k, i in order {
 		if !seen[i] do continue
@@ -95,6 +98,7 @@ valid_admin_status :: proc(raw: string) -> string {
 }
 
 admin_status_label :: proc(status: string) -> string {
+	if status == "trash" || status == "deleted" do return app.tr(app.site_locale(), "In trash")
 	if len(status) == 0 do return app.tr(app.site_locale(), "All statuses")
 	b := strings.builder_make()
 	keys := [4]string{"draft", "review", "scheduled", "published"}

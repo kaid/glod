@@ -128,7 +128,7 @@ stories_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Fo
 		values[1] = server.Form_Value{name = "filter", value = filter}
 		return server.Form_Result{status = 400, message = err, values = values}
 	}
-	if intent == "purge" && len(app.trim(return_href)) > 0 {
+	if (intent == "purge" || intent == "trash" || intent == "restore") && len(app.trim(return_href)) > 0 {
 		return server.Form_Result{redirect = app.stories_return_redirect(return_href, app.me_filter_href(filter), "updated=1")}
 	}
 	return server.Form_Result{redirect = app.me_filter_href(filter)}

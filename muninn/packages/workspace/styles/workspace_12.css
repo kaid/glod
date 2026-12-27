@@ -510,3 +510,7 @@ textarea.editor-module-input { height: auto; min-height: 64px; padding: 7px 8px;
 .editor-field-popover.is-single .editor-field-popover-label { display: none; }
 .editor-field-popover.is-single .link-input { width: 230px; max-width: calc(100vw - 190px); }
 .editor-field-popover.is-single .editor-field-popover-actions { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; }
+
+.users-role-scope { margin-top: 10px; }
+.user-row .status-disabled { flex: 0 0 auto; border: 1px solid #b3261e; background: #fbe9e5; color: #b3261e; padding: 1px 6px; font-family: var(--admin-mono); font-size: 9px; line-height: 1.4; text-transform: uppercase; }
+.users-bulk-form { margin: 10px 0 4px; }

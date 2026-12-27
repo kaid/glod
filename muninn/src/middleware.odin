@@ -50,7 +50,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	session_span := telemetry.begin_child_named("auth.session")
 	if uid_raw, ok := server.session_store_get(req, app.SESSION_COOKIE); ok && len(uid_raw) > 0 {
 		if uid, iok := app.parse_i64(uid_raw); iok {
-			if user, uok := app.find_user_by_id(uid); uok {
+			if user, uok := app.find_user_by_id(uid); uok && !user.disabled {
 				server.set_local(req, "uid", app.i64_string(user.id))
 				server.set_local(req, "username", user.username)
 				server.set_local(req, "display_name", user.display_name)

@@ -1,6 +1,13 @@
 <script lang="odin">
 import app "muninn:lib"
 
+Role_Tab :: struct {
+	key:   string,
+	label: string,
+	href:  string,
+	class: string,
+}
+
 User_Item :: struct {
 	id_raw:       string,
 	sheet_id:     string,
@@ -12,6 +19,7 @@ User_Item :: struct {
 	role_desc:    string,
 	created_text: string,
 	meta_text:    string,
+	disabled:     bool,
 }
 
 Invite_Item :: struct {
@@ -44,6 +52,10 @@ State :: struct {
 	reg_mode_label: string,
 	registration_open: bool,
 	count_text: string,
+	role_filter: string,
+	role_tabs: []Role_Tab,
+	clear_search_href: string,
+	current_href: string,
 }
 
 Props :: struct {
@@ -61,6 +73,10 @@ Props :: struct {
 	flash_text: string,
 	reg_mode_label: string,
 	registration_open: bool,
+	role_filter: string,
+	role_tabs: []Role_Tab,
+	clear_search_href: string,
+	current_href: string,
 }
 
 role_description :: proc(role: string, loc: string) -> string {
@@ -77,9 +93,11 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	loc := hg.load_local(req, "locale")
 	if len(loc) == 0 do loc = app.site_locale()
 	q := app.trim(hg.load_query(req, "q"))
+	role_filter := strings.to_lower(strings.trim_space(hg.load_query(req, "role")))
+	if role_filter != "admin" && role_filter != "editor" && role_filter != "author" && role_filter != "disabled" do role_filter = ""
 	page := int(app.parse_i64_or_zero(hg.load_query(req, "page")))
 	if page < 1 do page = 1
-	users, total_users, cur_page := app.list_users_page(page, 50, q)
+	users, total_users, cur_page := app.list_users_page(page, 50, q, role_filter)
 	items := make([]User_Item, len(users))
 	for u, i in users {
 		cls := "role-badge role-author"
@@ -97,6 +115,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			role_desc = role_description(u.role, loc),
 			created_text = app.format_date(u.created_at),
 			meta_text = fmt.tprintf("@%s · %s %s", u.username, app.tr(loc, "Joined"), app.format_date(u.created_at)),
+			disabled = u.disabled,
 		}
 	}
 	inv_rows := app.list_invites()
@@ -125,17 +144,36 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	if app.registration_mode() == "invite" do mode_label = app.tr(loc, "Invite only")
 	else if app.registration_mode() == "closed" do mode_label = app.tr(loc, "Closed")
 	flash := ""
-	if hg.load_query(req, "invite_created") == "1" do flash = app.tr(loc, "Invitation sent. The invite link is shown below as a fallback.")
+	if hg.load_query(req, "bulk") == "done" {
+		n := int(app.parse_i64_or_zero(hg.load_query(req, "count")))
+		flash = fmt.tprintf(app.tr(loc, "Updated %d selected members."), n)
+	} else if hg.load_query(req, "invite_created") == "1" do flash = app.tr(loc, "Invitation sent. The invite link is shown below as a fallback.")
 	else if hg.load_query(req, "invite_resent") == "1" do flash = app.tr(loc, "Invitation resent with a fresh single-use link.")
 	else if hg.load_query(req, "invite_revoked") == "1" do flash = app.tr(loc, "Invite revoked.")
 	pages := (total_users + 49) / 50
 	if pages < 1 do pages = 1
 	page_label := app.normalize_locale(loc) == "zh-CN" ? fmt.tprintf("第 %d / %d 页", cur_page, pages) : fmt.tprintf("Page %d of %d", cur_page, pages)
 	count_text := app.normalize_locale(loc) == "zh-CN" ? fmt.tprintf("%d 位成员", total_users) : fmt.tprintf("%d team member%s", total_users, total_users == 1 ? "" : "s")
+	role_tabs := make([]Role_Tab, 5)
+	Role_Def :: struct { key: string, label: string }
+	role_defs := [5]Role_Def{
+		{key = "", label = app.tr(loc, "All")},
+		{key = "admin", label = app.tr(loc, "Admin")},
+		{key = "editor", label = app.tr(loc, "Editor")},
+		{key = "author", label = app.tr(loc, "Author")},
+		{key = "disabled", label = app.tr(loc, "Disabled")},
+	}
+	for d, i in role_defs {
+		cls := "stories-scope-link"
+		if d.key == role_filter do cls = "stories-scope-link is-active"
+		role_tabs[i] = Role_Tab{key = d.key, label = d.label, href = app.collaboration_href(q, 1, d.key), class = cls}
+	}
 	return Props{
 		items = items, invites = invites, q = q, page = cur_page, page_label = page_label,
-		prev_href = app.collaboration_href(q, cur_page - 1),
-		next_href = app.collaboration_href(q, cur_page + 1),
+		role_filter = role_filter, role_tabs = role_tabs, clear_search_href = app.collaboration_href("", 1, role_filter),
+		current_href = app.collaboration_href(q, cur_page, role_filter),
+		prev_href = app.collaboration_href(q, cur_page - 1, role_filter),
+		next_href = app.collaboration_href(q, cur_page + 1, role_filter),
 		has_prev = cur_page > 1, has_next = cur_page < pages, count_text = count_text,
 		error = hg.load_form_error(req), flash_text = flash, reg_mode_label = mode_label, registration_open = app.registration_mode() != "closed",
 	}, ""
@@ -161,6 +199,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.reg_mode_label = props.reg_mode_label
 	ctx.registration_open = props.registration_open
 	ctx.count_text = props.count_text
+	ctx.role_filter = props.role_filter
+	ctx.role_tabs = props.role_tabs
+	ctx.clear_search_href = props.clear_search_href
+	ctx.current_href = props.current_href
 }
 
 @(form_action)
@@ -203,11 +245,58 @@ admin_users_action :: proc(req: ^server.Request, res: ^server.Response) -> serve
 		if len(rerr) > 0 do return server.Form_Result{status = 400, message = rerr}
 		return server.Form_Result{redirect = "/workspace/settings/collaboration?invite_revoked=1"}
 	}
+	if len(intent) >= 5 && intent[:5] == "bulk_" {
+		ids_raw := hg.form_get(&fd, "user_ids")
+		if len(app.trim(ids_raw)) == 0 do return server.Form_Result{status = 400, message = "Select at least one member."}
+		count := 0
+		first_err := ""
+		i := 0
+		for i <= len(ids_raw) && count < 100 {
+			j := i
+			for j < len(ids_raw) && ids_raw[j] != ',' do j += 1
+			part := app.trim(ids_raw[i:j])
+			if len(part) > 0 {
+				sid, sok := app.parse_i64(part)
+				if sok && sid > 0 {
+					berr := ""
+					switch intent {
+					case "bulk_role_author": berr = app.set_user_role(uid, sid, "author")
+					case "bulk_role_editor": berr = app.set_user_role(uid, sid, "editor")
+					case "bulk_role_admin": berr = app.set_user_role(uid, sid, "admin")
+					case "bulk_disable": berr = app.set_user_disabled(uid, sid, true)
+					case "bulk_enable": berr = app.set_user_disabled(uid, sid, false)
+					case: berr = "Unknown bulk action."
+					}
+					if len(berr) > 0 {
+						if len(first_err) == 0 do first_err = berr
+					} else {
+						count += 1
+					}
+				}
+			}
+			if j >= len(ids_raw) do break
+			i = j + 1
+		}
+		if count == 0 {
+			msg := first_err
+			if len(msg) == 0 do msg = "No members were updated."
+			return server.Form_Result{status = 400, message = msg}
+		}
+		ret := hg.form_get(&fd, "return_href")
+		if len(app.trim(ret)) == 0 do ret = "/workspace/settings/collaboration"
+		return server.Form_Result{redirect = app.admin_bulk_done_href(ret, count)}
+	}
 	target_id, tok := app.parse_i64(hg.form_get(&fd, "user_id"))
 	if !tok || target_id <= 0 do return server.Form_Result{status = 400, message = "User not found."}
 	back_q := app.trim(hg.form_get(&fd, "q"))
 	back_page := int(app.parse_i64_or_zero(hg.form_get(&fd, "page")))
-	back_href := app.collaboration_href(back_q, back_page)
+	back_role := app.trim(hg.form_get(&fd, "return_role"))
+	back_href := app.collaboration_href(back_q, back_page, back_role)
+	if intent == "disable_user" || intent == "enable_user" {
+		derr := app.set_user_disabled(uid, target_id, intent == "disable_user")
+		if len(derr) > 0 do return server.Form_Result{status = 400, message = derr}
+		return server.Form_Result{redirect = back_href}
+	}
 	if intent == "reset_password" {
 		new_password := hg.form_get(&fd, "new_password")
 		rerr := app.admin_reset_password(uid, target_id, new_password)
@@ -232,6 +321,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<h1 class="admin-title">{tr(ctx, "Staff & roles")}</h1>
 			<p class="admin-sub">{tr(ctx, "Decide who writes, who edits, and who can configure this publication.")}</p>
 		</header>
+		{#if len(ctx.flash_text) > 0}
+			<div class="invite-flash">{ctx.flash_text}</div>
+		{/if}
 		{#if len(ctx.error) > 0}
 			<div class="admin-error" role="alert">{ctx.error}</div>
 		{/if}
@@ -261,16 +353,37 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<h2 class="staff-card-title">{tr(ctx, "Team members")}</h2>
 				<span class="staff-card-count">{ctx.count_text}</span>
 			</div>
+			<div class="stories-scope users-role-scope" role="tablist" aria-label={tr(ctx, "Filter by role")}>
+				{#each ctx.role_tabs as tab}
+					<a class={tab.class} href={tab.href} role="tab" aria-selected={tab.key == ctx.role_filter ? "true" : "false"}>{tab.label}</a>
+				{/each}
+			</div>
 			<div class="users-toolbar">
 				<form class="users-search-form" method="GET" action="/workspace/settings/collaboration">
+					{#if len(ctx.role_filter) > 0}
+						<input type="hidden" name="return_role" value={ctx.role_filter} />
+					{/if}
 					<Input id="users-search" name="q" value={ctx.q} placeholder={tr(ctx, "Search username or display name…")} aria_label={tr(ctx, "Search users")} extra_class="users-search-input" />
 					<Button label={tr(ctx, "Search")} variant="ghost" size="sm" type="submit" extra_class="role-btn" />
 					{#if len(ctx.q) > 0}
-						<a class="users-search-clear" href="/workspace/settings/collaboration">{tr(ctx, "Clear")}</a>
+						<a class="users-search-clear" href={ctx.clear_search_href}>{tr(ctx, "Clear")}</a>
 					{/if}
 				</form>
 				<span class="users-page-count">{ctx.page_label}</span>
 			</div>
+			<form class="bulk-form users-bulk-form" method="POST" action="/workspace/settings/collaboration" data-bulk-form="1" data-bulk-noun="member" data-bulk-plural="members">
+				<input type="hidden" name="user_ids" value="" data-bulk-ids="1" />
+				<input type="hidden" name="return_href" value={ctx.current_href} />
+				<div class="bulk-toolbar">
+					<Checkbox extra_class="bulk-select-all" label={tr(ctx, "Select all")} data-select-all="1" />
+					<span class="bulk-count" data-bulk-count="1">{tr(ctx, "0 selected")}</span>
+					<Button label={tr(ctx, "Set author")} variant="ghost" size="sm" extra_class="stories-bulk-btn" type="submit" name="intent" value="bulk_role_author" />
+					<Button label={tr(ctx, "Set editor")} variant="ghost" size="sm" extra_class="stories-bulk-btn" type="submit" name="intent" value="bulk_role_editor" />
+					<Button label={tr(ctx, "Set admin")} variant="ghost" size="sm" extra_class="stories-bulk-btn" type="submit" name="intent" value="bulk_role_admin" />
+					<Button label={tr(ctx, "Disable")} variant="ghost" size="sm" extra_class="stories-bulk-btn" type="submit" name="intent" value="bulk_disable" />
+					<Button label={tr(ctx, "Enable")} variant="ghost" size="sm" extra_class="stories-bulk-btn" type="submit" name="intent" value="bulk_enable" />
+				</div>
+			</form>
 			<div class="user-list">
 				{#if len(ctx.items) == 0}
 					<p class="admin-empty">{tr(ctx, "No users match this search.")}</p>
@@ -278,11 +391,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				{#each ctx.items as item (item.id_raw)}
 					<div class="user-entry">
 					<article class="user-row">
+						<Checkbox extra_class="stories-select" value={item.id_raw} data-bulk-select="1" aria_label={tr(ctx, "Select member")} />
 						<span class="user-avatar">{item.initial}</span>
 						<div class="user-main">
 							<h2 class="user-name">{item.display_name}</h2>
 							<p class="user-meta">{item.meta_text}</p>
 						</div>
+						{#if item.disabled}
+							<span class="status-badge status-disabled">{tr(ctx, "Disabled")}</span>
+						{/if}
 						<span class={item.role_class}>{item.role}</span>
 						<Button label={tr(ctx, "Manage")} variant="ghost" size="sm" extra_class="user-manage-btn" type="button" data-dialog-open={item.sheet_id} />
 					</article>
@@ -302,11 +419,29 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="q" value={ctx.q} />
 								<input type="hidden" name="page" value={ctx.page_raw} />
+								<input type="hidden" name="return_role" value={ctx.role_filter} />
 								<Button label={tr(ctx, "Author")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="author" />
 								<Button label={tr(ctx, "Editor")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="editor" />
 								<Button label={tr(ctx, "Admin")} variant="ghost" size="sm" extra_class="role-btn" type="submit" name="role" value="admin" />
 							</form>
 							<p class="user-sheet-hint">{tr(ctx, "The last remaining admin cannot be demoted.")}</p>
+						</section>
+						<section class="user-sheet-section">
+							<h3 class="user-sheet-title">{tr(ctx, "Account status")}</h3>
+							<p class="user-sheet-desc">{tr(ctx, "Disabled accounts cannot sign in until re-enabled.")}</p>
+							<form class="role-form" method="POST" action="/workspace/settings/collaboration">
+								<input type="hidden" name="user_id" value={item.id_raw} />
+								<input type="hidden" name="q" value={ctx.q} />
+								<input type="hidden" name="page" value={ctx.page_raw} />
+								<input type="hidden" name="return_role" value={ctx.role_filter} />
+								{#if item.disabled}
+									<input type="hidden" name="intent" value="enable_user" />
+									<Button label={tr(ctx, "Enable")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
+								{:else}
+									<input type="hidden" name="intent" value="disable_user" />
+									<Button label={tr(ctx, "Disable")} variant="destructive" size="sm" extra_class="role-btn" type="submit" />
+								{/if}
+							</form>
 						</section>
 						<section class="user-sheet-section">
 							<h3 class="user-sheet-title">{tr(ctx, "Reset password")}</h3>
@@ -315,6 +450,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 								<input type="hidden" name="user_id" value={item.id_raw} />
 								<input type="hidden" name="q" value={ctx.q} />
 								<input type="hidden" name="page" value={ctx.page_raw} />
+								<input type="hidden" name="return_role" value={ctx.role_filter} />
 								<input type="hidden" name="intent" value="reset_password" />
 								<Input extra_class="reset-input" type="password" name="new_password" placeholder={tr(ctx, "New password (min 8)")} autocomplete="new-password" required="true" />
 								<Button label={tr(ctx, "Reset password")} variant="ghost" size="sm" extra_class="role-btn" type="submit" />
@@ -334,9 +470,6 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				<h2 class="staff-card-title">{tr(ctx, "Invites & registration")}</h2>
 				<span class="staff-card-count">{tr(ctx, "Registration mode:")} <span>{ctx.reg_mode_label}</span></span>
 			</div>
-			{#if len(ctx.flash_text) > 0}
-				<div class="invite-flash">{ctx.flash_text}</div>
-			{/if}
 			<p class="permission-foot">{tr(ctx, "Set who can join under General settings, then invite people by email. Each invite link works once and expires after 7 days.")}</p>
 			<form class="invite-create-form" method="POST" action="/workspace/settings/collaboration">
 				<input type="hidden" name="intent" value="create_invite" />

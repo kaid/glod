@@ -65,6 +65,7 @@ State :: struct {
 	active_nav:      Active_Nav,
 	workspace_css:   string,
 	ext_nav:         []app.Workspace_Nav_Item,
+	has_ext_nav:     bool,
 	ext_scripts:     []app.Extension_Script,
 }
 
@@ -75,18 +76,21 @@ Props :: struct {
 	is_staff:     bool,
 	is_admin:     bool,
 	ext_nav:      []app.Workspace_Nav_Item,
+	has_ext_nav:  bool,
 	ext_scripts:  []app.Extension_Script,
 }
 
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	role := hg.load_local(req, "role")
+	ext_nav := app.workspace_extension_nav(role, req.path)
 	return Props{
 		path = req.path,
 		display_name = hg.load_local(req, "display_name"),
 		role = role,
 		is_staff = app.is_staff_role(role),
 		is_admin = app.is_admin_role(role),
-		ext_nav = app.workspace_extension_nav(role, req.path),
+		ext_nav = ext_nav,
+		has_ext_nav = len(ext_nav) > 0,
 		ext_scripts = app.workspace_extension_scripts(),
 	}, ""
 }
@@ -107,6 +111,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.active_nav = active_nav_for(props.path)
 	ctx.workspace_css = app.theme_asset_url("/theme-packages/workspace.css")
 	ctx.ext_nav = props.ext_nav
+	ctx.has_ext_nav = props.has_ext_nav
 	ctx.ext_scripts = props.ext_scripts
 }
 </script>
@@ -146,9 +151,14 @@ setup :: proc(ctx: ^State, props: Props) {
 					<a class={nav_class(ctx.active_nav, .Audit)} href="/workspace/audit" data-ui-id="nav.audit"><Icon name="history" size="sm" /><span>{tr(ctx, "Audit log")}</span></a>
 				</div>
 				{/if}
-				{#each ctx.ext_nav as item}
-					<a class={item.class} href={item.href} data-ui-id={item.ui_id}><Icon name={item.icon} size="sm" /><span>{item.label}</span></a>
-				{/each}
+				{#if ctx.has_ext_nav}
+				<div class="admin-nav-group">
+					<h2 class="admin-nav-heading">{tr(ctx, "Extensions")} <span>{tr(ctx, "/ EXTENSIONS")}</span></h2>
+					{#each ctx.ext_nav as item}
+						<a class={item.class} href={item.href} data-ui-id={item.ui_id}><Icon name={item.icon} size="sm" /><span>{item.label}</span></a>
+					{/each}
+				</div>
+				{/if}
 			</nav>
 			<div class="admin-sidebar-footer">
 				<div class="admin-site-state">

@@ -107,6 +107,11 @@ login_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form
 	username := app.trim(hg.form_get(&fd, "username"))
 	password := hg.form_get(&fd, "password")
 	if app.login_rate_limited(username) do return server.Form_Result{status = 429, message = app.tr(app.site_locale(), "Too many sign-in attempts. Try again shortly.")}
+	if existing, exists := app.find_user_by_username(username); exists && existing.disabled {
+		values := make([]server.Form_Value, 1)
+		values[0] = server.Form_Value{name = "username", value = username}
+		return server.Form_Result{status = 400, message = app.tr(app.site_locale(), "This account has been disabled."), values = values}
+	}
 	user, ok := app.authenticate(username, password)
 	if !ok {
 		values := make([]server.Form_Value, 1)

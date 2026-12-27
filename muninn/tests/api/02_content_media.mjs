@@ -331,8 +331,13 @@
 	let meTrashAfter = await (await fetch(base + '/workspace/stories?scope=mine&filter=trash', { headers: { Cookie: ada } })).text();
 	assert(!meTrashAfter.includes('Trash Me'));
 	let publishedTrash = await postForm('/workspace/stories', { id: String(storyId), filter: 'published', intent: 'trash' }, ada);
-	assert.equal(publishedTrash.status, 400, 'published stories must be unpublished first');
-	assert.match(publishedTrash.text, /Unpublish the story before moving it to trash/);
+	assert.equal(publishedTrash.status, 303, 'published stories can be soft-deleted');
+	let trashedPublic = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
+	assert(trashedPublic.includes('Story not found'), 'soft-deleted published story is hidden from readers');
+	let restoredPublished = await postForm('/workspace/stories', { id: String(storyId), filter: 'trash', intent: 'restore' }, ada);
+	assert.equal(restoredPublished.status, 303, 'soft-deleted published story can be restored');
+	let restoredPublic = await (await fetch(base + `/story/${storyId}`, { headers: { Cookie: ada } })).text();
+	assert(restoredPublic.includes('Safe Title'), 'restored published story is visible again');
 
 	// ---- Nested comment replies ----
 	let rootId = Number(/<article[^>]*id="(\d+)"/.exec(commented)?.[1] || 0);

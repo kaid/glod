@@ -112,7 +112,6 @@
   flex-direction: column;
 }
 .admin-nav > * { flex: 0 0 auto; }
-.admin-nav > .admin-nav-group + .admin-nav-link { margin-top: 22px; }
 @utility admin-settings-actions {
   display: flex;
   align-items: center;

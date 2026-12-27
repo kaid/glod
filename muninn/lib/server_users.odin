@@ -16,7 +16,7 @@ find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 	defer telemetry.span_end(span)
 	if id <= 0 do return {}, false
 	telemetry_annotate_id("user", id)
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE id = ?1")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified, disabled FROM users WHERE id = ?1")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	_ = sqlite3_bind_int64(stmt, 1, id)
@@ -31,12 +31,13 @@ find_user_by_id :: proc(id: i64) -> (u: User, ok: bool) {
 		role = stmt_col_text(stmt, 6),
 		email = stmt_col_text(stmt, 7),
 		email_verified = sqlite3_column_int64(stmt, 8) != 0,
+		disabled = sqlite3_column_int64(stmt, 9) != 0,
 	}, true
 }
 
 find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 	if len(username) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE username = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified, disabled FROM users WHERE username = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, username)
@@ -51,13 +52,14 @@ find_user_by_username :: proc(username: string) -> (u: User, ok: bool) {
 		role = stmt_col_text(stmt, 6),
 		email = stmt_col_text(stmt, 7),
 		email_verified = sqlite3_column_int64(stmt, 8) != 0,
+		disabled = sqlite3_column_int64(stmt, 9) != 0,
 	}, true
 }
 
 find_user_by_email :: proc(email: string) -> (u: User, ok: bool) {
 	addr := strings.to_lower(strings.trim_space(email), context.allocator)
 	if len(addr) == 0 do return {}, false
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE email = ?1 COLLATE NOCASE")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified, disabled FROM users WHERE email = ?1 COLLATE NOCASE")
 	if stmt == nil do return {}, false
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, addr)
@@ -72,6 +74,7 @@ find_user_by_email :: proc(email: string) -> (u: User, ok: bool) {
 		role = stmt_col_text(stmt, 6),
 		email = stmt_col_text(stmt, 7),
 		email_verified = sqlite3_column_int64(stmt, 8) != 0,
+		disabled = sqlite3_column_int64(stmt, 9) != 0,
 	}, true
 }
 
@@ -134,6 +137,7 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 	defer _ = sqlite3_finalize(stmt)
 	stmt_bind_text(stmt, 1, uname)
 	if sqlite3_step(stmt) != SQLITE_ROW do return {}, false
+	if sqlite3_column_int64(stmt, 10) != 0 do return {}, false
 	record := stmt_col_text(stmt, 7)
 	if !verify_password(password, record) do return {}, false
 	if password_needs_rehash(record) {
@@ -154,12 +158,13 @@ authenticate :: proc(username, password: string) -> (u: User, ok: bool) {
 		role = stmt_col_text(stmt, 6),
 		email = stmt_col_text(stmt, 8),
 		email_verified = sqlite3_column_int64(stmt, 9) != 0,
+		disabled = sqlite3_column_int64(stmt, 10) != 0,
 	}, true
 }
 
 list_users :: proc() -> []User {
 	out := make([dynamic]User, 0, 16)
-	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users ORDER BY created_at ASC, id ASC")
+	stmt := db_prepare("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified, disabled FROM users ORDER BY created_at ASC, id ASC")
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
 	for sqlite3_step(stmt) == SQLITE_ROW {
@@ -178,17 +183,31 @@ list_users :: proc() -> []User {
 	return out[:]
 }
 
-list_users_page :: proc(page := 1, per_page := 50, query := "") -> (out: []User, total: int, effective_page: int) {
+list_users_page :: proc(page := 1, per_page := 50, query := "", role_filter := "") -> (out: []User, total: int, effective_page: int) {
 	q := strings.trim_space(query)
+	rf := strings.to_lower(strings.trim_space(role_filter))
 	lim := per_page
 	if lim <= 0 do lim = 50
 	if lim > 200 do lim = 200
-	pattern := fmt.tprintf("%%%s%%", q)
+	clauses := make([dynamic]string, 0, 4)
+	args := make([dynamic]string, 0, 4)
+	if len(q) > 0 {
+		append(&clauses, "(username LIKE ? OR display_name LIKE ?)")
+		pat := fmt.tprintf("%%%s%%", q)
+		append(&args, pat)
+		append(&args, pat)
+	}
+	if rf == "disabled" {
+		append(&clauses, "disabled != 0")
+	} else if rf == "admin" || rf == "editor" || rf == "author" {
+		append(&clauses, "role = ?")
+		append(&args, rf)
+	}
 	where_sql := "1 = 1"
-	if len(q) > 0 do where_sql = "(username LIKE ?1 OR display_name LIKE ?1)"
+	if len(clauses) > 0 do where_sql = strings.join(clauses[:], " AND ", context.allocator)
 	cstmt := db_prepare(fmt.tprintf("SELECT COUNT(*) FROM users WHERE %s", where_sql))
 	if cstmt != nil {
-		if len(q) > 0 do stmt_bind_text(cstmt, 1, pattern)
+		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
 		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
 		_ = sqlite3_finalize(cstmt)
 	}
@@ -199,13 +218,14 @@ list_users_page :: proc(page := 1, per_page := 50, query := "") -> (out: []User,
 	if effective_page > pages do effective_page = pages
 	offset := (effective_page - 1) * lim
 	rows := make([dynamic]User, 0, lim)
-	query_sql := fmt.tprintf("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified FROM users WHERE %s ORDER BY created_at ASC, id ASC LIMIT ?2 OFFSET ?3", where_sql)
+	query_sql := fmt.tprintf("SELECT id, username, display_name, bio, created_at, avatar, role, email, email_verified, disabled FROM users WHERE %s ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?", where_sql)
 	stmt := db_prepare(query_sql)
 	if stmt == nil do return rows[:], total, effective_page
 	defer _ = sqlite3_finalize(stmt)
-	if len(q) > 0 do stmt_bind_text(stmt, 1, pattern)
-	_ = sqlite3_bind_int64(stmt, 2, i64(lim))
-	_ = sqlite3_bind_int64(stmt, 3, i64(offset))
+	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
+	next_idx := len(args) + 1
+	_ = sqlite3_bind_int64(stmt, i32(next_idx), i64(lim))
+	_ = sqlite3_bind_int64(stmt, i32(next_idx + 1), i64(offset))
 	for sqlite3_step(stmt) == SQLITE_ROW {
 		append(&rows, User{
 			id = sqlite3_column_int64(stmt, 0),
@@ -217,9 +237,36 @@ list_users_page :: proc(page := 1, per_page := 50, query := "") -> (out: []User,
 			role = stmt_col_text(stmt, 6),
 			email = stmt_col_text(stmt, 7),
 			email_verified = sqlite3_column_int64(stmt, 8) != 0,
+			disabled = sqlite3_column_int64(stmt, 9) != 0,
 		})
 	}
+	delete(clauses)
+	delete(args)
 	return rows[:], total, effective_page
+}
+
+set_user_disabled :: proc(actor_id, target_id: i64, disabled: bool) -> string {
+	actor, ok := find_user_by_id(actor_id)
+	if !ok || !is_admin_role(actor.role) do return "Only admins can disable users."
+	target, tok := find_user_by_id(target_id)
+	if !tok do return "User not found."
+	if disabled && target.id == actor_id do return "You cannot disable your own account."
+	if disabled && target.role == "admin" {
+		stmt := db_prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0 AND id != ?1")
+		if stmt != nil {
+			defer _ = sqlite3_finalize(stmt)
+			_ = sqlite3_bind_int64(stmt, 1, target_id)
+			if sqlite3_step(stmt) == SQLITE_ROW && sqlite3_column_int64(stmt, 0) <= 0 do return "Cannot disable the last admin."
+		}
+	}
+	up := db_prepare("UPDATE users SET disabled = ?1 WHERE id = ?2")
+	if up == nil do return "Database error."
+	defer _ = sqlite3_finalize(up)
+	_ = sqlite3_bind_int64(up, 1, disabled ? 1 : 0)
+	_ = sqlite3_bind_int64(up, 2, target_id)
+	if sqlite3_step(up) != SQLITE_DONE do return "Could not update account status."
+	record_audit(actor_id, disabled ? "user_disable" : "user_enable", "user", target_id)
+	return ""
 }
 
 set_user_role :: proc(actor_id, target_id: i64, role: string) -> string {
@@ -229,7 +276,7 @@ set_user_role :: proc(actor_id, target_id: i64, role: string) -> string {
 	target, tok := find_user_by_id(target_id)
 	if !tok do return "User not found."
 	if target.role == "admin" && role != "admin" {
-		stmt := db_prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+		stmt := db_prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0")
 		if stmt != nil {
 			defer _ = sqlite3_finalize(stmt)
 			if sqlite3_step(stmt) == SQLITE_ROW && sqlite3_column_int64(stmt, 0) <= 1 do return "Cannot remove the last admin."
@@ -269,14 +316,19 @@ list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, tota
 	rows := make([dynamic]Story, 0, 20)
 	clauses := make([dynamic]string, 0, 8)
 	args := make([dynamic]string, 0, 8)
-	append(&clauses, "s.deleted_at = 0")
-	for part in strings.split(strings.trim_space(filter.status), ",", context.temp_allocator) {
-		st := strings.trim_space(part)
-		if st == "draft" || st == "review" || st == "published" || st == "scheduled" {
-			dup := false
-			for x in args do if x == st do dup = true
-			if dup do continue
-			append(&args, st)
+	want_trash := strings.trim_space(filter.status) == "trash" || strings.trim_space(filter.status) == "deleted"
+	if want_trash {
+		append(&clauses, "s.deleted_at > 0")
+	} else {
+		append(&clauses, "s.deleted_at = 0")
+		for part in strings.split(strings.trim_space(filter.status), ",", context.temp_allocator) {
+			st := strings.trim_space(part)
+			if st == "draft" || st == "review" || st == "published" || st == "scheduled" {
+				dup := false
+				for x in args do if x == st do dup = true
+				if dup do continue
+				append(&args, st)
+			}
 		}
 	}
 	status_count := 0
