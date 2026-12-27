@@ -690,6 +690,36 @@ list_theme_scripts :: proc() -> []Theme_Script_Def {
 }
 
 // ---------------------------------------------------------------------------
+// Background tasks (scheduled extension hooks)
+// ---------------------------------------------------------------------------
+
+Background_Task_Run :: proc()
+
+Background_Task_Def :: struct {
+	id:               string,
+	interval_seconds: int,
+	run:              Background_Task_Run,
+}
+
+@(private = "file")
+g_background_tasks: [dynamic]Background_Task_Def
+
+register_background_task :: proc(def: Background_Task_Def) {
+	if len(def.id) == 0 || def.run == nil do return
+	for existing in g_background_tasks {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	if d.interval_seconds <= 0 do d.interval_seconds = 3600
+	append(&g_background_tasks, d)
+}
+
+list_background_tasks :: proc() -> []Background_Task_Def {
+	return g_background_tasks[:]
+}
+
+// ---------------------------------------------------------------------------
 // Content Security Policy frame sources (for trusted embed plugins)
 // ---------------------------------------------------------------------------
 

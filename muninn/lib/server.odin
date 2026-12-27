@@ -66,6 +66,7 @@ ensure_runtime :: proc() {
 		prune = session_db_prune,
 	})
 	prune_orphan_uploads(86400)
+	ensure_background_worker()
 }
 
 parse_positive_int :: proc(s: string) -> i64 {

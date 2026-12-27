@@ -1456,7 +1456,16 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, "\t})\n")
 	}
 	strings.write_string(&ssr, "}\n")
-	strings.write_string(&ssr, `app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	strings.write_string(&ssr, `_http_redirect_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
+	_ = user
+	host := "exound.com"
+	if h, ok := server.header_get(req.headers, "Host"); ok && len(strings.trim_space(h)) > 0 do host = strings.trim_space(h)
+	target := req.target
+	if len(target) == 0 do target = "/"
+	server.respond_redirect(res, fmt.tprintf("https://%s%s", host, target), 301)
+}
+
+app_handler :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 	if _mw_before(req, res) {
 		_mw_after(req, res)
 		return
@@ -1506,7 +1515,33 @@ main :: proc() {
 	adapter: server_native.Native_Adapter
 	server_native.native_adapter_init(&adapter, net.Endpoint{address = host, port = port}, app_handler, rawptr(&app), context.allocator, compress = !HUGINN_DEV)
 	defer server_native.native_adapter_destroy(&adapter)
-	fmt.printfln("Huginn app: http://%s:%d/", host_text, port)
+	tls_on := false
+	tls_cert := strings.trim_space(os.get_env("HUGINN_TLS_CERT", context.allocator))
+	tls_key := strings.trim_space(os.get_env("HUGINN_TLS_KEY", context.allocator))
+	if len(tls_cert) > 0 && len(tls_key) > 0 {
+		if server_native.native_tls_enable(&adapter, tls_cert, tls_key) {
+			tls_on = true
+		} else {
+			fmt.eprintln("Huginn: TLS enabled via HUGINN_TLS_CERT/HUGINN_TLS_KEY but certificate could not be loaded")
+			os.exit(1)
+		}
+	}
+	redirect_adapter: server_native.Native_Adapter
+	if tls_on {
+		http_port := 0
+		if env_http := strings.trim_space(os.get_env("HUGINN_HTTP_PORT", context.allocator)); len(env_http) > 0 do http_port = parse_port(env_http)
+		if http_port > 0 && http_port != port {
+			server_native.native_adapter_init(&redirect_adapter, net.Endpoint{address = host, port = http_port}, _http_redirect_handler, nil, context.allocator, compress = false)
+			if server_native.native_adapter_start_thread(&redirect_adapter) {
+				fmt.printfln("Huginn redirect: http://%s:%d/ -> https://%s:%d/", host_text, http_port, host_text, port)
+			} else {
+				fmt.eprintfln("Huginn: could not start HTTP redirect listener on port %d", http_port)
+				server_native.native_adapter_destroy(&redirect_adapter)
+			}
+		}
+	}
+	scheme := tls_on ? "https" : "http"
+	fmt.printfln("Huginn app: %s://%s:%d/", scheme, host_text, port)
 	_ = server_native.native_adapter_run(&adapter)
 }
 `)

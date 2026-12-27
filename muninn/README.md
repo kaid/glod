@@ -206,3 +206,13 @@ scripts/release.sh --deploy oulu0r                    # build + visual regressio
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+
+## Native TLS and certificates
+
+Huginn's native server can terminate TLS directly (OpenSSL memory BIOs, no reverse proxy required):
+
+- `HUGINN_TLS_CERT` / `HUGINN_TLS_KEY`: PEM fullchain and private key paths. When both are set the adapter serves HTTPS and keeps the OpenSSL context updated when the files change on disk (5-second mtime check, no restart).
+- `HUGINN_HTTP_PORT`: optional plain HTTP listener that returns `301` to the HTTPS URL.
+- Build/link dependency: `libssl-dev` at build time and `libssl3` at runtime.
+
+Exound's `ext/certs` extension handles Let's Encrypt via `lego` DNS-01 (Cloudflare) as a background task, publishes live files under `MUNINN_CERTS_DIR/live/`, exports a fixed bundle under `MUNINN_CERTS_DIR/export/exound.com/` for manual QingCloud CDN upload, and exposes a workspace page at `/workspace/ext/certs`.

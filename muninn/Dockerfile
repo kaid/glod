@@ -10,7 +10,7 @@ ARG TARGETARCH
 ARG ODIN_VERSION=dev-2026-12
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl xz-utils clang lld build-essential \
-    libsqlite3-dev libcurl4-openssl-dev zlib1g-dev pkg-config \
+    libsqlite3-dev libcurl4-openssl-dev libssl-dev zlib1g-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     BUILD_ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
@@ -42,7 +42,7 @@ RUN set -eu; \
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl sqlite3 libsqlite3-0 libcurl4 zlib1g tzdata \
+    ca-certificates curl sqlite3 libsqlite3-0 libcurl4 libssl3 zlib1g tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /data --create-home --shell /usr/sbin/nologin muninn
 WORKDIR /data

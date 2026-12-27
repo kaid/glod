@@ -39,6 +39,14 @@ Native_Adapter :: struct {
 	stopping:     u32, // atomic flag
 	compress:     bool,
 	blocking_mutex: sync.Mutex,
+	tls_enabled:  bool,
+	tls_cert_file: string,
+	tls_key_file: string,
+	tls_ctx:      ^SSL_CTX,
+	tls_cert_mtime: i64,
+	tls_key_mtime:  i64,
+	tls_reload_at:  i64,
+	tls_lock:     sync.Mutex,
 }
 
 Native_Request_State :: struct {
@@ -63,6 +71,11 @@ Native_Conn :: struct {
 	write_in_flight: bool,
 	send_buf:        [dynamic]u8,
 	done:            bool,
+	tls_active:      bool,
+	tls_ssl:         ^SSL,
+	tls_rbio:        ^BIO,
+	tls_wbio:        ^BIO,
+	tls_handshake_done: bool,
 }
 
 // Per-request scope: the handler gets `context.allocator` = request arena and
@@ -140,6 +153,7 @@ native_accept_cb :: proc(op: ^nbio.Operation) {
 		return
 	}
 
+	native_tls_maybe_reload(adapter)
 	client := op.accept.client
 	sc := new(Native_Conn, adapter.allocator)
 	sc.adapter = adapter
@@ -149,11 +163,20 @@ native_accept_cb :: proc(op: ^nbio.Operation) {
 	sc.send_buf = make([dynamic]u8, adapter.allocator)
 	server.conn_init(&sc.conn, adapter.allocator, adapter.handler, adapter.user)
 	sc.conn.compress = adapter.compress
+	if !native_conn_tls_attach(sc) {
+		net.close(net.Any_Socket(client))
+		sc.socket_open = false
+		server.conn_destroy(&sc.conn)
+		delete(sc.send_buf)
+		free(sc, adapter.allocator)
+		return
+	}
 
 	n, err := hgrt.loop_nursery_spawn(&adapter.loop, adapter.root, rawptr(sc))
 	if err != .None {
 		net.close(net.Any_Socket(client))
 		server.conn_destroy(&sc.conn)
+		native_conn_tls_free(sc)
 		delete(sc.send_buf)
 		free(sc, adapter.allocator)
 		return
@@ -205,6 +228,36 @@ native_submit_recv :: proc(sc: ^Native_Conn) {
 native_flush_output :: proc(sc: ^Native_Conn) {
 	if sc.done || sc.write_in_flight do return
 
+	if sc.tls_active {
+		if !native_tls_encrypt_pending(sc) {
+			native_close_conn(sc)
+			return
+		}
+		if !native_tls_drain_to_sendbuf(sc) {
+			native_close_conn(sc)
+			return
+		}
+		if len(sc.send_buf) == 0 {
+			if server.conn_is_closed(&sc.conn) {
+				native_close_conn(sc)
+			}
+			return
+		}
+		adapter := sc.adapter
+		fd := i32(i64(sc.socket))
+		op, err := hgrt.loop_submit(
+			&adapter.loop,
+			sansio.make_send(sc.nursery, fd, sc.send_buf[:], rawptr(sc)),
+		)
+		if err != .None {
+			native_close_conn(sc)
+			return
+		}
+		sc.write_op = op
+		sc.write_in_flight = true
+		return
+	}
+
 	out := server.conn_pending_output(&sc.conn)
 	if len(out) == 0 {
 		if server.conn_is_closed(&sc.conn) {
@@ -246,6 +299,9 @@ native_close_conn :: proc(sc: ^Native_Conn) {
 		sc.nursery_closed = true
 	}
 
+	if sc.tls_active || sc.tls_ssl != nil {
+		native_conn_tls_free(sc)
+	}
 	if sc.socket_open {
 		net.close(net.Any_Socket(sc.socket))
 		sc.socket_open = false
@@ -258,6 +314,25 @@ native_on_read_done :: proc(sc: ^Native_Conn, res: i32) {
 		return
 	}
 	n := int(res)
+	if sc.tls_active {
+		if n > 0 {
+			if !native_tls_feed(sc, sc.read_buf[:n]) {
+				native_close_conn(sc)
+				return
+			}
+			native_tls_process(sc)
+		} else {
+			server.conn_eof(&sc.conn)
+		}
+		native_flush_output(sc)
+		if !sc.done && !sc.write_in_flight {
+			native_pump_stream(sc)
+		}
+		if !sc.done && !server.conn_is_closed(&sc.conn) {
+			native_submit_recv(sc)
+		}
+		return
+	}
 	for {
 		if n == 0 {
 			server.conn_eof(&sc.conn)
@@ -438,6 +513,32 @@ native_blocking_flush :: proc(sc: ^Native_Conn) -> bool {
 	return true
 }
 
+native_blocking_tls_flush :: proc(sc: ^Native_Conn) -> bool {
+	pumped := 0
+	for {
+		if !native_tls_encrypt_pending(sc) do return false
+		if !native_tls_send_wbio_blocking(sc) do return false
+		if len(server.conn_pending_output(&sc.conn)) > 0 do continue
+		if !server.conn_is_streaming(&sc.conn) do break
+		if !sc.conn.stream_finite && pumped >= 1 do break
+		prev_allocator := context.allocator
+		prev_user_ptr := context.user_ptr
+		pump_allocator := prev_allocator
+		pump_user_ptr := prev_user_ptr
+		if sc.req.active && sc.req.scope != nil {
+			pump_allocator = core.allocator(sc.req.scope)
+			pump_user_ptr = rawptr(&sc.env)
+		}
+		context.allocator = pump_allocator
+		context.user_ptr = pump_user_ptr
+		_ = server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
+		context.allocator = prev_allocator
+		context.user_ptr = prev_user_ptr
+		pumped += 1
+	}
+	return true
+}
+
 native_blocking_conn_thread :: proc(sc: ^Native_Conn) {
 	adapter := sc.adapter
 	cleanup := true
@@ -447,12 +548,27 @@ native_blocking_conn_thread :: proc(sc: ^Native_Conn) {
 			break
 		}
 		sync.mutex_lock(&adapter.blocking_mutex)
-		_ = server.conn_feed(&sc.conn, sc.read_buf[:n])
-		flushed := native_blocking_flush(sc)
-		closed := server.conn_is_closed(&sc.conn)
+		flushed := true
+		closed := false
+		if sc.tls_active {
+			if !native_tls_feed(sc, sc.read_buf[:n]) {
+				flushed = false
+			} else {
+				native_tls_process(sc)
+				if !sc.done && !server.conn_is_closed(&sc.conn) {
+					flushed = native_blocking_tls_flush(sc)
+				}
+				closed = sc.done || server.conn_is_closed(&sc.conn)
+			}
+		} else {
+			_ = server.conn_feed(&sc.conn, sc.read_buf[:n])
+			flushed = native_blocking_flush(sc)
+			closed = server.conn_is_closed(&sc.conn)
+		}
 		sync.mutex_unlock(&adapter.blocking_mutex)
 		if !flushed || closed do break
 	}
+	if sc.tls_active || sc.tls_ssl != nil do native_conn_tls_free(sc)
 	if sc.socket_open {
 		net.close(net.Any_Socket(sc.socket))
 		sc.socket_open = false
@@ -486,6 +602,14 @@ native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
 		sc.send_buf = make([dynamic]u8, adapter.allocator)
 		server.conn_init(&sc.conn, adapter.allocator, adapter.handler, adapter.user)
 		sc.conn.compress = adapter.compress
+		if !native_conn_tls_attach(sc) {
+			net.close(net.Any_Socket(client))
+			sc.socket_open = false
+			server.conn_destroy(&sc.conn)
+			delete(sc.send_buf)
+			free(sc, adapter.allocator)
+			continue
+		}
 		core.env_init(&sc.env, adapter.allocator)
 		sc.req.conn = sc
 		sc.conn.hooks = server.Request_Hooks{
@@ -547,6 +671,10 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 			native_arm_accept(adapter)
 			_ = nbio.tick(5 * time.Millisecond)
 			now_ns := i64(time.now()._nsec)
+			if adapter.tls_enabled && now_ns >= adapter.tls_reload_at {
+				adapter.tls_reload_at = now_ns + 5_000_000_000
+				native_tls_maybe_reload(adapter)
+			}
 			_ = hgrt.loop_tick(&adapter.loop, now_ns)
 			native_adapter_drain(adapter)
 			for sc in adapter.conns {
@@ -563,4 +691,14 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 		adapter.loop_ready = false
 	}
 	return ok
+}
+
+native_adapter_start_thread :: proc(adapter: ^Native_Adapter) -> bool {
+	if adapter == nil do return false
+	return thread.create_and_start_with_poly_data(adapter, native_adapter_thread_entry, self_cleanup = true) != nil
+}
+
+native_adapter_thread_entry :: proc(adapter: ^Native_Adapter) {
+	if adapter == nil do return
+	_ = native_adapter_run(adapter)
 }
