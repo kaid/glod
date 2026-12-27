@@ -8,6 +8,12 @@
   }
 
   function moduleFieldDefault(field) {
+    if (field && typeof field.default_json === 'string' && field.default_json.trim() !== '') {
+      try {
+        var parsed = JSON.parse(field.default_json);
+        if (parsed !== undefined) return parsed;
+      } catch (e) {}
+    }
     switch (field.kind) {
       case 'list': return [];
       case 'group': return moduleDefaults(field.fields);
@@ -423,16 +429,18 @@
         }).catch(function () { status.textContent = 'Error'; });
       });
 
+      card.__saveNow = saveModuleNow;
       return card;
     }
 
     function addCard(def, existing) {
-      if (!def || added[def.id]) return;
+      if (!def || added[def.id]) return null;
       var card = buildCard(def, existing);
       added[def.id] = true;
       cards[def.id] = card;
       list.appendChild(card);
       renderPicker();
+      return card;
     }
 
     fetch('/api/story-modules?story_id=' + encodeURIComponent(storyId), { credentials: 'same-origin' })
@@ -447,6 +455,11 @@
           var def = null;
           for (var i = 0; i < defs.length; i++) if (defs[i].id === mod.module_type) { def = defs[i]; break; }
           if (def && !added[def.id]) addCard(def, mod);
+        });
+        defs.forEach(function (def) {
+          if (!def || !def.default_enabled || added[def.id]) return;
+          var card = addCard(def, null);
+          if (card && typeof card.__saveNow === 'function') setTimeout(card.__saveNow, 80);
         });
         renderPicker();
       }).catch(function () {});

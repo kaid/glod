@@ -74,6 +74,8 @@ field_def_json :: proc(b: ^strings.Builder, f: ext.Field_Def) {
 	json_string(b, field_kind_name(f.kind))
 	strings.write_string(b, `,"required":`)
 	strings.write_string(b, f.required ? "true" : "false")
+	strings.write_string(b, `,"default_json":`)
+	json_string(b, f.default_json)
 	strings.write_string(b, `,"min":`)
 	fmt.sbprintf(b, "%g", f.min_value)
 	strings.write_string(b, `,"max":`)
@@ -82,8 +84,10 @@ field_def_json :: proc(b: ^strings.Builder, f: ext.Field_Def) {
 	fmt.sbprintf(b, "%g", f.step)
 	strings.write_string(b, `,"max_items":`)
 	fmt.sbprintf(b, "%d", f.max_items)
+	options := f.options
+	if f.options_proc != nil do options = f.options_proc()
 	strings.write_string(b, `,"options":[`)
-	for opt, i in f.options {
+	for opt, i in options {
 		if i > 0 do strings.write_byte(b, ',')
 		strings.write_string(b, `{"value":`)
 		json_string(b, opt.value)
@@ -109,6 +113,8 @@ module_def_json :: proc(def: ext.Module_Def) -> string {
 	fmt.sbprintf(&b, "%d", def.schema_version)
 	strings.write_string(&b, `,"cardinality":`)
 	json_string(&b, def.cardinality == .Single ? "single" : "multi")
+	strings.write_string(&b, `,"default_enabled":`)
+	strings.write_string(&b, def.default_enabled ? "true" : "false")
 	strings.write_string(&b, `,"hosts":[`)
 	for h, i in def.hosts {
 		if i > 0 do strings.write_byte(&b, ',')

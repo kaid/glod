@@ -438,7 +438,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 			<div class="editor-meta-row">
 				<label class="editor-tags-label" for="editor-tags">{tr(ctx, "Tags")}</label>
 				<div class="editor-tags-wrap">
-					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder={tr(ctx, "Add tags…")} max="5" extra_class="editor-tags-input" />
+					<TagInput id="editor-tags" name="tags" value={ctx.tags_text} placeholder={tr(ctx, "Add tags…")} max="12" extra_class="editor-tags-input" />
 				</div>
 				{#if !ctx.published}
 				<div class="editor-schedule-inline">

@@ -274,7 +274,7 @@ normalize_tag_refs :: proc(raw: string) -> []Tag_Ref {
 			name, slug := normalize_tag(part)
 			if len(slug) == 0 do continue
 			if seen[slug] do continue
-			if len(out) >= 5 do break
+			if len(out) >= 12 do break
 			seen[slug] = true
 			append(&out, Tag_Ref{name = name, slug = slug})
 		}

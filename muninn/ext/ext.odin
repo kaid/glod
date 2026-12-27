@@ -65,6 +65,7 @@ Field_Def :: struct {
 	max_value:     f64,
 	step:          f64,
 	options:       []Select_Option,
+	options_proc:  proc() -> []Select_Option, // dynamic choices (evaluated when module metadata is requested)
 	fields:        []Field_Def, // for Group / List item schemas
 	max_items:     int,
 }
@@ -98,6 +99,7 @@ Module_Def :: struct {
 	placements:     []string,
 	fields:         []Field_Def,
 	presets:        []Preset_Def,
+	default_enabled: bool,
 	validate:       proc(data_json: string) -> string,
 	migrate:        proc(from_version: int, data_json: string) -> string,
 	render:         proc(ctx: ^Render_Context, data_json: string) -> Render_Result,
@@ -547,6 +549,7 @@ list_content_blocks :: proc() -> []Content_Block_Def {
 Theme_Slot_Context :: struct {
 	req:        ^server.Request,
 	path:       string,
+	query:      string,
 	page_kind:  string,
 	slot:       string,
 	story_id:   i64,

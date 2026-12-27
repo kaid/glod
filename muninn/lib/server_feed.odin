@@ -90,7 +90,7 @@ fts_match_query :: proc(raw: string) -> string {
 }
 
 // Feed query with optional tag filter, full-text LIKE search and pagination.
-feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "", tags: []string = nil, tag_mode := "") -> (out: []Story, total: int, effective_page: int) {
+feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", author := "", sort := "", tags: []string = nil, tag_mode := "", required_tags: []string = nil) -> (out: []Story, total: int, effective_page: int) {
 	span := telemetry.begin_child_named("db.feed_query")
 	defer telemetry.span_end(span)
 	psize := page_size
@@ -129,6 +129,16 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", autho
 				append(&binds, slug)
 			}
 			strings.write_string(&where_b, "))")
+		}
+	}
+	if len(required_tags) > 0 {
+		seen_req := make(map[string]bool)
+		for item in required_tags {
+			slug := strings.trim_space(item)
+			if len(slug) == 0 || seen_req[slug] do continue
+			seen_req[slug] = true
+			strings.write_string(&where_b, " AND EXISTS (SELECT 1 FROM story_tags st JOIN tags t ON t.id = st.tag_id WHERE st.story_id = s.id AND t.slug = ?)")
+			append(&binds, slug)
 		}
 	}
 	if len(author_trim) > 0 {
