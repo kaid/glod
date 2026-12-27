@@ -131,15 +131,96 @@
       input.addEventListener('change', function () { onChange(input.checked); });
       wrap.appendChild(input);
     } else if (kind === 'select') {
-      var sel = moduleEl('select', 'editor-module-input');
-      (field.options || []).forEach(function (opt) {
-        var o = moduleEl('option', '', opt.label || opt.value);
-        o.value = opt.value;
-        if (String(value || '') === String(opt.value)) o.selected = true;
-        sel.appendChild(o);
+      var options = (field.options || []).slice();
+      var initialValue = value == null ? '' : String(value);
+      if (!initialValue && field.default_json) {
+        try {
+          var defVal = JSON.parse(field.default_json);
+          if (defVal !== undefined && defVal !== null) initialValue = String(defVal);
+        } catch (e) {}
+      }
+      var matchedOption = null;
+      options.forEach(function (opt) {
+        if (!matchedOption && String(opt.value) === initialValue) matchedOption = opt;
       });
-      sel.addEventListener('change', function () { onChange(sel.value); });
-      wrap.appendChild(sel);
+      if (!matchedOption && options.length > 0) matchedOption = options[0];
+      var selectedValue = matchedOption ? String(matchedOption.value) : initialValue;
+      var selectedLabel = matchedOption ? (matchedOption.label || matchedOption.value) : '—';
+      var selectRoot = moduleEl('details', 'group relative w-full text-left [&>summary::-webkit-details-marker]:hidden [&_[data-select-list]>*]:block [&_[data-select-list]>*]:w-full');
+      selectRoot.setAttribute('data-slot', 'select');
+      selectRoot.setAttribute('data-andvari-select', '1');
+      selectRoot.setAttribute('data-andvari-popover', '1');
+      var summary = moduleEl('summary', 'flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50');
+      summary.setAttribute('data-slot', 'select-trigger');
+      summary.setAttribute('data-select-trigger', '1');
+      summary.setAttribute('aria-haspopup', 'listbox');
+      summary.setAttribute('aria-expanded', 'false');
+      var labelEl = moduleEl('span', '', selectedLabel);
+      labelEl.setAttribute('data-select-label', '1');
+      summary.appendChild(labelEl);
+      var ns = 'http://www.w3.org/2000/svg';
+      var chev = document.createElementNS(ns, 'svg');
+      chev.setAttribute('class', 'icon icon-sm opacity-50');
+      chev.setAttribute('aria-hidden', 'true');
+      chev.setAttribute('viewBox', '0 0 24 24');
+      chev.setAttribute('fill', 'none');
+      chev.setAttribute('stroke', 'currentColor');
+      chev.setAttribute('stroke-width', '2');
+      chev.setAttribute('stroke-linecap', 'round');
+      chev.setAttribute('stroke-linejoin', 'round');
+      var path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', 'm6 9 6 6 6-6');
+      chev.appendChild(path);
+      summary.appendChild(chev);
+      selectRoot.appendChild(summary);
+      var content = moduleEl('div', 'absolute left-0 z-50 mt-1 w-full min-w-[8rem] rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none');
+      content.setAttribute('data-slot', 'select-content');
+      content.setAttribute('data-select-content', '1');
+      var listEl = moduleEl('div', 'max-h-[260px] overflow-y-auto p-1');
+      listEl.setAttribute('data-slot', 'select-list');
+      listEl.setAttribute('data-select-list', '1');
+      listEl.setAttribute('role', 'listbox');
+      options.forEach(function (opt) {
+        var selected = String(opt.value) === selectedValue;
+        var item = moduleEl('div', 'relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground');
+        item.setAttribute('data-slot', 'select-item');
+        item.setAttribute('data-select-item', '1');
+        item.setAttribute('data-state', selected ? 'selected' : 'unselected');
+        item.setAttribute('data-value', String(opt.value));
+        item.setAttribute('data-label', opt.label || opt.value);
+        item.setAttribute('role', 'option');
+        item.setAttribute('tabindex', '-1');
+        item.setAttribute('aria-selected', selected ? 'true' : 'false');
+        var check = moduleEl('span', 'andvari-select-check absolute left-2 h-4 w-4 inline-flex items-center justify-center opacity-0 pointer-events-none' + (selected ? ' opacity-100' : ''));
+        check.setAttribute('aria-hidden', 'true');
+        var checkSvg = document.createElementNS(ns, 'svg');
+        checkSvg.setAttribute('class', 'icon icon-sm');
+        checkSvg.setAttribute('viewBox', '0 0 24 24');
+        checkSvg.setAttribute('fill', 'none');
+        checkSvg.setAttribute('stroke', 'currentColor');
+        checkSvg.setAttribute('stroke-width', '2');
+        checkSvg.setAttribute('stroke-linecap', 'round');
+        checkSvg.setAttribute('stroke-linejoin', 'round');
+        var checkPath = document.createElementNS(ns, 'path');
+        checkPath.setAttribute('d', 'M20 6 9 17l-5-5');
+        checkSvg.appendChild(checkPath);
+        check.appendChild(checkSvg);
+        item.appendChild(check);
+        item.appendChild(moduleEl('span', '', opt.label || opt.value));
+        listEl.appendChild(item);
+      });
+      content.appendChild(listEl);
+      selectRoot.appendChild(content);
+      var hiddenInput = moduleEl('input');
+      hiddenInput.type = 'hidden';
+      hiddenInput.setAttribute('data-select-value', '1');
+      hiddenInput.value = selectedValue;
+      hiddenInput.addEventListener('change', function () { onChange(hiddenInput.value); });
+      selectRoot.appendChild(hiddenInput);
+      selectRoot.addEventListener('toggle', function () {
+        summary.setAttribute('aria-expanded', selectRoot.open ? 'true' : 'false');
+      });
+      wrap.appendChild(selectRoot);
     } else if (kind === 'textarea') {
       var ta = moduleEl('textarea', 'editor-module-input');
       ta.rows = 3;
