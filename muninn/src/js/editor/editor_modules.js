@@ -49,6 +49,78 @@
     return { min: min, max: max };
   }
 
+  function moduleRadarSvg(field, items) {
+    var subs = field.fields || [];
+    var keyField = null;
+    var scoreField = null;
+    subs.forEach(function (f) {
+      if (!keyField && f.name === 'key') keyField = f;
+      if (!scoreField && f.name === 'score') scoreField = f;
+    });
+    if (!keyField) keyField = subs[0] || null;
+    if (!scoreField) scoreField = subs[subs.length - 1] || null;
+    if (!keyField || !scoreField) return null;
+    var valid = [];
+    items.forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      var key = String(it[keyField.name] == null ? '' : it[keyField.name]).trim();
+      if (!key) return;
+      var score = Number(it[scoreField.name]);
+      if (isNaN(score)) score = 0;
+      var max = typeof scoreField.max === 'number' && scoreField.max > 0 ? scoreField.max : 5;
+      if (score < 0) score = 0;
+      if (score > max) score = max;
+      valid.push({ key: key, ratio: score / max });
+    });
+    if (valid.length < 3) return null;
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'editor-module-radar-svg');
+    svg.setAttribute('viewBox', '-28 -28 296 296');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'radar preview');
+    var cx = 120, cy = 120, radius = 78;
+    var n = valid.length;
+    var angles = valid.map(function (_, i) { return -Math.PI / 2 + (2 * Math.PI * i) / n; });
+    function point(angle, r) { return (cx + r * Math.cos(angle)).toFixed(1) + ',' + (cy + r * Math.sin(angle)).toFixed(1); }
+    for (var ring = 1; ring <= 4; ring++) {
+      var poly = document.createElementNS(ns, 'polygon');
+      poly.setAttribute('class', 'editor-radar-ring');
+      poly.setAttribute('points', angles.map(function (a) { return point(a, radius * ring / 4); }).join(' '));
+      svg.appendChild(poly);
+    }
+    angles.forEach(function (a) {
+      var line = document.createElementNS(ns, 'line');
+      line.setAttribute('class', 'editor-radar-axis');
+      line.setAttribute('x1', String(cx)); line.setAttribute('y1', String(cy));
+      line.setAttribute('x2', (cx + radius * Math.cos(a)).toFixed(1));
+      line.setAttribute('y2', (cy + radius * Math.sin(a)).toFixed(1));
+      svg.appendChild(line);
+    });
+    var dataPoly = document.createElementNS(ns, 'polygon');
+    dataPoly.setAttribute('class', 'editor-radar-data');
+    dataPoly.setAttribute('points', valid.map(function (it, i) { return point(angles[i], radius * it.ratio); }).join(' '));
+    svg.appendChild(dataPoly);
+    valid.forEach(function (it, i) {
+      var dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('class', 'editor-radar-dot');
+      dot.setAttribute('cx', (cx + radius * it.ratio * Math.cos(angles[i])).toFixed(1));
+      dot.setAttribute('cy', (cy + radius * it.ratio * Math.sin(angles[i])).toFixed(1));
+      dot.setAttribute('r', '3.2');
+      svg.appendChild(dot);
+      var label = document.createElementNS(ns, 'text');
+      label.setAttribute('class', 'editor-radar-label');
+      label.setAttribute('x', (cx + (radius + 16) * Math.cos(angles[i])).toFixed(1));
+      label.setAttribute('y', (cy + (radius + 16) * Math.sin(angles[i])).toFixed(1));
+      var cos = Math.cos(angles[i]);
+      label.setAttribute('text-anchor', cos > 0.35 ? 'start' : (cos < -0.35 ? 'end' : 'middle'));
+      label.setAttribute('dominant-baseline', 'middle');
+      label.textContent = it.key.length > 10 ? it.key.slice(0, 10) + '…' : it.key;
+      svg.appendChild(label);
+    });
+    return svg;
+  }
+
   function renderModuleField(field, value, onChange, labels, compact) {
     var kind = field.kind;
     var wrap = moduleEl('div', 'editor-module-field is-kind-' + kind + (compact ? ' is-compact' : ''));
@@ -59,16 +131,33 @@
       var items = Array.isArray(value) ? value.slice() : [];
       var list = moduleEl('div', 'editor-module-list');
       var subFields = field.fields || [];
-      var gridCols = subFields.map(function (sub) {
-        return (sub.kind === 'number' || sub.kind === 'scale') ? '78px' : 'minmax(0, 1fr)';
+      var gridCols = ['20px'];
+      subFields.forEach(function (sub) {
+        gridCols.push((sub.kind === 'number' || sub.kind === 'scale') ? '78px' : 'minmax(0, 1fr)');
       });
       gridCols.push('30px');
       var gridStyle = gridCols.join(' ');
+      var radarWrap = null;
+      var radarEl = null;
+      var updateRadar = function () {};
+      if (field.preview === 'radar') {
+        radarWrap = moduleEl('div', 'editor-module-preview');
+        radarEl = moduleEl('div', 'editor-module-radar');
+        radarWrap.appendChild(radarEl);
+        updateRadar = function () {
+          radarEl.innerHTML = '';
+          var svg = moduleRadarSvg(field, items);
+          if (svg) radarEl.appendChild(svg);
+          else radarEl.appendChild(moduleEl('div', 'editor-module-radar-empty', labels.radarHint || 'At least 3 items to preview radar'));
+        };
+      }
+      var draggingRow = null;
       var draw = function () {
         list.innerHTML = '';
         if (subFields.length > 0) {
           var head = moduleEl('div', 'editor-module-list-head');
           head.style.gridTemplateColumns = gridStyle;
+          head.appendChild(moduleEl('div', 'editor-module-list-head-cell'));
           subFields.forEach(function (sub) {
             head.appendChild(moduleEl('div', 'editor-module-list-head-cell is-kind-' + sub.kind, (sub.label || sub.name) + (sub.required ? ' *' : '')));
           });
@@ -78,6 +167,62 @@
         items.forEach(function (item, idx) {
           var row = moduleEl('div', 'editor-module-list-row');
           row.style.gridTemplateColumns = gridStyle;
+          row.setAttribute('data-row-index', String(idx));
+          var handle = moduleEl('span', 'editor-module-row-drag');
+          handle.setAttribute('draggable', 'true');
+          handle.setAttribute('title', labels.drag || 'Drag to reorder');
+          handle.setAttribute('aria-label', labels.drag || 'Drag to reorder');
+          var ns = 'http://www.w3.org/2000/svg';
+          var grip = document.createElementNS(ns, 'svg');
+          grip.setAttribute('viewBox', '0 0 24 24');
+          grip.setAttribute('width', '14'); grip.setAttribute('height', '14');
+          grip.setAttribute('fill', 'none'); grip.setAttribute('stroke', 'currentColor');
+          grip.setAttribute('stroke-width', '2'); grip.setAttribute('stroke-linecap', 'round');
+          grip.setAttribute('aria-hidden', 'true');
+          var gp = document.createElementNS(ns, 'path');
+          gp.setAttribute('d', 'M4 7h16M4 12h16M4 17h16');
+          grip.appendChild(gp);
+          handle.appendChild(grip);
+          handle.addEventListener('dragstart', function (ev) {
+            draggingRow = row;
+            row.classList.add('is-dragging');
+            if (ev.dataTransfer) {
+              ev.dataTransfer.effectAllowed = 'move';
+              try { ev.dataTransfer.setData('text/plain', String(idx)); } catch (e) {}
+            }
+          });
+          handle.addEventListener('dragend', function () {
+            if (!draggingRow) return;
+            draggingRow.classList.remove('is-dragging');
+            var activeRow = draggingRow;
+            draggingRow = null;
+            var rows = list.querySelectorAll('.editor-module-list-row');
+            var order = [];
+            Array.prototype.forEach.call(rows, function (r) {
+              var ri = parseInt(r.getAttribute('data-row-index'), 10);
+              if (!isNaN(ri)) order.push(ri);
+            });
+            var changed = false;
+            for (var k = 0; k < order.length; k++) if (order[k] !== k) { changed = true; break; }
+            if (changed && order.length === items.length) {
+              var next = [];
+              order.forEach(function (ri) { next.push(items[ri]); });
+              items = next;
+              onChange(items.slice());
+              draw();
+            } else {
+              activeRow.classList.remove('is-dragging');
+            }
+          });
+          row.addEventListener('dragover', function (ev) {
+            if (!draggingRow || draggingRow === row) return;
+            ev.preventDefault();
+            if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+            var rect = row.getBoundingClientRect();
+            if (ev.clientY < rect.top + rect.height / 2) list.insertBefore(draggingRow, row);
+            else list.insertBefore(draggingRow, row.nextSibling);
+          });
+          row.appendChild(handle);
           var fields = moduleEl('div', 'editor-module-list-fields');
           var obj = (item && typeof item === 'object' && !Array.isArray(item)) ? Object.assign({}, item) : moduleDefaults(subFields);
           subFields.forEach(function (sub) {
@@ -85,6 +230,7 @@
               obj[sub.name] = v;
               items[idx] = obj;
               onChange(items.slice());
+              updateRadar();
             }, labels, true));
           });
           row.appendChild(fields);
@@ -110,8 +256,10 @@
           draw();
         });
         list.appendChild(add);
+        updateRadar();
       };
       draw();
+      if (radarWrap) wrap.appendChild(radarWrap);
       wrap.appendChild(list);
     } else if (kind === 'group') {
       var obj = (value && typeof value === 'object' && !Array.isArray(value)) ? value : moduleDefaults(field.fields);
@@ -305,7 +453,9 @@
       added: root.getAttribute('data-label-added') || 'Added',
       available: root.getAttribute('data-label-available') || 'Available modules',
       enabled: root.getAttribute('data-label-enabled') || 'Enabled',
-      disabled: root.getAttribute('data-label-disabled') || 'Disabled'
+      disabled: root.getAttribute('data-label-disabled') || 'Disabled',
+      drag: root.getAttribute('data-label-drag') || 'Drag to reorder',
+      radarHint: root.getAttribute('data-label-radar-hint') || 'At least 3 items to preview radar'
     };
     var added = {};
     var cards = {};

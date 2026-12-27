@@ -84,6 +84,10 @@ field_def_json :: proc(b: ^strings.Builder, f: ext.Field_Def) {
 	fmt.sbprintf(b, "%g", f.step)
 	strings.write_string(b, `,"max_items":`)
 	fmt.sbprintf(b, "%d", f.max_items)
+	if len(f.preview) > 0 {
+		strings.write_string(b, `,"preview":`)
+		json_string(b, f.preview)
+	}
 	options := f.options
 	if f.options_proc != nil do options = f.options_proc()
 	strings.write_string(b, `,"options":[`)

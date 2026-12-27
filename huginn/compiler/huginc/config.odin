@@ -138,7 +138,9 @@ prune_unreachable_components :: proc(comps: ^[dynamic]Project_Comp) {
 	for c in comps {
 		if c.is_route || c.is_layout || c.is_error do reachable[c.stem] = true
 		if c.is_external {
-			if data, err := os.read_entire_file(c.file, context.allocator); err == nil {
+			if len(c.extension_name) > 0 {
+				reachable[c.stem] = true
+			} else if data, err := os.read_entire_file(c.file, context.allocator); err == nil {
 				text := string(data)
 				if strings.contains(text, "THEME_SLUG") && strings.contains(text, "THEME_PAGE") do reachable[c.stem] = true
 				delete(data)

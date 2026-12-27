@@ -217,3 +217,37 @@ parse_const_string :: proc(text, name: string) -> (string, bool) {
 	}
 	return "", false
 }
+
+parse_const_int :: proc(text, name: string) -> (int, bool) {
+	for raw_line in strings.split_lines(text) {
+		line := strings.trim_space(raw_line)
+		if !strings.has_prefix(line, name) do continue
+		rest := strings.trim_space(line[len(name):])
+		if !strings.has_prefix(rest, "::") do continue
+		rest = strings.trim_space(rest[2:])
+		if strings.has_prefix(rest, "=") do rest = strings.trim_space(rest[1:])
+		if len(rest) == 0 do continue
+		neg := false
+		i := 0
+		if rest[0] == '-' {
+			neg = true
+			i = 1
+		}
+		if i >= len(rest) do continue
+		v := 0
+		ok := true
+		for ; i < len(rest); i += 1 {
+			c := rest[i]
+			if c < '0' || c > '9' {
+				ok = false
+				break
+			}
+			v = v * 10 + int(c - '0')
+		}
+		if ok {
+			if neg do v = -v
+			return v, true
+		}
+	}
+	return 0, false
+}

@@ -1,0 +1,18 @@
+<script lang="odin">
+PLUGIN_SLOT :: "home_feed_bottom"
+PLUGIN_ORDER :: 10
+
+Props :: struct {}
+
+State :: struct {}
+
+setup :: proc(ctx: ^State, props: Props) {
+	_ = ctx
+	_ = props
+}
+</script>
+<template>
+<div class="review-plugin-slot">
+	<span>slot-sfc-ok</span>
+</div>
+</template>

@@ -73,14 +73,21 @@ Project_Comp :: struct {
 	theme_slug:      string,
 	theme_page:      string,
 	has_theme_ok:    bool,
+	extension_name:  string,
+	plugin_slot:     string,
+	plugin_order:    int,
+	plugin_view:     string,
+	plugin_role:     string,
+	plugin_title:    string,
 }
 
 Project_Source :: struct {
-	rel_dir:     string,
-	name:        string,
-	file:        string,
-	is_server:   bool,
-	is_external: bool,
+	rel_dir:        string,
+	name:           string,
+	file:           string,
+	is_server:      bool,
+	is_external:    bool,
+	extension_name: string,
 }
 
 Project_Endpoint :: struct {

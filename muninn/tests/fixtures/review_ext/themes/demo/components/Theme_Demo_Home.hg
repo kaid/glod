@@ -1,10 +1,11 @@
 <script lang="odin">
 import app "muninn:lib"
+import ext "muninn:ext"
 THEME_SLUG :: "demo"
 THEME_PAGE :: "home"
 Story_Item :: struct { href: string, title: string }
-Props :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string }
-State :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string }
+Props :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string, slot_html: string }
+State :: struct { site_name: string, featured: []Story_Item, has_featured: bool, head_title: string, meta_description: string, canonical: string, slot_html: string }
 load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 	_ = req
 	loc := app.site_locale()
@@ -15,6 +16,8 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		if len(title) == 0 do title = app.tr(loc, "Untitled")
 		items[i] = Story_Item{href = app.story_path(s.id), title = title}
 	}
+	slot_ctx := ext.Theme_Slot_Context{path = req.path, query = req.query, page_kind = "home", theme_slug = "demo"}
+	slot_html := ext.render_theme_slot("home_feed_bottom", &slot_ctx)
 	return Props{
 		site_name = app.site_name(),
 		featured = items,
@@ -22,6 +25,7 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		head_title = app.site_name(),
 		meta_description = app.site_description(),
 		canonical = "/",
+		slot_html = slot_html,
 	}, ""
 }
 setup :: proc(ctx: ^State, props: Props) {
@@ -31,6 +35,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.head_title = props.head_title
 	ctx.meta_description = props.meta_description
 	ctx.canonical = props.canonical
+	ctx.slot_html = props.slot_html
 }
 page_head :: proc(ctx: ^State) -> hg.Head { return hg.Head{title = ctx.head_title, description = ctx.meta_description, canonical = ctx.canonical} }
 </script>
@@ -42,5 +47,6 @@ page_head :: proc(ctx: ^State) -> hg.Head { return hg.Head{title = ctx.head_titl
 			<a class="demo-theme-story-link" href={story.href}>{story.title}</a>
 		{/each}
 	{/if}
+	<div class="demo-theme-slot">{@html ctx.slot_html}</div>
 </div>
 </template>

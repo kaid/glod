@@ -214,11 +214,24 @@ run_project :: proc(args: []string) -> bool {
 	}
 	component_dirs := make([dynamic]string, context.allocator)
 	defer delete(component_dirs)
+	Extension_Root :: struct { name, path: string }
+	extension_roots := make([dynamic]Extension_Root, context.allocator)
+	defer delete(extension_roots)
 	dom_source_dir := ""
+	app_collection := ""
 	ci := extra_start
 	for ci < len(args) {
 		if args[ci] == "--components" && ci + 1 < len(args) {
 			append(&component_dirs, args[ci + 1])
+			ci += 2
+		} else if args[ci] == "--app-collection" && ci + 1 < len(args) {
+			app_collection = args[ci + 1]
+			ci += 2
+		} else if args[ci] == "--extension" && ci + 1 < len(args) {
+			entry := args[ci + 1]
+			if eq := strings.index_byte(entry, '='); eq > 0 && eq + 1 < len(entry) {
+				append(&extension_roots, Extension_Root{name = entry[:eq], path = entry[eq + 1:]})
+			}
 			ci += 2
 		} else if args[ci] == "--dom-dir" && ci + 1 < len(args) {
 			dom_source_dir = args[ci + 1]
@@ -233,6 +246,11 @@ run_project :: proc(args: []string) -> bool {
 	collect_sources(src_dir, "", &sources, context.allocator)
 	for cdir in component_dirs {
 		collect_sources(cdir, "", &sources, context.allocator, true)
+	}
+	for root in extension_roots {
+		if os.exists(root.path) {
+			collect_sources(root.path, "", &sources, context.allocator, true, root.name)
+		}
 	}
 	if len(sources) == 0 {
 		fmt.eprintfln("huginc: no .hg files in %s", src_dir)
@@ -310,17 +328,33 @@ run_project :: proc(args: []string) -> bool {
 			continue
 		}
 		base_nm := strip_hg(src.name)
+		is_plugin := len(src.extension_name) > 0
 		is_layout := !src.is_external && base_nm == "layout"
 		is_error := !src.is_external && base_nm == "error"
 		is_route := !src.is_external && !strings.has_prefix(base_nm, "_") && !is_layout && !is_error
-		local_stem := is_route ? sanitize_stem(base_nm) : make_stem(strip_leading_underscore(base_nm))
-		dir_prefix := src.is_external ? "" : sanitize_stem(src.rel_dir)
-		// sanitize_stem on "blog/admin" gives "blog_admin"
-		stem := len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
-		stem = strip_leading_underscore(stem)
-		if len(stem) == 0 do stem = "component"
-		display_stem := stem
-		stem = safe_odin_stem(stem, context.allocator)
+		local_base := strip_leading_underscore(base_nm)
+		local_stem := is_route ? sanitize_stem(base_nm) : make_stem(local_base)
+		stem := ""
+		comp_name := ""
+		if is_plugin {
+			if len(local_stem) == 0 do local_stem = "component"
+			ext_part := strings.concatenate([]string{"ext_", sanitize_stem(src.extension_name)}, context.allocator)
+			rel_part := sanitize_stem(src.rel_dir)
+			stem = ext_part
+			if len(rel_part) > 0 do stem = strings.concatenate([]string{stem, "_", rel_part}, context.allocator)
+			stem = strings.concatenate([]string{stem, "_", local_stem}, context.allocator)
+			stem = safe_odin_stem(strip_leading_underscore(stem), context.allocator)
+			comp_name = make_component_name(make_stem(local_base))
+		} else {
+			dir_prefix := src.is_external ? "" : sanitize_stem(src.rel_dir)
+			// sanitize_stem on "blog/admin" gives "blog_admin"
+			stem = len(dir_prefix) > 0 ? strings.concatenate([]string{dir_prefix, "_", local_stem}, context.allocator) : local_stem
+			stem = strip_leading_underscore(stem)
+			if len(stem) == 0 do stem = "component"
+			display_stem := stem
+			stem = safe_odin_stem(stem, context.allocator)
+			comp_name = make_component_name(display_stem)
+		}
 		route_path := ""
 		if is_route {
 			base_part := parse_route_path(base_nm)
@@ -338,16 +372,17 @@ run_project :: proc(args: []string) -> bool {
 			return false
 		}
 		append(&comps, Project_Comp{
-			stem       = stem,
-			name       = make_component_name(display_stem),
-			file       = src.file,
-			rel_dir    = src.rel_dir,
-			is_route   = is_route,
-			is_layout  = is_layout,
-			is_error   = is_error,
-			is_external = src.is_external,
-			route_path = route_path,
-			has_load   = false,
+			stem           = stem,
+			name           = comp_name,
+			file           = src.file,
+			rel_dir        = src.rel_dir,
+			is_route       = is_route,
+			is_layout      = is_layout,
+			is_error       = is_error,
+			is_external    = src.is_external,
+			route_path     = route_path,
+			has_load       = false,
+			extension_name = src.extension_name,
 		})
 	}
 
@@ -356,6 +391,12 @@ run_project :: proc(args: []string) -> bool {
 			if comps[i].stem == comps[j].stem {
 				fmt.eprintfln("huginc: duplicate component %q (%s and %s)", comps[i].stem, comps[i].file, comps[j].file)
 				return false
+			}
+			if len(comps[i].extension_name) > 0 || len(comps[j].extension_name) > 0 {
+				if comps[i].name == comps[j].name {
+					fmt.eprintfln("huginc: duplicate component name %q (%s and %s)", comps[i].name, comps[i].file, comps[j].file)
+					return false
+				}
 			}
 		}
 	}
@@ -411,6 +452,22 @@ run_project :: proc(args: []string) -> bool {
 					if ts, tok := parse_const_string(src_text, "THEME_SLUG"); tok do mc.theme_slug = ts
 					if tp, pok := parse_const_string(src_text, "THEME_PAGE"); pok do mc.theme_page = tp
 				}
+				if len(mc.extension_name) > 0 {
+					if ps, pok := parse_const_string(src_text, "PLUGIN_SLOT"); pok do mc.plugin_slot = ps
+					if pv, pok := parse_const_string(src_text, "PLUGIN_VIEW"); pok do mc.plugin_view = pv
+					if pr, pok := parse_const_string(src_text, "PLUGIN_ROLE"); pok do mc.plugin_role = pr
+					if pt, pok := parse_const_string(src_text, "PLUGIN_TITLE"); pok do mc.plugin_title = pt
+					if po, pok := parse_const_int(src_text, "PLUGIN_ORDER"); pok do mc.plugin_order = po
+					if len(mc.plugin_slot) > 0 && len(mc.plugin_view) > 0 {
+						fmt.eprintfln("huginc: %s: plugin SFC cannot declare both PLUGIN_SLOT and PLUGIN_VIEW", c.file)
+						return false
+					}
+					if mc.interactive {
+						fmt.eprintfln("huginc: %s: plugin SFC must be SSR-only (use extension JS for client interactions)", c.file)
+						return false
+					}
+					mc.interactive = false
+				}
 			}
 		}
 		compile_is_layout := c.is_layout
@@ -419,6 +476,7 @@ run_project :: proc(args: []string) -> bool {
 				compile_is_layout = true
 			}
 		}
+		plugin_mode := len(c.extension_name) > 0
 		files, err := sfc.compile(src_text, sfc.Compile_Options{
 			minify          = g_minify,
 			component_name  = c.name,
@@ -429,8 +487,8 @@ run_project :: proc(args: []string) -> bool {
 			driver_js_import = len(driver_js_import) > 0 ? prefix_import(driver_js_import) : "",
 			children        = children[:],
 			is_layout       = compile_is_layout,
-			inline_static_children = !c.interactive,
-			ssr_only        = !c.interactive,
+			inline_static_children = plugin_mode ? true : !c.interactive,
+			ssr_only        = plugin_mode ? true : !c.interactive,
 		})
 		delete(src_text, context.allocator)
 		for ch in children do delete(ch.import_path)
@@ -500,7 +558,7 @@ run_project :: proc(args: []string) -> bool {
 		fmt.println("generated", path)
 		strings.builder_destroy(&src)
 	}
-	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import, dom_source_dir)
+	gen_project_app(out_dir, comps[:], endpoints[:], assets[:], core_import, dom_import, driver_js_import, dom_source_dir, app_collection)
 	if !write_middleware_file(out_dir, src_dir, core_import) do return false
 	return true
 }
@@ -554,6 +612,16 @@ build_project :: proc(
 				append(&p_args, "--components", cdir)
 			}
 		}
+	}
+	for ext in extensions {
+		if len(ext.name) > 0 && len(ext.path) > 0 {
+			append(&p_args, "--extension")
+			append(&p_args, strings.concatenate([]string{ext.name, "=", ext.path}, context.allocator))
+		}
+	}
+	if len(app_collection) > 0 {
+		append(&p_args, "--app-collection")
+		append(&p_args, app_collection)
 	}
 	if len(sdk_dir) > 0 {
 		append(&p_args, "--dom-dir", join_path(sdk_dir, "dom"))

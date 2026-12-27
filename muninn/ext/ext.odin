@@ -68,6 +68,7 @@ Field_Def :: struct {
 	options_proc:  proc() -> []Select_Option, // dynamic choices (evaluated when module metadata is requested)
 	fields:        []Field_Def, // for Group / List item schemas
 	max_items:     int,
+	preview:       string, // optional editor preview kind for list fields (e.g. "radar")
 }
 
 Preset_Def :: struct {

@@ -11,6 +11,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 - Workspace admin: dashboard, stories, media, comments moderation, reports, tags, users/roles, audit log, notifications and settings
 - Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus compile-time theme packages registered by extensions; theme-owned `theme.js` assets are staged with the theme package
 - Extension plugin hooks: compile-time extensions can register story/content modules, routes, middleware, path resolvers/permalinks, theme slots (`register_theme_slot`), theme scripts (`register_theme_script`) and workspace plugin pages/nav (`register_workspace_page`)
+- Plugin SFC components: any `.hg` file under a compile-time extension directory is compiled by `huginc` as an SSR-only plugin component; see **Plugin SFC components** below
 - SQLite-backed settings, sessions and full-text search (FTS5)
 - Single native binary; production Dockerfile, systemd units, backup/restore scripts
 
@@ -88,6 +89,44 @@ memory and never writes to the business SQLite database.
 ## Internationalization
 
 Muninn ships a lightweight server-side i18n layer (`app.tr(locale, "English source string")`) with a Simplified Chinese (`zh-CN`) catalog covering navigation, authentication, account settings, workspace chrome and common admin/settings labels. Set the site language from **Workspace → Settings → General → Site language**, or force it with `MUNINN_LOCALE=zh-CN`; the choice is stored in the SQLite `settings` table (`locale`) and sets `<html lang="...">` on public pages. Missing keys fall back to the original English string, and extensions/themes can call the same helper. Interactive SFC pages receive already-translated props so the Wasm bundle does not need to ship the catalog.
+
+
+## Plugin SFC components
+
+Extensions no longer need to assemble HTML strings in Odin. Put `.hg` components anywhere inside an extension directory (for example `ext/sidebar/components/Sidebar_Portals.hg`). Huginc discovers them automatically, compiles them as SSR-only SFC components, and registers the ones that declare a plugin target.
+
+A plugin SFC uses the normal Huginn SFC `Props`/`State`/`setup`/`load`/`page_head` contract. It may import its own extension package through the extension's generated collection (`ext_<extension-name>:<package>`, e.g. `import side "ext_sidebar:ext"`).
+
+**Theme slot component**
+
+```odin
+PLUGIN_SLOT :: "sidebar_portals"
+PLUGIN_ORDER :: 15
+
+Props :: struct { items: []Item, has_items: bool }
+State :: struct { items: []Item, has_items: bool }
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) { ... }
+setup :: proc(ctx: ^State, props: Props) { ... }
+```
+
+The generated slot adapter provides `req.path`/`req.query` and `req.locals` entries for `path`, `query`, `page_kind`, `slot`, `story_id`, `user_id`, `uid`, `role` and `theme_slug`. The component's scoped `<style>` is emitted alongside its HTML.
+
+**Workspace view component**
+
+```odin
+PLUGIN_VIEW :: "taxonomy"       // served at /workspace/ext/taxonomy
+PLUGIN_ROLE :: "staff"          // "any" | "staff" | "admin" (default "any")
+PLUGIN_TITLE :: "标签分类"
+
+Props :: struct { ... }
+State :: struct { ... }
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) { ... }
+setup :: proc(ctx: ^State, props: Props) { ... }
+```
+
+Workspace view components run inside the core workspace layout. `req.locals` carries `path`, `query`, `role`, `user_id` and `uid`. Components without `PLUGIN_SLOT`/`PLUGIN_VIEW` are reusable child components. Plugin SFCs are currently SSR-only; client-side behavior stays in the extension's JS assets (loaded with the workspace/theme), and server mutations stay on the extension's registered routes.
 
 ## Themes
 

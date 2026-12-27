@@ -6,6 +6,10 @@ import app "muninn:lib"
 import ext "muninn:ext"
 import server "huginn:server"
 
+plugin_message :: proc() -> string {
+	return "plugin-sfc-ok"
+}
+
 review_validate :: proc(data_json: string) -> string {
 	if !strings.contains(data_json, "\"scores\"") do return "review module requires scores"
 	return ""

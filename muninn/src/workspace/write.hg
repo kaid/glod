@@ -514,7 +514,9 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				data-label-added={tr(ctx, "Added")}
 				data-label-available={tr(ctx, "Available modules")}
 				data-label-enabled={tr(ctx, "Enabled")}
-				data-label-disabled={tr(ctx, "Disabled")}>
+				data-label-disabled={tr(ctx, "Disabled")}
+			data-label-drag={tr(ctx, "Drag to reorder")}
+			data-label-radar-hint={tr(ctx, "At least 3 items to preview radar")}>
 				<div class="editor-modules-head">
 					<h2 class="editor-modules-title">{tr(ctx, "Story modules")}</h2>
 					<span class="editor-modules-hint">{tr(ctx, "Extension modules attached to this story")}</span>

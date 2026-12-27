@@ -514,3 +514,16 @@ textarea.editor-module-input { height: auto; min-height: 64px; padding: 7px 8px;
 .users-role-scope { margin-top: 10px; }
 .user-row .status-disabled { flex: 0 0 auto; border: 1px solid #b3261e; background: #fbe9e5; color: #b3261e; padding: 1px 6px; font-family: var(--admin-mono); font-size: 9px; line-height: 1.4; text-transform: uppercase; }
 .users-bulk-form { margin: 10px 0 4px; }
+
+.editor-module-preview { margin-bottom: 4px; }
+.editor-module-radar { display: flex; justify-content: center; align-items: center; min-height: 120px; border: 1px solid var(--admin-ink-15); background: var(--admin-panel); padding: 6px; }
+.editor-module-radar-svg { width: 100%; max-width: 210px; height: auto; overflow: visible; }
+.editor-radar-ring { fill: none; stroke: var(--admin-ink-15); stroke-width: 1; }
+.editor-radar-axis { stroke: var(--admin-ink-15); stroke-width: 1; }
+.editor-radar-data { fill: var(--admin-ochre); fill-opacity: .45; stroke: var(--admin-ink); stroke-width: 1.5; }
+.editor-radar-dot { fill: var(--admin-ink); }
+.editor-radar-label { fill: var(--admin-ink); font-family: var(--admin-sans); font-size: 8px; }
+.editor-module-radar-empty { color: var(--admin-ink-50); font-family: var(--admin-mono); font-size: 10px; padding: 12px 0; }
+.editor-module-row-drag { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 34px; color: var(--admin-ink-50); cursor: grab; user-select: none; }
+.editor-module-row-drag:active { cursor: grabbing; }
+.editor-module-list-row.is-dragging { opacity: .45; }

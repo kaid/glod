@@ -9,7 +9,7 @@ import "core:slice"
 import "core:strings"
 import "core:time"
 
-gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string, dom_source_dir := "") {
+gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Project_Endpoint, assets: []Project_Asset, core_import: string, dom_import: string, driver_js_import: string, dom_source_dir := "", app_collection := "") {
 	server_base := server_package_from_core(core_import)
 	server_native_base := sibling_package_from(core_import, "server/native")
 	driver_native_base := sibling_package_from(core_import, "drivers/native")
@@ -128,6 +128,15 @@ gen_project_app :: proc(out_dir: string, comps: []Project_Comp, endpoints: []Pro
 	strings.write_string(&ssr, "import \"core:fmt\"\nimport \"core:mem\"\nimport \"core:net\"\nimport \"core:os\"\nimport \"core:strings\"\n")
 	strings.write_string(&ssr, "import hg ")
 	write_odin_string(&ssr, prefix_import(core_import))
+	has_plugin_ext := false
+	for c in comps {
+		if len(c.plugin_slot) > 0 || len(c.plugin_view) > 0 do has_plugin_ext = true
+	}
+	if has_plugin_ext {
+		ext_import := len(app_collection) > 0 ? strings.concatenate([]string{app_collection, ":ext"}, context.allocator) : "muninn:ext"
+		strings.write_string(&ssr, "\nimport ext ")
+		write_odin_string(&ssr, ext_import)
+	}
 	strings.write_string(&ssr, "\nimport server ")
 	write_odin_string(&ssr, prefix_import(server_base))
 	strings.write_string(&ssr, "\nimport server_native ")
@@ -1227,6 +1236,102 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, c.name)
 		strings.write_string(&ssr, "() }\n")
 	}
+	// Plugin extension SFC adapters: theme slots and workspace views.
+	for c in comps {
+		if len(c.plugin_slot) == 0 && len(c.plugin_view) == 0 do continue
+		if len(c.plugin_slot) > 0 {
+			strings.write_string(&ssr, "\n@(private=\"file\")\n_plugin_slot_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, " :: proc(ctx: ^ext.Theme_Slot_Context) -> ext.Render_Result {\n")
+			strings.write_string(&ssr, "\tlocals := make(map[string]string)\n\tdefer delete(locals)\n")
+			strings.write_string(&ssr, "\tlocals[\"path\"] = ctx.path\n\tlocals[\"query\"] = ctx.query\n\tlocals[\"page_kind\"] = ctx.page_kind\n\tlocals[\"slot\"] = ctx.slot\n\tlocals[\"role\"] = ctx.role\n\tlocals[\"theme_slug\"] = ctx.theme_slug\n")
+			strings.write_string(&ssr, "\tlocals[\"story_id\"] = fmt.tprintf(\"%d\", ctx.story_id)\n\tlocals[\"user_id\"] = fmt.tprintf(\"%d\", ctx.user_id)\n\tlocals[\"uid\"] = locals[\"user_id\"]\n")
+			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = ctx.path, query = ctx.query, locals = locals}\n")
+			if c.has_load {
+				strings.write_string(&ssr, "\tprops, lerr := c_")
+				strings.write_string(&ssr, c.stem)
+				strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 do return ext.Render_Result{}\n")
+			} else {
+				strings.write_string(&ssr, "\t_ = lreq\n\tprops := c_")
+				strings.write_string(&ssr, c.stem)
+				strings.write_string(&ssr, ".Props{}\n")
+			}
+			strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n\tst := new(c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".setup(st, props)\n\tinner := strings.builder_make()\n\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "(&inner, st)\n\tout := strings.builder_make()\n\tstyle := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".style_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "()\n\tif len(style) > 0 {\n\t\tstrings.write_string(&out, \"<style>\")\n\t\tstrings.write_string(&out, style)\n\t\tstrings.write_string(&out, \"</style>\")\n\t}\n\tstrings.write_string(&out, strings.to_string(inner))\n\treturn ext.Render_Result{html = strings.to_string(out)}\n}\n")
+		}
+		if len(c.plugin_view) > 0 {
+			title := len(c.plugin_title) > 0 ? c.plugin_title : c.plugin_view
+			strings.write_string(&ssr, "\n@(private=\"file\")\n_plugin_view_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, " :: proc(req: ^server.Request, user_id: i64, role: string) -> (body: string, title: string) {\n")
+			strings.write_string(&ssr, "\tlocals := make(map[string]string)\n\tdefer delete(locals)\n")
+			strings.write_string(&ssr, "\tlocals[\"path\"] = req.path\n\tlocals[\"query\"] = req.query\n\tlocals[\"role\"] = role\n\tlocals[\"user_id\"] = fmt.tprintf(\"%d\", user_id)\n\tlocals[\"uid\"] = locals[\"user_id\"]\n")
+			strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, query = req.query, locals = locals}\n")
+			if c.has_load {
+				strings.write_string(&ssr, "\tprops, lerr := c_")
+				strings.write_string(&ssr, c.stem)
+				strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 do return lerr, ")
+				write_odin_string(&ssr, title)
+				strings.write_string(&ssr, "\n")
+			} else {
+				strings.write_string(&ssr, "\t_ = lreq\n\tprops := c_")
+				strings.write_string(&ssr, c.stem)
+				strings.write_string(&ssr, ".Props{}\n")
+			}
+			strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n\tst := new(c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".setup(st, props)\n\tinner := strings.builder_make()\n\tc_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".ssr_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "(&inner, st)\n\tout := strings.builder_make()\n\tstyle := c_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, ".style_")
+			strings.write_string(&ssr, c.name)
+			strings.write_string(&ssr, "()\n\tif len(style) > 0 {\n\t\tstrings.write_string(&out, \"<style>\")\n\t\tstrings.write_string(&out, style)\n\t\tstrings.write_string(&out, \"</style>\")\n\t}\n\tstrings.write_string(&out, strings.to_string(inner))\n\treturn strings.to_string(out), ")
+			write_odin_string(&ssr, title)
+			strings.write_string(&ssr, "\n}\n")
+		}
+	}
+	strings.write_string(&ssr, "\n@(private=\"file\")\n_register_plugin_components :: proc() {\n")
+	for c in comps {
+		if len(c.plugin_slot) > 0 {
+			slot_id := strings.concatenate([]string{"ext_sfc_", c.stem}, context.allocator)
+			strings.write_string(&ssr, "\text.register_theme_slot(ext.Theme_Slot_Def{id = ")
+			write_odin_string(&ssr, slot_id)
+			strings.write_string(&ssr, ", slot = ")
+			write_odin_string(&ssr, c.plugin_slot)
+			strings.write_string(&ssr, ", order = ")
+			strings.write_string(&ssr, fmt.tprintf("%d", c.plugin_order))
+			strings.write_string(&ssr, ", run = _plugin_slot_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "})\n")
+		}
+		if len(c.plugin_view) > 0 {
+			role := len(c.plugin_role) > 0 ? c.plugin_role : "any"
+			strings.write_string(&ssr, "\text.register_workspace_view(ext.Workspace_View_Def{id = ")
+			write_odin_string(&ssr, c.plugin_view)
+			strings.write_string(&ssr, ", role = ")
+			write_odin_string(&ssr, role)
+			strings.write_string(&ssr, ", run = _plugin_view_")
+			strings.write_string(&ssr, c.stem)
+			strings.write_string(&ssr, "})\n")
+		}
+	}
+	strings.write_string(&ssr, "}\n")
 	strings.write_string(&ssr, "\n@(private=\"file\")\n_register_theme_components :: proc() {\n")
 	for c in comps {
 		if len(c.theme_slug) == 0 || len(c.theme_page) == 0 do continue
@@ -1295,6 +1400,7 @@ parse_port :: proc(s: string) -> int {
 
 main :: proc() {
 	_extensions_register()
+	_register_plugin_components()
 	_register_theme_components()
 	_register_static_assets()
 	if len(os.args) > 1 && server.cli_run(os.args) do return

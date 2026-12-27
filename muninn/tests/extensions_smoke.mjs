@@ -91,6 +91,10 @@ try {
 	const extCookie = (sessionLogin.headers.get('set-cookie') || '').split(';')[0];
 	const extWorkspace = await fetch(base + '/workspace/write', { headers: { Cookie: extCookie } });
 	assert.equal(extWorkspace.status, 200, 'extension-issued session can access workspace');
+	const pluginView = await fetch(base + '/workspace/ext/review_plugin_view', { headers: { Cookie: ada } });
+	assert.equal(pluginView.status, 200, 'plugin SFC workspace view renders');
+	const pluginViewHtml = await pluginView.text();
+	assert(pluginViewHtml.includes('review-plugin-view') && pluginViewHtml.includes('plugin-sfc-ok'), 'plugin SFC workspace view rendered with extension data');
 	assert.equal(queryDb("SELECT COUNT(*) FROM audit_log WHERE action='ext_login' AND target_id=1"), '1');
 
 	// Embedded theme registration through the extension hook.
@@ -99,6 +103,7 @@ try {
 	assert(toDemo.status === 303 || toDemo.status === 302, 'embedded theme can be activated');
 	const demoHome = await (await fetch(base + '/')).text();
 	assert(demoHome.includes('data-embedded-theme="demo"') && demoHome.includes('demo-theme-home') && demoHome.includes('name="ThemeDemoHome"'), 'embedded theme SFC home rendered');
+	assert(demoHome.includes('review-plugin-slot') && demoHome.includes('slot-sfc-ok'), 'plugin SFC theme slot rendered');
 	const themeCssMatch = /\/themes\/demo\/[0-9a-f]+\/theme\.css/.exec(demoHome);
 	assert(themeCssMatch, 'embedded theme stylesheet URL emitted');
 	const themeCss = await fetch(base + themeCssMatch[0]);

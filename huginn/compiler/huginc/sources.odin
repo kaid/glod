@@ -8,7 +8,7 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 
-collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator, external := false) {
+collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, allocator := context.allocator, external := false, extension_name := "") {
 	entries, derr := os.read_all_directory_by_path(dir, allocator)
 	if derr != nil {
 		fmt.eprintfln("huginc: cannot read %s: %v", dir, derr)
@@ -23,14 +23,15 @@ collect_sources :: proc(dir, rel_dir: string, out: ^[dynamic]Project_Source, all
 			defer delete(sub_rel, allocator)
 			child_rel := strings.clone(sub_rel, allocator)
 			// child_rel is owned by the stored sources (short-lived compiler process)
-			collect_sources(join_path(dir, e.name), child_rel, out, allocator, external)
+			collect_sources(join_path(dir, e.name), child_rel, out, allocator, external, extension_name)
 		} else if strings.has_suffix(e.name, ".hg") || strings.has_suffix(e.name, ".server.odin") {
 			append(out, Project_Source{
-				rel_dir     = strings.clone(rel_dir, allocator),
-				name        = strings.clone(e.name, allocator),
-				file        = join_path(dir, e.name),
-				is_server   = strings.has_suffix(e.name, ".server.odin"),
-				is_external = external,
+				rel_dir        = strings.clone(rel_dir, allocator),
+				name           = strings.clone(e.name, allocator),
+				file           = join_path(dir, e.name),
+				is_server      = strings.has_suffix(e.name, ".server.odin"),
+				is_external    = external,
+				extension_name = strings.clone(extension_name, allocator),
 			})
 		}
 	}

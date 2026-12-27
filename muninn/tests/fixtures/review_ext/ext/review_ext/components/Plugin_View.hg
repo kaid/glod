@@ -1,0 +1,29 @@
+<script lang="odin">
+import review "ext_review:review_ext"
+
+PLUGIN_VIEW :: "review_plugin_view"
+PLUGIN_ROLE :: "any"
+PLUGIN_TITLE :: "Plugin View"
+
+Props :: struct {
+	message: string,
+}
+
+State :: struct {
+	message: string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	_ = req
+	return Props{message = review.plugin_message()}, ""
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.message = props.message
+}
+</script>
+<template>
+<div class="review-plugin-view">
+	<h1>{ctx.message}</h1>
+</div>
+</template>
