@@ -2,6 +2,7 @@
 package app
 
 import ext "../ext"
+import "core:fmt"
 import "core:strings"
 import server "huginn:server"
 
@@ -65,9 +66,14 @@ workspace_extension_scripts :: proc() -> []Extension_Script {
 	items := ext.list_workspace_scripts()
 	out := make([]Extension_Script, len(items))
 	for item, i in items {
+		h := u64(1469598103934665603)
+		for j in 0..<len(item.content) {
+			h ~= u64(item.content[j])
+			h *= 1099511628211
+		}
 		out[i] = Extension_Script{
 			id = item.id,
-			src = strings.concatenate([]string{"/ext-assets/", item.id, ".js"}, context.allocator),
+			src = fmt.tprintf("/ext-assets/%s.js?v=%08x%08x", item.id, u32(h >> 32), u32(h & 0xffffffff)),
 		}
 	}
 	return out
