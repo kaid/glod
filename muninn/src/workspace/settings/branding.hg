@@ -215,7 +215,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 .branding-page .branding-native-input { display:block; width:100%; height:36px; padding:0 10px; border:1.5px solid var(--admin-ink,#0D0D0B); border-radius:0; background:var(--admin-panel,#FFFDF9); color:var(--admin-ink,#0D0D0B); font-family:var(--admin-mono,monospace); font-size:11px; outline:none; }
 .branding-page .branding-native-input:focus { border-color:var(--admin-ink,#0D0D0B); background:#fff; }
 .branding-page .branding-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
-.branding-page .branding-btn { display:inline-flex; align-items:center; justify-content:center; height:30px; padding:0 12px; border:1.5px solid var(--admin-ink,#0D0D0B); border-radius:0; background:var(--admin-panel,#FFFDF9); color:var(--admin-ink,#0D0D0B); font:500 11px var(--admin-sans,system-ui); cursor:pointer; }
+.branding-page .branding-btn { display:inline-flex; align-items:center; justify-content:center; min-width:96px; height:32px; padding:0 14px; border:1.5px solid var(--admin-ink,#0D0D0B); border-radius:0; background:var(--admin-panel,#FFFDF9); color:var(--admin-ink,#0D0D0B); font:600 12px/1 var(--admin-sans,system-ui); cursor:pointer; white-space:nowrap; }
+.branding-page .branding-btn span { font:inherit; line-height:1; }
 .branding-page .branding-btn:hover { background:var(--admin-ochre,#F7C41A); }
 .branding-page .branding-upload-label { position:relative; overflow:hidden; }
 .branding-page .branding-file { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; font-size:0; }
