@@ -35,7 +35,38 @@
     var meta = document.createElement('span');
     meta.className = 'editor-embed-meta';
     bar.appendChild(meta);
+    var preview = null;
+    var spec = extensionBlockRenderers[b.block_type];
+    if (spec && typeof spec.preview === 'function') {
+      try { preview = spec.preview(data); } catch (e) { preview = null; }
+    }
     if (!b.read_only) {
+      if (b.block_type === 'exound.video_embed' && preview && preview.src) {
+        var autoplayOn = !!data.autoplay;
+        var autoplayLabel = document.createElement('label');
+        autoplayLabel.className = 'editor-embed-toggle group inline-flex items-center gap-2';
+        autoplayLabel.setAttribute('data-slot', 'switch');
+        autoplayLabel.setAttribute('data-state', autoplayOn ? 'checked' : 'unchecked');
+        var autoplayInput = document.createElement('input');
+        autoplayInput.className = 'peer sr-only';
+        autoplayInput.type = 'checkbox';
+        autoplayInput.setAttribute('role', 'switch');
+        autoplayInput.setAttribute('data-embed-autoplay', '1');
+        autoplayInput.checked = autoplayOn;
+        autoplayLabel.appendChild(autoplayInput);
+        var autoplayTrack = document.createElement('span');
+        autoplayTrack.className = 'andvari-switch-track peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input shadow-sm transition-colors group-data-[state=checked]:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:cursor-not-allowed peer-disabled:opacity-50';
+        autoplayTrack.setAttribute('data-slot', 'switch-track');
+        var autoplayThumb = document.createElement('span');
+        autoplayThumb.className = 'andvari-switch-thumb pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform group-data-[state=checked]:translate-x-4';
+        autoplayThumb.setAttribute('data-slot', 'switch-thumb');
+        autoplayTrack.appendChild(autoplayThumb);
+        autoplayLabel.appendChild(autoplayTrack);
+        var autoplayText = document.createElement('span');
+        autoplayText.textContent = autoplayOn ? '自动播放：开' : '自动播放：关';
+        autoplayLabel.appendChild(autoplayText);
+        bar.appendChild(autoplayLabel);
+      }
       var edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'editor-embed-btn';
@@ -50,11 +81,6 @@
       bar.appendChild(rm);
     }
     el.appendChild(bar);
-    var preview = null;
-    var spec = extensionBlockRenderers[b.block_type];
-    if (spec && typeof spec.preview === 'function') {
-      try { preview = spec.preview(data); } catch (e) { preview = null; }
-    }
     var box = document.createElement('div');
     box.className = 'editor-embed-preview' + (preview && preview.music ? ' is-music' : '');
     if (preview && preview.src) {
@@ -113,6 +139,20 @@
             if (typeof scheduleAutosave === 'function') scheduleAutosave(pform);
           }
         }
+      });
+      el.addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t || !t.matches || !t.matches('[data-embed-autoplay]')) return;
+        var pformA = el.closest('form[data-editor-form]');
+        if (!pformA) return;
+        var curA = el.__extensionBlock || b;
+        curA.data = Object.assign({}, curA.data || {});
+        curA.data.autoplay = !!t.checked;
+        decorateExtensionBlock(el, curA);
+        if (typeof syncSource === 'function') syncSource(pformA);
+        if (typeof setStatus === 'function') setStatus(pformA, 'Unsaved changes');
+        if (typeof pushHistory === 'function') pushHistory(pformA);
+        if (typeof scheduleAutosave === 'function') scheduleAutosave(pformA);
       });
     }
     return true;
