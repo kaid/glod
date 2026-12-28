@@ -144,13 +144,13 @@ Themes are compile-time assets: built-in themes ship under `themes/` (`neobrutal
 
 ```text
 my-theme/
-  theme.toml      # [theme] api=1, slug, name, version, description, extends, poster, icon, logo; [tokens]
+  theme.toml      # [theme] api=1, slug, name, version, description, extends, poster, icon, icon_dark, logo, logo_dark; [tokens]
   theme.hg        # named <template> fragments: layout, home, story, tag (transitional)
   theme.js        # optional theme-owned client script (staged as /theme-packages/<slug>.js; extends inherits parent JS)
   assets/         # optional static assets (passed to register_embedded_theme; embedded themes may also ship theme.js here)
 ```
 
-Theme manifests may declare `icon` and/or `logo` relative asset paths (files passed to `register_embedded_theme`, e.g. `brand/icon.svg`); these are served under `/themes/<slug>/<hash>/<path>` and used as the theme default favicon/logo until an admin overrides them in Settings → Branding.
+Theme manifests may declare `icon`, `icon_dark`, `logo` and/or `logo_dark` relative asset paths (files passed to `register_embedded_theme`, e.g. `brand/icon.svg`); these are served under `/themes/<slug>/<hash>/<path>` and used as the theme default favicon/logo until an admin overrides them in Settings → Branding. `icon_dark` supplies a `prefers-color-scheme: dark` favicon variant; logo images invert automatically under themes with an ink/dark mode.
 
 Theme pages can migrate incrementally from legacy `theme.hg` fragments to Huginn SFC components. Add the component directory via `[huginn] component_paths`, declare `THEME_SLUG :: "<slug>"` and `THEME_PAGE :: "home|story|tag|page"` in the component script, and implement the normal SFC `load`/`setup`/`page_head` contract (plus optional `theme_ok`); Huginc compiles it into the binary and registers it with `huginn:server`, and the theme renderer uses it in place of that named fragment (the legacy layout wraps it until the layout itself is migrated). Themes ultimately become SFC-only components; legacy `.hg` fragments are transitional. Theme-specific client behavior belongs in each theme's own `theme.js` asset or in SFC event handlers/signals rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
 

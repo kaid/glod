@@ -66,6 +66,11 @@ h1, h2, h3 { color: var(--ink); }
 .logo.has-custom-logo::before { display: none; }
 .brand-custom-logo { width: 24px; height: 24px; object-fit: contain; display: block; flex-shrink: 0; border-radius: 0; }
 .admin-brand-logo { border-radius: 4px; }
+/* Monochrome/light logo marks adapt automatically when a theme switches to ink/dark. */
+html[data-theme="ink"] :is(.theme-neobrutalism, .theme-swiss, .theme-marathon) .logo img,
+html[data-theme="dark"] :is(.theme-neobrutalism, .theme-swiss, .theme-marathon) .logo img {
+  filter: invert(1) hue-rotate(180deg);
+}
 
 .nav { display: flex; align-items: center; gap: 16px; font-size: 14px; }
 

@@ -139,6 +139,7 @@ site_custom_icon_setting :: proc() -> string { return "" }
 site_logo_url :: proc() -> string { return "/site-icon.svg" }
 site_brand_mark_url :: proc() -> string { return "" }
 site_favicon_href :: proc() -> string { return "/site-icon.svg" }
+site_favicon_dark_href :: proc() -> string { return "" }
 site_default_logo_href :: proc() -> string { return "/site-icon.svg" }
 site_icon_fallback_href :: proc() -> string { return "/site-icon.svg" }
 site_default_icon_svg :: proc() -> string { return "" }

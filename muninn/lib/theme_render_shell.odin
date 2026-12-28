@@ -167,6 +167,11 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	strings.write_string(&b, "<link rel=\"icon\" href=\"")
 	strings.write_string(&b, html_escape_text(site_favicon_href()))
 	strings.write_string(&b, "\" />")
+	if dark_fav := site_favicon_dark_href(); len(dark_fav) > 0 {
+		strings.write_string(&b, "<link rel=\"icon\" media=\"(prefers-color-scheme: dark)\" href=\"")
+		strings.write_string(&b, html_escape_text(dark_fav))
+		strings.write_string(&b, "\" />")
+	}
 	if len(desc) > 0 {
 		strings.write_string(&b, "<meta name=\"description\" content=\"")
 		strings.write_string(&b, xml_desc)

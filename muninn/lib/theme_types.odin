@@ -20,7 +20,9 @@ Theme_Manifest :: struct {
 	extends:     string,
 	poster:      string,
 	icon:        string,
+	icon_dark:   string,
 	logo:        string,
+	logo_dark:   string,
 	tokens:      map[string]string,
 }
 
@@ -198,7 +200,9 @@ parse_theme_manifest :: proc(text: string) -> (m: Theme_Manifest, err: string) {
 			case "template": // legacy key ignored
 			case "poster": m.poster = val
 			case "icon": m.icon = val
+			case "icon_dark": m.icon_dark = val
 			case "logo": m.logo = val
+			case "logo_dark": m.logo_dark = val
 			case: return m, fmt.aprintf("unknown manifest key %q", key)
 			}
 			continue
@@ -261,7 +265,9 @@ theme_resolve_manifest :: proc(slug, manifest_text: string, depth := 0) -> (mani
 		if len(manifest.description) == 0 do manifest.description = pman.description
 		if len(strings.trim_space(manifest.poster)) == 0 do manifest.poster = pman.poster
 		if len(strings.trim_space(manifest.icon)) == 0 do manifest.icon = pman.icon
+		if len(strings.trim_space(manifest.icon_dark)) == 0 do manifest.icon_dark = pman.icon_dark
 		if len(strings.trim_space(manifest.logo)) == 0 do manifest.logo = pman.logo
+		if len(strings.trim_space(manifest.logo_dark)) == 0 do manifest.logo_dark = pman.logo_dark
 	}
 	return manifest, ""
 }

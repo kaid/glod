@@ -77,6 +77,29 @@ site_theme_icon_url :: proc() -> string {
 	return theme_asset_url_in_chain(slug, rel)
 }
 
+site_theme_logo_dark_url :: proc() -> string {
+	slug := public_theme()
+	cache := theme_runtime_get(slug)
+	if len(cache.err) > 0 do return ""
+	return theme_asset_url_in_chain(slug, strings.trim_space(cache.manifest.logo_dark))
+}
+
+site_theme_icon_dark_url :: proc() -> string {
+	slug := public_theme()
+	cache := theme_runtime_get(slug)
+	if len(cache.err) > 0 do return ""
+	rel := strings.trim_space(cache.manifest.icon_dark)
+	if len(rel) == 0 do rel = strings.trim_space(cache.manifest.logo_dark)
+	return theme_asset_url_in_chain(slug, rel)
+}
+
+site_favicon_dark_href :: proc() -> string {
+	if len(site_custom_icon_setting()) > 0 do return ""
+	if u := site_theme_icon_dark_url(); len(u) > 0 do return u
+	if u := site_theme_logo_dark_url(); len(u) > 0 do return u
+	return ""
+}
+
 site_default_icon_href :: proc() -> string {
 	return "/site-icon.svg"
 }
