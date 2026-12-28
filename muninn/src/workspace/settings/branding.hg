@@ -205,7 +205,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 	</div>
 </template>
 <style>
-.branding-page .branding-row { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+.branding-page .branding-row { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; margin-top:16px; }
 .branding-page .branding-preview { display:flex; flex-direction:column; align-items:center; gap:8px; flex:0 0 132px; }
 .branding-page .branding-preview-stage { width:112px; height:112px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel-2,#F3F0E7); padding:12px; }
 .branding-page .branding-preview-icon .branding-preview-stage { width:88px; height:88px; padding:10px; }
