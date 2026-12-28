@@ -151,7 +151,6 @@
           else radarEl.appendChild(moduleEl('div', 'editor-module-radar-empty', labels.radarHint || 'At least 3 items to preview radar'));
         };
       }
-      var draggingRow = null;
       var draw = function () {
         list.innerHTML = '';
         if (subFields.length > 0) {
@@ -183,45 +182,6 @@
           gp.setAttribute('d', 'M4 7h16M4 12h16M4 17h16');
           grip.appendChild(gp);
           handle.appendChild(grip);
-          handle.addEventListener('dragstart', function (ev) {
-            draggingRow = row;
-            row.classList.add('is-dragging');
-            if (ev.dataTransfer) {
-              ev.dataTransfer.effectAllowed = 'move';
-              try { ev.dataTransfer.setData('text/plain', String(idx)); } catch (e) {}
-            }
-          });
-          handle.addEventListener('dragend', function () {
-            if (!draggingRow) return;
-            draggingRow.classList.remove('is-dragging');
-            var activeRow = draggingRow;
-            draggingRow = null;
-            var rows = list.querySelectorAll('.editor-module-list-row');
-            var order = [];
-            Array.prototype.forEach.call(rows, function (r) {
-              var ri = parseInt(r.getAttribute('data-row-index'), 10);
-              if (!isNaN(ri)) order.push(ri);
-            });
-            var changed = false;
-            for (var k = 0; k < order.length; k++) if (order[k] !== k) { changed = true; break; }
-            if (changed && order.length === items.length) {
-              var next = [];
-              order.forEach(function (ri) { next.push(items[ri]); });
-              items = next;
-              onChange(items.slice());
-              draw();
-            } else {
-              activeRow.classList.remove('is-dragging');
-            }
-          });
-          row.addEventListener('dragover', function (ev) {
-            if (!draggingRow || draggingRow === row) return;
-            ev.preventDefault();
-            if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-            var rect = row.getBoundingClientRect();
-            if (ev.clientY < rect.top + rect.height / 2) list.insertBefore(draggingRow, row);
-            else list.insertBefore(draggingRow, row.nextSibling);
-          });
           row.appendChild(handle);
           var fields = moduleEl('div', 'editor-module-list-fields');
           var obj = (item && typeof item === 'object' && !Array.isArray(item)) ? Object.assign({}, item) : moduleDefaults(subFields);
@@ -258,6 +218,28 @@
         list.appendChild(add);
         updateRadar();
       };
+      if (window.HuginnSortable) {
+        window.HuginnSortable.bind(list, {
+          itemSelector: '.editor-module-list-row',
+          handleSelector: '.editor-module-row-drag',
+          onDrop: function (rows) {
+            var order = [];
+            Array.prototype.forEach.call(rows, function (r) {
+              var ri = parseInt(r.getAttribute('data-row-index'), 10);
+              if (!isNaN(ri)) order.push(ri);
+            });
+            var changed = false;
+            for (var k = 0; k < order.length; k++) if (order[k] !== k) { changed = true; break; }
+            if (changed && order.length === items.length) {
+              var next = [];
+              order.forEach(function (ri) { next.push(items[ri]); });
+              items = next;
+              onChange(items.slice());
+              draw();
+            }
+          }
+        });
+      }
       draw();
       if (radarWrap) wrap.appendChild(radarWrap);
       wrap.appendChild(list);

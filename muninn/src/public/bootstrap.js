@@ -109,3 +109,102 @@
     setTimeout(bindNav, 100);
   });
 })();
+
+/* Shared HTML5 drag-sort engine for workspace lists.
+   Bind a container with item/handle selectors; onDrop receives the reordered
+   item elements only when the order actually changed. */
+(function () {
+  'use strict';
+  if (window.HuginnSortable) return;
+  var DRAG_CLASS = 'is-dragging';
+  function bind(container, options) {
+    if (!container) return null;
+    if (container.__huginnSortable) return container.__huginnSortable;
+    var opts = options || {};
+    var itemSelector = opts.itemSelector || '[data-sortable-item]';
+    var handleSelector = opts.handleSelector || '';
+    var dragClass = opts.draggingClass || DRAG_CLASS;
+    var horizontal = !!opts.horizontal;
+    var dragging = null;
+    var startOrder = [];
+    function items() {
+      return Array.prototype.slice.call(container.querySelectorAll(itemSelector));
+    }
+    function targetItem(ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return null;
+      if (handleSelector) {
+        var handle = t.closest(handleSelector);
+        if (!handle || !container.contains(handle)) return null;
+        t = handle;
+      }
+      var item = t.closest(itemSelector);
+      if (!item || !container.contains(item)) return null;
+      return item;
+    }
+    function onStart(ev) {
+      if (dragging) return;
+      var item = targetItem(ev);
+      if (!item) return;
+      dragging = item;
+      startOrder = items();
+      item.classList.add(dragClass);
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = 'move';
+        try {
+          var id = item.getAttribute('data-sort-id') || item.getAttribute('data-tag-id') || item.getAttribute('data-partner-id') || item.getAttribute('data-row-index') || '';
+          ev.dataTransfer.setData('text/plain', id);
+        } catch (e) {}
+        try { ev.dataTransfer.setDragImage(item, 16, 16); } catch (e) {}
+      }
+    }
+    function onOver(ev) {
+      if (!dragging) return;
+      var target = ev.target && ev.target.closest ? ev.target.closest(itemSelector) : null;
+      if (!target || target === dragging || !container.contains(target)) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+      var rect = target.getBoundingClientRect();
+      var before = horizontal
+        ? ev.clientX < rect.left + rect.width / 2
+        : ev.clientY < rect.top + rect.height / 2;
+      if (before) container.insertBefore(dragging, target);
+      else container.insertBefore(dragging, target.nextSibling);
+    }
+    function finish() {
+      if (!dragging) return;
+      var item = dragging;
+      dragging = null;
+      item.classList.remove(dragClass);
+      var next = items();
+      var changed = false;
+      if (next.length === startOrder.length) {
+        for (var i = 0; i < next.length; i++) {
+          if (next[i] !== startOrder[i]) { changed = true; break; }
+        }
+      }
+      if (changed && typeof opts.onDrop === 'function') opts.onDrop(next, startOrder, container);
+    }
+    function onDrop(ev) {
+      if (!dragging) return;
+      ev.preventDefault();
+      finish();
+    }
+    container.addEventListener('dragstart', onStart);
+    container.addEventListener('dragover', onOver);
+    container.addEventListener('drop', onDrop);
+    container.addEventListener('dragend', finish);
+    var api = {
+      destroy: function () {
+        container.removeEventListener('dragstart', onStart);
+        container.removeEventListener('dragover', onOver);
+        container.removeEventListener('drop', onDrop);
+        container.removeEventListener('dragend', finish);
+        try { delete container.__huginnSortable; } catch (e) { container.__huginnSortable = null; }
+      }
+    };
+    container.__huginnSortable = api;
+    return api;
+  }
+  window.HuginnSortable = { bind: bind };
+})();
