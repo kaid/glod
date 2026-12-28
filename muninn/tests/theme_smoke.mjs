@@ -75,6 +75,15 @@ try {
 	assert(builtinCssText.includes('.theme-neobrutalism'), 'active theme CSS should contain its rules');
 	assert(!builtinCssText.includes('.theme-swiss') && !builtinCssText.includes('.theme-marathon'), 'active theme CSS should not bundle inactive themes');
 	assert(homeHtml.includes('name="ThemeNeobrutalismHome"') && homeHtml.includes('name="ThemeNeobrutalismLayout"'), 'home should render through the SFC home and layout components');
+	assert(homeHtml.includes('<link rel="icon" href="/site-icon.svg" />'), 'default favicon falls back to the generated site icon');
+	const generatedIcon = await fetch(base + '/site-icon.svg');
+	assert.equal(generatedIcon.status, 200, 'generated site icon endpoint renders');
+	assert.match(generatedIcon.headers.get('content-type') || '', /image\/svg\+xml/);
+	const generatedIconText = await generatedIcon.text();
+	assert(generatedIconText.includes('>A<') && generatedIconText.includes('Atlas Site'), 'generated icon uses the site initial');
+	const faviconRedirect = await fetch(base + '/favicon.ico', { redirect: 'manual' });
+	assert.equal(faviconRedirect.status, 302, 'favicon.ico redirects to the active icon');
+	assert.equal(faviconRedirect.headers.get('location'), '/site-icon.svg');
 	const themeScript = /<script[^>]*src="(\/theme-packages\/neobrutalism\.js\?v=[0-9a-f]+)"[^>]*>/.exec(homeHtml);
 	assert(themeScript, 'active theme should load its own package script');
 	const themeScriptRes = await fetch(base + themeScript[1]);
@@ -128,6 +137,25 @@ try {
 	// Legacy runtime theme assets are gone.
 	assert.equal((await fetch(base + '/themes/atlas/abcdef/theme.css')).status, 404, 'runtime theme stylesheet should not exist');
 	assert.equal((await fetch(base + `/themes/atlas/abcdef/logo.svg`)).status, 404, 'runtime theme asset should not exist');
+
+	// Branding management: custom logo/icon feed themes and favicon fallback.
+	const brandingPage = await (await fetch(base + '/workspace/settings/branding', { headers: { Cookie: ada } })).text();
+	assert(brandingPage.includes('branding-page') && brandingPage.includes('data-branding-form') && brandingPage.includes('data-branding-upload="logo"') && brandingPage.includes('data-branding-upload="icon"'), 'branding settings page renders upload controls');
+	const saveLogo = await postForm('/workspace/settings/branding', { site_logo: '/uploads/custom-logo.png', site_icon: '' }, ada);
+	assert.equal(saveLogo.status, 303, 'saving custom logo redirects');
+	const customHome = await (await fetch(base + '/')).text();
+	assert(customHome.includes('brand-custom-logo') && customHome.includes('src="/uploads/custom-logo.png"'), 'custom logo renders in the active theme and workspace');
+	assert(customHome.includes('<link rel="icon" href="/uploads/custom-logo.png" />'), 'favicon falls back to the custom logo');
+	const saveIcon = await postForm('/workspace/settings/branding', { site_logo: '/uploads/custom-logo.png', site_icon: '/uploads/custom-icon.png' }, ada);
+	assert.equal(saveIcon.status, 303, 'saving custom icon redirects');
+	const iconHome = await (await fetch(base + '/')).text();
+	assert(iconHome.includes('<link rel="icon" href="/uploads/custom-icon.png" />'), 'custom site icon overrides favicon');
+	assert(iconHome.includes('src="/uploads/custom-logo.png"'), 'logo remains independent from the site icon');
+	const badBranding = await postForm('/workspace/settings/branding', { site_logo: 'javascript:alert(1)', site_icon: '' }, ada);
+	assert.equal(badBranding.status, 400, 'unsafe branding URLs are rejected');
+	await postForm('/workspace/settings/branding', { site_logo: '', site_icon: '' }, ada);
+	const resetHome = await (await fetch(base + '/')).text();
+	assert(resetHome.includes('<link rel="icon" href="/site-icon.svg" />') && !resetHome.includes('brand-custom-logo'), 'clearing branding restores generated defaults');
 
 	// General settings lists the active theme option.
 	const settings = await (await fetch(base + '/workspace/settings/general', { headers: { Cookie: ada } })).text();

@@ -1,0 +1,225 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	locale:           string,
+	site_logo:        string,
+	site_icon:        string,
+	logo_preview:     string,
+	icon_preview:     string,
+	logo_default_href: string,
+	icon_default_href: string,
+	logo_source_label: string,
+	icon_source_label: string,
+	logo_default_label: string,
+	icon_default_label: string,
+	custom_label:     string,
+	saved:            bool,
+	error:            string,
+	submit_class:     string,
+	upload_class:     string,
+}
+
+Props :: struct {
+	site_logo:         string,
+	site_icon:         string,
+	logo_preview:      string,
+	icon_preview:      string,
+	logo_default_href: string,
+	icon_default_href: string,
+	logo_source_label: string,
+	icon_source_label: string,
+	logo_default_label: string,
+	icon_default_label: string,
+	saved:             bool,
+	error:             string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	loc := app.site_locale()
+	site_logo := app.site_custom_logo_url()
+	site_icon := app.site_custom_icon_setting()
+	if v, has := hg.load_form_value(req, "site_logo"); has do site_logo = v
+	if v, has := hg.load_form_value(req, "site_icon"); has do site_icon = v
+	logo_trim := app.trim(site_logo)
+	icon_trim := app.trim(site_icon)
+	theme_logo := app.site_theme_logo_url()
+	theme_icon := app.site_theme_icon_url()
+	logo_fallback := app.site_default_logo_href()
+	logo_default_label := len(theme_logo) > 0 ? app.tr(loc, "Theme default") : app.tr(loc, "Auto-generated")
+	icon_default_label := app.tr(loc, "Auto-generated")
+	icon_fallback := app.site_default_icon_href()
+	if len(logo_trim) > 0 {
+		icon_fallback = logo_trim
+		icon_default_label = app.tr(loc, "Falls back to Logo")
+	} else if len(theme_icon) > 0 {
+		icon_fallback = theme_icon
+		icon_default_label = app.tr(loc, "Theme default")
+	}
+	logo_preview := len(logo_trim) > 0 ? logo_trim : logo_fallback
+	icon_preview := len(icon_trim) > 0 ? icon_trim : icon_fallback
+	logo_source := len(logo_trim) > 0 ? app.tr(loc, "Custom") : logo_default_label
+	icon_source := len(icon_trim) > 0 ? app.tr(loc, "Custom") : icon_default_label
+	return Props{
+		site_logo = site_logo,
+		site_icon = site_icon,
+		logo_preview = logo_preview,
+		icon_preview = icon_preview,
+		logo_default_href = logo_fallback,
+		icon_default_href = icon_fallback,
+		logo_source_label = logo_source,
+		icon_source_label = icon_source,
+		logo_default_label = logo_default_label,
+		icon_default_label = icon_default_label,
+		saved = hg.load_query(req, "saved") == "1",
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
+	ctx.site_logo = props.site_logo
+	ctx.site_icon = props.site_icon
+	ctx.logo_preview = props.logo_preview
+	ctx.icon_preview = props.icon_preview
+	ctx.logo_default_href = props.logo_default_href
+	ctx.icon_default_href = props.icon_default_href
+	ctx.logo_source_label = props.logo_source_label
+	ctx.icon_source_label = props.icon_source_label
+	ctx.logo_default_label = props.logo_default_label
+	ctx.icon_default_label = props.icon_default_label
+	ctx.custom_label = app.tr(ctx.locale, "Custom")
+	ctx.saved = props.saved
+	ctx.error = props.error
+	ctx.submit_class = app.button_classes_by_name("default", "default", "")
+	ctx.upload_class = "branding-btn"
+}
+
+@(form_action)
+settings_branding_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	site_logo := hg.form_get(&fd, "site_logo")
+	site_icon := hg.form_get(&fd, "site_icon")
+	err := app.update_site_branding(uid, site_logo, site_icon)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 2)
+		values[0] = server.Form_Value{name = "site_logo", value = site_logo}
+		values[1] = server.Form_Value{name = "site_icon", value = site_icon}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = "/workspace/settings/branding?saved=1"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Branding settings — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page branding-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">{tr(ctx, "Settings · Branding")}</span>
+			<h1 class="admin-settings-title">{tr(ctx, "Brand assets")}</h1>
+			<p class="admin-settings-sub">{tr(ctx, "Manage the site logo and favicon used across public themes and the workspace.")}</p>
+		</header>
+		{#if ctx.saved}
+			<Alert title={tr(ctx, "Branding saved")} description={tr(ctx, "The new assets are live across the site.")} extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" title={tr(ctx, "Could not save branding")} description={ctx.error} extra_class="admin-settings-error" />
+		{/if}
+		<form class="admin-settings-form" method="POST" action="/workspace/settings/branding" data-branding-form="1" data-label-uploading={tr(ctx, "Uploading…")} data-label-uploaded={tr(ctx, "Uploaded")} data-label-upload-failed={tr(ctx, "Upload failed")}>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Logo")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Shown in public theme headers and the workspace brand mark. Upload a square image or leave empty to use the theme default.")}</p>
+				</div>
+				<div class="branding-row">
+					<div class="branding-preview">
+						<div class="branding-preview-stage">
+							<img class="branding-preview-img" src={ctx.logo_preview} alt="" data-branding-preview="logo" data-default-src={ctx.logo_default_href} data-default-label={ctx.logo_default_label} data-custom-label={ctx.custom_label} />
+						</div>
+						<span class="branding-source" data-branding-source="logo">{ctx.logo_source_label}</span>
+					</div>
+					<div class="branding-fields">
+						<div class="admin-settings-field">
+							<Label text={tr(ctx, "Logo URL")} for_id="branding-logo-url" />
+							<input class="branding-native-input" id="branding-logo-url" name="site_logo" value={ctx.site_logo} placeholder="/uploads/…" data-branding-input="logo" />
+							<p class="admin-settings-hint">{tr(ctx, "Upload an image to host it locally under /uploads, or paste an existing image URL.")}</p>
+						</div>
+						<div class="branding-actions">
+							<label class="branding-btn branding-upload-label">
+								<span>{tr(ctx, "Upload logo")}</span>
+								<input class="branding-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-branding-upload="logo" />
+							</label>
+							<button class="branding-btn" type="button" data-branding-clear="logo">{tr(ctx, "Use default")}</button>
+							<span class="branding-status" data-branding-status="logo"></span>
+						</div>
+					</div>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Site icon / favicon")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Used as the browser favicon and app icon. When unset it falls back to the Logo, then the theme icon, then an auto-generated initial.")}</p>
+				</div>
+				<div class="branding-row">
+					<div class="branding-preview">
+						<div class="branding-preview-stage branding-preview-icon">
+							<img class="branding-preview-img" src={ctx.icon_preview} alt="" data-branding-preview="icon" data-default-src={ctx.icon_default_href} data-default-label={ctx.icon_default_label} data-custom-label={ctx.custom_label} />
+						</div>
+						<span class="branding-source" data-branding-source="icon">{ctx.icon_source_label}</span>
+					</div>
+					<div class="branding-fields">
+						<div class="admin-settings-field">
+							<Label text={tr(ctx, "Site icon URL")} for_id="branding-icon-url" />
+							<input class="branding-native-input" id="branding-icon-url" name="site_icon" value={ctx.site_icon} placeholder="/uploads/…" data-branding-input="icon" />
+							<p class="admin-settings-hint">{tr(ctx, "Square PNG (or a hosted SVG URL) works best. Leave empty to inherit the Logo or theme default.")}</p>
+						</div>
+						<div class="branding-actions">
+							<label class="branding-btn branding-upload-label">
+								<span>{tr(ctx, "Upload icon")}</span>
+								<input class="branding-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-branding-upload="icon" />
+							</label>
+							<button class="branding-btn" type="button" data-branding-clear="icon">{tr(ctx, "Use default")}</button>
+							<span class="branding-status" data-branding-status="icon"></span>
+						</div>
+					</div>
+				</div>
+			</section>
+			<div class="admin-settings-actions branding-save">
+				<Button label={tr(ctx, "Save branding")} variant="default" size="default" type="submit" />
+				<a class="admin-settings-cancel" href="/workspace/settings">{tr(ctx, "Back to settings")}</a>
+			</div>
+		</form>
+	</div>
+</template>
+<style>
+.branding-page .branding-row { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+.branding-page .branding-preview { display:flex; flex-direction:column; align-items:center; gap:8px; flex:0 0 132px; }
+.branding-page .branding-preview-stage { width:112px; height:112px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--admin-ink,#0D0D0B); background:var(--admin-panel-2,#F3F0E7); padding:12px; }
+.branding-page .branding-preview-icon .branding-preview-stage { width:88px; height:88px; padding:10px; }
+.branding-page .branding-preview-img { max-width:100%; max-height:100%; object-fit:contain; display:block; border-radius:0; }
+.branding-page .branding-source { font:10px var(--admin-mono,monospace); color:var(--admin-ink-50,#7B7468); text-transform:uppercase; letter-spacing:.05em; }
+.branding-page .branding-fields { flex:1 1 320px; min-width:0; }
+.branding-page .branding-native-input { display:block; width:100%; height:36px; padding:0 10px; border:1.5px solid var(--admin-ink,#0D0D0B); border-radius:0; background:var(--admin-panel,#FFFDF9); color:var(--admin-ink,#0D0D0B); font-family:var(--admin-mono,monospace); font-size:11px; outline:none; }
+.branding-page .branding-native-input:focus { border-color:var(--admin-ink,#0D0D0B); background:#fff; }
+.branding-page .branding-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.branding-page .branding-btn { display:inline-flex; align-items:center; justify-content:center; height:30px; padding:0 12px; border:1.5px solid var(--admin-ink,#0D0D0B); border-radius:0; background:var(--admin-panel,#FFFDF9); color:var(--admin-ink,#0D0D0B); font:500 11px var(--admin-sans,system-ui); cursor:pointer; }
+.branding-page .branding-btn:hover { background:var(--admin-ochre,#F7C41A); }
+.branding-page .branding-upload-label { position:relative; overflow:hidden; }
+.branding-page .branding-file { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; font-size:0; }
+.branding-page .branding-status { font-size:11px; color:var(--admin-ink-70,#5C564B); }
+.branding-page .branding-save { margin-top:0; }
+@media (max-width:640px) { .branding-page .branding-preview { flex-basis:100%; flex-direction:row; align-items:center; } .branding-page .branding-preview-stage { width:84px; height:84px; } .branding-page .branding-preview-icon .branding-preview-stage { width:72px; height:72px; } }
+</style>

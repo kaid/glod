@@ -13,6 +13,9 @@ Props :: struct {
 	settings_icon_href:    string,
 	close_icon_href:       string,
 	site_name:             string,
+	custom_logo_url:       string,
+	has_custom_logo:       bool,
+	logo_class:            string,
 	tagline:               string,
 	has_tagline:           bool,
 	home_nav_class:        string,
@@ -41,6 +44,9 @@ State :: struct {
 	settings_icon_href:    string,
 	close_icon_href:       string,
 	site_name:             string,
+	custom_logo_url:       string,
+	has_custom_logo:       bool,
+	logo_class:            string,
 	tagline:               string,
 	has_tagline:           bool,
 	home_nav_class:        string,
@@ -92,6 +98,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		settings_icon_href = fmt.tprintf("%s#settings", app.asset_url("/icons.svg")),
 		close_icon_href = fmt.tprintf("%s#x", app.asset_url("/icons.svg")),
 		site_name = app.site_name(),
+		custom_logo_url = app.site_custom_logo_url(),
+		has_custom_logo = len(app.site_custom_logo_url()) > 0,
+		logo_class = len(app.site_custom_logo_url()) > 0 ? "logo has-custom-logo" : "logo select-none",
 		tagline = tagline,
 		has_tagline = len(tagline) > 0,
 		home_nav_class = home_active ? "nav-link is-active" : "nav-link",
@@ -121,6 +130,9 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.settings_icon_href = props.settings_icon_href
 	ctx.close_icon_href = props.close_icon_href
 	ctx.site_name = props.site_name
+	ctx.custom_logo_url = props.custom_logo_url
+	ctx.has_custom_logo = props.has_custom_logo
+	ctx.logo_class = props.logo_class
 	ctx.tagline = props.tagline
 	ctx.has_tagline = props.has_tagline
 	ctx.home_nav_class = props.home_nav_class
@@ -148,7 +160,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	<header class="site-header" data-topbar="1">
 		<div class="header-inner flex items-center gap-2">
 			<div class="header-left flex items-center gap-3">
-				<a class="logo select-none" href="/">{ctx.site_name}</a>
+				<a class={ctx.logo_class} href="/">
+					{#if ctx.has_custom_logo}<img class="brand-custom-logo" src={ctx.custom_logo_url} alt="" />{/if}
+					<span>{ctx.site_name}</span>
+				</a>
 				{#if ctx.has_tagline}<span class="brand-tag">{ctx.tagline}</span>{/if}
 				<span class={ctx.header_tooltip_class}>
 					<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" aria-label={tr(ctx, "Search stories")}>

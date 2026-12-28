@@ -95,6 +95,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</dl>
 				<span class="admin-settings-card-link">{tr(ctx, "View runtime →")}</span>
 			</a>
+			<a class="admin-settings-card" href="/workspace/settings/branding">
+				<span class="admin-settings-card-kicker">{tr(ctx, "Branding")}</span>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Logo & favicon")}</h2>
+				<p class="admin-settings-card-desc">{tr(ctx, "Manage custom site logo and browser icon used by themes.")}</p>
+				<dl class="admin-settings-facts">
+					<div><dt>{tr(ctx, "Fallback")}</dt><dd>{tr(ctx, "Theme default or auto-generated")}</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">{tr(ctx, "Manage branding →")}</span>
+			</a>
 			<a class="admin-settings-card" href="/workspace/settings/themes">
 				<span class="admin-settings-card-kicker">{tr(ctx, "Themes")}</span>
 				<h2 class="admin-settings-card-title">{tr(ctx, "Public appearance")}</h2>

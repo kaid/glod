@@ -12,6 +12,7 @@ Muninn is a multi-user publishing platform (Medium-style blog/CMS) built entirel
 - Public themes: built-in **Neobrutalism**, **Swiss Grid · Bauhaus** and **Marathon Acid Brutalism**, plus compile-time theme packages registered by extensions; theme-owned `theme.js` assets are staged with the theme package
 - Extension plugin hooks: compile-time extensions can register story/content modules, routes, middleware, path resolvers/permalinks, theme slots (`register_theme_slot`), theme scripts (`register_theme_script`) and workspace plugin pages/nav (`register_workspace_page`)
 - Plugin SFC components: any `.hg` file under a compile-time extension directory is compiled by `huginc` as an SSR-only plugin component; see **Plugin SFC components** below
+- Site branding under **Workspace → Settings → Branding**: custom logo and favicon can be uploaded to `/uploads` or set by URL; themes read `app.site_logo_url()` / `app.site_favicon_href()`, manifest `logo`/`icon` assets are theme defaults, and the app generates an initial-based SVG icon at `/site-icon.svg` when nothing is configured
 - SQLite-backed settings, sessions and full-text search (FTS5)
 - Single native binary; production Dockerfile, systemd units, backup/restore scripts
 
@@ -143,11 +144,13 @@ Themes are compile-time assets: built-in themes ship under `themes/` (`neobrutal
 
 ```text
 my-theme/
-  theme.toml      # [theme] api=1, slug, name, version, description, extends, template; [tokens]
+  theme.toml      # [theme] api=1, slug, name, version, description, extends, poster, icon, logo; [tokens]
   theme.hg        # named <template> fragments: layout, home, story, tag (transitional)
   theme.js        # optional theme-owned client script (staged as /theme-packages/<slug>.js; extends inherits parent JS)
   assets/         # optional static assets (passed to register_embedded_theme; embedded themes may also ship theme.js here)
 ```
+
+Theme manifests may declare `icon` and/or `logo` relative asset paths (files passed to `register_embedded_theme`, e.g. `brand/icon.svg`); these are served under `/themes/<slug>/<hash>/<path>` and used as the theme default favicon/logo until an admin overrides them in Settings → Branding.
 
 Theme pages can migrate incrementally from legacy `theme.hg` fragments to Huginn SFC components. Add the component directory via `[huginn] component_paths`, declare `THEME_SLUG :: "<slug>"` and `THEME_PAGE :: "home|story|tag|page"` in the component script, and implement the normal SFC `load`/`setup`/`page_head` contract (plus optional `theme_ok`); Huginc compiles it into the binary and registers it with `huginn:server`, and the theme renderer uses it in place of that named fragment (the legacy layout wraps it until the layout itself is migrated). Themes ultimately become SFC-only components; legacy `.hg` fragments are transitional. Theme-specific client behavior belongs in each theme's own `theme.js` asset or in SFC event handlers/signals rather than a shared public script, and interactive host controls use framework slots (`clap`, `bookmark`, `comments`, `search-dialog`, etc.). Compile-time extensions can add Odin logic, theme slots and scripts alongside a theme.
 

@@ -56,6 +56,8 @@ active_nav_for :: proc(path: string) -> Active_Nav {
 State :: struct {
 	locale:          string,
 	site_name:       string,
+	brand_mark_url:  string,
+	has_brand_mark:  bool,
 	display_name:    string,
 	initial:         string,
 	role_label:      string,
@@ -102,6 +104,8 @@ tr :: proc(ctx: ^State, key: string) -> string {
 setup :: proc(ctx: ^State, props: Props) {
 	ctx.locale = app.site_locale()
 	ctx.site_name = app.site_name()
+	ctx.brand_mark_url = app.site_brand_mark_url()
+	ctx.has_brand_mark = len(ctx.brand_mark_url) > 0
 	ctx.display_name = props.display_name
 	ctx.initial = app.initial_of(props.display_name)
 	ctx.role_label = props.role
@@ -120,7 +124,11 @@ setup :: proc(ctx: ^State, props: Props) {
 		<link rel="stylesheet" href={ctx.workspace_css} />
 		<aside class="admin-sidebar" aria-label={tr(ctx, "Workspace navigation")}>
 			<a class="admin-brand" href={ctx.brand_href}>
-				<span class="admin-brand-mark" aria-hidden="true"></span>
+				{#if ctx.has_brand_mark}
+					<img class="admin-brand-mark admin-brand-logo" src={ctx.brand_mark_url} alt="" />
+				{:else}
+					<span class="admin-brand-mark" aria-hidden="true"></span>
+				{/if}
 				<span class="admin-brand-text"><strong>{ctx.site_name}</strong><small>{tr(ctx, "Workspace")}</small></span>
 			</a>
 			<nav class="admin-nav">

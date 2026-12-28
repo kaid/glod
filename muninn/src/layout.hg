@@ -9,6 +9,10 @@ State :: struct {
 	is_staff:      bool,
 	is_admin:      bool,
 	brand_name:    string,
+	brand_mark_url: string,
+	has_brand_mark: bool,
+	logo_class:    string,
+	favicon_href:  string,
 	footer_text:   string,
 	inbox_label:   string,
 	admin_shell:   bool,
@@ -27,6 +31,9 @@ Props :: struct {
 	is_staff:     bool,
 	is_admin:     bool,
 	brand_name:   string,
+	brand_mark_url: string,
+	has_brand_mark: bool,
+	favicon_href: string,
 	footer_text:  string,
 	inbox_label:  string,
 	admin_shell:  bool,
@@ -68,6 +75,9 @@ load :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		is_staff     = logged && app.is_staff_role(role),
 		is_admin     = logged && app.is_admin_role(role),
 		brand_name   = app.site_name(),
+		brand_mark_url = app.site_brand_mark_url(),
+		has_brand_mark = len(app.site_brand_mark_url()) > 0,
+		favicon_href = app.site_favicon_href(),
 		footer_text  = len(app.site_tagline()) > 0 ? fmt.tprintf("%s — %s", app.site_name(), app.site_tagline()) : app.site_name(),
 		inbox_label  = inbox_label,
 		admin_shell  = admin_shell,
@@ -92,6 +102,10 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.is_staff = props.is_staff
 	ctx.is_admin = props.is_admin
 	ctx.brand_name = props.brand_name
+	ctx.brand_mark_url = props.brand_mark_url
+	ctx.has_brand_mark = props.has_brand_mark
+	ctx.logo_class = ctx.has_brand_mark ? "logo select-none has-custom-logo" : "logo select-none"
+	ctx.favicon_href = props.favicon_href
 	ctx.footer_text = props.footer_text
 	ctx.inbox_label = props.inbox_label
 	ctx.admin_shell = props.admin_shell
@@ -105,11 +119,15 @@ setup :: proc(ctx: ^State, props: Props) {
 </script>
 <template>
 	<div class={ctx.theme_class} data-huginn-prefetch={ctx.prefetch_attr}>
+		<link rel="icon" href={ctx.favicon_href} />
 		{#if !ctx.admin_shell}
 		<header class="site-header">
 			<div class="header-inner flex items-center gap-2">
 				<div class="header-left flex items-center gap-3">
-					<a class="logo select-none" href="/">{ctx.brand_name}</a>
+					<a class={ctx.logo_class} href="/">
+						{#if ctx.has_brand_mark}<img class="brand-custom-logo" src={ctx.brand_mark_url} alt="" />{/if}
+						<span>{ctx.brand_name}</span>
+					</a>
 					<Tooltip text={tr(ctx, "Search stories (⌘K)")} side="bottom">
 						<button class="nav-command-trigger" type="button" data-dialog-open="search-dialog" data-ui-id="search.open" aria-label={tr(ctx, "Search stories")}>
 							<svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>

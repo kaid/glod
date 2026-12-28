@@ -266,4 +266,5 @@
 .theme-marathon.site .pg-palette-5 { --pg-bg: #fbf9f2; --pg-ink: #090909; --pg-accent: #d7ff00; --pg-accent2: #ff4fd8; --pg-paper: #fbf9f2; --pg-carbon: #090909; --pg-chart-bg: #090909; --pg-chart-grid: #3a3a3a; --pg-chart-dot2: #00e5ff; }
 
 .theme-marathon.site .curtain { background: var(--primary); color: var(--text-primary, #090909); }
-
+.theme-marathon .logo.has-custom-logo { padding-left: 0; }
+.theme-marathon .logo.has-custom-logo::before { display: none; }

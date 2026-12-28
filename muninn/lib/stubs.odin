@@ -133,6 +133,16 @@ site_name :: proc() -> string { return "Muninn" }
 site_year :: proc() -> int { return 0 }
 site_tagline :: proc() -> string { return "" }
 site_description :: proc() -> string { return "" }
+site_custom_logo_url :: proc() -> string { return "" }
+site_custom_icon_url :: proc() -> string { return "" }
+site_custom_icon_setting :: proc() -> string { return "" }
+site_logo_url :: proc() -> string { return "/site-icon.svg" }
+site_brand_mark_url :: proc() -> string { return "" }
+site_favicon_href :: proc() -> string { return "/site-icon.svg" }
+site_default_logo_href :: proc() -> string { return "/site-icon.svg" }
+site_icon_fallback_href :: proc() -> string { return "/site-icon.svg" }
+site_default_icon_svg :: proc() -> string { return "" }
+update_site_branding :: proc(actor_id: i64, site_logo, site_icon: string) -> string { _ = actor_id; _ = site_logo; _ = site_icon; return "unavailable in wasm" }
 comments_enabled :: proc() -> bool { return true }
 claps_enabled :: proc() -> bool { return true }
 analytics_enabled :: proc() -> bool { return true }

@@ -7,6 +7,7 @@
     { src: '/editor.js', selector: '[data-editor-form]' },
     { src: '/interactions.js', selector: '[data-clap-button], [data-avatar-input], [data-copy-invite-link]' },
     { src: '/media.js', selector: '[data-media-input], [data-media-replace]' },
+    { src: '/branding.js', selector: '[data-branding-form]' },
     { src: '/presence.js', selector: '[data-editor-presence]' },
     { src: '/presence-list.js', selector: '[data-presence-story]' },
     { src: '/admin-stories.js', selector: '[data-bulk-form]' },

@@ -1563,4 +1563,5 @@ html[data-theme="ink"] .theme-neobrutalism.site {
 		linear-gradient(to right, rgba(243, 240, 231, .05) 1px, transparent 1px),
 		linear-gradient(to bottom, rgba(243, 240, 231, .05) 1px, transparent 1px);
 }
-
+.theme-neobrutalism.site .logo.has-custom-logo { padding-left: 0; }
+.theme-neobrutalism.site .logo.has-custom-logo::before { display: none; }

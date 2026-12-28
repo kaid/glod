@@ -117,6 +117,14 @@
   font-size: 0;
   color: transparent;
 }
+.admin-brand-logo {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border-radius: 4px;
+  object-fit: contain;
+  display: block;
+}
 @utility admin-brand-text {
   display: flex;
   align-items: center;

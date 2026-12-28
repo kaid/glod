@@ -994,4 +994,5 @@
 .theme-swiss.site .pg-palette-5 { --pg-bg: #e63b2e; --pg-ink: #faf6ec; --pg-accent: #f4c430; --pg-accent2: #faf6ec; --pg-paper: #faf6ec; --pg-carbon: #141414; --pg-chart-bg: #141414; --pg-chart-grid: #4a4a4a; --pg-chart-dot2: #f4c430; }
 
 .theme-swiss.site .curtain { background: var(--swiss-yellow); color: var(--swiss-ink); }
-
+.theme-swiss.site .logo.has-custom-logo { padding-left: 0; }
+.theme-swiss.site .logo.has-custom-logo::before { display: none; }
