@@ -316,8 +316,13 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 );
 CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(user_id, created_at DESC, story_id DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_story ON comments(story_id, created_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_comments_created ON comments(created_at DESC, id DESC) WHERE hidden = 0;
 CREATE INDEX IF NOT EXISTS idx_stories_published ON stories(status, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_author ON stories(author_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_stories_feed ON stories(status, deleted_at, (pinned_at > 0) DESC, pinned_at DESC, published_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_stories_admin_updated ON stories(deleted_at, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_stories_admin_status_updated ON stories(deleted_at, status, updated_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_stories_pinned ON stories(pinned_at DESC, id DESC) WHERE pinned_at > 0;
 CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag_id, story_id);
 CREATE TABLE IF NOT EXISTS story_views (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

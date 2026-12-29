@@ -37,6 +37,8 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 		stories, total_stories = app.list_all_stories_page(filter)
 	}
 	items := make([]Story_Item, len(stories))
+	editor_names := make(map[i64]string)
+	items_span := telemetry.begin_child_named("stories.prepare_items")
 	for s, i in stories {
 		title := s.title
 		if len(title) == 0 do title = "Untitled story"
@@ -57,7 +59,15 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			label = app.tr(app.site_locale(), "In trash")
 			cls = "status-badge status-trash"
 		}
-		assigned := app.assigned_editor_name(s.id)
+		assigned := ""
+		if s.assigned_editor_id > 0 {
+			cached, seen := editor_names[s.assigned_editor_id]
+			if !seen {
+				if u, ok := app.find_user_by_id(s.assigned_editor_id); ok do cached = u.display_name
+				editor_names[s.assigned_editor_id] = cached
+			}
+			assigned = cached
+		}
 		assigned_label := app.tr(app.site_locale(), "Unassigned")
 		if len(assigned) > 0 do assigned_label = fmt.tprintf("%s %s", app.tr(app.site_locale(), "Assigned to"), assigned)
 		items[i] = Story_Item{
@@ -80,6 +90,7 @@ load_all_stories :: proc(req: ^hg.Load_Request) -> (Props, string) {
 			unassigned = s.assigned_editor_id == 0,
 		}
 	}
+	telemetry.span_end(items_span)
 	all_count, draft_count, review_count, scheduled_count, published_count, trash_count := app.admin_story_counts()
 	tabs := make([]Tab, 5)
 	Tab_Def :: struct {

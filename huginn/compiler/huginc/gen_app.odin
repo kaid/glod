@@ -448,7 +448,7 @@ _write_html_escaped :: proc(sb: ^strings.Builder, s: string) {
 		write_odin_string(&ssr, c.name)
 		strings.write_string(&ssr, ", st.props, strings.to_string(inner))\n\t\ttelemetry.span_end(_page_span)\n\t\tif st.patch_mode {\n\t\t\t_script := server.island_patch_chunked_script(")
 		write_odin_string(&ssr, c.name)
-		strings.write_string(&ssr, ", strings.to_string(island))\n\t\t\tst.chunk = transmute([]u8)_script\n\t\t} else {\n\t\t\tst.chunk = transmute([]u8)strings.to_string(island)\n\t\t}\n\t\tst.pos = 0\n\t\tst.step = 1\n\t}\n\tif st.step == 1 {\n\t\tif st.pos < len(st.chunk) {\n\t\t\tend := st.pos + 16384\n\t\t\tif end > len(st.chunk) do end = len(st.chunk)\n\t\t\tchunk = st.chunk[st.pos:end]\n\t\t\tst.pos = end\n\t\t\treturn chunk, false, false\n\t\t}\n\t\tst.step = 2\n\t}\n\tif st.step == 2 {\n\t\tst.step = 3\n\t\treturn transmute([]u8)st.suffix, true, false\n\t}\n\treturn nil, true, false\n}\n\n")
+		strings.write_string(&ssr, ", strings.to_string(island))\n\t\t\tst.chunk = transmute([]u8)_script\n\t\t} else {\n\t\t\tst.chunk = transmute([]u8)strings.to_string(island)\n\t\t}\n\t\tst.pos = 0\n\t\tst.step = 1\n\t}\n\tif st.step == 1 {\n\t\tif st.pos < len(st.chunk) {\n\t\t\tend := st.pos + 262144\n\t\t\tif end > len(st.chunk) do end = len(st.chunk)\n\t\t\tchunk = st.chunk[st.pos:end]\n\t\t\tst.pos = end\n\t\t\treturn chunk, false, false\n\t\t}\n\t\tst.step = 2\n\t}\n\tif st.step == 2 {\n\t\tst.step = 3\n\t\treturn transmute([]u8)st.suffix, true, false\n\t}\n\treturn nil, true, false\n}\n\n")
 		strings.write_string(&ssr, "_stream_release_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc(user: rawptr, allocator: mem.Allocator) {\n\tif user != nil do free(user, allocator)\n}\n\n")
@@ -1181,10 +1181,11 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		strings.write_string(&ssr, "out: ^strings.Builder) -> (res: server.Theme_Render_Result, ok: bool) {\n")
 		strings.write_string(&ssr, "\tenv := hg.get_env()\n\tscope := env.current_scope\n")
 		strings.write_string(&ssr, "\tlreq := hg.Load_Request{path = req.path, params = params, query = req.query, locals = req.locals}\n")
+		strings.write_string(&ssr, "\tload_span := telemetry.begin_child_named(\"theme.load\")\n")
 		if c.has_load {
 			strings.write_string(&ssr, "\tprops, lerr := c_")
 			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 do return res, false\n")
+			strings.write_string(&ssr, ".load(&lreq)\n\tif len(lerr) > 0 { telemetry.span_end(load_span); return res, false }\n")
 		} else {
 			strings.write_string(&ssr, "\t_ = lreq\n\tprops := c_")
 			strings.write_string(&ssr, c.stem)
@@ -1193,13 +1194,15 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 		if c.has_theme_ok {
 			strings.write_string(&ssr, "\tif !c_")
 			strings.write_string(&ssr, c.stem)
-			strings.write_string(&ssr, ".theme_ok(props) do return res, false\n")
+			strings.write_string(&ssr, ".theme_ok(props) { telemetry.span_end(load_span); return res, false }\n")
 		}
+		strings.write_string(&ssr, "\ttelemetry.span_end(load_span)\n")
+		strings.write_string(&ssr, "\tsetup_span := telemetry.begin_child_named(\"theme.setup\")\n")
 		strings.write_string(&ssr, "\tctx := new(c_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".State, hg.allocator(scope))\n\tc_")
 		strings.write_string(&ssr, c.stem)
-		strings.write_string(&ssr, ".setup(ctx, props)\n")
+		strings.write_string(&ssr, ".setup(ctx, props)\n\ttelemetry.span_end(setup_span)\n")
 		if c.has_page_head {
 			strings.write_string(&ssr, "\tpage_meta := c_")
 			strings.write_string(&ssr, c.stem)
@@ -1209,6 +1212,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 			strings.write_string(&ssr, c.stem)
 			strings.write_string(&ssr, ".head_title(ctx)\n")
 		}
+		strings.write_string(&ssr, "\tssr_span := telemetry.begin_child_named(\"theme.ssr\")\n")
 		strings.write_string(&ssr, "\tw := hg.writer_init()\n\t_ = hg.encode_typed(&w, &props)\n\tinner := strings.builder_make()\n\tc_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, ".ssr_")
@@ -1227,7 +1231,7 @@ _app_route :: proc(user: rawptr, req: ^server.Request, res: ^server.Response) {
 			write_odin_string(&ssr, c.name)
 			strings.write_string(&ssr, ", hg.writer_bytes(&w), strings.to_string(inner))")
 		}
-		strings.write_string(&ssr, "\n\treturn res, true\n}\n")
+		strings.write_string(&ssr, "\n\ttelemetry.span_end(ssr_span)\n\treturn res, true\n}\n")
 		strings.write_string(&ssr, "\n@(private=\"file\")\n_theme_style_")
 		strings.write_string(&ssr, c.stem)
 		strings.write_string(&ssr, " :: proc() -> string { return c_")

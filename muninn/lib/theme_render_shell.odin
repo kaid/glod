@@ -81,7 +81,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	page_def, has_page := theme_component_lookup_effective(slug, page_frag)
 	if !has_page || page_def.is_layout || page_def.render == nil do return false
 	route_island := strings.builder_make()
+	page_render_span := telemetry.begin_child_named("theme.page")
 	pres, pok := page_def.render(req, params, &route_island)
+	telemetry.span_end(page_render_span)
 	if !pok do return false
 	if len(pres.title) > 0 do title = pres.title
 	if len(pres.description) > 0 do desc = pres.description
@@ -91,7 +93,9 @@ theme_render_html :: proc(req: ^server.Request, res: ^server.Response, slug, pag
 	if !has_layout || !layout_def.is_layout || layout_def.render_layout == nil do return false
 	layout_name := layout_def.name
 	layout_island := strings.builder_make()
+	layout_render_span := telemetry.begin_child_named("theme.layout")
 	lres, lok := layout_def.render_layout(req, params, strings.to_string(route_island), &layout_island)
+	telemetry.span_end(layout_render_span)
 	if !lok do return false
 	if len(lres.title) > 0 && len(title_arg) == 0 do title = lres.title
 	if len(lres.description) > 0 && len(desc_arg) == 0 do desc = lres.description

@@ -7,6 +7,7 @@ import "core:strings"
 import telemetry "huginn:telemetry"
 
 STORY_SELECT :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status, s.pinned_at, s.content_json FROM stories s JOIN users u ON u.id = s.author_id `
+STORY_SELECT_NO_INDEX :: `SELECT s.id, s.author_id, s.title, s.body, s.status, s.created_at, s.updated_at, s.published_at, s.cover_image, s.subtitle, u.username, u.display_name, s.preview_token, s.assigned_editor_id, s.scheduled_at, s.pre_schedule_status, s.pinned_at, s.content_json FROM stories s INDEXED BY idx_stories_pinned JOIN users u ON u.id = s.author_id `
 
 story_from_row :: proc(stmt: ^SQLite3_Stmt) -> Story {
 	return Story{
@@ -182,10 +183,12 @@ get_story :: proc(id: i64) -> (story: Story, ok: bool) {
 }
 
 list_pinned_stories :: proc(limit := 5) -> []Story {
+	span := telemetry.begin_child_named("db.pinned_stories")
+	defer telemetry.span_end(span)
 	lim := limit
 	if lim <= 0 do lim = 5
 	out := make([dynamic]Story, 0, lim)
-	sql := strings.concatenate([]string{STORY_SELECT, "WHERE s.status = 'published' AND s.deleted_at = 0 AND s.pinned_at > 0 ORDER BY s.pinned_at DESC, s.id DESC LIMIT ?1"}, context.allocator)
+	sql := strings.concatenate([]string{STORY_SELECT_NO_INDEX, "WHERE s.status = 'published' AND s.deleted_at = 0 AND s.pinned_at > 0 ORDER BY s.pinned_at DESC, s.id DESC LIMIT ?1"}, context.allocator)
 	stmt := db_prepare(sql)
 	if stmt == nil do return out[:]
 	defer _ = sqlite3_finalize(stmt)
@@ -264,6 +267,8 @@ get_page_by_id :: proc(id: i64) -> (Page, bool) {
 }
 
 get_page_by_slug :: proc(slug: string, published_only := false) -> (Page, bool) {
+	span := telemetry.begin_child_named("db.get_page")
+	defer telemetry.span_end(span)
 	clean := normalize_page_slug(slug)
 	if len(clean) == 0 do return {}, false
 	where_sql := published_only ? "WHERE p.slug = ?1 AND p.status = 'published'" : "WHERE p.slug = ?1"

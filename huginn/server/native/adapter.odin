@@ -669,7 +669,14 @@ native_adapter_run :: proc(adapter: ^Native_Adapter) -> bool {
 	if ok {
 		for sync.atomic_load(&adapter.stopping) == 0 {
 			native_arm_accept(adapter)
-			_ = nbio.tick(5 * time.Millisecond)
+			poll_timeout := 5 * time.Millisecond
+			for sc in adapter.conns {
+				if !sc.done && server.conn_is_streaming(&sc.conn) {
+					poll_timeout = time.Millisecond
+					break
+				}
+			}
+			_ = nbio.tick(poll_timeout)
 			now_ns := i64(time.now()._nsec)
 			if adapter.tls_enabled && now_ns >= adapter.tls_reload_at {
 				adapter.tls_reload_at = now_ns + 5_000_000_000

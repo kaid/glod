@@ -3,9 +3,12 @@ package app
 
 import "core:fmt"
 import "core:strings"
+import telemetry "huginn:telemetry"
 import ext "../ext"
 
 list_tags_with_counts :: proc() -> []Tag_Info {
+	span := telemetry.begin_child_named("db.tags_with_counts")
+	defer telemetry.span_end(span)
 	out := make([dynamic]Tag_Info, 0, 8)
 	stmt := db_prepare(`SELECT t.name, t.slug, t.description, COUNT(st.story_id) AS cnt
 		FROM tags t JOIN story_tags st ON st.tag_id = t.id JOIN stories s ON s.id = st.story_id
@@ -25,6 +28,8 @@ list_tags_with_counts :: proc() -> []Tag_Info {
 }
 
 list_public_tags :: proc() -> []Tag_Info {
+	span := telemetry.begin_child_named("db.public_tags")
+	defer telemetry.span_end(span)
 	out := make([dynamic]Tag_Info, 0, 16)
 	stmt := db_prepare(`SELECT t.name, t.slug, t.description, COUNT(st.story_id) AS cnt
 		FROM tags t JOIN story_tags st ON st.tag_id = t.id JOIN stories s ON s.id = st.story_id

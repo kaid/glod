@@ -313,6 +313,8 @@ admin_stats :: proc() -> (users, stories, published, comments: int) {
 }
 
 list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, total: int) {
+	span := telemetry.begin_child_named("db.admin_stories_page")
+	defer telemetry.span_end(span)
 	rows := make([dynamic]Story, 0, 20)
 	clauses := make([dynamic]string, 0, 8)
 	args := make([dynamic]string, 0, 8)
@@ -365,12 +367,15 @@ list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, tota
 		append(&args, pat)
 	}
 	where_sql := strings.join(clauses[:], " AND ", context.allocator)
-	cstmt := db_prepare(fmt.tprintf("SELECT COUNT(*) FROM stories s JOIN users u ON u.id = s.author_id WHERE %s", where_sql))
+	count_span := telemetry.begin_child_named("db.admin_stories_count")
+	count_from := len(author) > 0 ? "JOIN users u ON u.id = s.author_id" : ""
+	cstmt := db_prepare(fmt.tprintf("SELECT COUNT(*) FROM stories s %s WHERE %s", count_from, where_sql))
 	if cstmt != nil {
 		for a, i in args do stmt_bind_text(cstmt, i32(i + 1), a)
 		if sqlite3_step(cstmt) == SQLITE_ROW do total = int(sqlite3_column_int64(cstmt, 0))
 		_ = sqlite3_finalize(cstmt)
 	}
+	telemetry.span_end(count_span)
 	page := filter.page
 	if page < 1 do page = 1
 	per_page := filter.per_page
@@ -386,9 +391,13 @@ list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, tota
 	case "oldest": order = "ORDER BY s.created_at ASC, s.id ASC"
 	case "title": order = "ORDER BY s.title COLLATE NOCASE ASC, s.id DESC"
 	}
+	rows_span := telemetry.begin_child_named("db.admin_stories_rows")
 	sql := fmt.tprintf("%sWHERE %s %s LIMIT ? OFFSET ?", STORY_SELECT, where_sql, order)
 	stmt := db_prepare(sql)
-	if stmt == nil do return rows[:], total
+	if stmt == nil {
+		telemetry.span_end(rows_span)
+		return rows[:], total
+	}
 	defer _ = sqlite3_finalize(stmt)
 	for a, i in args do stmt_bind_text(stmt, i32(i + 1), a)
 	next_idx := len(args) + 1
@@ -399,6 +408,7 @@ list_all_stories_page :: proc(filter: Admin_Story_Filter) -> (out: []Story, tota
 		attach_story_tags(&st)
 		append(&rows, st)
 	}
+	telemetry.span_end(rows_span)
 	delete(clauses)
 	delete(args)
 	return rows[:], total
@@ -418,6 +428,8 @@ list_all_stories :: proc() -> []Story {
 }
 
 list_story_views :: proc(user_id: i64) -> []Story_View {
+	span := telemetry.begin_child_named("db.story_views")
+	defer telemetry.span_end(span)
 	out := make([dynamic]Story_View, 0, 8)
 	if user_id <= 0 do return out[:]
 	stmt := db_prepare("SELECT id, name, href FROM story_views WHERE user_id = ?1 ORDER BY name COLLATE NOCASE ASC, id ASC")

@@ -12,9 +12,11 @@
 // many instances a story may have.
 package muninn_ext
 
+import "core:fmt"
 import "core:slice"
 import "core:strings"
 import server "huginn:server"
+import telemetry "huginn:telemetry"
 
 Module_Host_Content :: "content"
 Module_Host_Attachment :: "attachment"
@@ -660,6 +662,8 @@ list_theme_slot_names :: proc() -> []string {
 }
 
 render_theme_slot :: proc(slot: string, ctx: ^Theme_Slot_Context) -> string {
+	span := telemetry.begin_child_named(fmt.tprintf("theme.slot.%s", slot))
+	defer telemetry.span_end(span)
 	b := strings.builder_make()
 	for def in g_theme_slots {
 		if def.slot != slot do continue

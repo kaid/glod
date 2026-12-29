@@ -162,7 +162,9 @@ feed_query :: proc(page := 1, page_size := 8, tag_slug := "", query := "", autho
 	}
 	where_sql := strings.to_string(where_b)
 
-	count_stmt := db_prepare(strings.concatenate([]string{"SELECT COUNT(*) FROM stories s JOIN users u ON u.id = s.author_id", where_sql}, context.allocator))
+	need_user_join := len(author_trim) > 0 || (len(q_trim) > 0 && len(fts_match) == 0)
+	count_from := need_user_join ? "SELECT COUNT(*) FROM stories s JOIN users u ON u.id = s.author_id" : "SELECT COUNT(*) FROM stories s"
+	count_stmt := db_prepare(strings.concatenate([]string{count_from, where_sql}, context.allocator))
 	if count_stmt == nil do return nil, 0, 1
 	defer _ = sqlite3_finalize(count_stmt)
 	for b, i in binds {
@@ -364,6 +366,8 @@ list_my_stories_query :: proc(author_id: i64, filter: My_Story_Filter) -> ([]Sto
 }
 
 admin_story_counts :: proc() -> (all, drafts, review, scheduled, published, trash: int) {
+	span := telemetry.begin_child_named("db.admin_story_counts")
+	defer telemetry.span_end(span)
 	stmt := db_prepare(`SELECT
 		COALESCE(SUM(CASE WHEN deleted_at = 0 THEN 1 ELSE 0 END), 0),
 		COALESCE(SUM(CASE WHEN deleted_at = 0 AND status = 'draft' THEN 1 ELSE 0 END), 0),

@@ -1,5 +1,6 @@
 <script lang="odin">
 import app "muninn:lib"
+import telemetry "huginn:telemetry"
 
 // @include "./stories/stories_types.odinpart"
 // @include "./stories/stories_filters.odinpart"
