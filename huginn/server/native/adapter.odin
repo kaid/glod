@@ -367,6 +367,7 @@ native_pump_stream :: proc(sc: ^Native_Conn) {
 	// producer runs (handlers can set Response.keep_request_scope).
 	prev_allocator := context.allocator
 	prev_user_ptr := context.user_ptr
+	prev_temp_allocator := context.temp_allocator
 	pump_allocator := prev_allocator
 	pump_user_ptr := prev_user_ptr
 	if sc.req.active && sc.req.scope != nil {
@@ -375,10 +376,12 @@ native_pump_stream :: proc(sc: ^Native_Conn) {
 	}
 	context.allocator = pump_allocator
 	context.user_ptr = pump_user_ptr
+	context.temp_allocator = pump_allocator
 	// Pull one chunk at a time; the next write completion pumps again.
 	ok := server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
 	context.allocator = prev_allocator
 	context.user_ptr = prev_user_ptr
+	context.temp_allocator = prev_temp_allocator
 	if ok {
 		native_flush_output(sc)
 	}
@@ -488,6 +491,7 @@ native_blocking_flush :: proc(sc: ^Native_Conn) -> bool {
 			if !sc.conn.stream_finite && pumped >= 1 do break
 			prev_allocator := context.allocator
 			prev_user_ptr := context.user_ptr
+			prev_temp_allocator := context.temp_allocator
 			pump_allocator := prev_allocator
 			pump_user_ptr := prev_user_ptr
 			if sc.req.active && sc.req.scope != nil {
@@ -496,9 +500,11 @@ native_blocking_flush :: proc(sc: ^Native_Conn) -> bool {
 			}
 			context.allocator = pump_allocator
 			context.user_ptr = pump_user_ptr
+			context.temp_allocator = pump_allocator
 			_ = server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
 			context.allocator = prev_allocator
 			context.user_ptr = prev_user_ptr
+			context.temp_allocator = prev_temp_allocator
 			pumped += 1
 			continue
 		}
@@ -523,6 +529,7 @@ native_blocking_tls_flush :: proc(sc: ^Native_Conn) -> bool {
 		if !sc.conn.stream_finite && pumped >= 1 do break
 		prev_allocator := context.allocator
 		prev_user_ptr := context.user_ptr
+		prev_temp_allocator := context.temp_allocator
 		pump_allocator := prev_allocator
 		pump_user_ptr := prev_user_ptr
 		if sc.req.active && sc.req.scope != nil {
@@ -531,9 +538,11 @@ native_blocking_tls_flush :: proc(sc: ^Native_Conn) -> bool {
 		}
 		context.allocator = pump_allocator
 		context.user_ptr = pump_user_ptr
+		context.temp_allocator = pump_allocator
 		_ = server.conn_stream_pump(&sc.conn, sc.adapter.allocator)
 		context.allocator = prev_allocator
 		context.user_ptr = prev_user_ptr
+		context.temp_allocator = prev_temp_allocator
 		pumped += 1
 	}
 	return true

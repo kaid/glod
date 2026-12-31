@@ -126,6 +126,7 @@ conn_process :: proc(conn: ^Connection) {
 
 		prev_allocator := context.allocator
 		prev_user_ptr := context.user_ptr
+		prev_temp_allocator := context.temp_allocator
 		hook_allocator := prev_allocator
 		hook_user_ptr := prev_user_ptr
 		hook_entered := false
@@ -142,6 +143,7 @@ conn_process :: proc(conn: ^Connection) {
 		// survive past that inner block).
 		context.allocator = hook_entered ? hook_allocator : prev_allocator
 		context.user_ptr = hook_entered ? hook_user_ptr : prev_user_ptr
+		context.temp_allocator = hook_entered ? hook_allocator : prev_temp_allocator
 
 		res := Response{status = 200, allocator = conn.allocator}
 		if conn.handler != nil {
@@ -165,6 +167,7 @@ conn_process :: proc(conn: ^Connection) {
 
 		context.allocator = prev_allocator
 		context.user_ptr = prev_user_ptr
+		context.temp_allocator = prev_temp_allocator
 		defer_scope := res.stream && res.stream_next != nil && res.keep_request_scope && hook_entered
 		if defer_scope {
 			conn.pending_leave = true
