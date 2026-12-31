@@ -131,7 +131,7 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 }
 </script>
 <template>
-	<div class="admin-settings-page">
+	<div class="admin-settings-page security-page">
 		<header class="admin-settings-head">
 			<span class="admin-settings-kicker">{tr(ctx, "Settings · Anti-scraping")}</span>
 			<h1 class="admin-settings-title">{tr(ctx, "Anti-scraping & access control")}</h1>
@@ -229,3 +229,8 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 		</form>
 	</div>
 </template>
+
+<style>
+.security-page .admin-settings-card > * + * { margin-top: 14px; }
+.security-page .admin-settings-field { gap: 8px; }
+</style>
