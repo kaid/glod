@@ -25,38 +25,46 @@ theme_runtime_get :: proc(slug: string) -> ^Theme_Cache {
 	prev_alloc := context.allocator
 	context.allocator = runtime.heap_allocator()
 	defer context.allocator = prev_alloc
+
 	manifest_text := ""
 	extra_css := ""
 	hash := ""
 	rec := Theme_Record{slug = slug}
-	ok := false
 	if is_builtin_theme(slug) {
-		if m, bok := theme_builtin_source(normalize_public_theme(slug)); bok {
-			manifest_text = m
-			css_source, _ := theme_builtin_css(normalize_public_theme(slug))
-			extra_css = css_source
-			hb := strings.concatenate([]string{m, "\n", css_source}, context.allocator)
-			hash = sha256_hex(transmute([]u8)hb)
-			rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", builtin = true}
-			ok = true
+		builtin_slug := normalize_public_theme(slug)
+		m, bok := theme_builtin_source(builtin_slug)
+		if !bok {
+			g_theme_cache = Theme_Cache{valid = true, slug = slug, err = "theme not available"}
+			return &g_theme_cache
 		}
+		// Built-in theme sources are compile-time constants; a cached entry for
+		// this slug is always valid and must not rebuild its hash per request.
+		if g_theme_cache.valid && g_theme_cache.slug == slug && g_theme_cache.record.builtin {
+			return &g_theme_cache
+		}
+		manifest_text = m
+		css_source, _ := theme_builtin_css(builtin_slug)
+		extra_css = css_source
+		hb := strings.concatenate([]string{m, "\n", css_source}, context.allocator)
+		hash = sha256_hex(transmute([]u8)hb)
+		delete(hb, context.allocator)
+		rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", builtin = true}
 	} else if emb, eok := embedded_theme_get(slug); eok {
+		hash = emb.hash
+		if g_theme_cache.valid && g_theme_cache.slug == slug && g_theme_cache.hash == hash do return &g_theme_cache
 		manifest_text = emb.manifest_text
+		// Only build scoped CSS on a cache miss: this allocates from the heap
+		// and is owned by the cache entry.
 		if css_asset, _, found := theme_asset_get(slug, "theme.css"); found {
 			scoped_css := strings.builder_make()
 			css_scope_into(&scoped_css, string(css_asset), fmt.tprintf(".theme-%s", slug))
 			extra_css = strings.to_string(scoped_css)
 		}
-		hash = emb.hash
 		rec = Theme_Record{slug = slug, name = slug, version = "1.0.0", builtin = false}
-		ok = true
-	}
-	if !ok {
-		cache := Theme_Cache{valid = true, slug = slug, err = "theme not available"}
-		g_theme_cache = cache
+	} else {
+		g_theme_cache = Theme_Cache{valid = true, slug = slug, err = "theme not available"}
 		return &g_theme_cache
 	}
-	if g_theme_cache.valid && g_theme_cache.slug == slug && g_theme_cache.hash == hash do return &g_theme_cache
 	css, manifest, err := theme_compile_css(slug, manifest_text, extra_css)
 	if len(err) == 0 {
 		if len(manifest.name) > 0 do rec.name = manifest.name
