@@ -14,6 +14,19 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	telemetry_mw.request_begin(req)
 	app.ensure_runtime()
 	server.set_local(req, "locale", app.site_locale())
+	if app.block_bots_enabled() {
+		if strings.equal_fold(req.path, "/robots.txt") {
+			server.respond_text(res, 200, "User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
+			return true
+		}
+		if !strings.equal_fold(req.path, "/healthz") {
+			ua, _ := server.header_get(req.headers, "User-Agent")
+			if app.bot_user_agent(ua) {
+				server.respond_text(res, 403, "forbidden")
+				return true
+			}
+		}
+	}
 	app.analytics_before_request(req)
 	publish_span := telemetry.begin_child_named("jobs.publish_due")
 	app.publish_due_stories()
@@ -115,6 +128,7 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 
 after_response :: proc(req: ^server.Request, res: ^server.Response) {
 	telemetry_mw.request_end(req, res)
+	if app.block_bots_enabled() do server.set_header(res, "X-Robots-Tag", "noindex, nofollow")
 	server.set_header(res, "X-Content-Type-Options", "nosniff")
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")

@@ -264,6 +264,23 @@ analytics_enabled :: proc() -> bool {
 	return setting_bool("analytics_enabled", cfg.analytics_enabled)
 }
 
+block_bots_enabled :: proc() -> bool {
+	env := strings.to_lower(strings.trim_space(os.get_env("MUNINN_BLOCK_BOTS", context.allocator)), context.allocator)
+	return env == "1" || env == "true" || env == "yes" || env == "on"
+}
+
+// Matches crawler/scraper user agents for the opt-in bot block used on
+// non-public deployments (staging/preview).
+bot_user_agent :: proc(ua: string) -> bool {
+	if len(strings.trim_space(ua)) == 0 do return false
+	low := strings.to_lower(ua, context.allocator)
+	markers := [?]string{"bot", "crawler", "spider", "slurp", "yisou", "bytespider", "headlesschrome", "python-requests", "scrapy", "semrush", "ahrefs", "mj12", "dotbot"}
+	for m in markers {
+		if strings.contains(low, m) do return true
+	}
+	return false
+}
+
 prefetch_enabled :: proc() -> bool {
 	env := strings.to_lower(strings.trim_space(os.get_env("MUNINN_PREFETCH_ENABLED", context.allocator)), context.allocator)
 	if len(env) > 0 {
