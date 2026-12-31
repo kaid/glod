@@ -114,6 +114,15 @@ page_head :: proc(ctx: ^State) -> hg.Head {
 				</dl>
 				<span class="admin-settings-card-link">{tr(ctx, "Manage themes →")}</span>
 			</a>
+			<a class="admin-settings-card" href="/workspace/settings/security">
+				<span class="admin-settings-card-kicker">{tr(ctx, "Anti-scraping")}</span>
+				<h2 class="admin-settings-card-title">{tr(ctx, "Bots & rate limits")}</h2>
+				<p class="admin-settings-card-desc">{tr(ctx, "Block crawler user agents, rate-limit public pages and manage robots.txt.")}</p>
+				<dl class="admin-settings-facts">
+					<div><dt>{tr(ctx, "Crawler protection")}</dt><dd>{tr(ctx, "User-agent rules, rate limits, robots.txt")}</dd></div>
+				</dl>
+				<span class="admin-settings-card-link">{tr(ctx, "Manage anti-scraping →")}</span>
+			</a>
 		</div>
 	</div>
 </template>

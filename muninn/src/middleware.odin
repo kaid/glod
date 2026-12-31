@@ -14,16 +14,25 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 	telemetry_mw.request_begin(req)
 	app.ensure_runtime()
 	server.set_local(req, "locale", app.site_locale())
-	if app.block_bots_enabled() {
-		if strings.equal_fold(req.path, "/robots.txt") {
-			server.respond_text(res, 200, "User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8")
+	ab := app.anti_bot_settings()
+	if strings.equal_fold(req.path, "/robots.txt") {
+		server.respond_text(res, 200, app.anti_bot_robots_txt(ab), "text/plain; charset=utf-8")
+		return true
+	}
+	if ab.enabled && !strings.equal_fold(req.path, "/healthz") {
+		ua, _ := server.header_get(req.headers, "User-Agent")
+		if app.anti_bot_ua_blocked(ab, ua) {
+			server.respond_text(res, 403, "forbidden")
 			return true
 		}
-		if !strings.equal_fold(req.path, "/healthz") {
-			ua, _ := server.header_get(req.headers, "User-Agent")
-			if app.bot_user_agent(ua) {
-				server.respond_text(res, 403, "forbidden")
-				return true
+		if ab.rate_enabled && (req.method == .GET || req.method == .HEAD) && app.anti_bot_path_rate_limited(req.path) {
+			ip := app.anti_bot_client_ip(req, ab.trust_proxy)
+			if len(ip) > 0 {
+				if limited, retry_after := app.anti_bot_rate_check(ip, ab.rate_requests, ab.rate_window); limited {
+					server.set_header(res, "Retry-After", app.i64_string(i64(retry_after)))
+					server.respond_text(res, 429, "too many requests")
+					return true
+				}
 			}
 		}
 	}
@@ -128,7 +137,8 @@ before_request :: proc(req: ^server.Request, res: ^server.Response) -> bool {
 
 after_response :: proc(req: ^server.Request, res: ^server.Response) {
 	telemetry_mw.request_end(req, res)
-	if app.block_bots_enabled() do server.set_header(res, "X-Robots-Tag", "noindex, nofollow")
+	ab_after := app.anti_bot_settings()
+	if ab_after.enabled && ab_after.noindex do server.set_header(res, "X-Robots-Tag", "noindex, nofollow")
 	server.set_header(res, "X-Content-Type-Options", "nosniff")
 	server.set_header(res, "X-Frame-Options", "DENY")
 	server.set_header(res, "Referrer-Policy", "strict-origin-when-cross-origin")

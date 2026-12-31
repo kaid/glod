@@ -1,0 +1,231 @@
+<script lang="odin">
+import app "muninn:lib"
+
+State :: struct {
+	locale:         string,
+	enabled:        bool,
+	env_forced:     bool,
+	block_patterns: string,
+	allow_patterns: string,
+	rate_enabled:   bool,
+	rate_requests:  string,
+	rate_window:    string,
+	trust_proxy:    bool,
+	noindex:        bool,
+	robots_txt:     string,
+	saved:          bool,
+	error:          string,
+	submit_class:   string,
+}
+
+Props :: struct {
+	enabled:        bool,
+	env_forced:     bool,
+	block_patterns: string,
+	allow_patterns: string,
+	rate_enabled:   bool,
+	rate_requests:  string,
+	rate_window:    string,
+	trust_proxy:    bool,
+	noindex:        bool,
+	robots_txt:     string,
+	saved:          bool,
+	error:          string,
+}
+
+load :: proc(req: ^hg.Load_Request) -> (Props, string) {
+	role := hg.load_local(req, "role")
+	if !app.is_admin_role(role) do return {}, "Forbidden."
+	s := app.anti_bot_settings()
+	enabled := s.enabled
+	block_patterns := s.block_patterns
+	allow_patterns := s.allow_patterns
+	rate_enabled := s.rate_enabled
+	rate_requests := fmt.tprintf("%d", s.rate_requests)
+	rate_window := fmt.tprintf("%d", s.rate_window)
+	trust_proxy := s.trust_proxy
+	noindex := s.noindex
+	robots_txt := s.robots_txt
+	if v, has := hg.load_form_value(req, "enabled"); has do enabled = v == "1"
+	if v, has := hg.load_form_value(req, "block_patterns"); has do block_patterns = v
+	if v, has := hg.load_form_value(req, "allow_patterns"); has do allow_patterns = v
+	if v, has := hg.load_form_value(req, "rate_enabled"); has do rate_enabled = v == "1"
+	if v, has := hg.load_form_value(req, "rate_requests"); has do rate_requests = v
+	if v, has := hg.load_form_value(req, "rate_window"); has do rate_window = v
+	if v, has := hg.load_form_value(req, "trust_proxy"); has do trust_proxy = v == "1"
+	if v, has := hg.load_form_value(req, "noindex"); has do noindex = v == "1"
+	if v, has := hg.load_form_value(req, "robots_txt"); has do robots_txt = v
+	return Props{
+		enabled = enabled,
+		env_forced = s.env_forced,
+		block_patterns = block_patterns,
+		allow_patterns = allow_patterns,
+		rate_enabled = rate_enabled,
+		rate_requests = rate_requests,
+		rate_window = rate_window,
+		trust_proxy = trust_proxy,
+		noindex = noindex,
+		robots_txt = robots_txt,
+		saved = hg.load_query(req, "saved") == "1",
+		error = hg.load_form_error(req),
+	}, ""
+}
+
+tr :: proc(ctx: ^State, key: string) -> string {
+	return app.tr(ctx.locale, key)
+}
+
+setup :: proc(ctx: ^State, props: Props) {
+	ctx.locale = app.site_locale()
+	ctx.enabled = props.enabled
+	ctx.env_forced = props.env_forced
+	ctx.block_patterns = props.block_patterns
+	ctx.allow_patterns = props.allow_patterns
+	ctx.rate_enabled = props.rate_enabled
+	ctx.rate_requests = props.rate_requests
+	ctx.rate_window = props.rate_window
+	ctx.trust_proxy = props.trust_proxy
+	ctx.noindex = props.noindex
+	ctx.robots_txt = props.robots_txt
+	ctx.saved = props.saved
+	ctx.error = props.error
+	ctx.submit_class = app.button_classes_by_name("default", "default", "")
+}
+
+@(form_action)
+settings_security_action :: proc(req: ^server.Request, res: ^server.Response) -> server.Form_Result {
+	_ = res
+	uid_raw := server.get_local(req, "uid")
+	uid, uok := app.parse_i64(uid_raw)
+	if !uok || uid <= 0 do return server.Form_Result{redirect = "/login"}
+	fd := hg.parse_form(req.body)
+	enabled := hg.form_get(&fd, "enabled") == "1"
+	block_patterns := hg.form_get(&fd, "block_patterns")
+	allow_patterns := hg.form_get(&fd, "allow_patterns")
+	rate_enabled := hg.form_get(&fd, "rate_enabled") == "1"
+	rate_requests := hg.form_get(&fd, "rate_requests")
+	rate_window := hg.form_get(&fd, "rate_window")
+	trust_proxy := hg.form_get(&fd, "trust_proxy") == "1"
+	noindex := hg.form_get(&fd, "noindex") == "1"
+	robots_txt := hg.form_get(&fd, "robots_txt")
+	err := app.update_anti_bot_settings(uid, enabled, block_patterns, allow_patterns, rate_enabled, rate_requests, rate_window, trust_proxy, noindex, robots_txt)
+	if len(err) > 0 {
+		values := make([]server.Form_Value, 9)
+		values[0] = server.Form_Value{name = "enabled", value = enabled ? "1" : "0"}
+		values[1] = server.Form_Value{name = "block_patterns", value = block_patterns}
+		values[2] = server.Form_Value{name = "allow_patterns", value = allow_patterns}
+		values[3] = server.Form_Value{name = "rate_enabled", value = rate_enabled ? "1" : "0"}
+		values[4] = server.Form_Value{name = "rate_requests", value = rate_requests}
+		values[5] = server.Form_Value{name = "rate_window", value = rate_window}
+		values[6] = server.Form_Value{name = "trust_proxy", value = trust_proxy ? "1" : "0"}
+		values[7] = server.Form_Value{name = "noindex", value = noindex ? "1" : "0"}
+		values[8] = server.Form_Value{name = "robots_txt", value = robots_txt}
+		return server.Form_Result{status = 400, message = err, values = values}
+	}
+	return server.Form_Result{redirect = "/workspace/settings/security?saved=1"}
+}
+
+page_head :: proc(ctx: ^State) -> hg.Head {
+	_ = ctx
+	return hg.Head{title = "Anti-scraping settings — Workspace — Muninn"}
+}
+</script>
+<template>
+	<div class="admin-settings-page">
+		<header class="admin-settings-head">
+			<span class="admin-settings-kicker">{tr(ctx, "Settings · Anti-scraping")}</span>
+			<h1 class="admin-settings-title">{tr(ctx, "Anti-scraping & access control")}</h1>
+			<p class="admin-settings-sub">{tr(ctx, "Control crawler access, per-IP rate limits, robots.txt and indexing headers.")}</p>
+		</header>
+		{#if ctx.saved}
+			<Alert title={tr(ctx, "Anti-scraping settings saved")} description={tr(ctx, "The new rules are active immediately.")} extra_class="admin-settings-saved" />
+		{/if}
+		{#if len(ctx.error) > 0}
+			<Alert variant="destructive" title={tr(ctx, "Could not save anti-scraping settings")} description={ctx.error} extra_class="admin-settings-error" />
+		{/if}
+		{#if ctx.env_forced}
+			<Alert title={tr(ctx, "Environment override active")} description={tr(ctx, "MUNINN_BLOCK_BOTS is set for this deployment, so anti-scraping stays enabled regardless of the switch below.")} extra_class="admin-settings-saved" />
+		{/if}
+		<form class="admin-settings-form" method="POST" action="/workspace/settings/security">
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Protection switch")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Applies to public pages before any rendering or database work.")}</p>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<Switch id="security-enabled" name="enabled" value="1" checked={ctx.enabled ? "1" : ""} label={tr(ctx, "Enable anti-scraping")} extra_class="admin-settings-toggle" />
+						<input type="hidden" name="enabled" value="0" />
+						<p class="admin-settings-hint">{tr(ctx, "When enabled, blocked crawler user agents get 403 and optional per-IP rate limits return 429.")}</p>
+					</div>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "User-agent rules")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Case-insensitive substring matching; one pattern per line or comma-separated.")}</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text={tr(ctx, "Blocked user-agent patterns")} for_id="security-block-patterns" />
+					<Textarea id="security-block-patterns" name="block_patterns" value={ctx.block_patterns} rows="7" placeholder="bot&#10;crawler&#10;spider" />
+					<p class="admin-settings-hint">{tr(ctx, "Any match returns 403. The default list covers AI crawlers such as ClaudeBot, GPTBot, CCBot, PerplexityBot and Bytespider plus generic spider/bot agents.")}</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text={tr(ctx, "Allowed user-agent patterns")} for_id="security-allow-patterns" />
+					<Textarea id="security-allow-patterns" name="allow_patterns" value={ctx.allow_patterns} rows="3" placeholder="googlebot&#10;bingbot" />
+					<p class="admin-settings-hint">{tr(ctx, "Checked first; a matching agent bypasses the block list. Search engines (Googlebot, Bingbot, Baiduspider, DuckDuckBot, YandexBot, Applebot, Sogou, 360Spider) are allowed by default; leave empty to block every blocked pattern.")}</p>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Per-IP rate limiting")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "Counts public page requests per client IP and responds with Retry-After when exceeded.")}</p>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<Switch id="security-rate-enabled" name="rate_enabled" value="1" checked={ctx.rate_enabled ? "1" : ""} label={tr(ctx, "Enable per-IP rate limiting")} extra_class="admin-settings-toggle" />
+						<input type="hidden" name="rate_enabled" value="0" />
+						<p class="admin-settings-hint">{tr(ctx, "Static assets, workspace routes, APIs, health checks and robots.txt are exempt.")}</p>
+					</div>
+				</div>
+				<div class="admin-settings-field">
+					<Label text={tr(ctx, "Requests per window")} for_id="security-rate-requests" />
+					<Input id="security-rate-requests" name="rate_requests" type="number" value={ctx.rate_requests} placeholder="120" />
+				</div>
+				<div class="admin-settings-field">
+					<Label text={tr(ctx, "Window (seconds)")} for_id="security-rate-window" />
+					<Input id="security-rate-window" name="rate_window" type="number" value={ctx.rate_window} placeholder="60" />
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<Switch id="security-trust-proxy" name="trust_proxy" value="1" checked={ctx.trust_proxy ? "1" : ""} label={tr(ctx, "Trust proxy client IP headers")} extra_class="admin-settings-toggle" />
+						<input type="hidden" name="trust_proxy" value="0" />
+						<p class="admin-settings-hint">{tr(ctx, "Reads CF-Connecting-IP, X-Real-IP or the first X-Forwarded-For entry. Keep this on behind ingress-nginx or Cloudflare; turn it off when the app is directly exposed to the public internet.")}</p>
+					</div>
+				</div>
+			</section>
+			<section class="admin-settings-card">
+				<div class="admin-settings-card-head">
+					<h2 class="admin-settings-section-title">{tr(ctx, "Robots & indexing")}</h2>
+					<p class="admin-settings-card-sub">{tr(ctx, "robots.txt is served dynamically; noindex adds an X-Robots-Tag header.")}</p>
+				</div>
+				<div class="admin-settings-field">
+					<Label text={tr(ctx, "Custom robots.txt")} for_id="security-robots-txt" />
+					<Textarea id="security-robots-txt" name="robots_txt" value={ctx.robots_txt} rows="5" placeholder="User-agent: *&#10;Disallow: /" />
+					<p class="admin-settings-hint">{tr(ctx, "Leave empty to use the default: Disallow all when anti-scraping is enabled, Allow all when it is disabled.")}</p>
+				</div>
+				<div class="admin-settings-toggle-row">
+					<div>
+						<Switch id="security-noindex" name="noindex" value="1" checked={ctx.noindex ? "1" : ""} label={tr(ctx, "Send X-Robots-Tag: noindex, nofollow")} extra_class="admin-settings-toggle" />
+						<input type="hidden" name="noindex" value="0" />
+						<p class="admin-settings-hint">{tr(ctx, "Ask compliant search engines not to index responses. Use this for staging/preview sites.")}</p>
+					</div>
+				</div>
+				<div class="admin-settings-actions">
+					<Button label={tr(ctx, "Save anti-scraping settings")} variant="default" size="default" type="submit" />
+					<a class="admin-settings-cancel" href="/workspace/settings">{tr(ctx, "Back to settings")}</a>
+				</div>
+			</section>
+		</form>
+	</div>
+</template>

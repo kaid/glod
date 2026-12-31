@@ -76,6 +76,8 @@ public_theme :: proc() -> string { return "neobrutalism" }
 site_locale :: proc() -> string { return "en" }
 normalize_locale :: proc(raw: string) -> string { _ = raw; return "en" }
 tr :: proc(locale, key: string) -> string { _ = locale; return key }
+anti_bot_settings :: proc() -> Anti_Bot_Settings { return Anti_Bot_Settings{block_patterns = "", rate_requests = 120, rate_window = 60, trust_proxy = true} }
+update_anti_bot_settings :: proc(actor_id: i64, enabled: bool, block_patterns, allow_patterns: string, rate_enabled: bool, rate_requests_raw, rate_window_raw: string, trust_proxy, noindex: bool, robots_txt: string) -> string { _ = actor_id; _ = enabled; _ = block_patterns; _ = allow_patterns; _ = rate_enabled; _ = rate_requests_raw; _ = rate_window_raw; _ = trust_proxy; _ = noindex; _ = robots_txt; return "unavailable in wasm" }
 runtime_summary :: proc() -> Runtime_Summary { return Runtime_Summary{site_name = "Muninn", storage_backend = "filesystem", max_upload = "5 MB", email_delivery = "Local outbox (SMTP not configured)"} }
 list_themes :: proc() -> []Theme_Option {
 	@(static) builtins := [?]Theme_Option{

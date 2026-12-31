@@ -25,6 +25,19 @@ Workspace_Nav_Item :: struct {
 	icon:  string,
 }
 
+Anti_Bot_Settings :: struct {
+	enabled:        bool,
+	block_patterns: string,
+	allow_patterns: string,
+	rate_enabled:   bool,
+	rate_requests:  int,
+	rate_window:    int,
+	trust_proxy:    bool,
+	noindex:        bool,
+	robots_txt:     string,
+	env_forced:     bool,
+}
+
 Runtime_Summary :: struct {
 	site_name:       string,
 	base_url:        string,

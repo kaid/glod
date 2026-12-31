@@ -9,6 +9,7 @@ State :: struct {
 	themes_class:     string,
 	branding_class:   string,
 	telemetry_class:  string,
+	security_class:   string,
 }
 
 Props :: struct {
@@ -32,6 +33,7 @@ setup :: proc(ctx: ^State, props: Props) {
 	ctx.themes_class = "admin-settings-link"
 	ctx.branding_class = "admin-settings-link"
 	ctx.telemetry_class = "admin-settings-link"
+	ctx.security_class = "admin-settings-link"
 	p := props.path
 	if p == "/workspace/settings" || p == "/workspace/settings/" {
 		ctx.overview_class = "admin-settings-link is-active"
@@ -47,6 +49,8 @@ setup :: proc(ctx: ^State, props: Props) {
 		ctx.branding_class = "admin-settings-link is-active"
 	} else if strings.has_prefix(p, "/workspace/settings/telemetry") {
 		ctx.telemetry_class = "admin-settings-link is-active"
+	} else if strings.has_prefix(p, "/workspace/settings/security") {
+		ctx.security_class = "admin-settings-link is-active"
 	}
 }
 </script>
@@ -60,6 +64,7 @@ setup :: proc(ctx: ^State, props: Props) {
 			<a class={ctx.themes_class} href="/workspace/settings/themes" data-ui-id="settings.themes">{tr(ctx, "Themes")}</a>
 			<a class={ctx.branding_class} href="/workspace/settings/branding" data-ui-id="settings.branding">{tr(ctx, "Branding")}</a>
 			<a class={ctx.telemetry_class} href="/workspace/settings/telemetry" data-ui-id="settings.telemetry">{tr(ctx, "Telemetry")}</a>
+			<a class={ctx.security_class} href="/workspace/settings/security" data-ui-id="settings.security">{tr(ctx, "Anti-scraping")}</a>
 		</nav>
 		<div class="admin-settings-content"><slot /></div>
 	</div>
