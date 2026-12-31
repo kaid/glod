@@ -76,16 +76,17 @@ Native_Conn :: struct {
 	tls_rbio:        ^BIO,
 	tls_wbio:        ^BIO,
 	tls_handshake_done: bool,
+	remote_addr:     string,
 }
 
 // Per-request scope: the handler gets `context.allocator` = request arena and
 // `context.user_ptr` = the connection's Runtime_Env with current_scope set.
 native_request_enter :: proc(user: rawptr, req: ^server.Request) -> (mem.Allocator, rawptr, bool) {
-	_ = req
 	st := cast(^Native_Request_State)user
 	if st == nil || st.active do return {}, nil, false
 	sc := st.conn
 	adapter := sc.adapter
+	if req != nil && len(sc.remote_addr) > 0 do req.remote_addr = sc.remote_addr
 
 	scope := core.create_scope(nil, adapter.allocator)
 	if scope == nil do return {}, nil, false
@@ -158,6 +159,7 @@ native_accept_cb :: proc(op: ^nbio.Operation) {
 	sc := new(Native_Conn, adapter.allocator)
 	sc.adapter = adapter
 	sc.socket = client
+	sc.remote_addr = net.address_to_string(op.accept.client_endpoint.address, adapter.allocator)
 	sc.socket_open = true
 	sc.nursery = sansio.NO_NURSERY
 	sc.send_buf = make([dynamic]u8, adapter.allocator)
@@ -415,6 +417,7 @@ native_free_conn :: proc(sc: ^Native_Conn) {
 	core.env_destroy(&sc.env)
 	server.conn_destroy(&sc.conn)
 	delete(sc.send_buf)
+	if len(sc.remote_addr) > 0 do delete(sc.remote_addr, adapter.allocator)
 	free(sc, adapter.allocator)
 }
 
@@ -598,7 +601,7 @@ native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
 	adapter.listen_open = true
 	adapter.started = true
 	for sync.atomic_load(&adapter.stopping) == 0 {
-		client, _, aerr := net.accept_tcp(listen)
+		client, source, aerr := net.accept_tcp(listen)
 		if aerr != nil {
 			if sync.atomic_load(&adapter.stopping) != 0 do break
 			continue
@@ -606,6 +609,7 @@ native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
 		sc := new(Native_Conn, adapter.allocator)
 		sc.adapter = adapter
 		sc.socket = client
+		sc.remote_addr = net.address_to_string(source.address, adapter.allocator)
 		sc.socket_open = true
 		sc.nursery = sansio.NO_NURSERY
 		sc.send_buf = make([dynamic]u8, adapter.allocator)
@@ -616,6 +620,7 @@ native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
 			sc.socket_open = false
 			server.conn_destroy(&sc.conn)
 			delete(sc.send_buf)
+			if len(sc.remote_addr) > 0 do delete(sc.remote_addr, adapter.allocator)
 			free(sc, adapter.allocator)
 			continue
 		}
@@ -631,6 +636,7 @@ native_blocking_run :: proc(adapter: ^Native_Adapter) -> bool {
 			core.env_destroy(&sc.env)
 			server.conn_destroy(&sc.conn)
 			delete(sc.send_buf)
+			if len(sc.remote_addr) > 0 do delete(sc.remote_addr, adapter.allocator)
 			free(sc, adapter.allocator)
 		}
 	}

@@ -15,6 +15,7 @@ package muninn_ext
 import "core:fmt"
 import "core:slice"
 import "core:strings"
+import geo "huginn:geo"
 import server "huginn:server"
 import telemetry "huginn:telemetry"
 
@@ -721,6 +722,39 @@ register_background_task :: proc(def: Background_Task_Def) {
 
 list_background_tasks :: proc() -> []Background_Task_Def {
 	return g_background_tasks[:]
+}
+
+// ---------------------------------------------------------------------------
+// Visitor analytics: pluggable IP -> country resolvers
+// ---------------------------------------------------------------------------
+
+Geo_Resolver_Resolve :: proc(req: ^server.Request) -> geo.Geo_Result
+
+Geo_Resolver_Def :: struct {
+	id:      string,
+	order:   int,
+	resolve: Geo_Resolver_Resolve,
+}
+
+@(private = "file")
+g_geo_resolvers: [dynamic]Geo_Resolver_Def
+
+register_geo_resolver :: proc(def: Geo_Resolver_Def) {
+	if len(def.id) == 0 || def.resolve == nil do return
+	for existing in g_geo_resolvers {
+		if existing.id == def.id do return
+	}
+	d := def
+	d.id = strings.clone(def.id)
+	append(&g_geo_resolvers, d)
+	slice.sort_by(g_geo_resolvers[:], proc(a, b: Geo_Resolver_Def) -> bool {
+		if a.order != b.order do return a.order < b.order
+		return a.id < b.id
+	})
+}
+
+list_geo_resolvers :: proc() -> []Geo_Resolver_Def {
+	return g_geo_resolvers[:]
 }
 
 // ---------------------------------------------------------------------------

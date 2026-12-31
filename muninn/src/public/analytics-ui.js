@@ -142,8 +142,9 @@
 
 		grid.appendChild(table('Countries', [
 			{ key: 0, label: 'Country' },
-			{ key: 1, label: 'Views', num: true, render: function (r) { return fmt(r[1]); } }
-		], countries, 'No country data (requires Cloudflare headers).'));
+			{ key: 1, label: 'Views', num: true, render: function (r) { return fmt(r[1]); } },
+			{ key: 2, label: 'Visitors', num: true, render: function (r) { return fmt(r[2]); } }
+		], countries, 'No country data.'));
 
 		grid.appendChild(table('Devices', [
 			{ key: 0, label: 'Device' },

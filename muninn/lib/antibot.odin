@@ -106,18 +106,25 @@ anti_bot_ip_looks_valid :: proc(ip: string) -> bool {
 	return true
 }
 
-anti_bot_client_ip :: proc(req: ^server.Request, trust_proxy: bool) -> string {
-	if !trust_proxy do return ""
-	if v := anti_bot_header_value(req, "CF-Connecting-IP"); anti_bot_ip_looks_valid(v) do return v
-	if v := anti_bot_header_value(req, "X-Real-IP"); anti_bot_ip_looks_valid(v) do return v
-	xff := anti_bot_header_value(req, "X-Forwarded-For")
-	if len(xff) > 0 {
-		first := xff
-		if comma := strings.index_byte(xff, ','); comma >= 0 do first = xff[:comma]
-		first = strings.trim_space(first)
-		if anti_bot_ip_looks_valid(first) do return first
+client_ip_for_request :: proc(req: ^server.Request, trust_proxy := true) -> string {
+	if req == nil do return ""
+	if trust_proxy {
+		if v := anti_bot_header_value(req, "CF-Connecting-IP"); anti_bot_ip_looks_valid(v) do return v
+		if v := anti_bot_header_value(req, "X-Real-IP"); anti_bot_ip_looks_valid(v) do return v
+		xff := anti_bot_header_value(req, "X-Forwarded-For")
+		if len(xff) > 0 {
+			first := xff
+			if comma := strings.index_byte(xff, ','); comma >= 0 do first = xff[:comma]
+			first = strings.trim_space(first)
+			if anti_bot_ip_looks_valid(first) do return first
+		}
 	}
+	if len(req.remote_addr) > 0 && anti_bot_ip_looks_valid(req.remote_addr) do return req.remote_addr
 	return ""
+}
+
+anti_bot_client_ip :: proc(req: ^server.Request, trust_proxy: bool) -> string {
+	return client_ip_for_request(req, trust_proxy)
 }
 
 anti_bot_path_rate_limited :: proc(path: string) -> bool {

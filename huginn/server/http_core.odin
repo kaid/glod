@@ -44,6 +44,8 @@ Request :: struct {
 	keep_alive:    bool,
 	// Request-scoped locals set by middleware and readable by routes/endpoints.
 	locals:        map[string]string,
+	// Peer IP address captured by a host adapter (empty for sans-io tests).
+	remote_addr:   string,
 }
 
 Response :: struct {

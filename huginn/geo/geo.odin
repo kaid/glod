@@ -32,7 +32,6 @@ resolve_country :: proc(resolver: Country_Resolver, req: ^server.Request) -> Geo
 	return resolver.resolve(resolver.user_data, req)
 }
 
-@(private = "file")
 normalize_country_code :: proc(raw: string) -> string {
 	s := strings.to_upper(strings.trim_space(raw), context.allocator)
 	if len(s) != 2 do return ""
@@ -41,7 +40,6 @@ normalize_country_code :: proc(raw: string) -> string {
 	return s
 }
 
-@(private = "file")
 normalize_continent_code :: proc(raw: string) -> string {
 	s := strings.to_upper(strings.trim_space(raw), context.allocator)
 	if len(s) != 2 do return ""

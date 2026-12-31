@@ -13,6 +13,7 @@ import "core:strings"
 import "core:time"
 import geo "huginn:geo"
 import server "huginn:server"
+import ext "../ext"
 
 ANALYTICS_VISITOR_COOKIE :: "muninn_vid"
 ANALYTICS_SESSION_COOKIE :: "muninn_asid"
@@ -35,14 +36,33 @@ analytics_trust_cf_headers :: proc() -> bool {
 	return !(v == "0" || v == "false" || v == "no" || v == "off")
 }
 
+anti_bot_geo_country_valid :: proc(code: string) -> bool {
+	if len(code) != 2 do return false
+	for i in 0..<2 {
+		if code[i] < 'A' || code[i] > 'Z' do return false
+	}
+	return true
+}
+
 analytics_country :: proc(req: ^server.Request) -> string {
 	if req == nil do return ""
 	provider := analytics_geo_provider()
 	if provider == "off" || provider == "none" do return ""
+	// Cloudflare headers are only consulted in auto/cloudflare modes. Behind a
+	// non-Cloudflare proxy (or direct), registered extension resolvers provide
+	// the country from a local GeoIP database or another lookup.
 	if provider == "auto" || provider == "cloudflare" {
-		if !analytics_trust_cf_headers() do return ""
-		res := geo.resolve_country(geo.cloudflare_resolver(), req)
-		if len(res.country) > 0 do return res.country
+		if analytics_trust_cf_headers() {
+			res := geo.resolve_country(geo.cloudflare_resolver(), req)
+			if anti_bot_geo_country_valid(res.country) do return res.country
+		}
+	}
+	if provider == "auto" || provider == "plugin" || provider == "database" || provider == "mmdb" {
+		for def in ext.list_geo_resolvers() {
+			if def.resolve == nil do continue
+			res := def.resolve(req)
+			if anti_bot_geo_country_valid(res.country) do return res.country
+		}
 	}
 	return ""
 }
@@ -505,7 +525,7 @@ analytics_snapshot_json :: proc(days_in: int) -> string {
 	strings.write_string(&b, `],"referrers":[`)
 	analytics_append_rows(&b, "SELECT referrer_host, COUNT(*) FROM analytics_pageviews WHERE ts >= ?1 AND is_bot = 0 AND referrer_host != '' GROUP BY referrer_host ORDER BY COUNT(*) DESC LIMIT 15", since, 2)
 	strings.write_string(&b, `],"countries":[`)
-	analytics_append_rows(&b, "SELECT country, COUNT(*) FROM analytics_pageviews WHERE ts >= ?1 AND is_bot = 0 AND country != '' GROUP BY country ORDER BY COUNT(*) DESC LIMIT 15", since, 2)
+	analytics_append_rows(&b, "SELECT country, COUNT(*), COUNT(DISTINCT visitor) FROM analytics_pageviews WHERE ts >= ?1 AND is_bot = 0 AND country != '' GROUP BY country ORDER BY COUNT(*) DESC LIMIT 15", since, 3)
 	strings.write_string(&b, `],"devices":[`)
 	analytics_append_rows(&b, "SELECT device, COUNT(*) FROM analytics_pageviews WHERE ts >= ?1 AND is_bot = 0 AND device != '' GROUP BY device ORDER BY COUNT(*) DESC LIMIT 10", since, 2)
 	strings.write_string(&b, `],"events":[`)

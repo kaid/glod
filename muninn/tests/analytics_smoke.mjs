@@ -141,7 +141,7 @@ try {
 	assert(data.summary.events >= 2);
 	assert(data.pages.some(p => p[0] === '/' && p[1] >= 2), 'top page includes /');
 	assert(data.pages.some(p => p[0] === '/story/1' && p[1] === 1), 'soft navigation page in top pages');
-	assert(data.countries.some(c => c[1] === 'JP' || c[0] === 'JP'), 'country JP captured');
+	assert(data.countries.some(c => c[0] === 'JP' && c[1] >= 1 && c[2] >= 1), 'country JP captured with unique visitors');
 	assert(data.referrers.some(r => r[0] === 'example.com'), 'referrer captured');
 	assert(data.devices.some(d => d[0] === 'desktop'), 'device captured');
 	assert(data.events.some(e => e[0] === 'dwell' && e[1] === 1), 'dwell event in snapshot');
