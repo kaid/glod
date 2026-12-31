@@ -50,7 +50,7 @@ Theme_Cache :: struct {
 	err:      string,
 }
 
-g_theme_cache: Theme_Cache
+g_theme_caches: map[string]^Theme_Cache
 
 Embedded_Theme :: struct {
 	slug:            string,
@@ -110,7 +110,10 @@ register_embedded_theme :: proc(manifest_text: string, assets: []Theme_Asset = n
 }
 
 theme_cache_invalidate :: proc() {
-	g_theme_cache = {}
+	// Cached theme entries are bounded by the number of built-in and embedded
+	// themes; drop the lookup table and rebuild lazily on the next request.
+	delete(g_theme_caches)
+	g_theme_caches = nil
 }
 
 is_builtin_theme :: proc(slug: string) -> bool {
@@ -223,11 +226,10 @@ atoi_simple :: proc(s: string) -> int {
 	return v
 }
 
-theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {
-	b := strings.builder_make()
-	strings.write_string(&b, ".theme-")
-	strings.write_string(&b, slug)
-	strings.write_string(&b, " {\n")
+theme_tokens_css_into :: proc(b: ^strings.Builder, slug: string, tokens: map[string]string) {
+	strings.write_string(b, ".theme-")
+	strings.write_string(b, slug)
+	strings.write_string(b, " {\n")
 	for key, val in tokens {
 		valid_key := len(key) > 0
 		for i in 0..<len(key) {
@@ -236,14 +238,13 @@ theme_tokens_css :: proc(slug: string, tokens: map[string]string) -> string {
 		}
 		if !valid_key do continue
 		if strings.contains(val, ";") || strings.contains(val, "}") || strings.contains(val, "{") || strings.contains(val, "<") do continue
-		strings.write_string(&b, "  --")
-		strings.write_string(&b, key)
-		strings.write_string(&b, ": ")
-		strings.write_string(&b, val)
-		strings.write_string(&b, ";\n")
+		strings.write_string(b, "  --")
+		strings.write_string(b, key)
+		strings.write_string(b, ": ")
+		strings.write_string(b, val)
+		strings.write_string(b, ";\n")
 	}
-	strings.write_string(&b, "}\n")
-	return strings.to_string(b)
+	strings.write_string(b, "}\n")
 }
 
 theme_resolve_manifest :: proc(slug, manifest_text: string, depth := 0) -> (manifest: Theme_Manifest, err: string) {

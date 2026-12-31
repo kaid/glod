@@ -7,31 +7,33 @@ theme_compile_css :: proc(slug, manifest_text, extra_css: string) -> (css: strin
 	manifest, err = theme_resolve_manifest(slug, manifest_text)
 	if len(err) > 0 do return "", manifest, err
 	b := strings.builder_make()
-	strings.write_string(&b, theme_tokens_css(slug, manifest.tokens))
+	theme_tokens_css_into(&b, slug, manifest.tokens)
 	if len(extra_css) > 0 do strings.write_string(&b, extra_css)
 	return strings.to_string(b), manifest, ""
 }
 
-css_scope_rule_list :: proc(prefix, selectors: string) -> string {
-	b := strings.builder_make()
+is_root_selector :: proc(sel: string) -> bool {
+	return strings.equal_fold(sel, ":root") || strings.equal_fold(sel, "html") || strings.equal_fold(sel, "body")
+}
+
+css_scope_rule_list_into :: proc(out: ^strings.Builder, prefix, selectors: string) {
 	s := strings.trim_space(selectors)
 	start := 0
+	first := true
 	for i := 0; i <= len(s); i += 1 {
 		if i == len(s) || s[i] == ',' {
 			sel := strings.trim_space(s[start:i])
 			start = i + 1
 			if len(sel) == 0 do continue
-			if strings.builder_len(b) > 0 do strings.write_string(&b, ", ")
-			low := strings.to_lower(sel, context.allocator)
-			root_sel := low == ":root" || low == "html" || low == "body"
-			strings.write_string(&b, prefix)
-			if !root_sel {
-				strings.write_byte(&b, ' ')
-				strings.write_string(&b, sel)
+			if !first do strings.write_string(out, ", ")
+			first = false
+			strings.write_string(out, prefix)
+			if !is_root_selector(sel) {
+				strings.write_byte(out, ' ')
+				strings.write_string(out, sel)
 			}
 		}
 	}
-	return strings.to_string(b)
 }
 
 css_scope_into :: proc(out: ^strings.Builder, css, prefix: string) {
@@ -75,8 +77,7 @@ css_scope_into :: proc(out: ^strings.Builder, css, prefix: string) {
 			strings.write_string(out, body)
 			strings.write_string(out, "}\n")
 		} else {
-			scoped := css_scope_rule_list(prefix, header)
-			strings.write_string(out, scoped)
+			css_scope_rule_list_into(out, prefix, header)
 			strings.write_string(out, " {")
 			strings.write_string(out, body)
 			strings.write_string(out, "}\n")
