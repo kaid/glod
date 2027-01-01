@@ -328,7 +328,7 @@
 .media-sort .admin-sort-link { font-size: 13px; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; border: 0; }
 .media-sort .admin-sort-link.is-active { color: var(--ink); background: var(--background, var(--paper)); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .notif-bulk-btn:hover { background: var(--hover); }
-.notif-row.is-unread { background: #fffdf0; margin: 0 -14px; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
+.notif-row.is-unread { background: #fffdf0; margin: 0; padding: 18px 14px; border-left: 3px solid var(--brand); border-radius: 8px; }
 @media (max-width: 640px) {
 	.notif-row { flex-direction: column; gap: 8px; }
 	.notif-search-input { width: 100%; }

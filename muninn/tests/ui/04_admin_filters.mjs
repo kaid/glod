@@ -1,7 +1,7 @@
 	// Ghost-inspired settings workspace: hub, editable General, read-only Advanced.
 	await goto(base + '/workspace/settings');
 	await wait(`!!document.querySelector('.admin-settings-page') && !!document.querySelector('.admin-settings-shell')`);
-	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 5`), 'settings hub should show five group cards');
+	assert(await ev(`document.querySelectorAll('.admin-settings-card').length === 6`), 'settings hub should show six group cards');
 	assert(await ev(`!!document.querySelector('.admin-settings-tabs a[href="/workspace/settings/general"]')`), 'settings sidebar should link General');
 	await shot('admin_settings');
 	await goto(base + '/workspace/settings/general');
@@ -290,6 +290,14 @@
 	await wait(`document.querySelector('.story-actions-menu')?.open === true`, 3000);
 	assert(await ev(`getComputedStyle(document.querySelector('.story-actions-dropdown')).display !== 'none'`), 'row actions menu should be visible');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'Edit') && Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).some(a => a.textContent === 'View')`), 'row actions menu should include Edit and View');
+	assert(await ev(`(() => {
+		const items = Array.from(document.querySelectorAll('.story-actions-dropdown .story-menu-item')).filter(el => el.getClientRects().length);
+		const last = items[items.length - 1];
+		if (!last) return false;
+		const r = last.getBoundingClientRect();
+		const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+		return !!hit && (hit === last || last.contains(hit));
+	})()`), 'row actions menu should not be clipped by the story list');
 	assert(await ev(`Array.from(document.querySelectorAll('.story-title-link')).every(a => (a.getAttribute('href') || '').startsWith('/workspace/write?id='))`), 'story titles should link to the editor');
 	await shot('admin_story_actions');
 	await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

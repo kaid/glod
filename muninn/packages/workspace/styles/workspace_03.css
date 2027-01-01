@@ -51,7 +51,9 @@
 	border-radius: 0;
 	background: var(--admin-panel);
 	box-shadow: none;
-	overflow: hidden;
+	/* Keep list boxes unclipped so per-row dropdown menus can extend past the
+	   last row instead of being cut off by the list border. */
+	overflow: visible;
 }
 .admin-content .stories-row,
 .admin-content .bookmark-row,
